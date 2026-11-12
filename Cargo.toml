@@ -1,0 +1,4 @@
+[workspace]
+members = ["crates/core-client"]
+exclude = ["spikes"]
+resolver = "2"
