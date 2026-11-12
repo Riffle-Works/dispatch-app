@@ -64,7 +64,7 @@ export default class TopBar extends View {
       orb.child(
         div()
           .absolute()
-          .top(px(-4))
+          .top(px(-2))
           .right(px(-6))
           .min_w(px(16))
           .h(px(16))

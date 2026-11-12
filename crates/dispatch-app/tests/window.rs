@@ -1284,6 +1284,6 @@ fn a_runs_log_reads_as_words_steps_and_an_approval_a_click_answers() {
         "the click answered it: {answer}"
     );
     wait_tree(&app, "run", "the answer in the log", |t| {
-        t.contains("a person answered approve") && t.contains("Said: Tests pass.")
+        t.contains("You answered approve") && t.contains("Said: Tests pass.")
     });
 }

@@ -11,7 +11,8 @@
 
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { runs, task, overseer, runLog, core, args, theme, settings, px, run, call, Mark } from "dispatch";
+import { runs, task, overseer, runLog, core, args, theme, px, run, call, Mark } from "dispatch";
+import { button, note, needs, sentence, clock, viewControls } from "./ui.js";
 
 // States after which the run takes no more messages (the core refuses them).
 const ENDED = ["landed", "merged", "failed", "stopped", "needs-person", "needsPerson", "canceled", "dropped"];
@@ -116,7 +117,6 @@ export default class RunView extends View {
     const size = t.text;
     const mono = t.fonts.mono;
     const root = v_flex().size_full().min_h(0).bg(tok.panel).text_color(tok.text).text_size(px(size.body));
-    const note = (s) => div().px(px(16)).py(px(12)).text_color(tok.muted).child(s);
     const at = args("run");
     if (!at.run) return root.child(note("Open a run from a session or a task to follow its agent here."));
     if (core().state !== "connected") return root.child(note("The run appears once a core is connected."));
@@ -137,7 +137,7 @@ export default class RunView extends View {
     facts.child(div().flex_none().font_family(mono).child(`$${(r.costUsd ?? 0).toFixed(2)}`));
     facts.child(div().flex_none().font_family(mono).child(r.id));
     facts.child(div().flex_1());
-    if (at.terminal) facts.child(this.button("run-terminal", "Show the raw terminal", false, () => run("terminal.open", { terminal: at.terminal }), true));
+    if (at.terminal) facts.child(button("run-terminal", "Show the raw terminal", () => run("terminal.open", { terminal: at.terminal }), { small: true }));
     root.child(
       v_flex()
         .flex_none()
@@ -160,7 +160,7 @@ export default class RunView extends View {
                 .child(div().size(px(8)).rounded(px(4)).bg(tone.tone))
                 .child(div().text_size(px(size.small)).text_color(tone.ink).child(r.state)),
             )
-            .child(viewControls(t)),
+            .child(viewControls("run-")),
         )
         .child(facts),
     );
@@ -228,7 +228,7 @@ export default class RunView extends View {
           .gap(px(12))
           .items_center()
           .child(div().flex_1().text_color(tok.muted).child("This run has ended. Start a new run on the same task to keep going."))
-          .child(this.button("run-again", "Start a new run", true, (_, cx) => this.again(r, cx))),
+          .child(button("run-again", "Start a new run", (_, cx) => this.again(r, cx), { primary: true })),
       );
     } else {
       foot.child(quiet("Enter sends to this run's agent"));
@@ -283,7 +283,8 @@ export default class RunView extends View {
         const text = here(e.text, r);
         out.push({ key: this.open.has(key) ? `${key}-open` : key, opens: key, kind: "step", entry: e, text, failed, isOpen: this.open.has(key) });
       } else {
-        out.push({ key: `note-${e.n}`, kind: "note", entry: e, text: here(e.text, r).replace(/ \((m|g)-[0-9a-f]+\)/g, "") });
+        const text = noteText(here(e.text, r).replace(/ \((m|g)-[0-9a-f]+\)/g, ""));
+        if (text) out.push({ key: `note-${e.n}`, kind: "note", entry: e, text });
       }
     }
     if (LIVE.includes(r.state) && out.length) out.push({ key: `working-${log.length}`, kind: "working" });
@@ -467,19 +468,19 @@ export default class RunView extends View {
   // One thing this run waits on you for, with its answers.
   flag(it, t) {
     const tok = t.tokens;
-    const what = it.asked?.tool ? `Wants to use ${it.asked.tool}: ${it.asked.text}` : it.asked?.text ?? it.todo;
+    const what = needs(it).says;
     const label = it.gateType === "tool-approval" ? "Tool approval" : it.kind === "question" ? "Question" : "Needs you";
     const buttons = h_flex().gap(px(8)).flex_wrap();
     it.choices.forEach((choice, i) =>
       buttons.child(
-        this.button(`run-answer-${it.item}-${choice}`, sentence(choice), i === 0, (_, cx) => {
+        button(`run-answer-${it.item}-${choice}`, sentence(choice), (_, cx) => {
           if (choice === "reply") {
             this.replyTo = it;
             cx.notify();
           } else {
             run("overseer.answer", { item: it.item, choice });
           }
-        }),
+        }, { primary: i === 0 }),
       ),
     );
     return h_flex()
@@ -503,57 +504,6 @@ export default class RunView extends View {
       );
   }
 
-  // A button: the primary one is the accent, filled. `small` for the header.
-  button(id, label, primary, onClick, small) {
-    const t = theme();
-    const tok = t.tokens;
-    return div()
-      .id(id)
-      .relative()
-      .flex_none()
-      .flex()
-      .items_center()
-      .px(px(small ? 8 : 12))
-      .h(px(small ? 24 : 28))
-      .rounded(px(t.radius.control))
-      .text_size(px(small ? t.text.small : t.text.body))
-      .font_weight(500)
-      .cursor_pointer()
-      .border_1()
-      .border_color(primary ? tok.accent : tok.hairlineStrong)
-      .bg(primary ? tok.accent : tok.raised)
-      .text_color(primary ? tok.onAccent : tok.text)
-      .hover((el) => (primary ? el.opacity(0.9) : el.bg(tok.raisedHover)))
-      .on_click(onClick)
-      .child(label)
-      .child(Mark.new(id));
-  }
-}
-
-// Expand (the whole window) or Collapse, and Close (back to the Overseer).
-function viewControls(t) {
-  const tok = t.tokens;
-  const expanded = settings().layout === "focus";
-  const control = (id, label, onClick) =>
-    div()
-      .id(id)
-      .flex_none()
-      .px(px(8))
-      .h(px(24))
-      .flex()
-      .items_center()
-      .text_size(px(t.text.small))
-      .rounded(px(t.radius.control))
-      .cursor_pointer()
-      .text_color(tok.textSoft)
-      .hover((el) => el.bg(tok.raised).text_color(tok.text))
-      .on_click(onClick)
-      .child(label);
-  return h_flex()
-    .flex_none()
-    .gap(px(4))
-    .child(control("run-expand", expanded ? "Collapse" : "Expand", () => run("layout.use", { name: expanded ? "default" : "focus" })))
-    .child(control("run-close", "Close", () => run("panel.show", { mod: "overseer" })));
 }
 
 // A tool call as one plain step: "Read src/forecast.py", "Ran: pytest".
@@ -613,6 +563,23 @@ function spoken(x) {
   }
 }
 
+// A note of the run's own in a person's words, or null to leave it out.
+// The runner writes these for its log; the common ones read better short.
+function noteText(text) {
+  const t = String(text);
+  let m;
+  if (/^Claude Code started|^Codex started/.test(t)) return null;
+  if ((m = /^dispatched \S+ to (\S+) on (\S+)$/.exec(t))) return `Started ${m[1]} on the branch ${m[2]}`;
+  if ((m = /^asked a person: The agent asks to use Bash: (.*)$/s.exec(t))) return `Asked to run ${m[1]}`;
+  if ((m = /^asked a person: The agent asks to use (\S+): (.*)$/s.exec(t))) return `Asked to use ${m[1]}: ${m[2]}`;
+  if ((m = /^(\S+): a person answered (\S+)$/.exec(t))) return `You answered ${m[2].replace(/-/g, " ")} (${m[1]})`;
+  if ((m = /^review round (\d+): 0 finding\(s\), 0 blocking$/.exec(t))) return "Review found nothing to fix";
+  if ((m = /^review round (\d+): (\d+) finding\(s\), (\d+) blocking$/.exec(t))) return `Review found ${m[2]}, ${m[3]} of them blocking`;
+  if ((m = /^landed ([0-9a-f]{7})[0-9a-f]* on (\S+)$/.exec(t))) return `Landed ${m[1]} on ${m[2]}`;
+  if (/^task closed; worktree removed$/.test(t)) return "Done: the task is closed and its worktree removed";
+  return t;
+}
+
 // What a note is called, and its tone (null for a quiet note).
 function noteLabel(kind) {
   return { system: "Run", result: "Finished", approval: "Approval", error: "Error", review: "Review", verify: "Verify", merge: "Landing" }[kind] ?? kind;
@@ -664,20 +631,6 @@ function hunks(list, t) {
     }
   }
   return box;
-}
-
-// A choice as a button reads it: `approve-session` is "Approve session".
-function sentence(choice) {
-  const s = String(choice).replace(/[-_]/g, " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-// A time of day, `14:05`, or nothing.
-function clock(ms) {
-  if (!ms) return "";
-  const d = new Date(ms);
-  const two = (n) => String(n).padStart(2, "0");
-  return `${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 // A length of time in words: `45s`, `12m`, `1h 4m`.

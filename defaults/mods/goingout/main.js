@@ -5,6 +5,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { runs, task, core, theme, px, run, Mark } from "dispatch";
+import { chip, head } from "./ui.js";
 
 const LANDING = ["ready", "queued", "merging"];
 const WORKING = ["starting", "working", "reviewing", "fixing", "verifying"];
@@ -21,20 +22,7 @@ export default class GoingOut extends View {
     const working = all.filter((r) => WORKING.includes(r.state));
     const ready = landing.filter((r) => r.state === "ready");
 
-    root.child(
-      h_flex()
-        .flex_none()
-        .h(px(34))
-        .px(px(8))
-        .gap(px(8))
-        .items_center()
-        .rounded(px(t.radius.control))
-        .bg(tok.raised)
-        .child(div().font_weight(500).child("Going out"))
-        .child(div().text_color(tok.muted).child(String(landing.length + working.length)))
-        .child(div().flex_1())
-        .child(div().text_size(px(size.small)).text_color(tok.muted).child("›››")),
-    );
+    root.child(head("Going out", landing.length + working.length));
 
     // --- Landing.
     root.child(
@@ -111,26 +99,7 @@ export default class GoingOut extends View {
           ),
       );
     if (landing && r.state === "ready") {
-      line.child(
-        div()
-          .id(`merge-${r.id}`)
-          .relative()
-          .flex_none()
-          .px(px(10))
-          .h(px(24))
-          .flex()
-          .items_center()
-          .rounded(px(12))
-          .border_1()
-          .border_color(tok.hairlineStrong)
-          .bg(tok.raised)
-          .text_size(px(size.small))
-          .cursor_pointer()
-          .hover((el) => el.bg(tok.raisedHover))
-          .on_click(() => run("run.merge", { run: r.id }))
-          .child("Merge")
-          .child(Mark.new(`merge-${r.id}`)),
-      );
+      line.child(chip(`merge-${r.id}`, "Merge", () => run("run.merge", { run: r.id }), { small: true }));
     }
     return line;
   }

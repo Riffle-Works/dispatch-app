@@ -6,7 +6,8 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { overseer, task, core, theme, px, run, Mark } from "dispatch";
+import { overseer, core, theme, px, run } from "dispatch";
+import { chip, head, sentence, ago, needs, flagged } from "./ui.js";
 
 // Which group each kind of waiting item sits in, and the word on its badge.
 const KINDS = {
@@ -60,7 +61,7 @@ export default class ComingIn extends View {
     const readUpTo = Number(localStorage.getItem("comingin.read") ?? 0);
     const unread = flags.filter((l) => l.n > readUpTo).length;
 
-    root.child(head("Coming in", items.length + unread, t));
+    root.child(head("Coming in", items.length + unread));
 
     // --- Needs you, grouped by what it is.
     const card = v_flex().id("needs-you").flex_none().rounded(px(8)).border_1().border_color(tok.hairline).overflow_hidden();
@@ -138,9 +139,12 @@ export default class ComingIn extends View {
     if (!flags.length) root.child(div().px(px(8)).text_size(px(size.small)).text_color(tok.muted).child("No notifications yet."));
     for (const l of flags.slice(0, 12)) {
       const fresh = l.n > readUpTo;
+      const f = flagged(l.text, items);
       root.child(
         h_flex()
           .id(`note-${l.n}`)
+          .cursor_pointer()
+          .on_click(() => f.open && run(f.open[0], f.open[1]))
           .h(px(32))
           .px(px(8))
           .gap(px(10))
@@ -148,7 +152,7 @@ export default class ComingIn extends View {
           .rounded(px(t.radius.control))
           .hover((el) => el.bg(tok.raised))
           .child(div().flex_none().size(px(6)).rounded(px(3)).bg(fresh ? tok.accent : tok.hairlineStrong))
-          .child(div().flex_1().min_w(0).truncate().text_color(fresh ? tok.text : tok.muted).child(l.text))
+          .child(div().flex_1().min_w(0).truncate().text_color(fresh ? tok.text : tok.muted).child(f.title ? `${f.title}: ${f.says.charAt(0).toLowerCase()}${f.says.slice(1)}` : f.says))
           .child(div().flex_none().text_size(px(size.small)).text_color(tok.muted).child(ago(l.atMs))),
       );
     }
@@ -161,7 +165,7 @@ export default class ComingIn extends View {
     const size = t.text;
     const [, badge] = KINDS[it.kind] ?? ["Other", it.kind];
     const lit = this.lit.has(it.item);
-    const about = it.project && it.task ? task(it.project, it.task) : null;
+    const n = needs(it);
     const top = h_flex().gap(px(8)).items_center().text_size(px(size.small)).text_color(tok.muted);
     top.child(
       div()
@@ -182,7 +186,7 @@ export default class ComingIn extends View {
           .flex_none()
           .cursor_pointer()
           .hover((el) => el.text_color(tok.text))
-          .on_click(() => (it.run ? run("run.open", { run: it.run }) : run("task.open", { project: it.project, id: it.task })))
+          .on_click(() => n.open && run(n.open[0], n.open[1]))
           .child(`› ${it.task}`),
       );
     }
@@ -190,10 +194,15 @@ export default class ComingIn extends View {
     const buttons = h_flex().gap(px(8)).flex_wrap();
     it.choices.forEach((choice, i) =>
       buttons.child(
-        chip(`answer-${it.item}-${choice}`, sentence(choice), i === 0, t, () => {
-          if (choice === "reply") run("panel.show", { mod: "overseer", args: { reply: it } });
-          else run("overseer.answer", { item: it.item, choice });
-        }),
+        chip(
+          `answer-${it.item}-${choice}`,
+          sentence(choice),
+          () => {
+            if (choice === "reply") run("panel.show", { mod: "overseer", args: { reply: it } });
+            else run("overseer.answer", { item: it.item, choice });
+          },
+          { primary: i === 0 },
+        ),
       ),
     );
     const el = v_flex()
@@ -205,72 +214,21 @@ export default class ComingIn extends View {
     if (ruled) el.border_t_1().border_color(tok.hairline);
     return el
       .child(top)
-      .children(about?.fields?.title ? [div().text_size(px(size.small)).text_color(tok.muted).truncate().child(about.fields.title)] : [])
-      .child(div().line_height(1.45).child(whatOf(it)))
+      .children(
+        n.title
+          ? [
+              div()
+                .id(`title-${it.item}`)
+                .font_weight(500)
+                .truncate()
+                .cursor_pointer()
+                .hover((el) => el.text_color(tok.accentInk))
+                .on_click(() => n.open && run(n.open[0], n.open[1]))
+                .child(n.title),
+            ]
+          : [],
+      )
+      .child(div().line_height(1.45).text_color(n.title ? tok.textSoft : tok.text).child(n.says))
       .child(buttons);
   }
-}
-
-// A column's heading bar: its name, a count, and the fold marks.
-function head(title, n, t) {
-  const tok = t.tokens;
-  return h_flex()
-    .flex_none()
-    .h(px(34))
-    .px(px(8))
-    .gap(px(8))
-    .items_center()
-    .rounded(px(t.radius.control))
-    .bg(tok.raised)
-    .child(div().font_weight(500).child(title))
-    .child(div().text_color(tok.muted).child(String(n)))
-    .child(div().flex_1())
-    .child(div().text_size(px(t.text.small)).text_color(tok.muted).child("›››"));
-}
-
-// An answer: a rounded chip, the first one in the accent.
-function chip(id, label, primary, t, onClick) {
-  const tok = t.tokens;
-  return div()
-    .id(id)
-    .relative()
-    .flex_none()
-    .flex()
-    .items_center()
-    .h(px(28))
-    .px(px(10))
-    .rounded(px(14))
-    .cursor_pointer()
-    .border_1()
-    .border_color(primary ? tok.accent : tok.hairlineStrong)
-    .bg(primary ? tok.accent : tok.raised)
-    .text_color(primary ? tok.onAccent : tok.text)
-    .hover((el) => (primary ? el.opacity(0.9) : el.bg(tok.raisedHover)))
-    .on_click(onClick)
-    .child(label)
-    .child(Mark.new(id));
-}
-
-// What a waiting item asks, in plain words: the agent's question or the
-// tool it wants, else what the core says to do.
-function whatOf(it) {
-  if (it.asked?.tool) return `Wants to use ${it.asked.tool}: ${it.asked.text}`;
-  if (it.asked?.text) return it.asked.text;
-  return it.todo;
-}
-
-// A choice as a button reads it: `approve-session` is "Approve session".
-function sentence(choice) {
-  const s = String(choice).replace(/[-_]/g, " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-// How long ago, in few words: `just now`, `5m ago`, `3h ago`, `81d ago`.
-function ago(ms) {
-  if (!ms) return "";
-  const s = Math.max(0, (Date.now() - ms) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
 }

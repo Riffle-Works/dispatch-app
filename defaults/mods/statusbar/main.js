@@ -5,30 +5,14 @@
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { core, theme, px, run } from "dispatch";
+import { button as uiButton } from "./ui.js";
 
 export default class StatusBar extends View {
   render(cx) {
     const t = theme();
     const tok = t.tokens;
     const c = core();
-    const button = (id, label, command, args) =>
-      div()
-        .id(id)
-        .flex_none()
-        .flex()
-        .items_center()
-        .h(px(20))
-        .px(px(8))
-        .rounded(px(t.radius.control))
-        .border_1()
-        .border_color(tok.hairlineStrong)
-        .bg(tok.raised)
-        .text_color(tok.text)
-        .font_weight(500)
-        .cursor_pointer()
-        .hover((el) => el.bg(tok.raisedHover))
-        .on_click(() => run(command, args))
-        .child(label);
+    const button = (id, label, command, args) => uiButton(id, label, () => run(command, args), { small: true });
 
     const bar = h_flex().size_full().px(px(16)).gap(px(12)).items_center().bg(tok.base).text_size(px(t.text.small)).text_color(tok.muted);
     const state = (tone, word) =>

@@ -8,6 +8,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { projects, tasks, claims, core, args, theme, px, run } from "dispatch";
+import { note, viewControls } from "./ui.js";
 
 // Statuses in board order; others go after, in the order first seen.
 const STATUS_ORDER = ["triage", "backlog", "todo", "draft", "ready", "in-progress", "working", "review", "done", "landed", "canceled", "dropped"];
@@ -70,7 +71,6 @@ export default class Board extends View {
     const mono = t.fonts.mono;
     const tone = (word) => t.tones[t.status[word] ?? "idle"];
     const root = v_flex().size_full().bg(tok.panel).text_color(tok.text).text_size(px(size.body));
-    const note = (s) => div().px(px(16)).py(px(12)).text_color(tok.muted).child(s);
     if (core().state !== "connected") return root.child(note("The board appears once a core is connected."));
     const all = projects();
     if (all.length === 0) return root.child(note("No projects yet. Add one with `dispatch-core project add <folder>`."));
@@ -155,7 +155,9 @@ export default class Board extends View {
         .border_color(tok.hairline)
         .children(all.map((p) => tab(`project-${p.id}`, p.name, p.id === project.id, (_, cx) => this.set("project", p.id, cx))))
         .child(div().flex_1())
-        .child(modes),
+        .child(modes)
+        .child(div().w(px(8)))
+        .child(viewControls("board-")),
     );
     const filters = h_flex().px(px(16)).py(px(8)).gap(px(8)).items_center().flex_wrap();
     filters.child(
@@ -266,7 +268,7 @@ export default class Board extends View {
         .child(div().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(String(n)));
 
     if (this.mode === "board") {
-      const columns = h_flex().id("board-columns").flex_1().min_h(0).gap(px(12)).p(px(12)).bg(tok.base).overflow_x_scroll().items_start();
+      const columns = h_flex().id("board-columns").flex_1().min_h(0).gap(px(12)).p(px(12)).overflow_x_scroll().items_start();
       for (const s of statuses) {
         const members = shown.filter((x) => (x.fields.status ?? "todo") === s);
         columns.child(

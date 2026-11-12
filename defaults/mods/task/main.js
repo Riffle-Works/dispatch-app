@@ -4,42 +4,11 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { task, tasks, runs, claims, core, args, recent, theme, settings, px, run, call } from "dispatch";
+import { task, tasks, runs, claims, core, args, recent, theme, px, run, call } from "dispatch";
+import { note, link, dot, when, viewControls } from "./ui.js";
 
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"];
 const KIND_TITLE = { comment: "Comment", finding: "Finding", ledger: "Ledger", evidence: "Evidence" };
-
-// A moment as `2026-11-12 14:05`, or nothing.
-function when(ms) {
-  if (!ms) return "";
-  const d = new Date(ms);
-  const two = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
-
-// Expand (the whole window) or Collapse, and Close (back to the Overseer).
-function viewControls(t) {
-  const tok = t.tokens;
-  const expanded = settings().layout === "focus";
-  const control = (id, label, onClick) =>
-    div()
-      .id(id)
-      .flex_none()
-      .px(px(8))
-      .h(px(24))
-      .flex()
-      .items_center()
-      .rounded(px(t.radius.control))
-      .cursor_pointer()
-      .text_color(tok.textSoft)
-      .hover((el) => el.bg(tok.raised).text_color(tok.text))
-      .on_click(onClick)
-      .child(label);
-  return h_flex()
-    .gap(px(4))
-    .child(control("expand", expanded ? "Collapse" : "Expand", () => run("layout.use", { name: expanded ? "default" : "focus" })))
-    .child(control("close", "Close", () => run("panel.show", { mod: "overseer" })));
-}
 
 function text(entry) {
   if (typeof entry === "string") return entry;
@@ -98,7 +67,6 @@ export default class TaskPage extends View {
     const mono = t.fonts.mono;
     const tone = (word) => t.tones[t.status[word] ?? "idle"];
     const page = v_flex().id("task-page").size_full().overflow_y_scroll().bg(tok.panel).text_color(tok.text).text_size(px(size.body));
-    const note = (s) => div().px(px(16)).py(px(12)).text_color(tok.muted).child(s);
     const at = args("task");
     if (!at.id) return page.child(note("Open a task from the board to see it here."));
     if (core().state !== "connected") return page.child(note("The task appears once a core is connected."));
@@ -114,7 +82,6 @@ export default class TaskPage extends View {
     this.readThread(x.id);
     const f = x.fields;
     const set = (fields) => () => run("task.set", { project: x.project, id: x.id, ...fields });
-    const dot = (colour) => div().flex_none().size(px(8)).rounded(px(4)).bg(colour);
     // A choice in a segmented row: the chosen one raised and outlined.
     const choice = (id, label, on, onClick, mark) =>
       h_flex()
@@ -157,7 +124,7 @@ export default class TaskPage extends View {
     top.child(div().min_w(0).truncate().font_family(mono).child(x.id));
     if (x.pending) top.child(div().child("not yet synced"));
     top.child(div().flex_1());
-    top.child(viewControls(t));
+    top.child(viewControls());
     head.child(top);
     head.child(div().text_size(px(size.heading)).font_weight(600).line_height(1.35).child(f.title ?? "Untitled"));
     head.child(
@@ -166,7 +133,7 @@ export default class TaskPage extends View {
         .gap(px(4))
         .items_center()
         .child(label("Status"))
-        .children(statuses.map((s) => choice(`status-${s}`, s, f.status === s, set({ status: s }), dot(tone(s).tone)))),
+        .children(statuses.map((s) => choice(`status-${s}`, s, f.status === s, set({ status: s }), dot(t.status[s] ?? "idle")))),
     );
     head.child(
       h_flex()
@@ -297,7 +264,7 @@ export default class TaskPage extends View {
         .items_center()
         .border_b_1()
         .border_color(tok.hairline)
-        .child(dot(tone(r.state).tone))
+        .child(dot(t.status[r.state] ?? "idle"))
         .child(div().w(px(80)).flex_none().text_size(px(size.small)).text_color(tone(r.state).ink).child(r.state))
         .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(r.id))
         .child(div().flex_1().min_w(0).truncate().child(r.agent))

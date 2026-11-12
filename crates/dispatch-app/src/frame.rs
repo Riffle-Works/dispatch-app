@@ -464,8 +464,8 @@ impl Frame {
             },
         }
         for item in &change.newly_flagged {
-            let todo = item["todo"].as_str().map(str::to_owned);
-            self.toast("Needs you", todo, "warning");
+            let words = needs_words(item, &self.mirror);
+            self.toast("Needs you", Some(words), "warning");
         }
         change
     }
@@ -973,6 +973,32 @@ impl Frame {
         }
     }
 
+    /// The window's title bar on macOS, where the system's is transparent:
+    /// the title in the theme's quiet ink over its base, just right of the
+    /// traffic lights, so the top bar's orb below has the middle to itself. Dragging it moves the window; a double click zooms it.
+    fn title_bar(&self) -> impl IntoElement {
+        div()
+            .id("title-bar")
+            .flex_none()
+            .h(px(28.))
+            .w_full()
+            .flex()
+            .items_center()
+            .pl(px(84.))
+            .bg(self.token("base"))
+            .text_color(self.token("muted"))
+            .text_size(px(12.))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .on_mouse_down(gpui::MouseButton::Left, |ev, window, _| {
+                if ev.click_count == 2 {
+                    window.titlebar_double_click();
+                } else {
+                    window.start_window_move();
+                }
+            })
+            .child(SharedString::from(self.title()))
+    }
+
     fn render_toasts(&self) -> impl IntoElement {
         div()
             .absolute()
@@ -1060,11 +1086,17 @@ impl Render for Frame {
             .size_full()
             .relative()
             .flex()
+            .flex_col()
             .bg(self.token("base"))
             .text_color(self.token("text"))
             .font_family(SharedString::from(self.fonts().0))
             .text_size(px(s.px(s.font.size)))
-            .child(self.render_node(&self.layout.root, true, false))
+            .children(cfg!(target_os = "macos").then(|| self.title_bar()))
+            .child(div().flex_1().min_h_0().flex().child(self.render_node(
+                &self.layout.root,
+                true,
+                false,
+            )))
             .child(self.render_toasts())
             .children(self.probe.clone().map(|v| {
                 div()
@@ -1209,6 +1241,42 @@ fn check_bound_commands(k: &Keymap) -> Result<(), String> {
             .map_err(|e| format!("a key's command: {e}"))?;
     }
     Ok(())
+}
+
+/// What a waiting item asks, in a person's words, for its toast: the task's
+/// title, then what it needs ("Needs your approval to run …"). The core's
+/// own line names everything by id, on purpose; the app says it for people.
+fn needs_words(item: &Value, mirror: &Mirror) -> String {
+    let title = item["task"].as_str().and_then(|id| {
+        mirror
+            .list("tasks")
+            .iter()
+            .find(|t| t["id"] == id)
+            .and_then(|t| t["fields"]["title"].as_str())
+            .map(str::to_owned)
+    });
+    let asked = &item["asked"];
+    let text = asked["text"].as_str();
+    let says = match (item["kind"].as_str(), asked["tool"].as_str(), text) {
+        (Some("gate"), Some("Bash"), Some(t)) => format!("Needs your approval to run {t}"),
+        (Some("gate"), Some(tool), Some(t)) => format!("Needs your approval to use {tool}: {t}"),
+        (Some("gate"), _, _) => "Needs your approval".to_owned(),
+        (Some("question"), _, Some(t)) => format!("Asks: {t}"),
+        (Some("review"), _, _) => "Is ready to merge".to_owned(),
+        (Some("failed"), _, _) => "Failed; retry it or let it go".to_owned(),
+        _ => item["todo"].as_str().unwrap_or("").to_owned(),
+    };
+    match title {
+        Some(title) => {
+            let mut chars = says.chars();
+            let lower: String = chars
+                .next()
+                .map(|c| c.to_lowercase().chain(chars).collect())
+                .unwrap_or_default();
+            format!("{title}: {lower}")
+        }
+        None => says,
+    }
 }
 
 /// The person's theme files and when each last changed, so an edit to any

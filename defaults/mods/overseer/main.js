@@ -6,11 +6,14 @@
 // agent and model a new conversation opens with.
 //
 // The conversation reads as a log: who spoke and when in a narrow gutter,
-// the words beside it, one column of readable width.
+// the words beside it, one column of readable width. What the Overseer did
+// (its tool calls) reads as plain steps ("Sent an agent on …") and its flags
+// as sentences about the task; a click shows the raw call or line.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { overseer, core, args, theme, px, run, call, Mark } from "dispatch";
+import { chip, link, needs, flagged, step, stepLine, raw, clock } from "./ui.js";
 
 // How each speaker is named in the gutter.
 const SPEAKERS = { user: "You", assistant: "Overseer", report: "Flag" };
@@ -32,6 +35,7 @@ export default class Overseer extends View {
     this.cx = cx;
     this.replyTo = null; // a question being answered from the box
     this.history = false; // the whole conversation, scrolled, instead of its end
+    this.open = new Set(); // steps and flags shown raw
     this.error = null;
     this.focused = false;
     this.agent = Number(localStorage.getItem("overseer.agent") ?? 0);
@@ -114,7 +118,7 @@ export default class Overseer extends View {
           .rounded(px(8))
           .bg(t.tones.failure.soft)
           .child(div().flex_1().child("The Overseer is off. It neither thinks nor wakes for what needs you."))
-          .child(this.chip("overseer-on", "Turn it on", true, () => run("overseer.willing", { willing: true }))),
+          .child(chip("overseer-on", "Turn it on", () => run("overseer.willing", { willing: true }), { primary: true })),
       );
     }
 
@@ -124,9 +128,9 @@ export default class Overseer extends View {
     if (this.history) log.overflow_y_scroll();
     else log.justify_end().overflow_hidden();
     let last = null;
-    for (const l of lines) {
-      const who = speakerOf(l);
-      log.child(this.line(l, t, who !== last || who === "report"));
+    for (const e of entries(lines)) {
+      const who = e.kind === "you" ? "user" : e.kind === "flag" ? "report" : "assistant";
+      log.child(this.entry(e, t, o.items, who !== last || who === "report"));
       last = who;
     }
     if (c && c.state === "thinking") {
@@ -144,7 +148,7 @@ export default class Overseer extends View {
               .mt(px(8))
               .gap(px(8))
               .flex_wrap()
-              .children(STARTERS.map((s, i) => this.chip(`starter-${i}`, s, false, (_, cx) => this.send(s, cx)))),
+              .children(STARTERS.map((s, i) => chip(`starter-${i}`, s, (_, cx) => this.send(s, cx)))),
           ),
       );
     }
@@ -156,9 +160,9 @@ export default class Overseer extends View {
       const bar = h_flex().h(px(24)).gap(px(8)).items_center().text_size(px(size.small)).text_color(tok.muted);
       if (this.replyTo) {
         bar.child(div().flex_none().size(px(8)).rounded(px(4)).bg(t.tones.signal.tone));
-        bar.child(div().min_w(0).text_color(tok.text).truncate().child(`Replying to: ${whatOf(this.replyTo)}`));
+        bar.child(div().min_w(0).text_color(tok.text).truncate().child(`Replying to: ${needs(this.replyTo).says}`));
         bar.child(
-          this.link("reply-cancel", "Cancel", (_, cx) => {
+          link("reply-cancel", "Cancel", (_, cx) => {
             this.replyTo = null;
             cx.notify();
           }),
@@ -167,7 +171,7 @@ export default class Overseer extends View {
       bar.child(div().flex_1());
       if (lines.length) {
         bar.child(
-          this.link("history", this.history ? "Latest" : "Earlier lines", (_, cx) => {
+          link("history", this.history ? "Latest" : "Earlier lines", (_, cx) => {
             this.history = !this.history;
             cx.notify();
           }),
@@ -255,101 +259,102 @@ export default class Overseer extends View {
       .child(div().flex_1().min_w(0).child(body));
   }
 
-  // One line of the log, by who said it.
-  line(l, t, first) {
+  // One entry of the log: the person's words, the Overseer's, a step it
+  // took, or a flag; a step or flag opens to its raw text.
+  entry(e, t, items, first) {
     const tok = t.tokens;
-    const when = first ? clock(l.atMs) : "";
-    const quiet = (text) => div().font_family(t.fonts.mono).text_size(px(t.text.small)).line_height(1.625).text_color(tok.muted).truncate().child(text);
+    const when = first ? clock(e.at) : "";
     const words = (text) => div().line_height(1.55).child(text);
-    switch (speakerOf(l)) {
-      case "user":
-        return this.row(t, SPEAKERS.user, when, words(l.text), first, tok.text).id(`line-${l.n}`);
-      case "report":
-        return this.row(
-          t,
-          SPEAKERS.report,
-          clock(l.atMs),
-          h_flex()
-            .child(div().w(px(3)).flex_none().rounded(px(2)).bg(t.tones.signal.tone))
-            .child(words(l.text).flex_1().min_w(0).pl(px(12))),
-          true,
-          t.tones.signal.ink,
-        ).id(`line-${l.n}`);
+    const toggle = (body, rawText) => {
+      const isOpen = this.open.has(e.key);
+      const el = v_flex()
+        .id(`open-${e.key}`)
+        .cursor_pointer()
+        .on_click((_, cx) => {
+          if (this.open.has(e.key)) this.open.delete(e.key);
+          else this.open.add(e.key);
+          cx.notify();
+        })
+        .child(body);
+      return isOpen ? el.child(raw(rawText)) : el;
+    };
+    switch (e.kind) {
+      case "you":
+        return this.row(t, SPEAKERS.user, when, words(e.text), first, tok.text).id(`line-${e.n}`);
+      case "says":
+        return this.row(t, SPEAKERS.assistant, when, words(e.text), first, tok.accentInk).id(`line-${e.n}`);
+      case "step": {
+        const s = step(e.name, e.rawIn, e.rawOut);
+        const line = h_flex()
+          .gap(px(8))
+          .items_center()
+          .text_color(tok.textSoft)
+          .child(div().w(px(10)).flex_none().text_size(px(t.text.small)).text_color(tok.muted).child(this.open.has(e.key) ? "–" : "+"))
+          .child(stepLine(s).flex_1());
+        const rawText = [e.rawIn ? `${e.name} ${e.rawIn}` : e.name, e.rawOut ? `said: ${e.rawOut}` : null].filter(Boolean).join("\n\n");
+        return this.row(t, SPEAKERS.assistant, when, toggle(line, rawText), first, tok.accentInk).id(`line-${e.n}`);
+      }
       case "quiet":
-        return this.row(t, "", when, quiet(toolLine(l)), first).id(`line-${l.n}`);
+        return this.row(t, "", when, div().text_size(px(t.text.small)).text_color(tok.muted).truncate().child(e.text), first).id(`line-${e.n}`);
+      case "flag": {
+        const f = flagged(e.text, items);
+        const body = h_flex()
+          .items_start()
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .pl(px(12))
+              .border_l(px(3))
+              .border_color(t.tones.signal.tone)
+              .gap(px(2))
+              .children(f.title ? [div().font_weight(500).truncate().child(f.title)] : [])
+              .child(words(f.says))
+              .child(
+                h_flex()
+                  .gap(px(4))
+                  .children(f.open ? [link(`flag-open-${e.n}`, f.open[0] === "run.open" ? "Open the run" : "Open the task", () => run(f.open[0], f.open[1]), { accent: true })] : [])
+                  .child(
+                    link(`flag-raw-${e.n}`, this.open.has(e.key) ? "Hide the core's line" : "The core's line", (_, cx) => {
+                      if (this.open.has(e.key)) this.open.delete(e.key);
+                      else this.open.add(e.key);
+                      cx.notify();
+                    }),
+                  ),
+              )
+              .children(this.open.has(e.key) ? [raw(e.text)] : []),
+          );
+        return this.row(t, SPEAKERS.report, clock(e.at), body, true, t.tones.signal.ink).id(`line-${e.n}`);
+      }
       default:
-        return this.row(t, SPEAKERS.assistant, when, words(l.text), first, tok.accentInk).id(`line-${l.n}`);
+        return div();
     }
   }
+}
 
-  // A rounded chip: a starting question, or the primary action in the accent.
-  chip(id, label, primary, onClick) {
-    const t = theme();
-    const tok = t.tokens;
-    return div()
-      .id(id)
-      .relative()
-      .flex_none()
-      .flex()
-      .items_center()
-      .h(px(28))
-      .px(px(10))
-      .rounded(px(14))
-      .cursor_pointer()
-      .border_1()
-      .border_color(primary ? tok.accent : tok.hairlineStrong)
-      .bg(primary ? tok.accent : tok.raised)
-      .text_color(primary ? tok.onAccent : tok.text)
-      .hover((el) => (primary ? el.opacity(0.9) : el.bg(tok.raisedHover)))
-      .on_click(onClick)
-      .child(label)
-      .child(Mark.new(id));
+// The log's lines as entries: the person's words, the Overseer's words, its
+// tool calls each paired with what the tool answered, quiet notices, and
+// flags. "Claude Code started" notices are left out.
+function entries(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const base = { n: l.n, at: l.atMs, key: `l-${l.n}` };
+    if (l.role === "user") out.push({ ...base, kind: "you", text: l.text });
+    else if (l.role === "report") out.push({ ...base, kind: "flag", text: l.text });
+    else if (l.role === "tool" || /^mcp__\w+ /.test(l.text)) {
+      const [, name = l.text, rest = ""] = /^(\S+)\s*([\s\S]*)$/.exec(l.text) ?? [];
+      const short = name.replace(/^mcp__[^_]+__/, "");
+      const next = lines[i + 1];
+      const said = next && next.role !== "user" && next.text.startsWith(`${short} said: `) ? next.text.slice(short.length + 7) : null;
+      if (said !== null) i++;
+      out.push({ ...base, kind: "step", name: short, rawIn: rest, rawOut: said });
+    } else if (/^[\w.]+ said: [{[]/.test(l.text)) {
+      const short = l.text.slice(0, l.text.indexOf(" said: "));
+      const said = l.text.slice(short.length + 7);
+      out.push({ ...base, kind: "step", name: short, rawIn: "", rawOut: said });
+    } else if (l.role === "assistant") out.push({ ...base, kind: "says", text: l.text });
+    else if (!/started/i.test(l.text)) out.push({ ...base, kind: "quiet", text: l.text.replace(/^System: /, "") });
   }
-
-  // A quiet text control by the box.
-  link(id, label, onClick) {
-    const tok = theme().tokens;
-    return div()
-      .id(id)
-      .relative()
-      .flex_none()
-      .px(px(6))
-      .h(px(22))
-      .flex()
-      .items_center()
-      .rounded(px(theme().radius.control))
-      .cursor_pointer()
-      .hover((el) => el.bg(tok.raised).text_color(tok.text))
-      .on_click(onClick)
-      .child(label)
-      .child(Mark.new(id));
-  }
-}
-
-// Who a line is from, as the log groups them: `quiet` for tool calls, what
-// tools answered and system notices, which are one muted line each.
-function speakerOf(l) {
-  if (l.role === "user" || l.role === "report") return l.role;
-  if (l.role === "assistant" && !/^[\w.]+ said: [{[]/.test(l.text)) return "assistant";
-  return "quiet";
-}
-
-// A quiet line's text: a tool call without its server prefix.
-function toolLine(l) {
-  return l.text.replace(/^mcp__dispatch__/, "").replace(/^System: /, "");
-}
-
-// What a waiting item asks, in plain words.
-function whatOf(it) {
-  if (it.asked?.tool) return `Wants to use ${it.asked.tool}: ${it.asked.text}`;
-  if (it.asked?.text) return it.asked.text;
-  return it.todo;
-}
-
-// A time of day, `14:05`, or nothing.
-function clock(ms) {
-  if (!ms) return "";
-  const d = new Date(ms);
-  const two = (n) => String(n).padStart(2, "0");
-  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+  return out;
 }

@@ -1,5 +1,6 @@
 //! Embeds every file under the repository's `defaults/` folder, so the app
-//! carries its shipped layouts, mods, keys, settings and guide inside the binary.
+//! carries its shipped layouts, mods, keys, settings and guide inside the binary,
+//! and a copy of `lib/ui.js` beside every shipped mod.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,20 @@ fn main() {
     println!("cargo:rerun-if-changed={}", root.display());
     let mut files = Vec::new();
     walk(&root, &root, &mut files);
+    // Mods import only files in their own folder, so the shared helpers in
+    // `lib/ui.js` ship as `ui.js` beside every shipped mod's `main.js`.
+    let ui = root.join("lib/ui.js");
+    if ui.is_file() {
+        let ui = ui.canonicalize().expect("canonical path");
+        let mods: Vec<String> = files
+            .iter()
+            .filter_map(|(rel, _)| rel.strip_prefix("mods/")?.strip_suffix("/main.js"))
+            .map(str::to_owned)
+            .collect();
+        for m in mods {
+            files.push((format!("mods/{m}/ui.js"), ui.clone()));
+        }
+    }
     files.sort();
     let mut out = String::from(
         "/// Every shipped file: its path under the app folder and its bytes.\npub static SHIPPED: &[(&str, &[u8])] = &[\n",

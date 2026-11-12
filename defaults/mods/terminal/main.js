@@ -6,6 +6,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { terminals, sessions, args, core, theme, px, run, Terminal } from "dispatch";
+import { note, viewControls } from "./ui.js";
 
 function title(t) {
   return t.name || (t.argv ?? []).join(" ") || t.id;
@@ -22,7 +23,6 @@ export default class TerminalPane extends View {
     const shown = all.find((x) => x.id === wanted) ?? live[live.length - 1] ?? null;
 
     const pane = v_flex().size_full().bg(tok.panel).text_color(tok.text).text_size(px(size.body));
-    const note = (s) => div().px(px(16)).py(px(12)).text_color(tok.muted).child(s);
 
     // Tabs: one per live terminal, its status as a dot and a word.
     const tabs = h_flex().id("terminal-tabs").flex_none().h(px(40)).px(px(8)).gap(px(4)).items_center().border_b_1().border_color(tok.hairline).overflow_x_scroll();
@@ -51,6 +51,7 @@ export default class TerminalPane extends View {
           .children(state ? [div().text_size(px(size.small)).text_color(tone.ink).child(state)] : []),
       );
     }
+    tabs.child(div().flex_1()).child(viewControls("terminal-"));
     if (live.length > 0) pane.child(tabs);
     if (core().state !== "connected") return pane.child(note("Terminals appear once a core is connected."));
     if (!shown) return pane.child(note("No terminal is running. Open one from a session, or start one with terminal.run."));

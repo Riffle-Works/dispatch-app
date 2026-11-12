@@ -6,7 +6,8 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { sessions, terminals, tasks, core, theme, px, run } from "dispatch";
+import { sessions, terminals, tasks, runs, core, theme, px, run } from "dispatch";
+import { note, viewControls } from "./ui.js";
 
 // The order groups are shown in, and which states each holds. Teammates'
 // live sessions have their own group: they wait on their person, not you.
@@ -74,24 +75,40 @@ export default class Sessions extends View {
       }
       header.child(div().text_size(px(size.small)).text_color(tok.muted).child(`${live} live`));
     }
+    header.child(viewControls("sessions-"));
 
     const row = (s) => {
       const tn = tone(s.state);
       const other = theirs(s);
       const task = other ? taskOf(s) : null;
-      const waiting = s.state === "blocked" ? s.waitingOn || s.status?.kind || (other ? "them" : "you") : null;
+      const waiting =
+        s.state !== "blocked"
+          ? null
+          : other
+            ? "them"
+            : /^m-/.test(s.waitingOn ?? "")
+              ? s.status?.kind === "question"
+                ? "your answer"
+                : "your approval"
+              : s.waitingOn || s.status?.kind || "you";
       const meta = h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).min_w(0);
       meta.child(div().flex_none().text_color(tn.ink).child(s.state ?? "no status"));
       if (waiting) meta.child(div().min_w(0).truncate().child(`waiting on ${waiting}`));
       if (other) meta.child(div().min_w(0).truncate().child(`on ${s.machine}`));
       meta.child(div().flex_1());
       meta.child(div().flex_none().font_family(mono).child(s.client ?? s.kind ?? ""));
-      const title = other && !s.label && task ? task.fields.title : name(s, names);
+      // An agent run's session goes by its task's title, not the run's id.
+      const ofRun = !other ? runs({}).find((r) => r.session === s.id) : null;
+      const runTask = ofRun ? tasks().find((x) => x.id === ofRun.task) : null;
+      const title = other && !s.label && task ? task.fields.title : runTask ? runTask.fields.title : name(s, names);
+      // The agent's own word on what it is doing, under its task's title.
+      const said = runTask && s.status?.message ? s.status.message : null;
       const text = v_flex()
         .flex_1()
         .min_w(0)
         .gap(px(2))
         .child(div().font_weight(500).truncate().child(title ?? s.id))
+        .children(said ? [div().text_color(tok.textSoft).truncate().child(said)] : [])
         .child(meta);
       if (s.status?.progress != null) {
         const pct = Math.max(0, Math.min(100, s.status.progress));
@@ -124,7 +141,6 @@ export default class Sessions extends View {
     };
 
     const body = v_flex().id("sessions-list").flex_1().min_h(0).overflow_y_scroll();
-    const note = (text) => div().px(px(16)).py(px(12)).text_color(tok.muted).child(text);
     if (c.state !== "connected") {
       body.child(note("Sessions appear once a core is connected."));
     } else if (all.length === 0) {

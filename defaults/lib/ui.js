@@ -1,0 +1,332 @@
+// The shipped mods' shared pieces: chips, buttons, status marks, notes,
+// times, and the words that turn the core's id-only lines into sentences a
+// person reads. The app copies this file into every shipped mod as
+// `ui.js` (mods import only files inside their own folder), so
+// `import { chip } from "./ui.js"` works in each. To use it in a mod of your
+// own, copy `shipped/lib/ui.js` into its folder.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { tasks, theme, settings, px, run, Mark } from "dispatch";
+
+// A rounded chip: an answer, a starting question, a filter. `primary` fills
+// it with the accent.
+export function chip(id, label, onClick, opts = {}) {
+  const t = theme();
+  const tok = t.tokens;
+  const primary = !!opts.primary;
+  const h = opts.small ? 24 : 28;
+  return div()
+    .id(id)
+    .relative()
+    .flex_none()
+    .flex()
+    .items_center()
+    .h(px(h))
+    .px(px(opts.small ? 8 : 10))
+    .rounded(px(h / 2))
+    .text_size(px(opts.small ? t.text.small : t.text.body))
+    .cursor_pointer()
+    .border_1()
+    .border_color(primary ? tok.accent : tok.hairlineStrong)
+    .bg(primary ? tok.accent : tok.raised)
+    .text_color(primary ? tok.onAccent : tok.text)
+    .hover((el) => (primary ? el.opacity(0.9) : el.bg(tok.raisedHover)))
+    .on_click(onClick)
+    .child(label)
+    .child(Mark.new(id));
+}
+
+// A button with square-ish corners, for actions in a header or a form.
+export function button(id, label, onClick, opts = {}) {
+  const t = theme();
+  const tok = t.tokens;
+  const primary = !!opts.primary;
+  return div()
+    .id(id)
+    .relative()
+    .flex_none()
+    .flex()
+    .items_center()
+    .h(px(opts.small ? 24 : 28))
+    .px(px(opts.small ? 8 : 12))
+    .rounded(px(t.radius.control))
+    .text_size(px(opts.small ? t.text.small : t.text.body))
+    .font_weight(500)
+    .cursor_pointer()
+    .border_1()
+    .border_color(primary ? tok.accent : tok.hairlineStrong)
+    .bg(primary ? tok.accent : tok.raised)
+    .text_color(primary ? tok.onAccent : tok.text)
+    .hover((el) => (primary ? el.opacity(0.9) : el.bg(tok.raisedHover)))
+    .on_click(onClick)
+    .child(label)
+    .child(Mark.new(id));
+}
+
+// A quiet text control: Back, Close, Mark all read.
+export function link(id, label, onClick, opts = {}) {
+  const t = theme();
+  const tok = t.tokens;
+  return div()
+    .id(id)
+    .relative()
+    .flex_none()
+    .flex()
+    .items_center()
+    .h(px(24))
+    .px(px(6))
+    .rounded(px(t.radius.control))
+    .text_size(px(opts.size ?? t.text.small))
+    .text_color(opts.accent ? tok.accentInk : tok.textSoft)
+    .cursor_pointer()
+    .hover((el) => el.bg(tok.raised).text_color(tok.text))
+    .on_click(onClick)
+    .child(label)
+    .child(Mark.new(id));
+}
+
+// A status mark: a dot in a tone.
+export function dot(tone, size = 8) {
+  const t = theme();
+  const colour = tone === "none" ? t.tokens.hairlineStrong : t.tones[tone]?.tone ?? t.tones.idle.tone;
+  return div().flex_none().size(px(size)).rounded(px(size / 2)).bg(colour);
+}
+
+// A status word with its dot, in the tone the theme gives the word.
+export function status(word, opts = {}) {
+  const t = theme();
+  const tone = opts.tone ?? t.status[word] ?? "idle";
+  return h_flex()
+    .flex_none()
+    .gap(px(6))
+    .items_center()
+    .child(dot(tone))
+    .child(div().text_size(px(t.text.small)).text_color(t.tones[tone].ink).child(opts.label ?? word));
+}
+
+// A muted line: an empty state, or what to do next.
+export function note(text) {
+  const t = theme();
+  return div().px(px(16)).py(px(12)).line_height(1.45).text_color(t.tokens.muted).child(text);
+}
+
+// A choice as a button reads it: `approve-session` is "Approve session".
+export function sentence(choice) {
+  const s = String(choice).replace(/[-_]/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const two = (n) => String(n).padStart(2, "0");
+
+// A time of day, `14:05`, or nothing.
+export function clock(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+// A moment as `2026-11-12 14:05`, or nothing.
+export function when(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+// How long ago, in few words: `just now`, `5m ago`, `3h ago`, `81d ago`.
+export function ago(ms) {
+  if (!ms) return "";
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+// A task's title by its id, or null.
+export function titleOf(id) {
+  if (!id) return null;
+  return tasks().find((x) => x.id === id)?.fields?.title ?? null;
+}
+
+// What a waiting item asks, in a person's words. `title` is the task it is
+// about (or null), `says` the sentence, `open` the command that shows it.
+export function needs(it) {
+  const title = titleOf(it.task);
+  const asked = it.asked;
+  let says;
+  if (it.kind === "gate" && asked?.tool === "Bash") says = `Needs your approval to run ${asked.text}`;
+  else if (it.kind === "gate" && asked?.tool) says = `Needs your approval to use ${asked.tool}: ${asked.text}`;
+  else if (it.kind === "gate") says = asked?.text ? `Needs your approval: ${asked.text}` : "Needs your approval";
+  else if (it.kind === "question") says = asked?.text ? `Asks: ${asked.text}` : "Asks you something";
+  else if (it.kind === "review") says = "Is ready to merge";
+  else if (it.kind === "failed") says = /gave up/.test(it.todo) ? "Gave up and needs you; retry it or let it go" : "Failed; retry it or let it go";
+  else says = it.todo;
+  return { title, says, open: openOf(it.run, it.project, it.task) };
+}
+
+// A flag line from the Overseer's log (the core keeps it in ids on purpose),
+// in a person's words: matched to its waiting item when that is still there,
+// else read from the line itself.
+export function flagged(text, items) {
+  const m = /^Run (\S+) on task (\S+) \(project (\S+)\) (.*)$/s.exec(String(text));
+  if (!m) return { title: null, says: text, open: null };
+  const [, run, task, project, rest] = m;
+  const gate = /gate, (\S+?)\.\s/.exec(rest)?.[1];
+  const item = (items ?? []).find((it) => (gate && it.item === gate) || (!gate && it.run === run && it.kind !== "gate"));
+  if (item) return needs(item);
+  const title = titleOf(task);
+  let says = rest;
+  if (/waits on you: a (\S+) gate/.test(rest)) says = "Asked for your approval (answered)";
+  else if (/asks you something/.test(rest)) says = "Asked you something (answered)";
+  else if (/is ready to merge/.test(rest)) says = "Was ready to merge";
+  else if (/gave up/.test(rest)) says = "Gave up and needed you";
+  else if (/failed/.test(rest)) says = "Failed";
+  return { title, says, open: openOf(run, project, task) };
+}
+
+// The command that shows a run, else its task.
+function openOf(run, project, task) {
+  if (run && run.startsWith("r-")) return ["run.open", { run }];
+  if (project && task) return ["task.open", { project, id: task }];
+  return null;
+}
+
+// A string field read from JSON text that may be cut short (the core keeps a
+// tool call's input and answer to a few hundred characters): the first
+// `"key":"value"` after `after`, or null.
+export function pick(text, key, after) {
+  let s = String(text ?? "");
+  if (after) {
+    const at = s.indexOf(`"${after}"`);
+    if (at < 0) return null;
+    s = s.slice(at);
+  }
+  const m = new RegExp(`"${key}":"((?:[^"\\\\]|\\\\.)*)"`).exec(s);
+  return m ? m[1].replace(/\\"/g, '"') : null;
+}
+
+// A tool the Overseer used, in a person's words: `{verb, title, after}`
+// where `title` (a task's or milestone's name, or null) reads in bold after
+// the verb. `input` and `output` are the call's JSON text, which may be cut
+// short; they are read as JSON when they parse, else field by field.
+export function step(name, inputText, outputText) {
+  const tool = String(name).replace(/^mcp__[^_]+__/, "");
+  const i = parse(inputText) ?? {};
+  const o = parse(outputText) ?? {};
+  const field = (key, after) => i[key] ?? pick(inputText, key, after);
+  const taskTitle = (id) => titleOf(id) ?? id ?? null;
+  switch (tool) {
+    case "overseer_create_plan": {
+      const n = Array.isArray(i.tasks) ? i.tasks.length : Number(/plan of (\d+) task/.exec(String(outputText))?.[1]) || null;
+      const title = i.milestone?.title ?? pick(inputText, "title", "milestone");
+      return { verb: "Planned", title, after: n ? `with ${n} task${n === 1 ? "" : "s"}` : "" };
+    }
+    case "overseer_create_task":
+      return { verb: "Made the task", title: field("title") };
+    case "overseer_edit_task":
+      return { verb: "Edited", title: taskTitle(field("id") ?? field("task")) };
+    case "overseer_dispatch":
+      return { verb: "Sent an agent on", title: taskTitle(field("task") ?? field("id")) };
+    case "overseer_message_run":
+      return { verb: "Wrote to the agent on", title: taskTitle(o.task ?? field("task")) ?? field("run") };
+    case "overseer_answer": {
+      const choice = field("choice");
+      return { verb: choice ? `Answered ${String(choice).replace(/-/g, " ")}` : "Answered", title: null };
+    }
+    case "overseer_attention":
+      return { verb: "Checked what needs you", title: null };
+    case "overseer_status":
+      return { verb: "Looked at how the work stands", title: null };
+    case "overseer_projects":
+      return { verb: "Looked at the projects", title: null };
+    case "overseer_files":
+      return { verb: "Read the project's files", title: field("path") };
+    case "overseer_cost":
+      return { verb: "Checked the spend", title: null };
+    case "overseer_actions":
+      return { verb: "Looked at its queued actions", title: null };
+    case "overseer_act":
+      return { verb: "Carried out an action", title: null };
+    case "overseer_collisions":
+      return { verb: "Checked for agents in each other's way", title: null };
+    case "overseer_grants":
+      return { verb: "Looked at what it may do", title: null };
+    case "overseer_reports":
+      return { verb: "Read the agents' reports", title: null };
+    case "overseer_stuck":
+      return { verb: "Looked for stuck agents", title: null };
+    case "overseer_send_as_person":
+      return { verb: "Sent a message for you", title: null };
+    default:
+      return { verb: `Used ${tool.replace(/_/g, " ")}`, title: null };
+  }
+}
+
+// A step line: the verb, then its title in bold, then what follows.
+export function stepLine(s) {
+  const t = theme();
+  const out = h_flex().min_w(0).gap(px(4)).items_center().overflow_hidden();
+  out.child(div().flex_none().child(s.verb));
+  if (s.title) out.child(div().min_w(0).truncate().font_weight(500).text_color(t.tokens.text).child(s.title));
+  if (s.after) out.child(div().flex_none().child(s.after));
+  return out;
+}
+
+// JSON text read leniently: the value, or null.
+export function parse(text) {
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return null;
+  }
+}
+
+// A column's heading bar: its name, a count, and the fold marks.
+export function head(title, n) {
+  const t = theme();
+  const tok = t.tokens;
+  return h_flex()
+    .flex_none()
+    .h(px(34))
+    .px(px(8))
+    .gap(px(8))
+    .items_center()
+    .rounded(px(t.radius.control))
+    .bg(tok.raised)
+    .child(div().font_weight(500).child(title))
+    .child(div().text_color(tok.muted).child(String(n)))
+    .child(div().flex_1())
+    .child(div().text_size(px(t.text.small)).text_color(tok.muted).child("›››"));
+}
+
+// Raw text in mono on a recessed well, for the "expand" of a step or flag.
+export function raw(text) {
+  const t = theme();
+  const tok = t.tokens;
+  return v_flex()
+    .mt(px(4))
+    .p(px(8))
+    .rounded(px(t.radius.control))
+    .bg(tok.base)
+    .border_1()
+    .border_color(tok.hairline)
+    .font_family(t.fonts.mono)
+    .text_size(px(t.text.small))
+    .text_color(tok.textSoft)
+    .child(String(text));
+}
+
+// Expand (the whole window) or Collapse, and Close (back to the Overseer),
+// for a view that opens in the middle. `prefix` keeps the ids apart.
+export function viewControls(prefix = "") {
+  const layout = settings().layout;
+  // In a layout of the person's own the view may have a place of its own.
+  if (layout !== "default" && layout !== "focus") return div();
+  const expanded = layout === "focus";
+  return h_flex()
+    .flex_none()
+    .gap(px(2))
+    .child(link(`${prefix}expand`, expanded ? "Collapse" : "Expand", () => run("layout.use", { name: expanded ? "default" : "focus" })))
+    .child(link(`${prefix}close`, "Close", () => run("panel.show", { mod: "overseer" })));
+}
