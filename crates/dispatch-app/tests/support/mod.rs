@@ -107,6 +107,17 @@ impl App {
             .unwrap()
     }
 
+    /// Runs `dispatch-app <args>` from the folder `dir`, as a shell there would.
+    pub fn cli_in(&self, dir: &Path, args: &[&str]) -> Output {
+        Command::new(BIN)
+            .env_clear()
+            .envs(self.env.iter().cloned())
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap()
+    }
+
     /// `dispatch-app <args> --json`, parsed; panics when it fails.
     pub fn json(&self, args: &[&str]) -> Value {
         let mut a = args.to_vec();

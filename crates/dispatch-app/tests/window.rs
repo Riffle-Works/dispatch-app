@@ -433,3 +433,114 @@ export default class Sneaky extends View {
     );
     assert_eq!(app.status()["settings"]["core"]["bin"], Value::Null);
 }
+
+/// Splits a shell line the way `sh` would for the guide's commands: words,
+/// and single-quoted strings kept whole.
+fn shell_words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut any = false;
+    for ch in line.chars() {
+        match ch {
+            '\'' => {
+                quoted = !quoted;
+                any = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if any {
+                    words.push(std::mem::take(&mut word));
+                    any = false;
+                }
+            }
+            c => {
+                word.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        words.push(word);
+    }
+    words
+}
+
+/// Step 9: an agent adds a panel using only the guide the app wrote and the
+/// app's own commands. The test is that agent, with no model: it reads
+/// AGENTS.md from the app folder, writes each file the "Add a panel" section
+/// shows, and runs each `dispatch-app` command it shows, in order.
+#[test]
+#[ignore = "opens a window"]
+fn an_agent_adds_a_panel_using_only_the_guide_and_the_commands() {
+    let app = App::open(None);
+    let work = app.root.join("agent");
+    std::fs::create_dir_all(&work).unwrap();
+    let guide = app
+        .read("AGENTS.md")
+        .expect("the app writes its guide on start");
+    let start = guide
+        .find("## Add a panel")
+        .expect("the guide says how to add a panel");
+    let section = &guide[start..];
+    let section = &section[..section[3..].find("\n## ").map_or(section.len(), |i| i + 3)];
+
+    let (mut files, mut commands) = (0, 0);
+    let mut rest = section;
+    while let Some(open) = rest.find("```") {
+        let after = &rest[open + 3..];
+        let header_end = after.find('\n').unwrap();
+        let header = &after[..header_end];
+        let body_end = after[header_end..].find("```").unwrap() + header_end;
+        let body = &after[header_end + 1..body_end];
+        if let Some(file) = header
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix("file="))
+        {
+            app.write(file, body);
+            files += 1;
+        } else if header.trim() == "sh" {
+            for line in body.lines().filter(|l| l.starts_with("dispatch-app ")) {
+                let words = shell_words(line);
+                let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
+                let out = app.cli_in(&work, &args);
+                assert!(
+                    out.status.success(),
+                    "the guide's `{line}` failed:\n{}{}",
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+                commands += 1;
+            }
+        }
+        rest = &after[body_end + 3..];
+    }
+    assert!(
+        files >= 2 && commands >= 4,
+        "the guide showed {files} files and {commands} commands"
+    );
+
+    let s = app.wait_for("the guide's panel to be shown", 20, |s| {
+        s["layout"]["name"] == "blocked"
+    });
+    let p = App::panel(&s, "blocked");
+    assert_eq!(
+        (
+            p["mounted"].clone(),
+            p["visible"].clone(),
+            p["origin"].clone()
+        ),
+        (json!(true), json!(true), json!("personal")),
+        "{p}"
+    );
+    assert_eq!(p["loadError"], Value::Null);
+    assert_eq!(p["renderError"], Value::Null);
+    assert!(
+        work.join("blocked.png").is_file(),
+        "the guide's shot was taken"
+    );
+    std::fs::copy(
+        work.join("blocked.png"),
+        support::shots_dir().join("step9-agent-panel.png"),
+    )
+    .unwrap();
+}
