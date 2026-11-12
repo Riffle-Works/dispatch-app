@@ -758,3 +758,131 @@ fn the_terminal_pane_attaches_types_resizes_and_scrolls_back() {
         "detaching leaves the program running"
     );
 }
+
+/// Polls what a mod drew until `ok` holds.
+fn wait_tree(app: &App, name: &str, what: &str, ok: impl Fn(&str) -> bool) -> String {
+    let mut drawn = String::new();
+    for _ in 0..100 {
+        drawn = tree(app, name);
+        if ok(&drawn) {
+            return drawn;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    panic!("{name} never drew {what}:\n{drawn}");
+}
+
+/// A project with tasks, for the board and the task page.
+fn board_fixture(core: &TestCore) -> (String, Vec<String>) {
+    let c = core.client();
+    let p = c
+        .call(
+            "project.add",
+            &json!({"path": core.folder("shop"), "name": "shop"}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    c.call(
+        "project.add",
+        &json!({"path": core.folder("other"), "name": "other"}),
+    )
+    .unwrap();
+    let mut ids = Vec::new();
+    for (title, priority, labels, status) in [
+        (
+            "Checkout fails on a saved card",
+            "urgent",
+            vec!["bug"],
+            "ready",
+        ),
+        ("Add dark mode", "medium", vec!["design"], "draft"),
+        ("Retry webhooks", "high", vec!["infra", "bug"], "review"),
+    ] {
+        let t = c
+            .call("task.create", &json!({"project": p, "title": title, "priority": priority, "labels": labels, "status": status, "body": "Seen twice.\n\n- Repro on staging"}))
+            .unwrap();
+        ids.push(t["task"]["id"].as_str().unwrap().to_owned());
+    }
+    c.call(
+        "task.claim",
+        &json!({"project": p, "id": ids[0], "holder": "human:test", "writes": ["src/**"]}),
+    )
+    .unwrap();
+    (p, ids)
+}
+
+/// Step 12: the board lists a project's tasks, as a list or as columns, with
+/// filters; it follows the core live and keeps its mode between runs.
+#[test]
+#[ignore = "opens a window"]
+fn the_board_lists_filters_and_follows_the_core() {
+    let Some(core) = TestCore::start("board") else {
+        return;
+    };
+    let (project, _ids) = board_fixture(&core);
+    let app = App::open(Some(&core));
+    app.json(&[
+        "run",
+        "panel.show",
+        &json!({"mod": "board", "args": {"project": project, "mode": "list"}}).to_string(),
+    ]);
+    let drawn = wait_tree(&app, "board", "the tasks", |d| {
+        d.contains("Retry webhooks") && d.contains("Add dark mode")
+    });
+    assert!(
+        drawn.contains("claimed"),
+        "the claimed task says so:\n{drawn}"
+    );
+    assert!(drawn.contains("3 of 3"));
+    app.shot("step12-board-list.png");
+
+    app.json(&[
+        "run",
+        "panel.show",
+        &json!({"mod": "board", "args": {"label": "bug", "priority": "urgent"}}).to_string(),
+    ]);
+    let drawn = wait_tree(&app, "board", "the filtered list", |d| d.contains("1 of 3"));
+    assert!(
+        drawn.contains("Checkout fails")
+            && !drawn.contains("Retry webhooks")
+            && !drawn.contains("Add dark mode"),
+        "{drawn}"
+    );
+
+    app.json(&[
+        "run",
+        "panel.show",
+        &json!({"mod": "board", "args": {"label": null, "priority": null, "mode": "board"}})
+            .to_string(),
+    ]);
+    let drawn = wait_tree(&app, "board", "columns", |d| {
+        d.contains("column-review") && d.contains("card-")
+    });
+    assert!(
+        drawn.contains("column-draft") && drawn.contains("column-ready"),
+        "{drawn}"
+    );
+
+    // A change made elsewhere shows up without asking.
+    core.client()
+        .call(
+            "task.create",
+            &json!({"project": project, "title": "Made from the CLI", "status": "draft"}),
+        )
+        .unwrap();
+    wait_tree(&app, "board", "the new task", |d| {
+        d.contains("Made from the CLI")
+    });
+    app.shot("step12-board-columns.png");
+
+    // The mode is the board's own state and survives a restart.
+    let root = app.root.clone();
+    drop(app);
+    let app = App::open_at(&root, Some(&core));
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    wait_tree(&app, "board", "columns after a restart", |d| {
+        d.contains("column-draft")
+    });
+}
