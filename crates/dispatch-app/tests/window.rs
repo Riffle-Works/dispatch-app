@@ -1070,23 +1070,8 @@ fn typing_in_the_overseer_box_reaches_the_conversation() {
     app.shot("overseer-box.png");
 }
 
-/// The Overseer flags the person down: an agent's tool approval shows under
-/// Needs you with a count and a toast, and one click on its first answer
-/// answers it, which lets the run go on.
-#[test]
-#[ignore = "opens a window"]
-fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
-    let Some(core) = TestCore::start("needs_you") else {
-        return;
-    };
-    let Some(fake) = fake_agent(&core, "needs_you") else {
-        return;
-    };
-    open_overseer(
-        &core,
-        &fake,
-        &json!({"work": [{"say": "Something needs you."}]}),
-    );
+/// A git repository with one empty commit on `main`, in the core's folder.
+fn git_repo(core: &TestCore) -> std::path::PathBuf {
     let repo = core.folder("repo");
     for args in [
         &["init", "-q", "-b", "main"][..],
@@ -1104,6 +1089,27 @@ fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
             String::from_utf8_lossy(&out.stderr)
         );
     }
+    repo
+}
+
+/// The Overseer flags the person down: an agent's tool approval shows under
+/// Needs you with a count and a toast, and one click on its first answer
+/// answers it, which lets the run go on.
+#[test]
+#[ignore = "opens a window"]
+fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
+    let Some(core) = TestCore::start("needs_you") else {
+        return;
+    };
+    let Some(fake) = fake_agent(&core, "needs_you") else {
+        return;
+    };
+    open_overseer(
+        &core,
+        &fake,
+        &json!({"work": [{"say": "Something needs you."}]}),
+    );
+    let repo = git_repo(&core);
     let c = core.client();
     c.call("project.add", &json!({"path": repo, "name": "p"}))
         .unwrap();
@@ -1148,7 +1154,11 @@ fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
             .iter()
             .any(|t| t["title"] == "Needs you")
     });
-    assert!(s["toasts"].to_string().contains(&gate), "{s:#}");
+    let toasts = s["toasts"].to_string();
+    assert!(
+        toasts.contains("Run the tests: needs your approval to run true"),
+        "{s:#}"
+    );
     app.shot("overseer-needs-you.png");
 
     let clicked = app.json(&["click", &format!("answer-{gate}-approve")]);
@@ -1191,23 +1201,7 @@ fn a_runs_log_reads_as_words_steps_and_an_approval_a_click_answers() {
     let Some(fake) = fake_agent(&core, "run_view") else {
         return;
     };
-    let repo = core.folder("repo");
-    for args in [
-        &["init", "-q", "-b", "main"][..],
-        &["commit", "-q", "--allow-empty", "-m", "start"][..],
-    ] {
-        let out = std::process::Command::new("git")
-            .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
-            .args(args)
-            .current_dir(&repo)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
+    let repo = git_repo(&core);
     let c = core.client();
     c.call("project.add", &json!({"path": repo, "name": "p"}))
         .unwrap();
