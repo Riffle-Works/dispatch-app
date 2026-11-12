@@ -75,6 +75,32 @@ impl Settings {
     }
 }
 
+/// The settings a command (from a mod, a key or `dispatch-app run`) may change.
+/// Anything that names a program, a folder, a URL or a token (`core.bin`, and
+/// whatever is added later) changes only by the person editing settings.json:
+/// mods have no other way to run a program, and must not get one here.
+pub const SETTABLE: &[&str] = &[
+    "layout",
+    "zoom",
+    "font.ui",
+    "font.mono",
+    "font.size",
+    "sounds.on",
+    "sounds.blocked",
+];
+
+/// Refuses a settings path a command may not change.
+pub fn check_settable(path: &str) -> Result<(), String> {
+    if SETTABLE.contains(&path) {
+        Ok(())
+    } else {
+        Err(format!(
+            "`{path}` cannot be changed by a command; edit settings.json yourself. Commands may change: {}",
+            SETTABLE.join(", ")
+        ))
+    }
+}
+
 /// `over` on top of `base`: objects merge key by key, anything else replaces.
 pub fn merge(base: &Value, over: &Value) -> Value {
     match (base, over) {
@@ -158,6 +184,15 @@ mod tests {
         assert!(Settings::resolve(&shipped(), &json!({"font": {"size": 200}})).is_err());
         let s = Settings::resolve(&shipped(), &json!({"zoom": 9})).unwrap();
         assert!((s.zoom - ZOOM_RANGE.1).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn commands_may_change_looks_but_never_the_core_program() {
+        assert!(check_settable("zoom").is_ok());
+        assert!(check_settable("font.size").is_ok());
+        for p in ["core.bin", "core", "font", "sounds", "anything.else", ""] {
+            assert!(check_settable(p).is_err(), "{p}");
+        }
     }
 
     #[test]

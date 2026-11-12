@@ -157,7 +157,7 @@ const APP: &[(&str, &str, &[Arg])] = &[
     ),
     (
         "settings.set",
-        "Change one setting in your settings.json.",
+        "Change one setting in your settings.json: layout, zoom, font.* or sounds.*, never core.*.",
         &[
             req(
                 "path",
@@ -381,10 +381,14 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
                 .unwrap_or_else(|| Value::Object(Map::new())),
         },
         "session.open" => AppCommand::SessionOpen { id: s("id") },
-        "settings.set" => AppCommand::SettingsSet {
-            path: s("path"),
-            value: args["value"].clone(),
-        },
+        "settings.set" => {
+            let path = s("path");
+            crate::settings::check_settable(&path)?;
+            AppCommand::SettingsSet {
+                path,
+                value: args["value"].clone(),
+            }
+        }
         "task.open" => AppCommand::TaskOpen {
             project: s("project"),
             id: s("id"),
@@ -454,6 +458,7 @@ mod tests {
             let mut args = Map::new();
             for a in c.args.iter().filter(|a| a.required) {
                 let v = match a.ty {
+                    Ty::String if a.name == "path" => json!("zoom"),
                     Ty::String => json!("x"),
                     Ty::Object => json!({}),
                     Ty::Integer | Ty::Number => json!(1),
@@ -519,6 +524,15 @@ mod tests {
             parse("zoom.in", &Value::Null),
             Ok(Invocation::App(AppCommand::ZoomIn))
         );
+        assert!(
+            parse(
+                "settings.set",
+                &json!({"path": "core.bin", "value": "/bin/sh"})
+            )
+            .unwrap_err()
+            .contains("cannot be changed")
+        );
+        assert!(parse("settings.set", &json!({"path": "zoom", "value": 2})).is_ok());
     }
 
     #[test]
