@@ -134,6 +134,17 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.stuck` |  | Claimed work whose holder stalled, ended or is blocked. |
 | `overseer.willing` | `willing`: boolean | Say whether this core's Overseer is on and may lead. A core that is not willing is never named. |
 | `plan.apply` | `project`: string, `proposal`: any | Create a plan's milestone and tasks. |
+| `planning.allocate` | `project`: string, `today?`: string | Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why. |
+| `planning.allocation` | `project`: string, `today?`: string | Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity. |
+| `planning.audit` | `project`: string, `today?`: string, `kind?`: string | The planning audit: every way the plan is weaker than it looks. Slipping dates, cycles, people past their capacity, chains of blocked work, dates past their milestone's, projects with no lead or an invalid next milestone, missing estimates and work in no milestone. |
+| `planning.digest` | `project`: string, `today?`: string, `sinceMs?`: integer, `person?`: string | The daily digest: what changed since a day ago (created, completed, canceled, started, edited) and what is at risk now (milestones overdue, at risk, or due soon while failing the rubric, and projects whose allocation is blocked), with who should hear about each. |
+| `planning.graph` | `project`: string, `root?`: string | The dependency graph: every task and container as a node, `parent` and `blockedBy` as edges, cycles among open work, and the layers open work can go in. |
+| `planning.progress` | `project`: string, `id?`: string, `today?`: string | Progress, dates and standing of each initiative, project and milestone: tasks and points done and open, days left, on track or at risk and why, and each project's next milestone. |
+| `planning.rubric` | `project`: string, `id?`: string, `today?`: string | Each milestone against the rubric: a target date, a "Done means" line in its body, a project lead and tasks. Allocation never skips past a milestone that fails it. |
+| `planning.runs` | `project`: string, `limit?`: integer | The allocation runs applied on this machine, newest first: by hand or daily, each task given and each project's verdict. |
+| `planning.settings` | `project`: string | The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds. |
+| `planning.timeline` | `project`: string, `today?`: string | The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs. |
+| `planning.week` | `project`: string, `person?`: string, `today?`: string | One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity. |
 | `pr.comment` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Comment on a pull request. |
 | `pr.diff` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Read a pull request's diff. |
 | `pr.list` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | List the repository's open pull requests. |
