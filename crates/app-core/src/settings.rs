@@ -37,7 +37,8 @@ pub struct Fonts {
 #[serde(rename_all = "camelCase")]
 pub struct Sounds {
     pub on: bool,
-    /// A system sound's name, played when a session starts waiting on you.
+    /// A system sound's name, played when something starts waiting on you:
+    /// a session blocks, or the Overseer flags something.
     pub blocked: Option<String>,
 }
 

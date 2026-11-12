@@ -22,6 +22,8 @@ Usage: dispatch-app [command]
   shot [file.png]       A screenshot of the window alone (default dispatch-app.png).
   run <command> [json]  Run a command, such as `run task.open '{\"project\":\"p\",\"id\":\"t\"}'`.
   key <keys>            Press keys in the window, such as `key 'g t'` or `key cmd-escape`.
+  type <text>           Type text into whatever has the keyboard, such as a mod's text box.
+  click <mark>          Click the middle of the element a mod marked with `Mark.new(<mark>)`.
   quit                  Close the window.
 
 Add --json for JSON. The app folder is $DISPATCH_APP_HOME, else ~/.config/dispatch-app;
@@ -55,6 +57,10 @@ pub fn main(args: &[String]) -> i32 {
         ["key", keys @ ..] if !keys.is_empty() => {
             ask(&home, &json!({"op": "key", "keys": keys.join(" ")}))
         }
+        ["type", words @ ..] if !words.is_empty() => {
+            ask(&home, &json!({"op": "type", "text": words.join(" ")}))
+        }
+        ["click", mark] => ask(&home, &json!({"op": "click", "mark": mark})),
         ["quit"] => ask(&home, &json!({"op": "quit"})),
         ["help" | "-h" | "--help"] => {
             println!("{USAGE}");

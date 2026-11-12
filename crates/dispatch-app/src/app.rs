@@ -271,6 +271,17 @@ fn handle(frame: &Entity<Frame>, req: Request, window: &mut Window, cx: &mut App
                 }
             }
         }
+        "type" => {
+            for ch in req.body["text"].as_str().unwrap_or("").chars() {
+                window.dispatch_keystroke(crate::frame::keystroke_of_char(ch), cx);
+            }
+            reply.send(ok(Value::Null)).ok();
+        }
+        "click" => {
+            let mark = req.body["mark"].as_str().unwrap_or("");
+            let answer = click(frame, mark, window, cx).map_or_else(err, ok);
+            reply.send(answer).ok();
+        }
         "tree" => {
             let name = req.body["mod"].as_str().unwrap_or("");
             let f = frame.read(cx);
@@ -306,6 +317,47 @@ fn handle(frame: &Entity<Frame>, req: Request, window: &mut Window, cx: &mut App
             reply.send(err(format!("no op `{other}`"))).ok();
         }
     }
+}
+
+/// Clicks the middle of the element a mod marked `mark`, as a pointer
+/// would: a press and a release there, through the window's own hit testing.
+/// The mark must be in a mounted mod's latest drawing, so a stale position
+/// is never clicked.
+fn click(
+    frame: &Entity<Frame>,
+    mark: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Result<Value, String> {
+    let f = frame.read(cx);
+    let drawn = f.mods.mounted.values().any(|m| {
+        m.view.as_ref().is_some_and(|v| {
+            v.read(cx)
+                .snapshot()
+                .is_some_and(|s| s.debug_tree().contains(&format!("{mark:?}")))
+        })
+    });
+    let bounds = f.shared.marks.borrow().get(mark).copied();
+    let (Some(bounds), true) = (bounds, drawn) else {
+        return Err(format!("no mod shows a mark `{mark}`"));
+    };
+    let at = bounds.center();
+    let down = gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+        button: gpui::MouseButton::Left,
+        position: at,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    let up = gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+        button: gpui::MouseButton::Left,
+        position: at,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+    });
+    window.dispatch_event(down, cx);
+    window.dispatch_event(up, cx);
+    Ok(json!({"mark": mark, "x": f32::from(at.x), "y": f32::from(at.y)}))
 }
 
 /// Loads a mod into a hidden place, draws it once, and says whether either failed.

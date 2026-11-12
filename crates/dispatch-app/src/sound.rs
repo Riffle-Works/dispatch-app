@@ -1,5 +1,6 @@
-//! A sound when a session starts waiting on the person. The app plays it
-//! because it can happen while no mod is watching (herdr's second question).
+//! A sound when something starts waiting on the person: a session blocks, or
+//! the Overseer flags something for them. The app plays it because it can
+//! happen while no mod is watching (herdr's second question).
 
 use std::path::PathBuf;
 
@@ -8,7 +9,8 @@ use model::Change;
 
 /// The sound to play for a change, if the person wants one.
 pub fn for_change(change: &Change, settings: &Settings) -> Option<PathBuf> {
-    if change.newly_blocked.is_empty() || !settings.sounds.on {
+    let waits = !change.newly_blocked.is_empty() || !change.newly_flagged.is_empty();
+    if !waits || !settings.sounds.on {
         return None;
     }
     let name = settings.sounds.blocked.as_deref()?;
@@ -66,5 +68,17 @@ mod tests {
             None
         );
         assert_eq!(for_change(&Change::default(), &settings(&json!({}))), None);
+    }
+
+    #[test]
+    fn a_flag_from_the_overseer_plays_the_same_sound() {
+        let flagged = Change {
+            newly_flagged: vec![json!({"item": "g-1", "todo": "Approve a tool"})],
+            ..Change::default()
+        };
+        assert_eq!(
+            for_change(&flagged, &settings(&json!({}))),
+            Some(PathBuf::from("/System/Library/Sounds/Glass.aiff"))
+        );
     }
 }

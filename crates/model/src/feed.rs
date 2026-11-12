@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use core_client::{Client, CorePaths, Notification};
 use serde_json::{Value, json};
@@ -55,6 +55,8 @@ pub enum FeedMsg {
         kind: String,
         params: Value,
     },
+    /// The Overseer, read whole (`overseer::read`): replace the model's.
+    Overseer(Value),
 }
 
 /// What the app can ask of a running feed.
@@ -64,6 +66,7 @@ pub struct FeedHandle {
     client: Arc<Mutex<Option<Arc<Client>>>>,
     resubscribe: Arc<AtomicBool>,
     look_now: Arc<AtomicBool>,
+    reread_overseer: Arc<AtomicBool>,
 }
 
 impl FeedHandle {
@@ -77,6 +80,12 @@ impl FeedHandle {
         self.resubscribe.store(true, Ordering::SeqCst);
     }
 
+    /// Reads the Overseer again soon, as after answering something that
+    /// waited: not every answer sends an event.
+    pub fn reread_overseer(&self) {
+        self.reread_overseer.store(true, Ordering::SeqCst);
+    }
+
     /// Looks for a core now instead of at the next retry.
     pub fn look_now(&self) {
         self.look_now.store(true, Ordering::SeqCst);
@@ -85,6 +94,10 @@ impl FeedHandle {
 
 /// How often the feed looks again for a core that is missing or down.
 const RETRY: Duration = Duration::from_secs(2);
+
+/// While events keep coming, the Overseer is read again at most this often;
+/// otherwise as soon as they pause.
+const REREAD_EVERY: Duration = Duration::from_millis(500);
 
 /// Starts following. `send` returns false once nobody listens, which ends the thread.
 pub fn follow(
@@ -196,7 +209,8 @@ enum Ended {
 }
 
 /// Subscribes and forwards until the connection closes, the app asks for a
-/// fresh snapshot, or nobody listens.
+/// fresh snapshot, or nobody listens. The Overseer is read after the
+/// snapshot and again after events that may change it.
 fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) -> Ended {
     let Some(notes) = client.take_notifications() else {
         return Ended::Closed("the connection has no notification stream".into());
@@ -208,12 +222,26 @@ fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) 
     if !send(FeedMsg::Snapshot(snapshot)) {
         return Ended::Listener;
     }
+    let mut stale = true;
+    let mut quiet = true;
+    let mut read_at = Instant::now();
     loop {
         if handle.resubscribe.swap(false, Ordering::SeqCst) {
             return Ended::Resubscribe;
         }
-        match notes.recv_timeout(Duration::from_millis(250)) {
+        stale |= handle.reread_overseer.swap(false, Ordering::SeqCst);
+        if stale && (quiet || read_at.elapsed() >= REREAD_EVERY) {
+            let read = crate::overseer::read(|m| client.call(m, &json!({})).ok());
+            if !send(FeedMsg::Overseer(read)) {
+                return Ended::Listener;
+            }
+            (stale, read_at) = (false, Instant::now());
+        }
+        let wait = Duration::from_millis(if stale { 50 } else { 250 });
+        match notes.recv_timeout(wait) {
             Ok(Notification::Event { seq, kind, params }) => {
+                quiet = false;
+                stale |= crate::overseer::rereads_after(&kind);
                 let reset = kind == "board.reset";
                 if !send(FeedMsg::Event { seq, kind, params }) {
                     return Ended::Listener;
@@ -223,7 +251,8 @@ fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) 
                 }
             }
             Ok(Notification::Missed { .. }) => return Ended::Resubscribe,
-            Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => quiet = true,
+            Ok(_) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 return Ended::Closed("the core closed the connection".into());
             }

@@ -139,7 +139,7 @@ fn catch_up(mirror: &mut Mirror, rx: &mpsc::Receiver<FeedMsg>, seq: u64) {
                     .apply(seq, &kind, &params)
                     .expect("no gap in the events");
             }
-            Ok(FeedMsg::State(_)) | Err(_) => {}
+            Ok(FeedMsg::State(_) | FeedMsg::Overseer(_)) | Err(_) => {}
         }
     }
 }

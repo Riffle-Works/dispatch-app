@@ -40,6 +40,25 @@ export interface Terminal { id: string; name: string | null; argv: string[]; cwd
 export interface Task { project: string; id: string; fields: Obj; revs: { [field: string]: number }; records: Obj[]; pending: boolean }
 /** A run of an agent on a task. */
 export interface Run { id: string; project: string; task: string; agent: string; state: string; costUsd: number; turns: number; [key: string]: Json }
+/** A line of the Overseer conversation. `role` is `user` (the person), `assistant`
+ * (the Overseer), `report` (a flag: something the core reported, in fixed words)
+ * or `notice` (what came of an action or answer); tolerate others. */
+export interface OverseerLine { n: number; role: string; text: string; delivered: boolean; atMs: number; [key: string]: Json }
+/** Something waiting on the person. `kind` is gate, question, review, failed or
+ * departure; `todo` says what to do; each of `choices` answers it with
+ * `overseer.answer {item, choice}` (a question's `reply` takes a `body`). */
+export interface NeedsYou {
+  item: string; kind: string; project: string | null; task: string | null; run: string | null;
+  gateType: string | null; todo: string; choices: string[]; method: string; atMs: number; [key: string]: Json;
+}
+/** The Overseer as its person sees it. `conversation` is the open one (the latest
+ * not ended; `state` idle, thinking or ended) or null; `items` is what waits on
+ * the person; `willing` whether the Overseer is on; `leads` who leads each
+ * project (`lead.core` is a machine id; `machine` is this core's). */
+export interface Overseer {
+  conversation: Obj | null; lines: OverseerLine[]; items: NeedsYou[];
+  willing: boolean | null; leads: Obj[]; machine: string | null;
+}
 /** Where the app stands with its core: state is looking, starting, connected, missing or down. */
 export interface Core { state: string; seq: number; [key: string]: Json }
 /** Colours by role (tokens), each tone's colours, and the tone of every status word. */
@@ -68,6 +87,8 @@ export function claims(): Obj[];
 export function list(name: "docs" | "channels" | "memory"): Obj[];
 /** The latest events, oldest first, whatever their type. */
 export function recent(): Obj[];
+/** The Overseer: its open conversation, what waits on the person, who leads. */
+export function overseer(): Overseer;
 /** Where the app stands with its core. */
 export function core(): Core;
 /** What a mod was asked to show, by `panel.show` or a command such as `task.open`. */
@@ -86,6 +107,9 @@ export function call(method: string, params?: Obj): Promise<Json>;
 /** A terminal the core holds, attached and typed into. `terminal` is its id;
  * null shows nothing. The element fills its place. */
 export const Terminal: { new: (id: string, props: { terminal: string | null }) => import("gpui-kit").NativeElement };
+/** Marks the element it is placed in (filling it, drawing nothing) so that
+ * `dispatch-app click <id>` clicks the middle of that element, as a person would. */
+export const Mark: { new: (id: string, props?: Obj) => import("gpui-kit").NativeElement };
 "#;
 
 /// The JSON mods read, rebuilt by the window whenever something they may read changes.
@@ -93,6 +117,7 @@ export const Terminal: { new: (id: string, props: { terminal: string | null }) =
 pub struct Published {
     pub lists: Map<String, Value>,
     pub recent: Vec<Value>,
+    pub overseer: Value,
     pub core: Value,
     pub args: Map<String, Value>,
     pub theme: Value,
@@ -120,6 +145,8 @@ pub struct Shared {
     /// The terminals mods have drawn, by the id the mod gave the element.
     pub terminals:
         RefCell<std::collections::BTreeMap<String, gpui::Entity<crate::terminal::TerminalView>>>,
+    /// Where each `Mark` was last drawn, in window coordinates, for `dispatch-app click`.
+    pub marks: RefCell<std::collections::BTreeMap<String, gpui::Bounds<gpui::Pixels>>>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -282,6 +309,10 @@ fn app_reads(m: HostModule, shared: &Rc<Shared>) -> HostModule {
         ))
     });
     let s = shared.clone();
+    let m = m.function("overseer", move |_| {
+        Ok(to_host(&s.published.borrow().overseer))
+    });
+    let s = shared.clone();
     let m = m.function("core", move |_| Ok(to_host(&s.published.borrow().core)));
     let s = shared.clone();
     let m = m.function("args", move |a| {
@@ -352,17 +383,51 @@ fn writes(m: HostModule, shared: &Rc<Shared>) -> HostModule {
         view.update(cx, |v, cx| v.show(terminal, cx));
         gpui::div().size_full().child(view).into_any_element()
     });
+    let m = mark(m, shared);
     let s = shared.clone();
     m.async_function("call", move |a| {
         let method = a.string(0)?.to_owned();
         let params = a.get(1).map_or_else(|| json!({}), from_host);
-        let client = s.feed.borrow().as_ref().and_then(FeedHandle::client);
+        let feed = s.feed.borrow().clone();
+        let client = feed.as_ref().and_then(FeedHandle::client);
         Ok(async move {
             let client = client.ok_or_else(|| HostError::new("no core is connected"))?;
-            client
+            let answer = client
                 .call(&method, &params)
                 .map(|v| to_host(&v))
-                .map_err(|e| HostError::new(e.to_string()))
+                .map_err(|e| HostError::new(e.to_string()));
+            if method.starts_with("overseer.")
+                && let Some(feed) = feed
+            {
+                feed.reread_overseer();
+            }
+            answer
         })
+    })
+}
+
+/// `Mark`: fills the element it is placed in, draws nothing, and records
+/// where that element is each time it is drawn, so `dispatch-app click`
+/// reaches a mod's button the way a pointer does.
+fn mark(m: HostModule, shared: &Rc<Shared>) -> HostModule {
+    let s = shared.clone();
+    m.component("Mark", move |args, _window, _cx| {
+        let id = args.id().to_owned();
+        let s = s.clone();
+        gpui::div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .child(
+                gpui::canvas(
+                    move |bounds, _, _| {
+                        s.marks.borrow_mut().insert(id.clone(), bounds);
+                    },
+                    |_, (), _, _| {},
+                )
+                .size_full(),
+            )
+            .into_any_element()
     })
 }

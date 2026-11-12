@@ -84,16 +84,20 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `message.unread` | `session?`: string | Count unread mail, and say who it is from. |
 | `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: merge its branch onto the default branch. |
 | `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands. |
-| `overseer.act` | `kind`: string, `project`: string, `task`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `why?`: string | Ask to requeue, reassign or split a task, or start a run on it. |
+| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `why?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
-| `overseer.attention` |  | What needs a person: open gates and tasks in review. |
+| `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure. |
+| `overseer.attention` |  | What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. |
 | `overseer.cap` | `usd?`: number | Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. |
 | `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
 | `overseer.collisions` |  | Open tasks that declare paths a claim already writes. |
 | `overseer.conversation` | `conversation?`: string | A conversation with the Overseer, line by line. |
 | `overseer.conversations` |  | Every conversation with the Overseer, oldest first. |
 | `overseer.cost` |  | What the Overseer has spent, per conversation and in all, and its cap. |
+| `overseer.createPlan` | `project`: string, `milestone?`: object, `tasks`: array, `dispatch?`: object, `why?`: string | Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them. |
+| `overseer.createTask` | `project`: string, `title`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `writes?`: array, `dispatch?`: object, `why?`: string | Create a task, ready to work, and optionally dispatch a run on it. |
 | `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
+| `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `why?`: string | Dispatch a run on a task that exists. |
 | `overseer.end` | `conversation?`: string | End a conversation. A turn running now is stopped, and the grants made in the conversation end with it. |
 | `overseer.finish` | `ok`: boolean, `error?`: string | Say the Overseer's turn is over. |
 | `overseer.grant` | `kind`: string, `minutes`: integer, `conversation?`: string | Let the Overseer take one kind of action without asking, for a while. |

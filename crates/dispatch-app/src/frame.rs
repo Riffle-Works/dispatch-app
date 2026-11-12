@@ -307,13 +307,24 @@ impl Frame {
                 }
             }
             FeedMsg::Snapshot(s) => {
+                // The Overseer is not in the snapshot; it is read beside it.
+                let overseer = std::mem::take(&mut self.mirror.overseer);
                 self.mirror = Mirror::from_snapshot(&s);
+                self.mirror.overseer = overseer;
                 change.lists.extend(model::mirror::LISTS.iter().copied());
+            }
+            FeedMsg::Overseer(read) => {
+                self.mirror.overseer.replace(&read);
+                change.lists.insert(model::mirror::OVERSEER);
             }
             FeedMsg::Event { seq, kind, params } => match self.mirror.apply(seq, &kind, &params) {
                 Ok(c) => change.merge(c),
                 Err(_) => self.feed.resubscribe(),
             },
+        }
+        for item in &change.newly_flagged {
+            let todo = item["todo"].as_str().map(str::to_owned);
+            self.toast("Needs you", todo, "warning");
         }
         change
     }
@@ -326,6 +337,7 @@ impl Frame {
         *self.shared.published.borrow_mut() = Published {
             lists: self.mirror.lists.clone(),
             recent: self.mirror.recent.iter().cloned().collect(),
+            overseer: self.mirror.overseer.to_json(),
             core,
             args: self.args.clone(),
             theme,
@@ -359,6 +371,8 @@ impl Frame {
                     cx.notify();
                     return;
                 };
+                // Not every answer sends an event; the Overseer is read again after any.
+                let feed = method.starts_with("overseer.").then(|| self.feed.clone());
                 cx.spawn(async move |this, cx| {
                     let result = cx
                         .background_executor()
@@ -368,6 +382,9 @@ impl Frame {
                                 .map_err(|e| (method, e.to_string()))
                         })
                         .await;
+                    if let Some(feed) = feed {
+                        feed.reread_overseer();
+                    }
                     if let Err((method, e)) = result {
                         this.update(cx, |f, cx| {
                             f.toast(&format!("`{method}` failed"), Some(e), "error");
@@ -898,6 +915,22 @@ pub fn keystroke_of(stroke: &Stroke) -> gpui::Keystroke {
         modifiers,
         key: key.to_owned(),
         key_char,
+    }
+}
+
+/// One character as the key that types it, for `dispatch-app type`.
+pub fn keystroke_of_char(ch: char) -> gpui::Keystroke {
+    let key = match ch {
+        ' ' => "space".to_owned(),
+        c => c.to_lowercase().to_string(),
+    };
+    gpui::Keystroke {
+        modifiers: gpui::Modifiers {
+            shift: ch.is_uppercase(),
+            ..gpui::Modifiers::default()
+        },
+        key,
+        key_char: Some(ch.to_string()),
     }
 }
 

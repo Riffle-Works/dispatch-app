@@ -10,6 +10,8 @@ use std::collections::{BTreeSet, VecDeque};
 
 use serde_json::{Map, Value};
 
+use crate::overseer::Overseer;
+
 /// The snapshot's lists, in the order the core sends them.
 pub const LISTS: &[&str] = &[
     "projects",
@@ -22,6 +24,9 @@ pub const LISTS: &[&str] = &[
     "docs",
     "memory",
 ];
+
+/// The name a change to the Overseer goes by in `Change::lists`.
+pub const OVERSEER: &str = "overseer";
 
 /// How many recent events the model keeps for mods that react to them.
 const RECENT: usize = 200;
@@ -64,6 +69,12 @@ pub enum Op {
     ProjectRemoved,
     /// `sync.role`: remember the project's syncer (not part of the snapshot's lists).
     SyncRole,
+    /// `overseer.changed`: the conversation shown may change. See `overseer`.
+    OverseerChanged,
+    /// `overseer.line`: a line of the shown conversation.
+    OverseerLine,
+    /// `overseer.flagged`: something new waits on the person.
+    OverseerFlagged,
     /// The snapshot does not change; mods may still react to the event.
     Nothing,
 }
@@ -153,11 +164,15 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         event: "overseer.changed",
-        op: Op::Nothing,
+        op: Op::OverseerChanged,
+    },
+    Rule {
+        event: "overseer.flagged",
+        op: Op::OverseerFlagged,
     },
     Rule {
         event: "overseer.line",
-        op: Op::Nothing,
+        op: Op::OverseerLine,
     },
     Rule {
         event: "overseer.reported",
@@ -303,18 +318,24 @@ pub struct Change {
     pub lists: BTreeSet<&'static str>,
     /// Sessions that were not blocked before this event and are now.
     pub newly_blocked: Vec<String>,
+    /// What the Overseer flagged for the person with this event, new to them.
+    pub newly_flagged: Vec<Value>,
     /// The core asked for a fresh snapshot (`board.reset`).
     pub resnapshot: bool,
 }
 
 impl Change {
     pub fn is_empty(&self) -> bool {
-        self.lists.is_empty() && self.newly_blocked.is_empty() && !self.resnapshot
+        self.lists.is_empty()
+            && self.newly_blocked.is_empty()
+            && self.newly_flagged.is_empty()
+            && !self.resnapshot
     }
 
     pub fn merge(&mut self, other: Change) {
         self.lists.extend(other.lists);
         self.newly_blocked.extend(other.newly_blocked);
+        self.newly_flagged.extend(other.newly_flagged);
         self.resnapshot |= other.resnapshot;
     }
 }
@@ -332,6 +353,9 @@ pub struct Mirror {
     pub recent: VecDeque<Value>,
     /// Events of types this build does not know: counted, never fatal.
     pub unknown: u64,
+    /// The Overseer's conversation and what waits on the person; not in the
+    /// snapshot (see `overseer`).
+    pub overseer: Overseer,
 }
 
 impl Mirror {
@@ -459,6 +483,20 @@ impl Mirror {
                 if let Some(p) = event["project"].as_str() {
                     self.syncers.insert(p.to_owned(), event["syncer"].clone());
                 }
+            }
+            Op::OverseerChanged => {
+                if self.overseer.changed(event) {
+                    change.lists.insert(OVERSEER);
+                }
+            }
+            Op::OverseerLine => {
+                if self.overseer.line(event) {
+                    change.lists.insert(OVERSEER);
+                }
+            }
+            Op::OverseerFlagged => {
+                change.lists.insert(OVERSEER);
+                change.newly_flagged.extend(self.overseer.flagged(event));
             }
             Op::Nothing => {}
         }
