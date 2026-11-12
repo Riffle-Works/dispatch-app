@@ -7,14 +7,14 @@
 // run's changes, file by file. It follows the run live and stays at the end
 // unless you scroll up. "Show the raw terminal" opens the agent's terminal.
 // The box at the bottom talks to the run's agent (`run.message`); your
-// lines show in the log as "You", marked sent or read.
+// lines show in the log as "You", marked sending until the agent has them.
 
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { runs, task, overseer, runLog, core, args, theme, settings, px, run, call, Mark } from "dispatch";
 
-// States after which the run takes no more messages.
-const ENDED = ["landed", "merged", "failed", "stopped", "canceled", "dropped"];
+// States after which the run takes no more messages (the core refuses them).
+const ENDED = ["landed", "merged", "failed", "stopped", "needs-person", "needsPerson", "canceled", "dropped"];
 
 // States in which the agent is still at it.
 const LIVE = ["starting", "working", "reviewing", "fixing", "verifying", "queued", "merging"];
@@ -30,7 +30,6 @@ export default class RunView extends View {
     this.cx = cx;
     this.open = new Set(); // keys of steps and files shown opened
     this.diffs = {}; // run id → {state: "reading" | "none" | "ready" | "error", files, error}
-    this.canMessage = null; // whether the core has `run.message`, once asked
     this.focused = false;
     this.sendError = null;
     this.msg = InputState.new({ placeholder: "Message the agent" });
@@ -43,7 +42,6 @@ export default class RunView extends View {
       this.focused = false;
       cx.notify();
     });
-    this.probeMessage();
     this.replyTo = null;
     this.reply = InputState.new({ placeholder: "Your answer, then Enter" });
     this.reply.on("submit", (_, cx) => {
@@ -56,36 +54,18 @@ export default class RunView extends View {
     });
   }
 
-  // Reads the run's diff once it has one to show. A core without `run.diff`
-  // answers that it has no such method; the section then says so, and lights
-  // up by itself once the core has it.
+  // Reads the run's diff (`run.diff`), again whenever the run's state moves.
   readDiff(id, state) {
     const key = `${id}:${state}`;
     const had = this.diffs[id];
     if (had && had.key === key) return;
-    this.diffs[id] = { key, state: had?.files ? "ready" : "reading", files: had?.files ?? [] };
+    this.diffs[id] = { key, state: had?.files ? "ready" : "reading", files: had?.files ?? [], truncated: had?.truncated };
     this.cx.spawn(async (cx) => {
       try {
         const answer = await call("run.diff", { run: id });
-        this.diffs[id] = { key, state: "ready", files: answer.files ?? [] };
+        this.diffs[id] = { key, state: "ready", files: answer.files ?? [], truncated: !!answer.truncated };
       } catch (e) {
-        const missing = /no method/i.test(String(e));
-        this.diffs[id] = { key, state: missing ? "none" : "error", files: [], error: String(e) };
-      }
-      cx.notify();
-    });
-  }
-
-  // Asks once whether the core takes `run.message`: with no arguments a core
-  // that has it refuses them, and one that does not says it has no such
-  // method. The box shows only for the first.
-  probeMessage() {
-    this.cx.spawn(async (cx) => {
-      try {
-        await call("run.message", {});
-        this.canMessage = true;
-      } catch (e) {
-        this.canMessage = !/no method/i.test(String(e));
+        this.diffs[id] = { key, state: "error", files: [], error: String(e) };
       }
       cx.notify();
     });
@@ -247,12 +227,10 @@ export default class RunView extends View {
           .h(px(28))
           .gap(px(12))
           .items_center()
-          .child(div().flex_1().text_color(tok.muted).child("This run has ended."))
+          .child(div().flex_1().text_color(tok.muted).child("This run has ended. Start a new run on the same task to keep going."))
           .child(this.button("run-again", "Start a new run", true, (_, cx) => this.again(r, cx))),
       );
-    } else if (this.canMessage === false) {
-      foot.child(quiet("Messages to the agent arrive here when the core provides run.message."));
-    } else if (this.canMessage === true) {
+    } else {
       foot.child(quiet("Enter sends to this run's agent"));
       foot.child(
         div()
@@ -267,8 +245,6 @@ export default class RunView extends View {
           .child(Input.new(this.msg))
           .child(Mark.new("run-box")),
       );
-    } else {
-      return div();
     }
     if (this.sendError) foot.child(div().text_size(px(t.text.small)).text_color(t.tones.failure.ink).child(this.sendError));
     return foot;
@@ -289,7 +265,14 @@ export default class RunView extends View {
       // The agent's closing words repeat what it said; shown once, as words.
       if (e.kind === "result" && log.some((y) => y.kind === "assistant" && y.phase === e.phase && y.n < e.n)) continue;
       if (e.kind === "person") {
-        out.push({ key: `you-${e.n}`, kind: "you", text: e.text, entry: e });
+        // `sending <id>: <text>`, then `delivered <id>` once the agent has it.
+        const sending = /^sending (\S+): ([\s\S]*)$/.exec(e.text);
+        if (sending) {
+          const delivered = log.some((y) => y.kind === "person" && y.text === `delivered ${sending[1]}`);
+          out.push({ key: `you-${e.n}-${delivered}`, kind: "you", text: sending[2], entry: e, mark: delivered ? "delivered" : "sending" });
+        } else if (!/^delivered \S+$/.test(e.text)) {
+          out.push({ key: `you-${e.n}`, kind: "you", text: e.text, entry: e, mark: "sent" });
+        }
       } else if (e.kind === "assistant") {
         out.push({ key: `say-${e.n}`, kind: "say", text: e.text, at: e.atMs });
       } else if (e.kind === "tool") {
@@ -344,7 +327,7 @@ export default class RunView extends View {
         return pad(v_flex().py(px(6)).max_w(px(MEASURE)).gap(px(8)).children(prose(x.text, t)));
       case "you": {
         const e = x.entry;
-        const mark = e.delivery ?? (e.read ? "read" : "sent");
+        const mark = x.mark;
         return pad(
           v_flex()
             .mt(px(6))
@@ -427,8 +410,8 @@ export default class RunView extends View {
       case "diffHead": {
         const d = x.diff;
         const files = d?.files ?? [];
-        const added = files.reduce((n, f) => n + (f.added ?? 0), 0);
-        const removed = files.reduce((n, f) => n + (f.removed ?? 0), 0);
+        const added = files.reduce((n, f) => n + (f.additions ?? 0), 0);
+        const removed = files.reduce((n, f) => n + (f.deletions ?? 0), 0);
         const head = h_flex()
           .mt(px(16))
           .pb(px(4))
@@ -444,13 +427,13 @@ export default class RunView extends View {
         }
         const said = !d || d.state === "reading"
           ? "Reading the changes…"
-          : d.state === "none"
-            ? "Diff appears when the core provides run.diff."
-            : d.state === "error"
-              ? `The changes could not be read: ${d.error}`
-              : files.length
-                ? null
-                : "This run changed no files.";
+          : d.state === "error"
+            ? `The changes could not be read: ${d.error}`
+            : !files.length
+              ? "This run changed no files."
+              : d.truncated
+                ? "The diff is long; only its start is shown."
+                : null;
         return v_flex()
           .px(px(16))
           .pb(px(8))
@@ -466,10 +449,11 @@ export default class RunView extends View {
           .cursor_pointer()
           .child(div().w(px(12)).flex_none().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(x.isOpen ? "–" : "+"))
           .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(px(size.small)).child(f.path))
-          .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(t.tones.done.ink).child(`+${f.added ?? 0}`))
-          .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(t.tones.failure.ink).child(`−${f.removed ?? 0}`));
+          .children(f.status && f.status !== "modified" ? [div().flex_none().text_size(px(size.small)).text_color(tok.muted).child(f.oldPath ? `${f.status} from ${f.oldPath}` : f.status)] : [])
+          .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(t.tones.done.ink).child(`+${f.additions ?? 0}`))
+          .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(t.tones.failure.ink).child(`−${f.deletions ?? 0}`));
         const file = v_flex().px(px(16)).border_b_1().border_color(tok.hairline).hover((el) => el.bg(tok.raised)).child(line.relative().child(Mark.new(`run-${x.opens}`)));
-        if (x.isOpen) file.child(patch(f.patch ?? "", t));
+        if (x.isOpen) file.child(f.binary ? div().mb(px(8)).ml(px(20)).text_size(px(size.small)).text_color(tok.muted).child("A binary file; no lines to show.") : hunks(f.hunks ?? [], t));
         return file;
       }
       default:
@@ -657,22 +641,24 @@ function prose(text, t) {
   return out;
 }
 
-// A file's unified diff, a line each, added and removed lines in their tones.
-function patch(text, t) {
+// A file's hunks: each header, then its lines, added and removed lines in
+// their tones.
+function hunks(list, t) {
   const tok = t.tokens;
   const box = v_flex().mb(px(8)).ml(px(20)).py(px(4)).rounded(px(t.radius.control)).bg(tok.base).border_1().border_color(tok.hairline).font_family(t.fonts.mono).text_size(px(t.text.small)).overflow_hidden();
-  for (const line of String(text).split("\n")) {
-    if (/^(diff |index |--- |\+\+\+ )/.test(line)) continue;
-    const add = line.startsWith("+");
-    const del = line.startsWith("-");
-    const hunk = line.startsWith("@@");
-    box.child(
-      div()
-        .px(px(8))
-        .bg(add ? t.tones.done.soft : del ? t.tones.failure.soft : tok.base)
-        .text_color(add ? t.tones.done.ink : del ? t.tones.failure.ink : hunk ? tok.muted : tok.textSoft)
-        .child(line || " "),
-    );
+  for (const h of list) {
+    box.child(div().px(px(8)).pt(px(4)).text_color(tok.muted).child(h.header ?? ""));
+    for (const line of h.lines ?? []) {
+      const add = line.kind === "add";
+      const del = line.kind === "remove";
+      box.child(
+        div()
+          .px(px(8))
+          .bg(add ? t.tones.done.soft : del ? t.tones.failure.soft : tok.base)
+          .text_color(add ? t.tones.done.ink : del ? t.tones.failure.ink : tok.textSoft)
+          .child(`${add ? "+" : del ? "−" : " "} ${line.text ?? ""}`),
+      );
+    }
   }
   return box;
 }
