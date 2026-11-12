@@ -1,0 +1,19 @@
+# Question 2, the other half: the same sessions mod on a thin layer of our own
+# (rquickjs + a JSON element tree) instead of gpui-shell. Compare size and cost.
+[package]
+name = "thin-mods"
+version = "0.0.0"
+edition = "2024"
+license = "FSL-1.1-ALv2"
+publish = false
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.12" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit", "runtime_shaders"] }
+rquickjs = "=0.14.0"
+serde_json = "1"
+
+[profile.release]
+strip = true
+
+[workspace]
