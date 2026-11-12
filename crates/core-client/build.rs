@@ -200,13 +200,15 @@ impl Gen {
             n += 1;
         }
         self.shapes.insert(shape, unique.clone());
+        // Default, like the params structs, which may hold an object as a
+        // required param.
         let mut body = String::new();
         if let Some(d) = s["description"].as_str() {
             comment(&mut body, "", d);
         }
         writeln!(
             body,
-            "#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]\npub struct {unique} {{"
+            "#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]\npub struct {unique} {{"
         )
         .unwrap();
         for ((k, ty), v) in fields.iter().zip(props.values()) {

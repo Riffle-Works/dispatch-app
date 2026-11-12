@@ -85,7 +85,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `message.unread` | `session?`: string | Count unread mail, and say who it is from. |
 | `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: merge its branch onto the default branch. |
 | `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands. |
-| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `why?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
+| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure. |
 | `overseer.attention` |  | What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. |
@@ -99,6 +99,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.createTask` | `project`: string, `title`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `writes?`: array, `dispatch?`: object, `why?`: string | Create a task, ready to work, and optionally dispatch a run on it. |
 | `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
 | `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `why?`: string | Dispatch a run on a task that exists. |
+| `overseer.editTask` | `project`: string, `task`: string, `edit`: object, `why?`: string | Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee. |
 | `overseer.end` | `conversation?`: string | End a conversation. A turn running now is stopped, and the grants made in the conversation end with it. |
 | `overseer.files` | `project`: string, `under?`: string | The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read. |
 | `overseer.finish` | `ok`: boolean, `error?`: string | Say the Overseer's turn is over. |
@@ -107,12 +108,14 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.hello` |  | What a turn's host starts: the agent, what to say, and what is left of the cap. |
 | `overseer.lead` | `project`: string, `core?`: string, `previous?`: string | Name the core whose Overseer acts for everyone on a project. |
 | `overseer.leads` |  | Who leads each project, and whom a server last named for its team. |
+| `overseer.messageRun` | `project`: string, `run`: string, `body`: string, `why?`: string | Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer. |
 | `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object | Open a conversation with this machine's Overseer. |
 | `overseer.projects` |  | This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. |
 | `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer | Report what the Overseer's agent said and spent. |
 | `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
 | `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
 | `overseer.say` | `text`: string, `conversation?`: string | Say something to the Overseer. A turn starts at once, or after the one running now. |
+| `overseer.sendAsPerson` | `project`: string, `to`: array, `body`: string, `why?`: string | Send mail or a channel message as its person. |
 | `overseer.status` |  | Whether this core's Overseer is on and willing to lead. |
 | `overseer.stuck` |  | Claimed work whose holder stalled, ended or is blocked. |
 | `overseer.willing` | `willing`: boolean | Say whether this core's Overseer is on and may lead. A core that is not willing is never named. |
@@ -129,12 +132,15 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `project.remove` | `project`: string | Unregister a project. Its folder is left untouched. |
 | `project.share` | `project`: string, `team`: string | Share a project into a team: its board moves, sealed, to the team's home. |
 | `run.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the run's agent wants to make. |
+| `run.diff` | `run`: string | A run's changes against its base: each file with its status, counts and hunks. |
 | `run.finish` | `ok`: boolean, `result?`: string, `error?`: string | Say the run's current agent phase is over. |
 | `run.get` | `run`: string | Show one run. |
+| `run.heard` |  | What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered. |
 | `run.hello` |  | What a run's host starts: its phase, agent, prompt and caps. |
 | `run.list` | `all?`: boolean | List runs: live ones unless --all. |
 | `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
 | `run.merge` | `run`: string | Merge a reviewed, verified run: it joins the merge queue and lands. |
+| `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
 | `run.record` | `kind`: string, `entry`: any | Record verification evidence on the run's task. |
 | `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer | Report a run's log entries and what its agent has used. |
 | `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object | Dispatch a task: start its agent in a worktree, in a held terminal. |
