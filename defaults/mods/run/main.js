@@ -274,7 +274,10 @@ export default class RunView extends View {
           out.push({ key: `you-${e.n}`, kind: "you", text: e.text, entry: e, mark: "sent" });
         }
       } else if (e.kind === "assistant") {
-        out.push({ key: `say-${e.n}`, kind: "say", text: e.text, at: e.atMs });
+        // A reviewer's findings come as JSON for the runner, which says them
+        // in its own note; the person reads the words around them.
+        const text = e.phase === "review" ? e.text.replace(/```(?:json)?\s*\{\s*"findings"[\s\S]*?```/g, "").trim() : e.text;
+        if (text && !(e.phase === "review" && /^\{\s*"findings"/.test(text))) out.push({ key: `say-${e.n}`, kind: "say", text, at: e.atMs });
       } else if (e.kind === "tool") {
         const next = log[i + 1];
         const failed = next && next.kind === "error" ? next : null;
@@ -469,7 +472,8 @@ export default class RunView extends View {
   flag(it, t) {
     const tok = t.tokens;
     const what = needs(it).says;
-    const label = it.gateType === "tool-approval" ? "Tool approval" : it.kind === "question" ? "Question" : "Needs you";
+    const label =
+      it.gateType === "tool-approval" ? "Tool approval" : { question: "Question", review: "Ready to merge", failed: "Run failed" }[it.kind] ?? "Needs you";
     const buttons = h_flex().gap(px(8)).flex_wrap();
     it.choices.forEach((choice, i) =>
       buttons.child(

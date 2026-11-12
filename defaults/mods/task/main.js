@@ -217,11 +217,11 @@ export default class TaskPage extends View {
       div()
         .mt(px(8))
         .px(px(12))
-        .py(px(6))
-        .rounded(px(t.radius.control))
+        .py(px(8))
+        .rounded(px(8))
         .border_1()
-        .border_color(this.focused ? tok.focus : tok.control)
-        .bg(tok.base)
+        .border_color(this.focused ? tok.focus : tok.hairlineStrong)
+        .bg(tok.raised)
         .child(Input.new(this.comment)),
     );
 
