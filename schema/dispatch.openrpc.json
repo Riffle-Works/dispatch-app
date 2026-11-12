@@ -11820,7 +11820,7 @@
                   "atMs"
                 ]
               },
-              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions (the Overseer's own left out), runs\nready to merge, runs that failed, teammates' departures.\n`overseer.answer` takes each `item`."
+              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls included; its queued actions are in\n`overseer.actions`), runs ready to merge, runs that failed,\nteammates' departures.\n`overseer.answer` takes each `item`."
             }
           },
           "required": [
@@ -13170,6 +13170,62 @@
       }
     },
     {
+      "name": "overseer.files",
+      "summary": "The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.",
+      "description": "The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project, by name or id."
+          }
+        },
+        {
+          "name": "under",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only files under this folder, relative to the project's: letters,\ndigits, `._-/`, never `..`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "description": "The project's folder; each file is relative to it."
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "truncated": {
+              "type": "boolean",
+              "description": "Whether more files matched than are listed."
+            }
+          },
+          "required": [
+            "folder",
+            "files",
+            "truncated"
+          ],
+          "title": "Tracked"
+        }
+      }
+    },
+    {
       "name": "overseer.finish",
       "summary": "Say the Overseer's turn is over.",
       "description": "Say the Overseer's turn is over.\n\nCalled by the Overseer's own session.",
@@ -13935,6 +13991,88 @@
           ],
           "description": "A conversation with this machine's Overseer.",
           "title": "Conversation"
+        }
+      }
+    },
+    {
+      "name": "overseer.projects",
+      "summary": "This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.",
+      "description": "This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": {
+                "description": "One project on this core.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "What every tool's `project` takes, as does `id`.",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Its folder on this machine.",
+                    "type": "string"
+                  },
+                  "team": {
+                    "description": "The team it is shared with; none when it is this person's alone.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "lead": {
+                    "description": "The core whose Overseer acts for everyone on it, as its line says.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "core": {
+                        "type": "string"
+                      },
+                      "by": {
+                        "description": "Who named it (the server, or the project's home).",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "core",
+                      "by",
+                      "sinceMs"
+                    ]
+                  },
+                  "leadIsHere": {
+                    "description": "Whether that lead is this core.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "path",
+                  "leadIsHere"
+                ]
+              }
+            }
+          },
+          "required": [
+            "projects"
+          ],
+          "title": "KnownList"
         }
       }
     },
