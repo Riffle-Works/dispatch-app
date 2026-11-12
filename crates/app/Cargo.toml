@@ -13,6 +13,8 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features =
 futures = "0.3"
 serde_json = "1"
 anyhow = "1"
+# Terminal stub for question 5: a VT parser and grid plus a local pty.
+alacritty_terminal = "=0.26.0"
 # The JavaScript mod runtime. No default features: they pull in a web view
 # (wry), which the spec rules out. `quickjs` is the engine.
 gpui-shell = { version = "=0.9.1", default-features = false, features = ["quickjs"] }

@@ -9,6 +9,7 @@ mod frames;
 mod list_view;
 mod model;
 mod mods;
+mod terminal;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -25,6 +26,7 @@ use model::Model;
 
 struct Root {
     panel: AnyView,
+    terminal: Option<gpui::Entity<terminal::TerminalPane>>,
     frames: Rc<RefCell<Frames>>,
 }
 
@@ -36,7 +38,9 @@ impl Render for Root {
             .size_full()
             .bg(rgb(0x1b1d22))
             .text_color(rgb(0xd6d9df))
-            .child(self.panel.clone())
+            .flex()
+            .child(div().flex_1().min_w_0().h_full().overflow_hidden().child(self.panel.clone()))
+            .children(self.terminal.clone().map(|t| div().flex_1().min_w_0().h_full().overflow_hidden().child(t)))
             .child(canvas(|_, _, _| {}, move |_, _, _, _| frames.borrow_mut().end()).absolute().size_0())
     }
 }
@@ -88,7 +92,10 @@ fn main() {
                         _ => cx.new(|_| ListView { model: m.clone() }).into(),
                     };
                     println!("panel-mount-ms {} native={native}", t.elapsed().as_millis());
-                    cx.new(|_| Root { panel, frames: f })
+                    let terminal = std::env::var_os("SPIKE_NO_TERMINAL").is_none().then(|| {
+                        cx.new(|cx| terminal::TerminalPane::new(window, cx).expect("terminal"))
+                    });
+                    cx.new(|_| Root { panel, terminal, frames: f })
                 },
             )
             .expect("open window");
@@ -106,6 +113,45 @@ fn main() {
                             return;
                         }
                     }
+                })
+                .detach();
+            });
+        }
+        if std::env::var_os("SPIKE_TERM_SCRIPT").is_some() {
+            let _ = window.update(cx, |_, window, cx| {
+                cx.spawn_in(window, async move |root, cx| {
+                    let ex = cx.background_executor().clone();
+                    let wait = move |ms| ex.timer(Duration::from_millis(ms));
+                    wait(1500).await;
+                    let Ok(Some(t)) = root.update(cx, |root, _| root.terminal.clone()) else { return };
+                    // Through the window's key dispatch, as a person's keys would come.
+                    let _ = cx.update(|window, cx| {
+                        window.focus(&gpui::Focusable::focus_handle(t.read(cx), cx), cx);
+                        for k in "echo typed-through-keys".chars() {
+                            let key = if k == ' ' { "space".to_string() } else { k.to_string() };
+                            let stroke = gpui::Keystroke { modifiers: Default::default(), key, key_char: Some(k.to_string()) };
+                            window.dispatch_keystroke(stroke, cx);
+                        }
+                        let enter = gpui::Keystroke { modifiers: Default::default(), key: "enter".into(), key_char: None };
+                        window.dispatch_keystroke(enter, cx);
+                        t.read(cx).type_text("printf '\\033[31mred\\033[0m \\033[42;30mgreen-bg\\033[0m\\n'; stty size\r");
+                    });
+                    wait(1500).await;
+                    let _ = root.update_in(cx, |_, window, _| window.resize(gpui::size(px(1200.), px(700.))));
+                    wait(1000).await;
+                    let _ = root.update_in(cx, |root, _, cx| {
+                        if let Some(t) = &root.terminal {
+                            t.read(cx).type_text("stty size\r");
+                        }
+                    });
+                    wait(1000).await;
+                    let _ = root.update_in(cx, |root, _, cx| {
+                        if let Some(t) = &root.terminal {
+                            let t = t.read(cx);
+                            println!("terminal-grid {:?} redraws={}", t.grid_size(), t.redraws);
+                            println!("terminal-screen-begin\n{}\nterminal-screen-end", t.screen_text());
+                        }
+                    });
                 })
                 .detach();
             });

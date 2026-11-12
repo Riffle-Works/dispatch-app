@@ -39,7 +39,7 @@ export default class Sessions extends View {
             .child(div().w(60).text_color("#768390").child(s.agent))
             .child(div().w(70).child(s.status))
             .child(div().w(70).child(`$${s.costUsd.toFixed(3)}`))
-            .child(div().flex_1().overflow_hidden().text_color("#9da7b3").child(s.lastLine)),
+            .child(div().flex_1().min_w(0).truncate().text_color("#9da7b3").child(s.lastLine)),
         ),
       );
   }
