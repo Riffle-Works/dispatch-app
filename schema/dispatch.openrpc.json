@@ -4618,6 +4618,11 @@
                         "description": "The loop gave up; a person has the task.",
                         "type": "string",
                         "const": "needs-person"
+                      },
+                      {
+                        "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered.",
+                        "type": "string",
+                        "const": "waiting"
                       }
                     ]
                   },
@@ -4641,6 +4646,11 @@
                             "description": "The same agent, resumed, fixing findings (rounds 1 and up).",
                             "type": "string",
                             "const": "fix"
+                          },
+                          {
+                            "description": "The same agent, resumed with its person's answers to what it asked.",
+                            "type": "string",
+                            "const": "answer"
                           }
                         ]
                       },
@@ -4713,11 +4723,19 @@
                     }
                   },
                   "reason": {
-                    "description": "Why the run stopped, failed or went to a person.",
+                    "description": "Why the run stopped, failed, went to a person or is waiting.",
                     "type": [
                       "string",
                       "null"
                     ]
+                  },
+                  "asked": {
+                    "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
                   },
                   "approvedTools": {
                     "description": "Tools a person approved for the rest of the run.",
@@ -4870,6 +4888,19 @@
                               "do",
                               "why"
                             ]
+                          },
+                          {
+                            "description": "Resume the agent with its person's answers (the phase's prompt).",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "resume"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
                           }
                         ]
                       },
@@ -4896,6 +4927,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -4921,6 +4953,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -4946,6 +4979,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -13972,7 +14006,7 @@
             ],
             "format": "uint64",
             "minimum": 0,
-            "description": "How large the agent's context is."
+            "description": "How large the agent's context is: its latest model call's input."
           }
         }
       ],
@@ -15673,6 +15707,11 @@
                   "type": "string",
                   "const": "needs-person",
                   "description": "The loop gave up; a person has the task."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
                 }
               ],
               "description": "Where a run is."
@@ -15695,6 +15734,11 @@
                       "type": "string",
                       "const": "fix",
                       "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -15773,7 +15817,15 @@
                 "string",
                 "null"
               ],
-              "description": "Why the run stopped, failed or went to a person."
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
             },
             "approvedTools": {
               "type": "array",
@@ -15924,6 +15976,19 @@
                         "why"
                       ],
                       "description": "Hand the task to a person, saying why."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers (the phase's prompt)."
                     }
                   ],
                   "description": "What the pipeline does next."
@@ -15952,7 +16017,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -15977,7 +16043,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16002,7 +16069,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16222,6 +16290,11 @@
                   "type": "string",
                   "const": "needs-person",
                   "description": "The loop gave up; a person has the task."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
                 }
               ],
               "description": "Where a run is."
@@ -16244,6 +16317,11 @@
                       "type": "string",
                       "const": "fix",
                       "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -16322,7 +16400,15 @@
                 "string",
                 "null"
               ],
-              "description": "Why the run stopped, failed or went to a person."
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
             },
             "approvedTools": {
               "type": "array",
@@ -16473,6 +16559,19 @@
                         "why"
                       ],
                       "description": "Hand the task to a person, saying why."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers (the phase's prompt)."
                     }
                   ],
                   "description": "What the pipeline does next."
@@ -16501,7 +16600,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16526,7 +16626,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16551,7 +16652,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16765,6 +16867,11 @@
                       "type": "string",
                       "const": "needs-person",
                       "description": "The loop gave up; a person has the task."
+                    },
+                    {
+                      "type": "string",
+                      "const": "waiting",
+                      "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
                     }
                   ],
                   "description": "Where a run is."
@@ -16787,6 +16894,11 @@
                           "type": "string",
                           "const": "fix",
                           "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                        },
+                        {
+                          "type": "string",
+                          "const": "answer",
+                          "description": "The same agent, resumed with its person's answers to what it asked."
                         }
                       ],
                       "description": "Which agent session the run's terminal holds now."
@@ -16865,7 +16977,15 @@
                     "string",
                     "null"
                   ],
-                  "description": "Why the run stopped, failed or went to a person."
+                  "description": "Why the run stopped, failed, went to a person or is waiting."
+                },
+                "asked": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+                  "default": []
                 },
                 "approvedTools": {
                   "type": "array",
@@ -17016,6 +17136,19 @@
                             "why"
                           ],
                           "description": "Hand the task to a person, saying why."
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "do": {
+                              "type": "string",
+                              "const": "resume"
+                            }
+                          },
+                          "required": [
+                            "do"
+                          ],
+                          "description": "Resume the agent with its person's answers (the phase's prompt)."
                         }
                       ],
                       "description": "What the pipeline does next."
@@ -17044,7 +17177,8 @@
                         "tokens": {
                           "type": "integer",
                           "format": "uint64",
-                          "minimum": 0
+                          "minimum": 0,
+                          "description": "The context's size at the session's latest model call."
                         }
                       },
                       "required": [
@@ -17069,7 +17203,8 @@
                         "tokens": {
                           "type": "integer",
                           "format": "uint64",
-                          "minimum": 0
+                          "minimum": 0,
+                          "description": "The context's size at the session's latest model call."
                         }
                       },
                       "required": [
@@ -17094,7 +17229,8 @@
                         "tokens": {
                           "type": "integer",
                           "format": "uint64",
-                          "minimum": 0
+                          "minimum": 0,
+                          "description": "The context's size at the session's latest model call."
                         }
                       },
                       "required": [
@@ -17166,6 +17302,11 @@
                   "type": "string",
                   "const": "fix",
                   "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                },
+                {
+                  "type": "string",
+                  "const": "answer",
+                  "description": "The same agent, resumed with its person's answers to what it asked."
                 }
               ],
               "description": "Which agent session the run's terminal holds now."
@@ -17443,6 +17584,11 @@
                         "description": "The loop gave up; a person has the task.",
                         "type": "string",
                         "const": "needs-person"
+                      },
+                      {
+                        "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered.",
+                        "type": "string",
+                        "const": "waiting"
                       }
                     ]
                   },
@@ -17466,6 +17612,11 @@
                             "description": "The same agent, resumed, fixing findings (rounds 1 and up).",
                             "type": "string",
                             "const": "fix"
+                          },
+                          {
+                            "description": "The same agent, resumed with its person's answers to what it asked.",
+                            "type": "string",
+                            "const": "answer"
                           }
                         ]
                       },
@@ -17538,11 +17689,19 @@
                     }
                   },
                   "reason": {
-                    "description": "Why the run stopped, failed or went to a person.",
+                    "description": "Why the run stopped, failed, went to a person or is waiting.",
                     "type": [
                       "string",
                       "null"
                     ]
+                  },
+                  "asked": {
+                    "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
                   },
                   "approvedTools": {
                     "description": "Tools a person approved for the rest of the run.",
@@ -17695,6 +17854,19 @@
                               "do",
                               "why"
                             ]
+                          },
+                          {
+                            "description": "Resume the agent with its person's answers (the phase's prompt).",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "resume"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
                           }
                         ]
                       },
@@ -17721,6 +17893,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -17746,6 +17919,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -17771,6 +17945,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -17909,6 +18084,11 @@
                             "description": "The same agent, resumed, fixing findings (rounds 1 and up).",
                             "type": "string",
                             "const": "fix"
+                          },
+                          {
+                            "description": "The same agent, resumed with its person's answers to what it asked.",
+                            "type": "string",
+                            "const": "answer"
                           }
                         ]
                       },
@@ -18099,6 +18279,11 @@
                   "type": "string",
                   "const": "needs-person",
                   "description": "The loop gave up; a person has the task."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
                 }
               ],
               "description": "Where a run is."
@@ -18121,6 +18306,11 @@
                       "type": "string",
                       "const": "fix",
                       "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -18199,7 +18389,15 @@
                 "string",
                 "null"
               ],
-              "description": "Why the run stopped, failed or went to a person."
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
             },
             "approvedTools": {
               "type": "array",
@@ -18350,6 +18548,19 @@
                         "why"
                       ],
                       "description": "Hand the task to a person, saying why."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers (the phase's prompt)."
                     }
                   ],
                   "description": "What the pipeline does next."
@@ -18378,7 +18589,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -18403,7 +18615,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -18428,7 +18641,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -18594,7 +18808,8 @@
               "null"
             ],
             "format": "uint64",
-            "minimum": 0
+            "minimum": 0,
+            "description": "How large the agent's context is: its latest model call's input."
           }
         }
       ],
@@ -18888,6 +19103,11 @@
                   "type": "string",
                   "const": "needs-person",
                   "description": "The loop gave up; a person has the task."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
                 }
               ],
               "description": "Where a run is."
@@ -18910,6 +19130,11 @@
                       "type": "string",
                       "const": "fix",
                       "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -18988,7 +19213,15 @@
                 "string",
                 "null"
               ],
-              "description": "Why the run stopped, failed or went to a person."
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
             },
             "approvedTools": {
               "type": "array",
@@ -19139,6 +19372,19 @@
                         "why"
                       ],
                       "description": "Hand the task to a person, saying why."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers (the phase's prompt)."
                     }
                   ],
                   "description": "What the pipeline does next."
@@ -19167,7 +19413,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19192,7 +19439,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19217,7 +19465,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19437,6 +19686,11 @@
                   "type": "string",
                   "const": "needs-person",
                   "description": "The loop gave up; a person has the task."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
                 }
               ],
               "description": "Where a run is."
@@ -19459,6 +19713,11 @@
                       "type": "string",
                       "const": "fix",
                       "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -19537,7 +19796,15 @@
                 "string",
                 "null"
               ],
-              "description": "Why the run stopped, failed or went to a person."
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
             },
             "approvedTools": {
               "type": "array",
@@ -19688,6 +19955,19 @@
                         "why"
                       ],
                       "description": "Hand the task to a person, saying why."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers (the phase's prompt)."
                     }
                   ],
                   "description": "What the pipeline does next."
@@ -19716,7 +19996,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19741,7 +20022,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19766,7 +20048,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -27993,6 +28276,11 @@
                     "type": "string",
                     "const": "needs-person",
                     "description": "The loop gave up; a person has the task."
+                  },
+                  {
+                    "type": "string",
+                    "const": "waiting",
+                    "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
                   }
                 ],
                 "description": "Where a run is."
@@ -28015,6 +28303,11 @@
                         "type": "string",
                         "const": "fix",
                         "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                      },
+                      {
+                        "type": "string",
+                        "const": "answer",
+                        "description": "The same agent, resumed with its person's answers to what it asked."
                       }
                     ],
                     "description": "Which agent session the run's terminal holds now."
@@ -28093,7 +28386,15 @@
                   "string",
                   "null"
                 ],
-                "description": "Why the run stopped, failed or went to a person."
+                "description": "Why the run stopped, failed, went to a person or is waiting."
+              },
+              "asked": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+                "default": []
               },
               "approvedTools": {
                 "type": "array",
@@ -28244,6 +28545,19 @@
                           "why"
                         ],
                         "description": "Hand the task to a person, saying why."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "resume"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Resume the agent with its person's answers (the phase's prompt)."
                       }
                     ],
                     "description": "What the pipeline does next."
@@ -28272,7 +28586,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -28297,7 +28612,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -28322,7 +28638,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -28432,6 +28749,11 @@
                         "type": "string",
                         "const": "fix",
                         "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                      },
+                      {
+                        "type": "string",
+                        "const": "answer",
+                        "description": "The same agent, resumed with its person's answers to what it asked."
                       }
                     ],
                     "description": "Which agent session the run's terminal holds now."
@@ -28614,6 +28936,11 @@
                     "type": "string",
                     "const": "needs-person",
                     "description": "The loop gave up; a person has the task."
+                  },
+                  {
+                    "type": "string",
+                    "const": "waiting",
+                    "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
                   }
                 ],
                 "description": "Where a run is."
@@ -28636,6 +28963,11 @@
                         "type": "string",
                         "const": "fix",
                         "description": "The same agent, resumed, fixing findings (rounds 1 and up)."
+                      },
+                      {
+                        "type": "string",
+                        "const": "answer",
+                        "description": "The same agent, resumed with its person's answers to what it asked."
                       }
                     ],
                     "description": "Which agent session the run's terminal holds now."
@@ -28714,7 +29046,15 @@
                   "string",
                   "null"
                 ],
-                "description": "Why the run stopped, failed or went to a person."
+                "description": "Why the run stopped, failed, went to a person or is waiting."
+              },
+              "asked": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+                "default": []
               },
               "approvedTools": {
                 "type": "array",
@@ -28865,6 +29205,19 @@
                           "why"
                         ],
                         "description": "Hand the task to a person, saying why."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "resume"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Resume the agent with its person's answers (the phase's prompt)."
                       }
                     ],
                     "description": "What the pipeline does next."
@@ -28893,7 +29246,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -28918,7 +29272,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -28943,7 +29298,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [

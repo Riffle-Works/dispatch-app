@@ -104,6 +104,8 @@ pub const STATUS: &[(&str, &str)] = &[
     ("failed", "danger"),
     ("stopped", "muted"),
     ("needs-person", "warning"),
+    // A run that asked its person something and waits for the answer.
+    ("waiting", "warning"),
     // Tasks.
     ("draft", "muted"),
     ("triage", "muted"),
