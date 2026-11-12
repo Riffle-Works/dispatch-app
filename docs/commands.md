@@ -14,7 +14,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `mod.reload` | `name`: string | Load a mod again from its files. |
 | `panel.back` |  | Show the panel shown before the current one, in the same place. |
 | `panel.show` | `mod`: string, `args?`: object | Show a mod where the layout keeps it, with arguments the mod reads through `args()`. |
-| `session.open` | `id`: string | Open a session: its terminal when it has one. |
+| `run.open` | `run`: string | Open a run's view: what its agent said and did, its approvals and its diff. |
+| `session.open` | `id`: string | Open a session: its run's view when an agent run holds it and the layout has the run view, else its terminal. |
 | `settings.set` | `path`: string, `value?`: any | Change one setting in your settings.json: layout, theme, zoom, font.*, sounds.*, window.title or motion.reduce, never core.*. |
 | `task.open` | `project`: string, `id`: string | Open a task's page. |
 | `terminal.open` | `terminal`: string | Show a terminal in the terminal pane and attach to it. |

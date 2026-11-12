@@ -151,8 +151,13 @@ const APP: &[(&str, &str, &[Arg])] = &[
         ],
     ),
     (
+        "run.open",
+        "Open a run's view: what its agent said and did, its approvals and its diff.",
+        &[req("run", Ty::String, "The run's id.")],
+    ),
+    (
         "session.open",
-        "Open a session: its terminal when it has one.",
+        "Open a session: its run's view when an agent run holds it and the layout has the run view, else its terminal.",
         &[req("id", Ty::String, "The session's id.")],
     ),
     (
@@ -221,6 +226,9 @@ pub enum AppCommand {
     PanelShow {
         name: String,
         args: Value,
+    },
+    RunOpen {
+        run: String,
     },
     SessionOpen {
         id: String,
@@ -380,6 +388,7 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
                 .filter(|v| !v.is_null())
                 .unwrap_or_else(|| Value::Object(Map::new())),
         },
+        "run.open" => AppCommand::RunOpen { run: s("run") },
         "session.open" => AppCommand::SessionOpen { id: s("id") },
         "settings.set" => {
             let path = s("path");

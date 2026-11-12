@@ -100,6 +100,11 @@ export function recent(): Obj[];
 export function overseer(): Overseer;
 /** Where the app stands with its core. */
 export function core(): Core;
+/** A run's log, live: `entries` (each `{n, kind, text, phase, atMs}`; kinds
+ * `system`, `assistant`, `tool`, `result`, `approval`, `usage`, `error`,
+ * `review`, `verify`, `merge`), or null until it has been read. Asking
+ * follows the run: new entries arrive as the core writes them. */
+export function runLog(run: string): { run: string; entries: Obj[] | null };
 /** What a mod was asked to show, by `panel.show` or a command such as `task.open`. */
 export function args(mod: string): Obj;
 /** The theme in force: colours by role, tones, the status map, the type
@@ -128,6 +133,8 @@ pub struct Published {
     pub lists: Map<String, Value>,
     pub recent: Vec<Value>,
     pub overseer: Value,
+    /// The logs of runs mods follow, by run id.
+    pub run_logs: Map<String, Value>,
     pub core: Value,
     pub args: Map<String, Value>,
     pub theme: Value,
@@ -321,6 +328,20 @@ fn app_reads(m: HostModule, shared: &Rc<Shared>) -> HostModule {
     let s = shared.clone();
     let m = m.function("overseer", move |_| {
         Ok(to_host(&s.published.borrow().overseer))
+    });
+    let s = shared.clone();
+    // A run's log: its entries so far, then each new one as the core sends
+    // it. The first ask follows the run; until its log is read, `entries`
+    // is null.
+    let m = m.function("runLog", move |a| {
+        let run = a.string(0)?.to_owned();
+        let entries = s.published.borrow().run_logs.get(&run).cloned();
+        if entries.is_none()
+            && let Some(feed) = s.feed.borrow().as_ref()
+        {
+            feed.follow_run(&run);
+        }
+        Ok(to_host(&json!({ "run": run, "entries": entries })))
     });
     let s = shared.clone();
     let m = m.function("core", move |_| Ok(to_host(&s.published.borrow().core)));

@@ -356,6 +356,8 @@ pub struct Mirror {
     /// The Overseer's conversation and what waits on the person; not in the
     /// snapshot (see `overseer`).
     pub overseer: Overseer,
+    /// The logs of runs a mod follows; not in the snapshot (see `run_logs`).
+    pub run_logs: crate::run_logs::RunLogs,
 }
 
 impl Mirror {

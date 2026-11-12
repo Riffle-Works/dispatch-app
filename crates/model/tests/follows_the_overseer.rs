@@ -40,6 +40,10 @@ fn until(
                     .expect("no gap in the events");
             }
             Ok(FeedMsg::Overseer(read)) => mirror.overseer.replace(&read),
+            Ok(FeedMsg::RunLog { run, log }) => mirror.run_logs.replace(&run, &log),
+            Ok(FeedMsg::RunEntry(params)) => {
+                mirror.run_logs.push(&params);
+            }
             Ok(FeedMsg::State(_)) | Err(_) => {}
         }
     }

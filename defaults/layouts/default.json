@@ -1,5 +1,5 @@
 {
-  "about": "The Overseer in front: talk to it, and answer what needs you. Beside it, what is happening: the board (or a task or a terminal) over the sessions; the core's state along the bottom.",
+  "about": "The Overseer in front: talk to it, and answer what needs you. Beside it, what is happening: the board (or a task, or a run as its agent works) over the sessions; the core's state along the bottom.",
   "root": {
     "column": [
       {
@@ -7,7 +7,7 @@
           { "mod": "overseer", "grow": 3 },
           {
             "column": [
-              { "stack": ["board", "task", "terminal"], "grow": 3 },
+              { "stack": ["board", "task", "run"], "grow": 3 },
               { "mod": "sessions", "grow": 2 }
             ],
             "grow": 2

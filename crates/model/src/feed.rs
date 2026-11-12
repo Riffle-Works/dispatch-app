@@ -57,6 +57,13 @@ pub enum FeedMsg {
     },
     /// The Overseer, read whole (`overseer::read`): replace the model's.
     Overseer(Value),
+    /// A `run.log` answer for a run a mod follows: replace that run's log.
+    RunLog {
+        run: String,
+        log: Value,
+    },
+    /// A `run.entry` notification (`{run, entry}`): one more entry.
+    RunEntry(Value),
 }
 
 /// What the app can ask of a running feed.
@@ -67,6 +74,9 @@ pub struct FeedHandle {
     resubscribe: Arc<AtomicBool>,
     look_now: Arc<AtomicBool>,
     reread_overseer: Arc<AtomicBool>,
+    /// The runs whose logs mods asked for. Each is read with `run.log` on
+    /// every connection, and its new entries then stream on it.
+    follow: Arc<Mutex<std::collections::BTreeSet<String>>>,
 }
 
 impl FeedHandle {
@@ -84,6 +94,11 @@ impl FeedHandle {
     /// waited: not every answer sends an event.
     pub fn reread_overseer(&self) {
         self.reread_overseer.store(true, Ordering::SeqCst);
+    }
+
+    /// Follows a run's log from now on: read soon, then streamed.
+    pub fn follow_run(&self, run: &str) {
+        self.follow.lock().expect("lock").insert(run.to_owned());
     }
 
     /// Looks for a core now instead of at the next retry.
@@ -224,6 +239,8 @@ fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) 
     }
     let mut stale = true;
     let mut quiet = true;
+    // The runs read with `run.log` on this connection; others are read below.
+    let mut following = std::collections::BTreeSet::new();
     let mut read_at = Instant::now();
     loop {
         if handle.resubscribe.swap(false, Ordering::SeqCst) {
@@ -236,6 +253,23 @@ fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) 
                 return Ended::Listener;
             }
             (stale, read_at) = (false, Instant::now());
+        }
+        let wanted: Vec<String> = handle
+            .follow
+            .lock()
+            .expect("lock")
+            .difference(&following)
+            .cloned()
+            .collect();
+        for run in wanted {
+            following.insert(run.clone());
+            // A run the core does not know is followed anyway: nothing streams.
+            let log = client
+                .call("run.log", &json!({ "run": run }))
+                .unwrap_or_else(|e| json!({ "entries": [], "error": e.to_string() }));
+            if !send(FeedMsg::RunLog { run, log }) {
+                return Ended::Listener;
+            }
         }
         let wait = Duration::from_millis(if stale { 50 } else { 250 });
         match notes.recv_timeout(wait) {
@@ -251,6 +285,11 @@ fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) 
                 }
             }
             Ok(Notification::Missed { .. }) => return Ended::Resubscribe,
+            Ok(Notification::Other { method, params }) if method == "run.entry" => {
+                if !send(FeedMsg::RunEntry(params)) {
+                    return Ended::Listener;
+                }
+            }
             Err(RecvTimeoutError::Timeout) => quiet = true,
             Ok(_) => {}
             Err(RecvTimeoutError::Disconnected) => {

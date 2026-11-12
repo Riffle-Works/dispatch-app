@@ -1,0 +1,681 @@
+// The run view: one agent's run, as a readable log instead of its terminal.
+// Opened by `run.open`, by clicking a session an agent run holds, or a run on
+// a task's page. What the agent said is text; each tool call is one plain
+// step line that opens to show its input and output; what waits on you
+// (an approval, a question) sits at the end with its answers as buttons; the
+// run's own lines (review, verify, landing) are quiet notes. At the end, the
+// run's changes, file by file. It follows the run live and stays at the end
+// unless you scroll up. "Show the raw terminal" opens the agent's terminal.
+// The box at the bottom talks to the run's agent (`run.message`); your
+// lines show in the log as "You", marked sent or read.
+
+import { View, div, list } from "gpui-kit";
+import { v_flex, h_flex, Input, InputState } from "gpui-base";
+import { runs, task, overseer, runLog, core, args, theme, px, run, call, Mark } from "dispatch";
+
+// States after which the run takes no more messages.
+const ENDED = ["landed", "merged", "failed", "stopped", "canceled", "dropped"];
+
+// States in which the agent is still at it.
+const LIVE = ["starting", "working", "reviewing", "fixing", "verifying", "queued", "merging"];
+
+// What each phase of a run is called where it begins.
+const PHASES = { work: "Working on the task", review: "Review", fix: "Fixing what review found", answer: "Resumed with your answers" };
+
+// The longest line text runs, in points.
+const MEASURE = 640;
+
+export default class RunView extends View {
+  init(_props, cx) {
+    this.cx = cx;
+    this.open = new Set(); // keys of steps and files shown opened
+    this.diffs = {}; // run id → {state: "reading" | "none" | "ready" | "error", files, error}
+    this.canMessage = null; // whether the core has `run.message`, once asked
+    this.focused = false;
+    this.sendError = null;
+    this.msg = InputState.new({ placeholder: "Message the agent" });
+    this.msg.on("submit", (_, cx) => this.send(cx));
+    this.msg.on("focus", (_, cx) => {
+      this.focused = true;
+      cx.notify();
+    });
+    this.msg.on("blur", (_, cx) => {
+      this.focused = false;
+      cx.notify();
+    });
+    this.probeMessage();
+    this.replyTo = null;
+    this.reply = InputState.new({ placeholder: "Your answer, then Enter" });
+    this.reply.on("submit", (_, cx) => {
+      const body = this.reply.value().trim();
+      if (!body || !this.replyTo) return;
+      run("overseer.answer", { item: this.replyTo.item, choice: "reply", body });
+      this.reply.set_value("");
+      this.replyTo = null;
+      cx.notify();
+    });
+  }
+
+  // Reads the run's diff once it has one to show. A core without `run.diff`
+  // answers that it has no such method; the section then says so, and lights
+  // up by itself once the core has it.
+  readDiff(id, state) {
+    const key = `${id}:${state}`;
+    const had = this.diffs[id];
+    if (had && had.key === key) return;
+    this.diffs[id] = { key, state: had?.files ? "ready" : "reading", files: had?.files ?? [] };
+    this.cx.spawn(async (cx) => {
+      try {
+        const answer = await call("run.diff", { run: id });
+        this.diffs[id] = { key, state: "ready", files: answer.files ?? [] };
+      } catch (e) {
+        const missing = /no method/i.test(String(e));
+        this.diffs[id] = { key, state: missing ? "none" : "error", files: [], error: String(e) };
+      }
+      cx.notify();
+    });
+  }
+
+  // Asks once whether the core takes `run.message`: with no arguments a core
+  // that has it refuses them, and one that does not says it has no such
+  // method. The box shows only for the first.
+  probeMessage() {
+    this.cx.spawn(async (cx) => {
+      try {
+        await call("run.message", {});
+        this.canMessage = true;
+      } catch (e) {
+        this.canMessage = !/no method/i.test(String(e));
+      }
+      cx.notify();
+    });
+  }
+
+  // Sends what the box holds to the run's agent.
+  send(cx) {
+    const text = this.msg.value().trim();
+    const id = args("run").run;
+    if (!text || !id) return;
+    this.msg.set_value("");
+    this.cx.spawn(async (cx) => {
+      try {
+        await call("run.message", { run: id, text });
+        this.sendError = null;
+      } catch (e) {
+        this.sendError = `Not sent: ${e}`;
+        this.msg.set_value(text);
+      }
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  // Starts a new run on the same task, and shows it.
+  again(r, cx) {
+    this.cx.spawn(async (cx) => {
+      try {
+        const started = await call("run.start", { project: r.project, task: r.task, agent: r.agent });
+        if (started?.id) run("run.open", { run: started.id });
+        this.sendError = null;
+      } catch (e) {
+        this.sendError = `No new run: ${e}`;
+      }
+      cx.notify();
+    });
+  }
+
+  toggle(key, cx) {
+    if (this.open.has(key)) this.open.delete(key);
+    else this.open.add(key);
+    cx.notify();
+  }
+
+  render(cx) {
+    const t = theme();
+    const tok = t.tokens;
+    const size = t.text;
+    const mono = t.fonts.mono;
+    const root = v_flex().size_full().min_h(0).bg(tok.panel).text_color(tok.text).text_size(px(size.body));
+    const note = (s) => div().px(px(16)).py(px(12)).text_color(tok.muted).child(s);
+    const at = args("run");
+    if (!at.run) return root.child(note("Open a run from a session or a task to follow its agent here."));
+    if (core().state !== "connected") return root.child(note("The run appears once a core is connected."));
+    const r = runs({}).find((x) => x.id === at.run);
+    if (!r) return root.child(note(`No run ${at.run} on this core. It may belong to a teammate.`));
+    const log = runLog(r.id).entries;
+    const live = LIVE.includes(r.state);
+    this.readDiff(r.id, r.state);
+    const about = task(r.project, r.task);
+    const tone = t.tones[t.status[r.state] ?? "idle"];
+
+    // --- The header: what the run is for, who runs it, how it stands.
+    const facts = h_flex().gap(px(12)).items_center().text_size(px(size.small)).text_color(tok.muted).min_w(0);
+    facts.child(div().flex_none().child(r.agent));
+    if (r.model) facts.child(div().flex_none().font_family(mono).child(r.model));
+    facts.child(div().flex_none().child(`${duration((live ? Date.now() : r.updatedAtMs) - r.createdAtMs)} ${live ? "running" : "in all"}`));
+    if (r.tokens) facts.child(div().flex_none().font_family(mono).child(`${compact(r.tokens)} tokens`));
+    facts.child(div().flex_none().font_family(mono).child(`$${(r.costUsd ?? 0).toFixed(2)}`));
+    facts.child(div().flex_none().font_family(mono).child(r.id));
+    facts.child(div().flex_1());
+    if (at.terminal) facts.child(this.button("run-terminal", "Show the raw terminal", false, () => run("terminal.open", { terminal: at.terminal }), true));
+    root.child(
+      v_flex()
+        .flex_none()
+        .gap(px(4))
+        .px(px(16))
+        .py(px(12))
+        .border_b_1()
+        .border_color(tok.hairline)
+        .child(
+          h_flex()
+            .gap(px(12))
+            .items_center()
+            .child(div().id("run-back").flex_none().cursor_pointer().text_size(px(size.small)).text_color(tok.accentInk).hover((el) => el.text_color(tok.text)).on_click(() => run("panel.back")).child("Back"))
+            .child(div().flex_1().min_w(0).truncate().text_size(px(size.title)).font_weight(600).child(about?.fields?.title ?? r.task))
+            .child(
+              h_flex()
+                .flex_none()
+                .gap(px(6))
+                .items_center()
+                .child(div().size(px(8)).rounded(px(4)).bg(tone.tone))
+                .child(div().text_size(px(size.small)).text_color(tone.ink).child(r.state)),
+            ),
+        )
+        .child(facts),
+    );
+
+    // --- The log, as rows, then the changes. It follows its end.
+    const rows = log === null ? [] : this.rows(log, r);
+    const diff = this.diffs[r.id];
+    if (log !== null && !live) rows.push(...this.diffRows(diff));
+    const body = v_flex().flex_1().min_h(0).relative();
+    if (log === null) {
+      body.child(note("Reading the run's log…"));
+    } else if (!rows.length) {
+      body.child(note("Nothing in the log yet. The agent's words and steps appear here as it works."));
+    } else {
+      body.child(
+        list("run-log", rows.length, (i) => rows[i].key, (i) => this.row(rows[i], t))
+          .size_full()
+          .with_follow_mode("tail")
+          // The rows are drawn lazily, so the list also says them in words,
+          // for assistive tools and for `dispatch-app tree`.
+          .accessibility_label(rows.map(spoken).filter(Boolean).join("\n"))
+          .on_item_click((key, cx) => {
+            const row = rows.find((x) => x.key === key);
+            if (row && row.opens) this.toggle(row.opens, cx);
+          }),
+      );
+    }
+    root.child(body);
+
+    // --- What waits on you from this run, with its answers.
+    const waiting = overseer().items.filter((it) => it.run === r.id);
+    if (waiting.length) {
+      const box = v_flex().flex_none().gap(px(8)).px(px(16)).py(px(12)).border_t_1().border_color(tok.hairline);
+      for (const it of waiting) box.child(this.flag(it, t));
+      if (this.replyTo) {
+        box.child(
+          div()
+            .px(px(12))
+            .py(px(6))
+            .rounded(px(t.radius.control))
+            .border_1()
+            .border_color(tok.focus)
+            .bg(tok.base)
+            .child(Input.new(this.reply)),
+        );
+      }
+      root.child(box);
+    }
+
+    // --- The box: talk to the run's agent.
+    root.child(this.composer(r, t));
+    return root;
+  }
+
+  // The message box, in the Overseer's style. An ended run offers a new
+  // one instead; a core without `run.message` shows no box.
+  composer(r, t) {
+    const tok = t.tokens;
+    const foot = v_flex().flex_none().gap(px(8)).px(px(16)).pt(px(8)).pb(px(12)).border_t_1().border_color(tok.hairline);
+    const quiet = (s) => div().text_size(px(t.text.small)).text_color(tok.muted).child(s);
+    if (ENDED.includes(r.state)) {
+      foot.child(
+        h_flex()
+          .h(px(28))
+          .gap(px(12))
+          .items_center()
+          .child(div().flex_1().text_color(tok.muted).child("This run has ended."))
+          .child(this.button("run-again", "Start a new run", true, (_, cx) => this.again(r, cx))),
+      );
+    } else if (this.canMessage === false) {
+      foot.child(quiet("Messages to the agent arrive here when the core provides run.message."));
+    } else if (this.canMessage === true) {
+      foot.child(quiet("Enter sends to this run's agent"));
+      foot.child(
+        div()
+          .id("run-box")
+          .relative()
+          .px(px(12))
+          .py(px(8))
+          .rounded(px(t.radius.control))
+          .border_1()
+          .border_color(this.focused ? tok.focus : tok.control)
+          .bg(tok.base)
+          .child(Input.new(this.msg))
+          .child(Mark.new("run-box")),
+      );
+    } else {
+      return div();
+    }
+    if (this.sendError) foot.child(div().text_size(px(t.text.small)).text_color(t.tones.failure.ink).child(this.sendError));
+    return foot;
+  }
+
+  // The log as rows: words, steps (a tool call with the error that answered
+  // it, if one did), notes, and a divider where a new phase begins.
+  rows(log, r) {
+    const out = [];
+    let phase = null;
+    for (let i = 0; i < log.length; i++) {
+      const e = log[i];
+      if (e.kind === "usage") continue;
+      if (e.phase && e.phase !== phase) {
+        if (phase !== null || e.phase !== "work") out.push({ key: `phase-${e.n}`, kind: "phase", text: PHASES[e.phase] ?? e.phase });
+        phase = e.phase;
+      }
+      // The agent's closing words repeat what it said; shown once, as words.
+      if (e.kind === "result" && log.some((y) => y.kind === "assistant" && y.phase === e.phase && y.n < e.n)) continue;
+      if (e.kind === "person") {
+        out.push({ key: `you-${e.n}`, kind: "you", text: e.text, entry: e });
+      } else if (e.kind === "assistant") {
+        out.push({ key: `say-${e.n}`, kind: "say", text: e.text, at: e.atMs });
+      } else if (e.kind === "tool") {
+        const next = log[i + 1];
+        const failed = next && next.kind === "error" ? next : null;
+        if (failed) i++;
+        const key = `step-${e.n}`;
+        const text = here(e.text, r);
+        out.push({ key: this.open.has(key) ? `${key}-open` : key, opens: key, kind: "step", entry: e, text, failed, isOpen: this.open.has(key) });
+      } else {
+        out.push({ key: `note-${e.n}`, kind: "note", entry: e, text: here(e.text, r).replace(/ \((m|g)-[0-9a-f]+\)/g, "") });
+      }
+    }
+    if (LIVE.includes(r.state) && out.length) out.push({ key: `working-${log.length}`, kind: "working" });
+    return out;
+  }
+
+  // The changes, as rows: a heading, then each file, opened to its hunks.
+  diffRows(diff) {
+    const out = [{ key: "diff-head", kind: "diffHead", diff }];
+    if (!diff || diff.state !== "ready") return out;
+    for (const f of diff.files) {
+      const key = `file-${f.path}`;
+      const isOpen = this.open.has(key);
+      out.push({ key: isOpen ? `${key}-open` : key, opens: key, kind: "file", file: f, isOpen });
+    }
+    return out;
+  }
+
+  // One row, by kind.
+  row(x, t) {
+    const tok = t.tokens;
+    const size = t.text;
+    const mono = t.fonts.mono;
+    const pad = (el) => div().px(px(16)).child(el);
+    switch (x.kind) {
+      case "phase":
+        return div()
+          .px(px(16))
+          .pt(px(16))
+          .pb(px(4))
+          .child(
+            h_flex()
+              .gap(px(8))
+              .items_center()
+              .text_size(px(size.small))
+              .text_color(tok.muted)
+              .child(div().flex_none().font_weight(600).text_color(tok.textSoft).child(x.text))
+              .child(div().flex_1().h(px(1)).bg(tok.hairline)),
+          );
+      case "say":
+        return pad(v_flex().py(px(6)).max_w(px(MEASURE)).gap(px(8)).children(prose(x.text, t)));
+      case "you": {
+        const e = x.entry;
+        const mark = e.delivery ?? (e.read ? "read" : "sent");
+        return pad(
+          v_flex()
+            .mt(px(6))
+            .mb(px(6))
+            .pl(px(12))
+            .border_l(px(2))
+            .border_color(tok.hairlineStrong)
+            .child(
+              h_flex()
+                .gap(px(8))
+                .font_family(mono)
+                .text_size(px(size.small))
+                .text_color(tok.muted)
+                .child(div().text_color(tok.textSoft).child("You"))
+                .child(div().child(clock(e.atMs)))
+                .child(div().child(mark)),
+            )
+            .child(div().max_w(px(MEASURE)).line_height(1.5).child(x.text)),
+        );
+      }
+      case "step": {
+        const e = x.entry;
+        const failed = !!x.failed;
+        const line = h_flex()
+          .h(px(28))
+          .gap(px(8))
+          .items_center()
+          .cursor_pointer()
+          .child(div().w(px(12)).flex_none().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(x.isOpen ? "–" : "+"))
+          .child(div().flex_1().min_w(0).truncate().text_color(tok.textSoft).child(stepLine(x.text, failed)))
+          .children(failed ? [h_flex().flex_none().gap(px(6)).items_center().child(div().size(px(8)).rounded(px(4)).bg(t.tones.failure.tone)).child(div().text_size(px(size.small)).text_color(t.tones.failure.ink).child("Failed"))] : [])
+          .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(clock(e.atMs)));
+        const step = v_flex().px(px(16)).hover((el) => el.bg(tok.raised)).child(line.relative().child(Mark.new(`run-${x.opens}`)));
+        if (x.isOpen) {
+          step.child(
+            v_flex()
+              .mb(px(8))
+              .ml(px(20))
+              .p(px(8))
+              .gap(px(4))
+              .rounded(px(t.radius.control))
+              .bg(tok.base)
+              .border_1()
+              .border_color(tok.hairline)
+              .font_family(mono)
+              .text_size(px(size.small))
+              .child(div().text_color(tok.muted).child("Input"))
+              .child(div().text_color(tok.text).child(e.text))
+              .children(failed ? [div().pt(px(4)).text_color(tok.muted).child("Output"), div().text_color(t.tones.failure.ink).child(x.failed.text)] : []),
+          );
+        }
+        return step;
+      }
+      case "note": {
+        const e = x.entry;
+        const tone = noteTone(e.kind);
+        return pad(
+          h_flex()
+            .py(px(4))
+            .gap(px(8))
+            .items_start()
+            .text_size(px(size.small))
+            .child(div().flex_none().mt(px(5)).size(px(6)).rounded(px(3)).bg(tone ? t.tones[tone].tone : tok.hairlineStrong))
+            .child(div().flex_none().w(px(64)).text_color(tone ? t.tones[tone].ink : tok.muted).child(noteLabel(e.kind)))
+            .child(div().flex_1().min_w(0).max_w(px(MEASURE)).text_color(tok.textSoft).child(x.text))
+            .child(div().flex_none().font_family(mono).text_color(tok.muted).child(clock(e.atMs))),
+        );
+      }
+      case "working":
+        return pad(
+          h_flex()
+            .py(px(8))
+            .gap(px(8))
+            .items_center()
+            .text_size(px(size.small))
+            .text_color(t.tones.working.ink)
+            .child(div().size(px(8)).rounded(px(4)).bg(t.tones.working.tone))
+            .child("Working…"),
+        );
+      case "diffHead": {
+        const d = x.diff;
+        const files = d?.files ?? [];
+        const added = files.reduce((n, f) => n + (f.added ?? 0), 0);
+        const removed = files.reduce((n, f) => n + (f.removed ?? 0), 0);
+        const head = h_flex()
+          .mt(px(16))
+          .pb(px(4))
+          .gap(px(8))
+          .items_center()
+          .border_b_1()
+          .border_color(tok.hairline)
+          .child(div().font_weight(600).child("Changes"));
+        if (d?.state === "ready") {
+          head.child(div().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(`${files.length} file${files.length === 1 ? "" : "s"}`));
+          head.child(div().font_family(mono).text_size(px(size.small)).text_color(t.tones.done.ink).child(`+${added}`));
+          head.child(div().font_family(mono).text_size(px(size.small)).text_color(t.tones.failure.ink).child(`−${removed}`));
+        }
+        const said = !d || d.state === "reading"
+          ? "Reading the changes…"
+          : d.state === "none"
+            ? "Diff appears when the core provides run.diff."
+            : d.state === "error"
+              ? `The changes could not be read: ${d.error}`
+              : files.length
+                ? null
+                : "This run changed no files.";
+        return v_flex()
+          .px(px(16))
+          .pb(px(8))
+          .child(head)
+          .children(said ? [div().pt(px(8)).text_size(px(size.small)).text_color(tok.muted).child(said)] : []);
+      }
+      case "file": {
+        const f = x.file;
+        const line = h_flex()
+          .h(px(28))
+          .gap(px(8))
+          .items_center()
+          .cursor_pointer()
+          .child(div().w(px(12)).flex_none().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(x.isOpen ? "–" : "+"))
+          .child(div().flex_1().min_w(0).truncate().font_family(mono).text_size(px(size.small)).child(f.path))
+          .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(t.tones.done.ink).child(`+${f.added ?? 0}`))
+          .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(t.tones.failure.ink).child(`−${f.removed ?? 0}`));
+        const file = v_flex().px(px(16)).border_b_1().border_color(tok.hairline).hover((el) => el.bg(tok.raised)).child(line.relative().child(Mark.new(`run-${x.opens}`)));
+        if (x.isOpen) file.child(patch(f.patch ?? "", t));
+        return file;
+      }
+      default:
+        return div();
+    }
+  }
+
+  // One thing this run waits on you for, with its answers.
+  flag(it, t) {
+    const tok = t.tokens;
+    const what = it.asked?.tool ? `Wants to use ${it.asked.tool}: ${it.asked.text}` : it.asked?.text ?? it.todo;
+    const label = it.gateType === "tool-approval" ? "Tool approval" : it.kind === "question" ? "Question" : "Needs you";
+    const buttons = h_flex().gap(px(8)).flex_wrap();
+    it.choices.forEach((choice, i) =>
+      buttons.child(
+        this.button(`run-answer-${it.item}-${choice}`, sentence(choice), i === 0, (_, cx) => {
+          if (choice === "reply") {
+            this.replyTo = it;
+            cx.notify();
+          } else {
+            run("overseer.answer", { item: it.item, choice });
+          }
+        }),
+      ),
+    );
+    return h_flex()
+      .id(`run-item-${it.item}`)
+      .rounded(px(t.radius.control))
+      .overflow_hidden()
+      .border_1()
+      .border_color(t.tones.signal.line)
+      .bg(tok.raised)
+      .child(div().w(px(4)).flex_none().bg(t.tones.signal.tone))
+      .child(
+        v_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(px(8))
+          .px(px(12))
+          .py(px(8))
+          .child(div().text_size(px(t.text.small)).font_weight(500).text_color(t.tones.signal.ink).child(label))
+          .child(div().max_w(px(MEASURE)).font_weight(500).child(what))
+          .child(buttons),
+      );
+  }
+
+  // A button: the primary one is the accent, filled. `small` for the header.
+  button(id, label, primary, onClick, small) {
+    const t = theme();
+    const tok = t.tokens;
+    return div()
+      .id(id)
+      .relative()
+      .flex_none()
+      .flex()
+      .items_center()
+      .px(px(small ? 8 : 12))
+      .h(px(small ? 24 : 28))
+      .rounded(px(t.radius.control))
+      .text_size(px(small ? t.text.small : t.text.body))
+      .font_weight(500)
+      .cursor_pointer()
+      .border_1()
+      .border_color(primary ? tok.accent : tok.hairlineStrong)
+      .bg(primary ? tok.accent : tok.raised)
+      .text_color(primary ? tok.onAccent : tok.text)
+      .hover((el) => (primary ? el.opacity(0.9) : el.bg(tok.raisedHover)))
+      .on_click(onClick)
+      .child(label)
+      .child(Mark.new(id));
+  }
+}
+
+// A tool call as one plain step: "Read src/forecast.py", "Ran: pytest".
+// The core logs a call as its tool's name and the input's gist.
+function stepLine(text, failed) {
+  const codex = /^\$ (.*) \(exit (-?\d+|null)\)$/.exec(text);
+  if (codex) return `Ran: ${codex[1]}. ${codex[2] === "0" ? "Passed" : `Exit ${codex[2]}`}`;
+  const [, name = text, rest = ""] = /^(\S+)\s*(.*)$/.exec(text) ?? [];
+  const what = rest.trim();
+  const verbs = {
+    Read: "Read",
+    Edit: "Edited",
+    MultiEdit: "Edited",
+    Write: "Wrote",
+    NotebookEdit: "Edited",
+    edit: "Edited",
+    Grep: "Searched for",
+    Glob: "Looked for",
+    LS: "Listed",
+    WebFetch: "Fetched",
+    WebSearch: "Searched the web for",
+    TodoWrite: "Updated its plan",
+    Task: "Asked a helper:",
+  };
+  if (name === "Bash") return `Ran: ${what}${failed ? "" : ""}`;
+  if (verbs[name]) return name === "TodoWrite" ? verbs[name] : `${verbs[name]} ${what}`;
+  const tool = name.replace(/^mcp__([^_]+)__/, "$1 ");
+  return `Used ${tool}${what ? `: ${what}` : ""}`;
+}
+
+// A log line with the run's worktree left out of its paths, which then
+// read as the project's own (`src/forecast.py`).
+function here(text, r) {
+  const root = r.worktree?.path;
+  if (!root) return text;
+  const bare = root.replace(/^\/private/, "");
+  return String(text).split(`/private${bare}/`).join("").split(`${bare}/`).join("");
+}
+
+// A row in words: `Said: …`, `Step: Ran: …`, `Note: …`.
+function spoken(x) {
+  switch (x.kind) {
+    case "say":
+      return `Said: ${x.text}`;
+    case "you":
+      return `You: ${x.text}`;
+    case "step":
+      return `Step: ${stepLine(x.text, !!x.failed)}${x.failed ? " (failed)" : ""}`;
+    case "note":
+      return `${noteLabel(x.entry.kind)}: ${x.text}`;
+    case "phase":
+      return `Phase: ${x.text}`;
+    case "file":
+      return `Changed: ${x.file.path}`;
+    default:
+      return null;
+  }
+}
+
+// What a note is called, and its tone (null for a quiet note).
+function noteLabel(kind) {
+  return { system: "Run", result: "Finished", approval: "Approval", error: "Error", review: "Review", verify: "Verify", merge: "Landing" }[kind] ?? kind;
+}
+function noteTone(kind) {
+  return { error: "failure", review: "working", verify: "working", merge: "done" }[kind] ?? null;
+}
+
+// Agent text as readable blocks: paragraphs, headings and fenced code. Not
+// full Markdown, which gpui-shell does not draw; enough to read.
+function prose(text, t) {
+  const tok = t.tokens;
+  const out = [];
+  const blocks = String(text).split(/```/);
+  blocks.forEach((block, i) => {
+    if (i % 2 === 1) {
+      const code = block.replace(/^[^\n]*\n/, "").replace(/\n$/, "");
+      out.push(div().p(px(8)).rounded(px(t.radius.control)).bg(tok.base).border_1().border_color(tok.hairline).font_family(t.fonts.mono).text_size(px(t.text.small)).child(code));
+      return;
+    }
+    for (const para of block.split(/\n{2,}/)) {
+      const p = para.trim();
+      if (!p) continue;
+      const heading = /^#{1,6}\s+(.*)$/.exec(p);
+      if (heading) out.push(div().font_weight(600).child(heading[1]));
+      else out.push(div().line_height(1.5).child(p));
+    }
+  });
+  return out;
+}
+
+// A file's unified diff, a line each, added and removed lines in their tones.
+function patch(text, t) {
+  const tok = t.tokens;
+  const box = v_flex().mb(px(8)).ml(px(20)).py(px(4)).rounded(px(t.radius.control)).bg(tok.base).border_1().border_color(tok.hairline).font_family(t.fonts.mono).text_size(px(t.text.small)).overflow_hidden();
+  for (const line of String(text).split("\n")) {
+    if (/^(diff |index |--- |\+\+\+ )/.test(line)) continue;
+    const add = line.startsWith("+");
+    const del = line.startsWith("-");
+    const hunk = line.startsWith("@@");
+    box.child(
+      div()
+        .px(px(8))
+        .bg(add ? t.tones.done.soft : del ? t.tones.failure.soft : tok.base)
+        .text_color(add ? t.tones.done.ink : del ? t.tones.failure.ink : hunk ? tok.muted : tok.textSoft)
+        .child(line || " "),
+    );
+  }
+  return box;
+}
+
+// A choice as a button reads it: `approve-session` is "Approve session".
+function sentence(choice) {
+  const s = String(choice).replace(/[-_]/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// A time of day, `14:05`, or nothing.
+function clock(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const two = (n) => String(n).padStart(2, "0");
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+// A length of time in words: `45s`, `12m`, `1h 4m`.
+function duration(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+// A count in few characters: `950`, `48k`, `1.2M`.
+function compact(n) {
+  if (n < 1000) return String(n);
+  if (n < 1e6) return `${Math.round(n / 1000)}k`;
+  return `${(n / 1e6).toFixed(1)}M`;
+}

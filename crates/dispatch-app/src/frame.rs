@@ -437,15 +437,26 @@ impl Frame {
                 }
             }
             FeedMsg::Snapshot(s) => {
-                // The Overseer is not in the snapshot; it is read beside it.
+                // The Overseer and run logs are not in the snapshot; they are read beside it.
                 let overseer = std::mem::take(&mut self.mirror.overseer);
+                let run_logs = std::mem::take(&mut self.mirror.run_logs);
                 self.mirror = Mirror::from_snapshot(&s);
                 self.mirror.overseer = overseer;
+                self.mirror.run_logs = run_logs;
                 change.lists.extend(model::mirror::LISTS.iter().copied());
             }
             FeedMsg::Overseer(read) => {
                 self.mirror.overseer.replace(&read);
                 change.lists.insert(model::mirror::OVERSEER);
+            }
+            FeedMsg::RunLog { run, log } => {
+                self.mirror.run_logs.replace(&run, &log);
+                change.lists.insert(model::run_logs::RUN_LOGS);
+            }
+            FeedMsg::RunEntry(params) => {
+                if self.mirror.run_logs.push(&params) {
+                    change.lists.insert(model::run_logs::RUN_LOGS);
+                }
             }
             FeedMsg::Event { seq, kind, params } => match self.mirror.apply(seq, &kind, &params) {
                 Ok(c) => change.merge(c),
@@ -477,6 +488,7 @@ impl Frame {
             lists: self.mirror.lists.clone(),
             recent: self.mirror.recent.iter().cloned().collect(),
             overseer: self.mirror.overseer.to_json(),
+            run_logs: self.mirror.run_logs.to_json(),
             core,
             args: self.args.clone(),
             theme,
@@ -568,6 +580,11 @@ impl Frame {
                 }
             }
             AppCommand::PanelShow { name, args } => self.show(&name, args, window, cx),
+            AppCommand::RunOpen { run } => self.open_run(&run, window, cx),
+            AppCommand::SessionOpen { id } if self.run_of_session(&id).is_some() => {
+                let run = self.run_of_session(&id).unwrap_or_default();
+                self.open_run(&run, window, cx);
+            }
             AppCommand::SessionOpen { id } => match self.mirror.open_target(&id) {
                 model::Open::Terminal(t) => {
                     self.show(
@@ -648,6 +665,38 @@ impl Frame {
             self.visible.insert(key, name.to_owned());
         }
         self.mods.ensure(name, window, cx);
+    }
+
+    /// The run holding session `id`, when the layout has the run view to show
+    /// it in; a layout without one (`classic`) opens sessions as terminals.
+    fn run_of_session(&self, id: &str) -> Option<String> {
+        if !self.layout.mods().iter().any(|m| m == "run") {
+            return None;
+        }
+        self.mirror
+            .list("runs")
+            .iter()
+            .filter(|r| r["session"] == id)
+            .max_by_key(|r| r["createdAtMs"].as_i64().unwrap_or(0))
+            .and_then(|r| r["id"].as_str().map(str::to_owned))
+    }
+
+    /// Shows a run's view, with its terminal for "Show the raw terminal".
+    fn open_run(&mut self, run: &str, window: &mut Window, cx: &mut App) {
+        let r = self.mirror.list("runs").iter().find(|r| r["id"] == run);
+        let session = r.and_then(|r| r["session"].as_str()).map(str::to_owned);
+        let terminal = session
+            .as_deref()
+            .and_then(|s| match self.mirror.open_target(s) {
+                model::Open::Terminal(t) => Some(t),
+                _ => None,
+            });
+        self.show(
+            "run",
+            json!({"run": run, "session": session, "terminal": terminal}),
+            window,
+            cx,
+        );
     }
 
     /// Gives the keyboard to the terminal view showing `terminal`, once the
@@ -1120,6 +1169,7 @@ fn command_name(c: &AppCommand) -> &'static str {
         AppCommand::ModReload { .. } => "mod.reload",
         AppCommand::PanelBack => "panel.back",
         AppCommand::PanelShow { .. } => "panel.show",
+        AppCommand::RunOpen { .. } => "run.open",
         AppCommand::SessionOpen { .. } => "session.open",
         AppCommand::SettingsSet { .. } => "settings.set",
         AppCommand::TaskOpen { .. } => "task.open",
