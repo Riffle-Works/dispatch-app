@@ -98,9 +98,12 @@ is picked by name. `AGENTS.md` has the whole guide.
 - **Per-mod refresh.** Every model change refreshes every mod. gpui-shell keeps
   `current_view()` private, so the host cannot tell which mod read what. An
   upstream ask (with the reload-error accessor the decision already listed).
-- **Shared helpers.** Each mod repeats its chip, button, tone and
-  empty-state code; mods cannot import each other. Ten mods now repeat
-  them: worth a `dispatch/ui` helper module.
+- **Shared helpers, as a module.** gpui-shell resolves a mod's imports only
+  inside its own folder and host modules are Rust functions, so a JS
+  `dispatch/ui` module is not possible yet. The app ships one file,
+  `lib/ui.js`, and copies it beside every shipped mod as `ui.js`
+  (`crates/app-core/build.rs`). A host module that can carry JS source
+  would let mods share it by name.
 - **Markdown.** The task page and the run view split text into paragraphs,
   headings and fenced code themselves; gpui-shell draws no Markdown.
 - **A virtual list** for long boards (gpui-shell has `uniform_list`; not used yet).

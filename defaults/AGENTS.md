@@ -44,7 +44,8 @@ themes/<name>.json      your colours and sizes, laid over shipped/themes/<name>.
 layouts/<name>.json     your layouts
 mods/<name>/main.js     your mods
 shipped/                what the app ships: replaced on every start, do not edit
-                        (fonts/ holds Geist and Geist Mono, with their licence)
+                        (fonts/ holds Geist and Geist Mono, with their licence;
+                        lib/ui.js the mods' shared pieces)
 state/                  what mods keep between runs (localStorage)
 ```
 
@@ -227,6 +228,14 @@ dispatch-app shot blocked.png
 - **Clicking from a shell**: put `Mark.new("id")` (from `dispatch`) inside an
   element with `.relative()`, and `dispatch-app click id` clicks its middle,
   as a pointer would. `dispatch-app type` then types into a box it focused.
+- **Shared pieces**: every shipped mod has a `ui.js` beside its `main.js`
+  (one file, `shipped/lib/ui.js`, copied into each): `chip`, `button`,
+  `link`, `dot`, `status`, `note`, `head`, `viewControls` (Expand and Close),
+  times (`clock`, `ago`, `when`), and the words that turn the core's
+  id-only lines into sentences (`needs(item)`, `flagged(line, items)`,
+  `step(tool, input, output)`). Mods import only files in their own folder,
+  so a mod of yours copies it: `cp shipped/lib/ui.js mods/mine/ui.js`, then
+  `import { chip } from "./ui.js"`.
 - **Keep a mod small.** A few hundred lines at most. Past that, something it
   needs is missing from `dispatch` (say so), or it is two mods.
 
