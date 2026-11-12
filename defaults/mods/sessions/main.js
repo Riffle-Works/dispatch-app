@@ -19,9 +19,9 @@ const GROUPS = [
 ];
 const TEAMMATES = GROUPS.findIndex((g) => g.title === "Teammates");
 
-// A teammate's session carries the machine it runs on; this machine's do not.
+// The app marks a teammate's session `remote`; what it carries never decides.
 function theirs(s) {
-  return s.machine != null;
+  return s.remote === true;
 }
 
 function groupOf(s) {
@@ -102,7 +102,7 @@ export default class Sessions extends View {
         );
       }
       const line = h_flex()
-        .id(`session-${s.id}`)
+        .id(other ? `teammate-${s.id}` : `session-${s.id}`)
         .gap(px(8))
         .px(px(12))
         .py(px(6))

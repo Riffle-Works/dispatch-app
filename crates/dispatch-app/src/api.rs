@@ -25,7 +25,9 @@ type Obj = { [key: string]: Json };
 
 /** A registered project. */
 export interface Project { id: string; name: string; path: string; addedAtMs: number; [key: string]: Json }
-/** Anything doing work on this machine. `state` is one of the core's words
+/** Anything doing work on this machine, or a teammate's session in a shared
+ * project (`remote: true`, with its `machine` and `device`; it has no terminal
+ * and only its own core can act on it). `state` is one of the core's words
  * (working, blocked, done, idle, error, stalled, ended) or null; tolerate others. */
 export interface Session {
   id: string; address: string; kind: string; client: string | null; label: string | null;
@@ -206,12 +208,17 @@ fn reads(m: HostModule, shared: &Rc<Shared>) -> HostModule {
     let s = shared.clone();
     let m = m.function("projects", move |_| Ok(select(&s, "projects", &[])));
     let s = shared.clone();
+    // This machine's sessions, then teammates' (each marked `remote: true`
+    // by the model, never by what a teammate sent).
     let m = m.function("sessions", move |a| {
-        Ok(select(
-            &s,
-            "sessions",
-            &[("/state", filter_field(a, 0, "state"))],
-        ))
+        let want = [("/state", filter_field(a, 0, "state"))];
+        let mut all = select(&s, "sessions", &want);
+        if let (HostValue::Array(mine), HostValue::Array(theirs)) =
+            (&mut all, select(&s, model::teammates::LIST, &want))
+        {
+            mine.extend(theirs);
+        }
+        Ok(all)
     });
     let s = shared.clone();
     let m = m.function("terminals", move |_| Ok(select(&s, "terminals", &[])));

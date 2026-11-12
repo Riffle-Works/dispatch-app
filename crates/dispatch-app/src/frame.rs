@@ -412,39 +412,30 @@ impl Frame {
                 }
             }
             AppCommand::PanelShow { name, args } => self.show(&name, args, window, cx),
-            AppCommand::SessionOpen { id } => {
-                let session = self
-                    .mirror
-                    .list("sessions")
-                    .iter()
-                    .find(|s| s["id"] == id.as_str())
-                    .cloned();
-                let machine = session.as_ref().and_then(|s| s["machine"].as_str());
-                let terminal = session.as_ref().and_then(|s| s["terminal"].as_str());
-                match (machine, terminal) {
-                    (Some(machine), _) => self.toast(
-                        "A teammate's session",
-                        Some(format!(
-                            "{id} runs on {machine}; only its own core can open it."
-                        )),
-                        "info",
-                    ),
-                    (None, Some(t)) => {
-                        self.show(
-                            "terminal",
-                            json!({"terminal": t, "session": id}),
-                            window,
-                            cx,
-                        );
-                        self.focus_terminal(t.to_owned(), window);
-                    }
-                    (None, None) => self.toast(
-                        "This session has no terminal",
-                        Some(format!("{id} joined through the MCP.")),
-                        "info",
-                    ),
+            AppCommand::SessionOpen { id } => match self.mirror.open_target(&id) {
+                model::Open::Terminal(t) => {
+                    self.show(
+                        "terminal",
+                        json!({"terminal": t, "session": id}),
+                        window,
+                        cx,
+                    );
+                    self.focus_terminal(t, window);
                 }
-            }
+                model::Open::Teammate { machine } => self.toast(
+                    "A teammate's session",
+                    Some(format!(
+                        "{id} runs on {}; only its own core can open it.",
+                        machine.as_deref().unwrap_or("their machine")
+                    )),
+                    "info",
+                ),
+                model::Open::NoTerminal | model::Open::Unknown => self.toast(
+                    "This session has no terminal",
+                    Some(format!("{id} joined through the MCP.")),
+                    "info",
+                ),
+            },
             AppCommand::SettingsSet { path, value } => self.write_setting(&path, value),
             AppCommand::TaskOpen { project, id } => {
                 self.show("task", json!({"project": project, "id": id}), window, cx);

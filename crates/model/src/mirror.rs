@@ -35,13 +35,10 @@ pub enum Op {
         item: &'static str,
         key: &'static [&'static str],
     },
-    /// Like `Upsert`; when the event has no `item`, remove the element of
-    /// `list` whose key equals the event's own (same paths).
-    Put {
-        list: &'static str,
-        item: &'static str,
-        key: &'static [&'static str],
-    },
+    /// `session.teammate`: put the event's `session` in the teammates list
+    /// (kept apart from this machine's sessions), or remove the teammate's
+    /// session whose `id` matches when it has none. See `teammates`.
+    Teammate,
     /// Remove the elements of `list` whose key (`elem` paths) equals the event's (`event` paths).
     Remove {
         list: &'static str,
@@ -224,11 +221,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         event: "session.teammate",
-        op: Op::Put {
-            list: "sessions",
-            item: "/session",
-            key: ID,
-        },
+        op: Op::Teammate,
     },
     Rule {
         event: "sync.role",
@@ -352,6 +345,9 @@ impl Mirror {
                 list.unwrap_or_else(|| Value::Array(vec![])),
             );
         }
+        let (mine, theirs) = crate::teammates::split(&lists["sessions"]);
+        lists.insert("sessions".into(), Value::Array(mine));
+        lists.insert(crate::teammates::LIST.into(), Value::Array(theirs));
         Mirror {
             seq: snapshot["seq"].as_u64().unwrap_or(0),
             lists,
@@ -367,7 +363,7 @@ impl Mirror {
             .map_or(&[], Vec::as_slice)
     }
 
-    fn list_mut(&mut self, name: &str) -> &mut Vec<Value> {
+    pub(crate) fn list_mut(&mut self, name: &str) -> &mut Vec<Value> {
         let slot = self
             .lists
             .entry(name.to_owned())
@@ -409,24 +405,18 @@ impl Mirror {
                 let Some(item) = event.pointer(item) else {
                     return Ok(change);
                 };
+                let mut item = item.clone();
                 if list == "sessions" {
-                    change.newly_blocked = self.newly_blocked(item);
+                    change.newly_blocked = self.newly_blocked(&item);
+                    crate::teammates::unmark(&mut item);
                 }
-                upsert(self.list_mut(list), item.clone(), key);
+                upsert(self.list_mut(list), item, key);
                 change.lists.insert(list);
             }
-            Op::Put { list, item, key } => {
-                if let Some(item) = event.pointer(item) {
-                    if list == "sessions" {
-                        change.newly_blocked = self.newly_blocked(item);
-                    }
-                    upsert(self.list_mut(list), item.clone(), key);
-                } else {
-                    let want: Vec<Option<&Value>> = key.iter().map(|p| event.pointer(p)).collect();
-                    self.list_mut(list)
-                        .retain(|x| key.iter().map(|p| x.pointer(p)).collect::<Vec<_>>() != want);
+            Op::Teammate => {
+                if self.apply_teammate(event) {
+                    change.lists.insert(crate::teammates::LIST);
                 }
-                change.lists.insert(list);
             }
             Op::Remove {
                 list,
@@ -536,10 +526,10 @@ impl Mirror {
             .find(|t| t["project"] == project && t["id"] == id)
     }
 
-    /// The session ids in `item` that turn blocked with it. A teammate's
-    /// session (one with a `machine`) waits on them, not on this person.
+    /// The session ids in `item` that turn blocked with it. Only this
+    /// machine's sessions come here; a teammate's waits on its own person.
     fn newly_blocked(&self, item: &Value) -> Vec<String> {
-        if item["state"] != "blocked" || !item["machine"].is_null() {
+        if item["state"] != "blocked" {
             return vec![];
         }
         let before = self.list("sessions").iter().find(|s| s["id"] == item["id"]);
@@ -556,7 +546,7 @@ impl Mirror {
     /// arrived in different orders than a fresh snapshot lists them.
     pub fn normalized(&self) -> Map<String, Value> {
         let mut out = Map::new();
-        for name in LISTS {
+        for name in LISTS.iter().chain(&[crate::teammates::LIST]) {
             let mut items = self.list(name).to_vec();
             items.sort_by_key(|x| identity(name, x));
             out.insert((*name).to_owned(), Value::Array(items));
@@ -581,7 +571,7 @@ fn identity(list: &str, x: &Value) -> String {
         .join("\u{1f}")
 }
 
-fn upsert(items: &mut Vec<Value>, item: Value, key: &[&str]) {
+pub(crate) fn upsert(items: &mut Vec<Value>, item: Value, key: &[&str]) {
     let want: Vec<Option<&Value>> = key.iter().map(|p| item.pointer(p)).collect();
     let at = items
         .iter()
@@ -743,41 +733,6 @@ mod tests {
                 .newly_blocked,
             Vec::<String>::new()
         );
-    }
-
-    #[test]
-    fn a_teammates_session_is_put_replaced_and_removed_and_never_rings() {
-        let mut m = Mirror::from_snapshot(&json!({"seq": 4, "sessions": [
-            {"id": "t1", "kind": "terminal", "state": "working"},
-            {"id": "dev-a/s1", "kind": "agent", "state": "working", "machine": "m-a", "device": "dev-a"},
-        ]}));
-        let s = |id: &str, state: &str| {
-            json!({"id": id, "session": {"id": id, "kind": "agent", "state": state,
-                                         "machine": "m-a", "device": "dev-a"}})
-        };
-        // A change to one the snapshot had replaces it; blocked on her
-        // machine is not waiting on this person.
-        let c = m
-            .apply(5, "session.teammate", &s("dev-a/s1", "blocked"))
-            .unwrap();
-        assert_eq!(c.newly_blocked, Vec::<String>::new());
-        assert!(c.lists.contains("sessions"));
-        assert_eq!(m.list("sessions").len(), 2);
-        assert_eq!(m.list("sessions")[1]["state"], "blocked");
-        // A new one is appended.
-        m.apply(6, "session.teammate", &s("dev-a/s2", "working"))
-            .unwrap();
-        assert_eq!(m.list("sessions").len(), 3);
-        assert_eq!(m.list("sessions")[2]["machine"], "m-a");
-        // Without a session, it is gone; this machine's own are untouched.
-        m.apply(7, "session.teammate", &json!({"id": "dev-a/s1"}))
-            .unwrap();
-        let ids: Vec<&str> = m
-            .list("sessions")
-            .iter()
-            .map(|s| s["id"].as_str().unwrap())
-            .collect();
-        assert_eq!(ids, ["t1", "dev-a/s2"]);
     }
 
     #[test]
