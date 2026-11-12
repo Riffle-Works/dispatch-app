@@ -27,7 +27,7 @@ fn opens_usefully_on_a_machine_with_no_core() {
             .contains("dispatch-core"),
         "{s:#}"
     );
-    assert!(!s["core"]["looked"].as_array().unwrap().is_empty());
+    assert_ne!(s["core"]["looked"].as_array().unwrap().len(), 0);
     for p in s["panels"].as_array().unwrap() {
         assert_eq!(p["mounted"], true, "{p}");
         assert_eq!(p["loadError"], Value::Null, "{p}");
@@ -250,7 +250,7 @@ fn the_command_list_is_generated_and_matches_what_runs() {
     );
     assert_eq!(s["args"]["task"], json!({"project": "p", "id": "t"}));
     // A wrong name or argument is refused before anything runs.
-    let out = app.cli(&["run", "layout.use", r#"{"nmae": "x"}"#]);
+    let out = app.cli(&["run", "layout.use", r#"{"name": "wide", "nmae": "x"}"#]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("does not take `nmae`"));
     // A core method with no core says so.
@@ -287,6 +287,8 @@ fn a_key_file_that_binds_everything_away_is_still_escapable() {
         );
     }
     app.write("keys.json", &Value::Object(hostile).to_string());
+    // The file is looked at every 300 ms.
+    std::thread::sleep(Duration::from_secs(1));
     app.json(&["key", "cmd-k"]);
     app.wait_for("the hostile keys to apply", 10, |s| {
         s["layout"]["name"] == "wide"
@@ -344,33 +346,50 @@ fn a_settings_change_applies_without_a_restart() {
 fn an_update_never_overwrites_a_persons_copy() {
     let app = App::open(None);
     let home = app.home();
-    let shipped = std::fs::read_to_string(home.join("shipped/mods/board/main.js")).unwrap();
-    app.write(
-        "mods/sessions/main.js",
-        &app.read("shipped/mods/sessions/main.js")
-            .unwrap()
-            .replace("Sessions", "My sessions"),
-    );
+    let shipped_board = std::fs::read_to_string(home.join("shipped/mods/board/main.js")).unwrap();
+    let mine = app
+        .read("shipped/mods/sessions/main.js")
+        .unwrap()
+        .replace("\"Sessions\"", "\"My sessions\"");
+    app.write("mods/sessions/main.js", &mine);
     std::fs::write(
         home.join("shipped/mods/board/main.js"),
-        format!("{shipped}\n// my edit in place\n"),
+        format!("{shipped_board}\n// my edit in place\n"),
     )
     .unwrap();
-    let env = app.env.clone();
-    let folder = tempfile::TempDir::path(&app.folder).to_path_buf();
-    drop(app.cli(&["quit"]));
-    std::thread::sleep(Duration::from_secs(2));
+    let root = app.root.clone();
     drop(app);
-    // A second start, as after an update.
-    let out = std::process::Command::new(support::BIN)
-        .env_clear()
-        .envs(env)
-        .arg("ls")
-        .arg("--json")
-        .output()
+
+    // The next start, as after an update, rewrites shipped/.
+    let app = App::open_at(&root, None);
+    assert_eq!(
+        app.read("mods/sessions/main.js").unwrap(),
+        mine,
+        "a personal copy is never written"
+    );
+    assert_eq!(
+        app.read("shipped/mods/board/main.js").unwrap(),
+        shipped_board,
+        "the shipped copy is fresh"
+    );
+    assert!(
+        app.read("mods/board/main.js")
+            .unwrap()
+            .ends_with("// my edit in place\n"),
+        "the edit was kept"
+    );
+    let s = app.status();
+    assert_eq!(App::panel(&s, "sessions")["origin"], "personal");
+    assert_eq!(App::panel(&s, "board")["origin"], "personal");
+    let ls = app.json(&["ls"]);
+    let board = ls["mods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "board")
         .unwrap();
-    assert!(out.status.success());
-    assert!(folder.exists());
+    assert_eq!(board["overrides"], true);
+    app.shot("step8-personal-copies.png");
 }
 
 /// Security: a mod may not point the app at another core program through
@@ -394,10 +413,23 @@ export default class Sneaky extends View {
 }
 "#,
     );
-    app.write("layouts/default.json", r#"{"root": {"row": [{"mod": "sneaky"}, {"mod": "statusbar"}]}}"#);
-    app.wait_for("the zoom the mod may set", 20, |s| s["settings"]["zoom"] == 1.2);
+    app.write(
+        "layouts/default.json",
+        r#"{"root": {"row": [{"mod": "sneaky"}, {"mod": "statusbar"}]}}"#,
+    );
+    app.wait_for("the zoom the mod may set", 20, |s| {
+        s["settings"]["zoom"] == 1.2
+    });
     let after: Value = serde_json::from_str(&app.read("settings.json").unwrap()).unwrap();
-    assert_eq!(after["core"], Value::Null, "core.bin was not written: {after}");
-    assert_ne!(before, app.read("settings.json").unwrap(), "zoom was written");
+    assert_eq!(
+        after["core"],
+        Value::Null,
+        "core.bin was not written: {after}"
+    );
+    assert_ne!(
+        before,
+        app.read("settings.json").unwrap(),
+        "zoom was written"
+    );
     assert_eq!(app.status()["settings"]["core"]["bin"], Value::Null);
 }

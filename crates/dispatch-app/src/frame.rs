@@ -589,7 +589,7 @@ impl Frame {
             "core": self.core,
             "seq": self.mirror.seq,
             "counts": counts,
-            "settings": self.settings,
+            "settings": self.settings_value,
             "settingsError": self.settings_error,
             "keysError": self.keys_error,
             "ran": self.ran.iter().rev().take(20).collect::<Vec<_>>(),

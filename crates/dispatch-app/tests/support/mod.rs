@@ -15,7 +15,8 @@ pub const BIN: &str = env!("CARGO_BIN_EXE_dispatch-app");
 #[derive(Debug)]
 pub struct App {
     pub child: Child,
-    pub folder: tempfile::TempDir,
+    /// The test's folder: the app folder, a HOME and a core home under it.
+    pub root: PathBuf,
     pub env: Vec<(String, String)>,
 }
 
@@ -33,42 +34,46 @@ impl App {
             .prefix("dapp-app")
             .tempdir_in("/tmp")
             .unwrap();
+        // Kept after the test so a second window can reopen it, and the shots and log looked at.
+        App::open_at(&folder.keep(), core)
+    }
+
+    /// Opens the window on a folder an earlier window used.
+    pub fn open_at(folder: &Path, core: Option<&TestCore>) -> App {
         let mut env = vec![
             (
                 "DISPATCH_APP_HOME".to_owned(),
-                folder.path().join("app").display().to_string(),
+                folder.join("app").display().to_string(),
             ),
             ("DISPATCH_APP_SIZE".to_owned(), "1100x700".to_owned()),
             // A HOME of its own, so no core under ~/.cargo/bin is found by accident.
-            (
-                "HOME".to_owned(),
-                folder.path().join("home").display().to_string(),
-            ),
+            ("HOME".to_owned(), folder.join("home").display().to_string()),
             (
                 "PATH".to_owned(),
                 "/usr/bin:/bin:/usr/sbin:/sbin".to_owned(),
             ),
         ];
-        match core {
-            Some(c) => {
-                env.push((
-                    "DISPATCH_CORE_HOME".into(),
+        let (core_home, session, bin) = core.map_or_else(
+            || {
+                (
+                    folder.join("core").display().to_string(),
+                    "nocore".to_owned(),
+                    String::new(),
+                )
+            },
+            |c| {
+                (
                     c.core_home().display().to_string(),
-                ));
-                env.push(("DISPATCH_SESSION".into(), c.session.clone()));
-                env.push(("DISPATCH_CORE_BIN".into(), c.bin.display().to_string()));
-            }
-            None => {
-                env.push((
-                    "DISPATCH_CORE_HOME".into(),
-                    folder.path().join("core").display().to_string(),
-                ));
-                env.push(("DISPATCH_SESSION".into(), "nocore".into()));
-                env.push(("DISPATCH_CORE_BIN".into(), String::new()));
-            }
-        }
-        std::fs::create_dir_all(folder.path().join("home")).unwrap();
-        let log = std::fs::File::create(folder.path().join("app.log")).unwrap();
+                    c.session.clone(),
+                    c.bin.display().to_string(),
+                )
+            },
+        );
+        env.push(("DISPATCH_CORE_HOME".into(), core_home));
+        env.push(("DISPATCH_SESSION".into(), session));
+        env.push(("DISPATCH_CORE_BIN".into(), bin));
+        std::fs::create_dir_all(folder.join("home")).unwrap();
+        let log = std::fs::File::create(folder.join("app.log")).unwrap();
         let child = Command::new(BIN)
             .env_clear()
             .envs(env.iter().cloned())
@@ -77,7 +82,11 @@ impl App {
             .stdin(Stdio::null())
             .spawn()
             .unwrap();
-        let app = App { child, folder, env };
+        let app = App {
+            child,
+            root: folder.to_path_buf(),
+            env,
+        };
         app.wait_for("the window to answer", 60, |s| {
             s["frames"].as_u64().unwrap_or(0) > 0
         });
@@ -85,7 +94,7 @@ impl App {
     }
 
     pub fn home(&self) -> PathBuf {
-        self.folder.path().join("app")
+        self.root.join("app")
     }
 
     /// Runs `dispatch-app <args>` against this window.
@@ -132,7 +141,7 @@ impl App {
             }
             std::thread::sleep(Duration::from_millis(200));
         }
-        let log = std::fs::read_to_string(self.folder.path().join("app.log")).unwrap_or_default();
+        let log = std::fs::read_to_string(self.root.join("app.log")).unwrap_or_default();
         panic!("timed out waiting for {what}; last status: {last:#}\napp log:\n{log}");
     }
 
