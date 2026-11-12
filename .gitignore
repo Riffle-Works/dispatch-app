@@ -2,3 +2,4 @@ target/
 /spikes/*/target/
 /run/
 *.png.tmp
+/app-home/

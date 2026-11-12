@@ -12,17 +12,41 @@ pub enum MirrorError {
     Gap { expected: u64, got: u64 },
 }
 
+/// A session as the stub core reports it. Phase 3 adds sessions to the real
+/// schema; until then this is written by hand and not generated.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub id: String,
+    pub label: String,
+    pub agent: String,
+    pub status: String,
+    pub turns: u64,
+    pub cost_usd: f64,
+    pub last_line: String,
+    pub updated_at_ms: u64,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Mirror {
     pub seq: u64,
     pub projects: Vec<Project>,
+    pub sessions: Vec<Session>,
     /// Event types this build does not know; counted, not fatal.
     pub unknown: u64,
 }
 
 impl Mirror {
     pub fn from_snapshot(s: EventsSubscribeResult) -> Self {
-        Mirror { seq: s.seq, projects: s.projects, unknown: 0 }
+        Mirror { seq: s.seq, projects: s.projects, sessions: vec![], unknown: 0 }
+    }
+
+    /// A snapshot that may carry fields this schema does not have yet (the stub's `sessions`).
+    pub fn from_value(v: serde_json::Value) -> Result<Self, serde_json::Error> {
+        let sessions = serde_json::from_value(v["sessions"].clone()).unwrap_or_default();
+        let mut m = Self::from_snapshot(serde_json::from_value(v)?);
+        m.sessions = sessions;
+        Ok(m)
     }
 
     /// Applies one event. Events at or below `seq` are already in the snapshot and are skipped.
@@ -37,6 +61,14 @@ impl Mirror {
         match event {
             Event::ProjectAdded(e) => self.projects.push(e.project.clone()),
             Event::ProjectRemoved(e) => self.projects.retain(|p| p.id != e.id),
+            Event::Unknown { kind, params } if kind == "session.updated" => {
+                if let Ok(new) = serde_json::from_value::<Session>(params["session"].clone()) {
+                    match self.sessions.iter_mut().find(|s| s.id == new.id) {
+                        Some(s) => *s = new,
+                        None => self.sessions.push(new),
+                    }
+                }
+            }
             Event::Unknown { .. } => self.unknown += 1,
         }
         Ok(true)

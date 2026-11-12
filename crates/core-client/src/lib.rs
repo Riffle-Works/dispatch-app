@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-pub use mirror::{Mirror, MirrorError};
+pub use mirror::{Mirror, MirrorError, Session};
 
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 
