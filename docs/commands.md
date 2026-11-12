@@ -99,6 +99,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
 | `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `why?`: string | Dispatch a run on a task that exists. |
 | `overseer.end` | `conversation?`: string | End a conversation. A turn running now is stopped, and the grants made in the conversation end with it. |
+| `overseer.files` | `project`: string, `under?`: string | The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read. |
 | `overseer.finish` | `ok`: boolean, `error?`: string | Say the Overseer's turn is over. |
 | `overseer.grant` | `kind`: string, `minutes`: integer, `conversation?`: string | Let the Overseer take one kind of action without asking, for a while. |
 | `overseer.grants` |  | The grants in force. |
@@ -106,6 +107,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.lead` | `project`: string, `core?`: string, `previous?`: string | Name the core whose Overseer acts for everyone on a project. |
 | `overseer.leads` |  | Who leads each project, and whom a server last named for its team. |
 | `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object | Open a conversation with this machine's Overseer. |
+| `overseer.projects` |  | This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. |
 | `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer | Report what the Overseer's agent said and spent. |
 | `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
 | `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
