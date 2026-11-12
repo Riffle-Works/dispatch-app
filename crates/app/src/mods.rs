@@ -8,6 +8,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use gpui::{App, Entity, Window};
 use gpui_shell::{HostError, HostModule, HostValue, ShellRoot, ShellRuntime, Watcher};
@@ -161,9 +162,43 @@ impl Host {
         Ok(root)
     }
 
+    /// Keeps `mods/<name>.error` in step with the mod's source: written with the
+    /// reason when the saved file fails to load, removed when it loads again.
+    /// gpui-shell's watcher already keeps the last good view on screen, but it
+    /// keeps the reason private to the view, so the host loads its own throwaway
+    /// copy to learn it. Returns whether the source changed.
+    pub fn check_errors(&self, name: &str, last: &mut Option<SystemTime>, window: &mut Window, cx: &mut App) -> bool {
+        let dir = app_home().join("mods").join(name);
+        let stamp = newest_stamp(&dir);
+        if stamp == *last {
+            return false;
+        }
+        let first = last.is_none();
+        *last = stamp;
+        if first {
+            return false;
+        }
+        let error_file = app_home().join("mods").join(format!("{name}.error"));
+        match self.runtime.try_load(&dir, window, cx) {
+            Ok(_) => {
+                let _ = std::fs::remove_file(&error_file);
+                println!("mod-ok {name}");
+            }
+            Err(e) => {
+                let _ = std::fs::write(&error_file, format!("{e:#}\n"));
+                println!("mod-error {name}: {}", format!("{e:#}").lines().next().unwrap_or(""));
+            }
+        }
+        true
+    }
+
     pub fn refresh_all(&self, cx: &mut App) {
         for m in &self.mounted {
             let _ = self.runtime.refresh(&m.root, cx);
         }
     }
+}
+
+fn newest_stamp(dir: &Path) -> Option<SystemTime> {
+    std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| e.metadata().ok()?.modified().ok()).max()
 }

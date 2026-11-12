@@ -93,6 +93,23 @@ fn main() {
             )
             .expect("open window");
         cx.activate(true);
+        if let Some(h) = host.clone() {
+            let _ = window.update(cx, |_, window, cx| {
+                cx.spawn_in(window, async move |_, cx| {
+                    let mut last = None;
+                    loop {
+                        cx.background_executor().timer(Duration::from_millis(300)).await;
+                        let ok = cx.update(|window, cx| {
+                            h.borrow().check_errors("sessions", &mut last, window, cx);
+                        });
+                        if ok.is_err() {
+                            return;
+                        }
+                    }
+                })
+                .detach();
+            });
+        }
         println!("window-open-ms {}", started.elapsed().as_millis());
 
         // Apply every message waiting, then redraw once: events coalesce per frame.
