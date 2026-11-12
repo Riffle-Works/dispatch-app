@@ -294,9 +294,12 @@ export default class RunView extends View {
   diffRows(diff) {
     const out = [{ key: "diff-head", kind: "diffHead", diff }];
     if (!diff || diff.state !== "ready") return out;
+    // A short diff opens by itself; a click flips a file from how it started.
+    const lines = diff.files.reduce((n, f) => n + (f.additions ?? 0) + (f.deletions ?? 0), 0);
+    const opened = lines <= 60;
     for (const f of diff.files) {
       const key = `file-${f.path}`;
-      const isOpen = this.open.has(key);
+      const isOpen = this.open.has(key) !== opened;
       out.push({ key: isOpen ? `${key}-open` : key, opens: key, kind: "file", file: f, isOpen });
     }
     return out;
