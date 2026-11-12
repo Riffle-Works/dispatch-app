@@ -112,3 +112,24 @@ is picked by name. `AGENTS.md` has the whole guide.
   anchoring lines to the bottom (older ones clip) and offers "Earlier lines"
   to scroll from the top; gpui-shell scrolls from code only virtual lists,
   whose rows here vary in height.
+
+## The planning view (2026-11-12)
+
+My week, Allocation, Projects, the Timeline and the Graph (`week`,
+`allocation`, `projects`, `timeline`, `graph`) are mods over the core's
+`planning.*` methods (dispatch-core `b323db8`). They needed nothing new
+from `dispatch`:
+
+- **Reads are `call`s.** Planning answers are not in the snapshot; each mod
+  calls its method from a `cx.spawn` and reads again when a `task.*`,
+  `project.*` or `planning.*` event arrives in `recent()`, keeping the last
+  answer on screen meanwhile.
+- **Edges are paths.** The graph draws its edges with gpui-kit's
+  `PathBuilder` and `window.paint_path` (one path per edge kind; parent
+  edges dashed with `dash_array`), cards as absolutely placed elements over
+  them, in a canvas that scrolls both ways.
+- **A layout and keys.** `layouts/planning.json` gives the five the whole
+  window; `g w`, `g a`, `g p`, `g l`, `g d` show each with `panel.show`.
+
+Still missing, felt again: **shared helpers**. The five repeat the same view
+tabs (`nav`), date words and standing tones, about sixty lines each.
