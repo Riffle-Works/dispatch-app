@@ -11,7 +11,7 @@
 
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { runs, task, overseer, runLog, core, args, theme, px, run, call, Mark } from "dispatch";
+import { runs, task, overseer, runLog, core, args, theme, settings, px, run, call, Mark } from "dispatch";
 
 // States after which the run takes no more messages.
 const ENDED = ["landed", "merged", "failed", "stopped", "canceled", "dropped"];
@@ -179,7 +179,8 @@ export default class RunView extends View {
                 .items_center()
                 .child(div().size(px(8)).rounded(px(4)).bg(tone.tone))
                 .child(div().text_size(px(size.small)).text_color(tone.ink).child(r.state)),
-            ),
+            )
+            .child(viewControls(t)),
         )
         .child(facts),
     );
@@ -408,7 +409,7 @@ export default class RunView extends View {
             .text_size(px(size.small))
             .child(div().flex_none().mt(px(5)).size(px(6)).rounded(px(3)).bg(tone ? t.tones[tone].tone : tok.hairlineStrong))
             .child(div().flex_none().w(px(64)).text_color(tone ? t.tones[tone].ink : tok.muted).child(noteLabel(e.kind)))
-            .child(div().flex_1().min_w(0).max_w(px(MEASURE)).text_color(tok.textSoft).child(x.text))
+            .child(div().flex_1().min_w(0).text_color(tok.textSoft).child(x.text))
             .child(div().flex_none().font_family(mono).text_color(tok.muted).child(clock(e.atMs))),
         );
       }
@@ -540,6 +541,32 @@ export default class RunView extends View {
       .child(label)
       .child(Mark.new(id));
   }
+}
+
+// Expand (the whole window) or Collapse, and Close (back to the Overseer).
+function viewControls(t) {
+  const tok = t.tokens;
+  const expanded = settings().layout === "focus";
+  const control = (id, label, onClick) =>
+    div()
+      .id(id)
+      .flex_none()
+      .px(px(8))
+      .h(px(24))
+      .flex()
+      .items_center()
+      .text_size(px(t.text.small))
+      .rounded(px(t.radius.control))
+      .cursor_pointer()
+      .text_color(tok.textSoft)
+      .hover((el) => el.bg(tok.raised).text_color(tok.text))
+      .on_click(onClick)
+      .child(label);
+  return h_flex()
+    .flex_none()
+    .gap(px(4))
+    .child(control("run-expand", expanded ? "Collapse" : "Expand", () => run("layout.use", { name: expanded ? "default" : "focus" })))
+    .child(control("run-close", "Close", () => run("panel.show", { mod: "overseer" })));
 }
 
 // A tool call as one plain step: "Read src/forecast.py", "Ran: pytest".

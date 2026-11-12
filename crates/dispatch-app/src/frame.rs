@@ -846,6 +846,12 @@ impl Frame {
     }
 
     fn render_node(&self, node: &Node, last: bool, row: bool) -> AnyElement {
+        self.render_node_in(node, last, row, false)
+    }
+
+    /// One node; `in_card` leaves out the divider a card's children would
+    /// otherwise draw between them.
+    fn render_node_in(&self, node: &Node, last: bool, row: bool, in_card: bool) -> AnyElement {
         let mut el = div().flex().overflow_hidden().min_w_0().min_h_0();
         if let Some(w) = node.size.width {
             el = el.w(px(self.settings.px(w))).flex_none();
@@ -858,7 +864,22 @@ impl Frame {
             el.style().flex_shrink = Some(1.0);
             el.style().flex_basis = Some(px(0.).into());
         }
-        if !last {
+        if node.card {
+            let z = |p: f32| px(self.settings.px(p));
+            let radius = self
+                .theme
+                .radius
+                .get("panel")
+                .and_then(|v| serde_json::from_value::<f32>(v.clone()).ok())
+                .unwrap_or(10.0);
+            el = el
+                .mx(z(8.))
+                .mb(z(8.))
+                .rounded(z(radius))
+                .border_1()
+                .border_color(self.token("hairline"))
+                .bg(self.token("panel"));
+        } else if !last && !in_card {
             el = if row {
                 el.border_r_1()
             } else {
@@ -871,14 +892,14 @@ impl Frame {
                 children
                     .iter()
                     .enumerate()
-                    .map(|(i, c)| self.render_node(c, i + 1 == children.len(), true)),
+                    .map(|(i, c)| self.render_node_in(c, i + 1 == children.len(), true, node.card)),
             ),
-            Kind::Column(children) => el.flex_col().children(
-                children
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| self.render_node(c, i + 1 == children.len(), false)),
-            ),
+            Kind::Column(children) => {
+                el.flex_col()
+                    .children(children.iter().enumerate().map(|(i, c)| {
+                        self.render_node_in(c, i + 1 == children.len(), false, node.card)
+                    }))
+            }
             Kind::Mod(name) => el.child(self.panel(name)),
             Kind::Stack(names) => {
                 let shown = self

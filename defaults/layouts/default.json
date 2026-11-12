@@ -1,20 +1,34 @@
 {
-  "about": "The Overseer in front: talk to it, and answer what needs you. Beside it, what is happening: the board (or a task, or a run as its agent works) over the sessions; the core's state along the bottom.",
+  "about": "The Overseer in the middle, what is coming in for you on the left (what needs you, notifications) and what is going out on the right (runs landing, agents working). A task, a run, the board or the sessions open in the middle in the Overseer's place; the top bar leads to them.",
   "root": {
     "column": [
       {
-        "row": [
-          { "mod": "overseer", "grow": 3 },
-          {
-            "column": [
-              { "stack": ["board", "task", "run"], "grow": 3 },
-              { "mod": "sessions", "grow": 2 }
-            ],
-            "grow": 2
-          }
-        ]
+        "mod": "topbar",
+        "height": 64
       },
-      { "mod": "statusbar", "height": 28 }
+      {
+        "row": [
+          {
+            "mod": "comingin",
+            "width": 372
+          },
+          {
+            "stack": [
+              "overseer",
+              "task",
+              "run",
+              "board",
+              "sessions",
+              "terminal"
+            ]
+          },
+          {
+            "mod": "goingout",
+            "width": 372
+          }
+        ],
+        "card": true
+      }
     ]
   }
 }

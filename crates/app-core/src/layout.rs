@@ -16,7 +16,8 @@
 //! A node is a `row` or `column` of nodes, a `mod` (one panel), or a `stack`
 //! (several mods in one place, one shown at a time; `panel.show` picks which).
 //! Any node may say `width` or `height` in points, fixed, or `grow`, its share
-//! of what is left (default 1). `theme` names a theme (or a base with token
+//! of what is left (default 1). `"card": true` draws a node as a card, inset
+//! and rounded, its children without dividers. `theme` names a theme (or a base with token
 //! overrides) for this layout alone; without it the `theme` setting picks.
 
 use serde_json::{Map, Value};
@@ -34,6 +35,9 @@ pub struct Layout {
 pub struct Node {
     pub kind: Kind,
     pub size: Size,
+    /// Drawn as a card: inset from the window's edges, rounded, on the
+    /// theme's panel, its children side by side without dividers.
+    pub card: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -141,7 +145,7 @@ fn node(v: &Value, at: &str) -> Result<Node, String> {
     if let Some(k) = o.keys().find(|k| {
         !matches!(
             k.as_str(),
-            "row" | "column" | "mod" | "stack" | "width" | "height" | "grow"
+            "row" | "column" | "mod" | "stack" | "width" | "height" | "grow" | "card"
         )
     }) {
         return Err(format!("{at}: a node has no `{k}`"));
@@ -182,7 +186,12 @@ fn node(v: &Value, at: &str) -> Result<Node, String> {
             )
         }
     };
-    Ok(Node { kind, size })
+    let card = match o.get("card") {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(format!("{at}.card: true or false")),
+    };
+    Ok(Node { kind, size, card })
 }
 
 fn size(o: &Map<String, Value>, at: &str) -> Result<Size, String> {

@@ -3,8 +3,8 @@
   "theme": "dark",
   "zoom": 1,
   "font": {
-    "ui": "IBM Plex Sans",
-    "mono": "IBM Plex Mono",
+    "ui": "Geist",
+    "mono": "Geist Mono",
     "size": 13
   },
   "sounds": {

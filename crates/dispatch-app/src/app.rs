@@ -440,7 +440,7 @@ fn write_types(home: &AppHome, runtime: &ShellRuntime) {
     std::fs::write(home.root.join("dispatch.d.ts"), ours).ok();
 }
 
-/// Registers the fonts the app ships (IBM Plex Sans and Mono), so the
+/// Registers the fonts the app ships (Geist and Geist Mono), so the
 /// default settings' fonts are there on any machine. When they cannot be
 /// registered the frame falls back to the system's fonts.
 fn register_fonts(cx: &mut App) {

@@ -111,11 +111,11 @@ pub struct Colors {
 impl Default for Colors {
     fn default() -> Self {
         Colors {
-            bg: rgb(0x0012_1824).into(),
-            fg: rgb(0x00dc_e0e9).into(),
-            cursor: rgb(0x008f_a6ff).into(),
-            banner: rgb(0x0028_3044).into(),
-            banner_text: rgb(0x00c3_c8d4).into(),
+            bg: rgb(0x000d_0d0f).into(),
+            fg: rgb(0x00e6_e6e8).into(),
+            cursor: rgb(0x008b_93f0).into(),
+            banner: rgb(0x001b_1a1a).into(),
+            banner_text: rgb(0x00d0_d6e0).into(),
         }
     }
 }
@@ -520,24 +520,24 @@ pub fn key_bytes(ev: &KeyDownEvent) -> Option<Vec<u8>> {
 /// The default text, background and cursor are the theme's.
 fn named(c: NamedColor) -> u32 {
     match c {
-        NamedColor::Black => 0x0028_3044,
-        NamedColor::Red => 0x00e5_645e,
-        NamedColor::Green => 0x0086_c08f,
-        NamedColor::Yellow => 0x00f2_b544,
-        NamedColor::Blue => 0x008f_a6ff,
-        NamedColor::Magenta => 0x00c4_9bf2,
-        NamedColor::Cyan => 0x004f_b3a9,
-        NamedColor::White => 0x00c3_c8d4,
-        NamedColor::BrightBlack => 0x006a_7590,
-        NamedColor::BrightRed => 0x00f0_7b75,
-        NamedColor::BrightGreen => 0x00a3_d4ab,
-        NamedColor::BrightYellow => 0x00f7_cb72,
-        NamedColor::BrightBlue => 0x00b0_c0ff,
-        NamedColor::BrightMagenta => 0x00d8_bbf7,
-        NamedColor::BrightCyan => 0x007d_ccc3,
-        NamedColor::BrightWhite => 0x00f4_f6f9,
-        NamedColor::Background => 0x0012_1824,
-        _ => 0x00dc_e0e9,
+        NamedColor::Black => 0x001b_1a1a,
+        NamedColor::Red => 0x00eb_5757,
+        NamedColor::Green => 0x004c_b782,
+        NamedColor::Yellow => 0x00f2_c94c,
+        NamedColor::Blue => 0x004e_a7fc,
+        NamedColor::Magenta => 0x008b_93f0,
+        NamedColor::Cyan => 0x0026_b5ce,
+        NamedColor::White => 0x00d0_d6e0,
+        NamedColor::BrightBlack => 0x006b_6b70,
+        NamedColor::BrightRed => 0x00f2_7a7a,
+        NamedColor::BrightGreen => 0x0070_cf9e,
+        NamedColor::BrightYellow => 0x00f5_d77a,
+        NamedColor::BrightBlue => 0x007d_bdfd,
+        NamedColor::BrightMagenta => 0x00b0_b5f5,
+        NamedColor::BrightCyan => 0x0062_cde0,
+        NamedColor::BrightWhite => 0x00f7_f8f8,
+        NamedColor::Background => 0x000d_0d0f,
+        _ => 0x00e6_e6e8,
     }
 }
 

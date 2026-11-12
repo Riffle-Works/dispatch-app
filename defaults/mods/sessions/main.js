@@ -160,6 +160,6 @@ export default class Sessions extends View {
       if (!ended || this.showEnded) body.children(members.map(row));
     });
 
-    return v_flex().size_full().bg(tok.base).text_color(tok.text).text_size(px(size.body)).child(header).child(body);
+    return v_flex().size_full().bg(tok.panel).text_color(tok.text).text_size(px(size.body)).child(header).child(body);
   }
 }

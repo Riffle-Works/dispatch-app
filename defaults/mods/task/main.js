@@ -4,7 +4,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { task, tasks, runs, claims, core, args, recent, theme, px, run, call } from "dispatch";
+import { task, tasks, runs, claims, core, args, recent, theme, settings, px, run, call } from "dispatch";
 
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"];
 const KIND_TITLE = { comment: "Comment", finding: "Finding", ledger: "Ledger", evidence: "Evidence" };
@@ -15,6 +15,30 @@ function when(ms) {
   const d = new Date(ms);
   const two = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+// Expand (the whole window) or Collapse, and Close (back to the Overseer).
+function viewControls(t) {
+  const tok = t.tokens;
+  const expanded = settings().layout === "focus";
+  const control = (id, label, onClick) =>
+    div()
+      .id(id)
+      .flex_none()
+      .px(px(8))
+      .h(px(24))
+      .flex()
+      .items_center()
+      .rounded(px(t.radius.control))
+      .cursor_pointer()
+      .text_color(tok.textSoft)
+      .hover((el) => el.bg(tok.raised).text_color(tok.text))
+      .on_click(onClick)
+      .child(label);
+  return h_flex()
+    .gap(px(4))
+    .child(control("expand", expanded ? "Collapse" : "Expand", () => run("layout.use", { name: expanded ? "default" : "focus" })))
+    .child(control("close", "Close", () => run("panel.show", { mod: "overseer" })));
 }
 
 function text(entry) {
@@ -132,6 +156,8 @@ export default class TaskPage extends View {
     top.child(div().id("back").flex_none().cursor_pointer().text_color(tok.accentInk).hover((el) => el.text_color(tok.text)).on_click(() => run("panel.back")).child("Back"));
     top.child(div().min_w(0).truncate().font_family(mono).child(x.id));
     if (x.pending) top.child(div().child("not yet synced"));
+    top.child(div().flex_1());
+    top.child(viewControls(t));
     head.child(top);
     head.child(div().text_size(px(size.heading)).font_weight(600).line_height(1.35).child(f.title ?? "Untitled"));
     head.child(
@@ -178,7 +204,17 @@ export default class TaskPage extends View {
     body.child(factList);
 
     body.child(section("Description"));
-    body.child(div().max_w(px(640)).line_height(1.5).text_color(f.body ? tok.textSoft : tok.muted).child(f.body || "No description yet."));
+    if (!f.body) body.child(div().text_color(tok.muted).child("No description yet."));
+    for (const para of String(f.body ?? "").split(/\n{2,}/)) {
+      const p = para.trim();
+      if (!p) continue;
+      const heading = /^#{1,6}\s+(.*)$/.exec(p);
+      body.child(
+        heading
+          ? div().mt(px(8)).mb(px(4)).font_weight(600).child(heading[1])
+          : div().max_w(px(640)).mb(px(8)).line_height(1.5).text_color(tok.textSoft).child(p),
+      );
+    }
 
     // --- Records, oldest first.
     body.child(section("Activity", x.records.length));
@@ -267,7 +303,7 @@ export default class TaskPage extends View {
         .child(div().flex_1().min_w(0).truncate().child(r.agent))
         .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(`$${(r.costUsd ?? 0).toFixed(2)}`))
         .child(div().flex_none().font_family(mono).text_size(px(size.small)).text_color(tok.muted).child(`${r.turns ?? 0} turns`));
-      if (r.session) row.cursor_pointer().hover((el) => el.bg(tok.raised)).on_click(() => run("session.open", { id: r.session }));
+      row.cursor_pointer().hover((el) => el.bg(tok.raised)).on_click(() => run("run.open", { run: r.id }));
       body.child(row);
     }
     return page.child(body);

@@ -197,7 +197,7 @@ impl Theme {
             for (k, n) in o.get(key).and_then(Value::as_object).into_iter().flatten() {
                 let n = n
                     .as_f64()
-                    .filter(|n| (0.0..=96.0).contains(n))
+                    .filter(|n| (0.0..=999.0).contains(n))
                     .ok_or_else(|| format!("{key}.{k}: a size in points"))?;
                 out.insert(k.clone(), json!(n));
             }
@@ -347,7 +347,7 @@ mod tests {
         let keys = |t: &Theme| t.tokens.keys().cloned().collect::<Vec<_>>();
         assert_eq!(keys(&d), keys(&l));
         assert_eq!((&d.text, &d.radius), (&l.text, &l.radius));
-        assert_eq!(d.text["body"], json!(13.0));
+        assert_eq!(d.text["body"], json!(13.5));
     }
 
     #[test]
