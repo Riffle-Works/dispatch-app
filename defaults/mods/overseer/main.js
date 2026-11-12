@@ -200,10 +200,16 @@ export default class Overseer extends View {
           .border_color(t.tones.warning.tone)
           .child(who.text_color(t.tones.warning.ink))
           .child(body);
+      case "tool":
+        return box.child(div().text_size(px(11)).text_color(tok.text3).truncate().child(`Tool: ${l.text}`));
       case "notice":
       case "system":
         return box.child(div().text_size(px(12)).text_color(tok.text3).child(`${SPEAKERS[l.role] ?? "System"}: ${l.text}`));
       default:
+        // What a tool answered the Overseer is for it, not the person: one line.
+        if (/^[\w.]+ said: [{[]/.test(l.text)) {
+          return box.child(div().text_size(px(11)).text_color(tok.text3).truncate().child(l.text));
+        }
         return box.bg(tok.surface2).child(who).child(body);
     }
   }
