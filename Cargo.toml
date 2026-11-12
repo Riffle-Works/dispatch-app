@@ -16,6 +16,7 @@ rust-version = "1.99"
 core-client = { path = "crates/core-client" }
 model = { path = "crates/model" }
 app-core = { path = "crates/app-core" }
+test-core = { path = "crates/test-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 anyhow = "1"
