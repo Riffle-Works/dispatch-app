@@ -1,12 +1,53 @@
 [workspace]
-members = ["crates/app", "crates/core-client", "crates/stub-core"]
+resolver = "3"
+members = ["crates/*"]
+# The phase 8 spike keeps its own workspace and lock file.
 exclude = ["spikes"]
-resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "FSL-1.1-ALv2"
+repository = "https://github.com/wsoule/dispatch-app"
+publish = false
+rust-version = "1.99"
+
+[workspace.dependencies]
+core-client = { path = "crates/core-client" }
+model = { path = "crates/model" }
+app-core = { path = "crates/app-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+anyhow = "1"
+base64 = "0.22"
+tempfile = "3"
+sha2 = "0.10"
+futures = "0.3"
+# Bumped together, and only together: gpui-shell pins this exact gpui-pre.
+gpui = { package = "gpui-pre", version = "=0.3.12" }
+# `runtime_shaders`: Xcode 26 ships without the offline Metal toolchain.
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit", "runtime_shaders"] }
+# No default features: they pull in a web view (wry), which the spec rules out.
+gpui-shell = { version = "=0.9.1", default-features = false, features = ["quickjs"] }
+alacritty_terminal = "=0.26.0"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
 
 # GPUI unoptimized spends ~16 ms building a 15-row frame; herdr-app does the same.
 [profile.dev.package."*"]
 opt-level = 2
 
 [profile.release]
-strip = true
 lto = "thin"
+codegen-units = 1
+strip = true

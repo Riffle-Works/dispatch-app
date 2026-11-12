@@ -1,10 +1,13 @@
 //! Generates the core client's types and methods from the OpenRPC schema.
 //!
 //! The schema is the contract between the core and the app, so nothing here is
-//! written by hand: every method becomes a typed function on `Client`, every
-//! result and param object a struct, and every `x-events` entry a variant of
-//! `Event`. Output types never deny unknown fields, because the core's outputs
-//! may only grow and a client must tolerate what it does not know yet.
+//! written by hand: every method becomes a params struct, a result struct and a
+//! typed function on `Client`, and `METHODS` lists every method with its
+//! params so the app can offer each one as a command. Result types never deny
+//! unknown fields, because the core's outputs may only grow.
+//!
+//! Schema prose goes into plain `//` comments, not doc comments: it was written
+//! for people reading the schema, not for rustdoc's lints.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -12,71 +15,117 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 fn main() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schema/dispatch.openrpc.json");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../schema/dispatch.openrpc.json"
+    );
     println!("cargo:rerun-if-changed={path}");
-    let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let text = std::fs::read_to_string(path).expect("read the schema");
+    let schema: Value = serde_json::from_str(&text).expect("the schema is JSON");
+    let out = generate(&schema);
+    let dest =
+        std::path::Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("generated.rs");
+    std::fs::write(dest, out).expect("write generated.rs");
+}
+
+fn generate(schema: &Value) -> String {
     let mut g = Gen::default();
     let mut methods = String::new();
+    let mut table = String::from(
+        "/// Every method of the core, with its params, for the app's command list.\npub const METHODS: &[MethodSpec] = &[\n",
+    );
 
-    for m in schema["methods"].as_array().unwrap() {
-        let name = m["name"].as_str().unwrap();
-        let fname = name.replace('.', "_");
+    for m in schema["methods"].as_array().expect("methods") {
+        let name = m["name"].as_str().expect("method name");
+        let fname = snake(&name.replace('.', "_"));
         let base = pascal(name);
         let result = g.ty(&format!("{base}Result"), &m["result"]["schema"], true);
-        let params = m["params"].as_array().unwrap();
         let summary = m["summary"].as_str().unwrap_or("");
-        let mut args = String::new();
-        let mut obj = String::new();
+
+        let params = m["params"].as_array().expect("params");
+        let mut fields = String::new();
+        let mut specs = String::new();
         for p in params {
-            let pname = p["name"].as_str().unwrap();
+            let pname = p["name"].as_str().expect("param name");
             let required = p["required"].as_bool().unwrap_or(false);
             let mut ty = g.ty(&format!("{base}{}", pascal(pname)), &p["schema"], required);
             if !required && !ty.starts_with("Option<") {
                 ty = format!("Option<{ty}>");
             }
-            let arg = snake(pname);
-            write!(args, ", {arg}: {ty}").unwrap();
-            if required {
-                writeln!(obj, "        params.insert({pname:?}.into(), serde_json::to_value(&{arg})?);").unwrap();
-            } else {
-                writeln!(obj, "        if let Some(v) = &{arg} {{ params.insert({pname:?}.into(), serde_json::to_value(v)?); }}").unwrap();
+            if let Some(d) = p["description"].as_str() {
+                comment(&mut fields, "    ", d);
             }
+            if !required {
+                fields.push_str("    #[serde(skip_serializing_if = \"Option::is_none\")]\n");
+            }
+            writeln!(
+                fields,
+                "    #[serde(rename = {pname:?})]\n    pub {}: {ty},",
+                snake(pname)
+            )
+            .unwrap();
+            writeln!(
+                specs,
+                "        ParamSpec {{ name: {pname:?}, ty: {:?}, required: {required}, doc: {:?} }},",
+                json_type(&p["schema"]),
+                p["description"].as_str().unwrap_or("").replace('\n', " "),
+            )
+            .unwrap();
         }
+        let params_ty = format!("{base}Params");
+        comment(&mut g.out, "", &format!("Params of `{name}`."));
+        writeln!(
+            g.out,
+            "#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]\npub struct {params_ty} {{\n{fields}}}\n"
+        )
+        .unwrap();
+        comment(&mut methods, "    ", summary);
         writeln!(
             methods,
-            "    /// {summary}\n    pub fn {fname}(&self{args}) -> Result<{result}, CallError> {{\n        #[allow(unused_mut)]\n        let mut params = serde_json::Map::new();\n{obj}        let v = self.call({name:?}, serde_json::Value::Object(params))?;\n        Ok(serde_json::from_value(v)?)\n    }}\n"
+            "    pub fn {fname}(&self, params: &{params_ty}) -> Result<{result}, CallError> {{\n        let value = self.call({name:?}, &serde_json::to_value(params)?)?;\n        Ok(serde_json::from_value(value)?)\n    }}\n"
+        )
+        .unwrap();
+        writeln!(
+            table,
+            "    MethodSpec {{\n        name: {name:?},\n        summary: {summary:?},\n        params: &[\n{specs}        ],\n    }},"
         )
         .unwrap();
     }
+    table.push_str("];\n");
 
-    let mut events = String::from(
-        "/// One `event` notification. `Unknown` keeps types this build has not heard of.\n#[derive(Debug, Clone)]\npub enum Event {\n",
+    let mut out = String::from(
+        "// @generated by build.rs from schema/dispatch.openrpc.json. Do not edit.\n\n",
     );
-    let mut parse = String::from(
-        "impl Event {\n    /// Turns an `event` notification's params into a typed event.\n    pub fn parse(params: &serde_json::Value) -> Result<(u64, Event), serde_json::Error> {\n        let seq = params[\"seq\"].as_u64().unwrap_or(0);\n        let ty = params[\"type\"].as_str().unwrap_or(\"\");\n        let ev = match ty {\n",
-    );
-    for e in schema["x-events"].as_array().unwrap() {
-        let name = e["name"].as_str().unwrap();
-        let var = pascal(name);
-        let ty = g.ty(&var, &e["schema"], true);
-        let apply = e["apply"].as_str().unwrap_or("");
-        writeln!(events, "    /// {apply}\n    {var}({ty}),").unwrap();
-        writeln!(parse, "            {name:?} => Event::{var}(serde_json::from_value(params.clone())?),").unwrap();
+    for s in g.structs.values() {
+        out.push_str(s);
     }
-    events.push_str("    Unknown { kind: String, params: serde_json::Value },\n}\n");
-    parse.push_str("            other => Event::Unknown { kind: other.to_owned(), params: params.clone() },\n        };\n        Ok((seq, ev))\n    }\n}\n");
-
-    let mut out = String::from("// @generated by build.rs from schema/dispatch.openrpc.json. Do not edit.\n\n");
-    for (_, s) in g.structs {
-        out.push_str(&s);
-    }
-    out.push_str(&events);
-    out.push_str(&parse);
-    out.push_str("impl crate::Client {\n");
+    out.push_str(&g.out);
+    out.push_str(&table);
+    out.push_str("\nimpl crate::Client {\n");
     out.push_str(&methods);
     out.push_str("}\n");
-    let dest = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("generated.rs");
-    std::fs::write(dest, out).unwrap();
+    out
+}
+
+/// Writes schema prose as `//` lines at `indent`.
+fn comment(out: &mut String, indent: &str, text: &str) {
+    for line in text.lines() {
+        writeln!(out, "{indent}// {line}").unwrap();
+    }
+}
+
+/// A short name for a param's JSON type, as the command list shows it.
+fn json_type(s: &Value) -> String {
+    match &s["type"] {
+        Value::String(t) => t.clone(),
+        Value::Array(types) => types
+            .iter()
+            .filter_map(Value::as_str)
+            .find(|t| *t != "null")
+            .unwrap_or("any")
+            .to_owned(),
+        _ => "any".to_owned(),
+    }
 }
 
 #[derive(Default)]
@@ -84,6 +133,7 @@ struct Gen {
     structs: BTreeMap<String, String>,
     /// Same fields and types means the same struct, whatever the schema called it.
     shapes: BTreeMap<String, String>,
+    out: String,
 }
 
 impl Gen {
@@ -93,7 +143,7 @@ impl Gen {
             Value::Array(types) => {
                 let non_null: Vec<_> = types.iter().filter(|t| *t != "null").collect();
                 let mut one = s.clone();
-                one["type"] = non_null[0].clone();
+                one["type"] = non_null.first().map_or(Value::Null, |t| (*t).clone());
                 return format!("Option<{}>", self.ty(hint, &one, true));
             }
             Value::String(t) => match t.as_str() {
@@ -101,8 +151,7 @@ impl Gen {
                 "boolean" => "bool".to_owned(),
                 "number" => "f64".to_owned(),
                 "integer" => match s["format"].as_str() {
-                    Some("uint32") => "u32".to_owned(),
-                    Some("int64") => "i64".to_owned(),
+                    Some("uint8" | "uint16" | "uint32" | "uint64") => "u64".to_owned(),
                     _ if s["minimum"].as_f64() == Some(0.0) => "u64".to_owned(),
                     _ => "i64".to_owned(),
                 },
@@ -110,8 +159,7 @@ impl Gen {
                     let item_hint = s["title"]
                         .as_str()
                         .and_then(|t| t.strip_prefix("Array_of_"))
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| format!("{hint}Item"));
+                        .map_or_else(|| format!("{hint}Item"), str::to_owned);
                     format!("Vec<{}>", self.ty(&item_hint, &s["items"], true))
                 }
                 "object" => self.object(hint, s),
@@ -119,11 +167,15 @@ impl Gen {
             },
             _ => "serde_json::Value".to_owned(),
         };
-        if required { inner } else { format!("Option<{inner}>") }
+        if required {
+            inner
+        } else {
+            format!("Option<{inner}>")
+        }
     }
 
     fn object(&mut self, hint: &str, s: &Value) -> String {
-        let name = s["title"].as_str().map(pascal).unwrap_or_else(|| hint.to_owned());
+        let name = s["title"].as_str().map_or_else(|| hint.to_owned(), pascal);
         let Some(props) = s["properties"].as_object() else {
             return "serde_json::Value".to_owned();
         };
@@ -140,25 +192,40 @@ impl Gen {
         if let Some(existing) = self.shapes.get(&shape) {
             return existing.clone();
         }
-        self.shapes.insert(shape, name.clone());
+        // Two different shapes under one title: keep both, the second numbered.
+        let mut unique = name.clone();
+        let mut n = 2;
+        while self.structs.contains_key(&unique) {
+            unique = format!("{name}{n}");
+            n += 1;
+        }
+        self.shapes.insert(shape, unique.clone());
         let mut body = String::new();
         if let Some(d) = s["description"].as_str() {
-            writeln!(body, "/// {}", d.replace('\n', " ")).unwrap();
+            comment(&mut body, "", d);
         }
-        writeln!(body, "#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]\npub struct {name} {{").unwrap();
+        writeln!(
+            body,
+            "#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]\npub struct {unique} {{"
+        )
+        .unwrap();
         for ((k, ty), v) in fields.iter().zip(props.values()) {
-            let req = required.contains(&k.as_str());
             if let Some(d) = v["description"].as_str() {
-                writeln!(body, "    /// {}", d.replace('\n', " ")).unwrap();
+                comment(&mut body, "    ", d);
             }
-            if !req {
-                writeln!(body, "    #[serde(default, skip_serializing_if = \"Option::is_none\")]").unwrap();
+            if !required.contains(&k.as_str()) {
+                body.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
             }
-            writeln!(body, "    #[serde(rename = {k:?})]\n    pub {}: {ty},", snake(k)).unwrap();
+            writeln!(
+                body,
+                "    #[serde(rename = {k:?})]\n    pub {}: {ty},",
+                snake(k)
+            )
+            .unwrap();
         }
         body.push_str("}\n\n");
-        self.structs.entry(name.clone()).or_insert(body);
-        name
+        self.structs.insert(unique.clone(), body);
+        unique
     }
 }
 
@@ -167,7 +234,9 @@ fn pascal(s: &str) -> String {
         .filter(|p| !p.is_empty())
         .map(|p| {
             let mut c = p.chars();
-            c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect::<String>())
+                .unwrap_or_default()
         })
         .collect()
 }
@@ -176,7 +245,7 @@ fn snake(s: &str) -> String {
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
         if c.is_uppercase() {
-            if i > 0 {
+            if i > 0 && !out.ends_with('_') {
                 out.push('_');
             }
             out.extend(c.to_lowercase());
@@ -184,5 +253,8 @@ fn snake(s: &str) -> String {
             out.push(c);
         }
     }
-    if out == "type" { "r#type".into() } else { out }
+    match out.as_str() {
+        "type" | "ref" | "use" | "move" | "match" | "mod" | "fn" => format!("r#{out}"),
+        _ => out,
+    }
 }
