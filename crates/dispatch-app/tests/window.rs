@@ -1287,3 +1287,240 @@ fn a_runs_log_reads_as_words_steps_and_an_approval_a_click_answers() {
         t.contains("a person answered approve") && t.contains("Said: Tests pass.")
     });
 }
+
+/// The day the planning tests plan for, so dates and the "today" line hold.
+const PLAN_TODAY: &str = "2026-11-12";
+
+/// The planning fixture's board: id, title and fields; `ME` is the operator.
+const PLAN_BOARD: &str = r#"[
+  ["i1", "Grow revenue", {"kind": "initiative", "status": "working"}],
+  ["p1", "Checkout rewrite", {"kind": "project", "parent": "i1", "status": "working", "assignee": "human:ada", "startDate": "2026-11-02", "dueDate": "2026-12-18"}],
+  ["m1", "Beta checkout", {"kind": "milestone", "parent": "p1", "dueDate": "2026-11-16", "body": "Done means: card payments work end to end"}],
+  ["m2", "Saved cards", {"kind": "milestone", "parent": "p1", "dueDate": "2026-12-10"}],
+  ["t1", "Take card payments", {"parent": "m1", "estimate": 3, "priority": "high", "status": "working", "assignee": "human:ada"}],
+  ["t2", "Persist the cart across devices", {"parent": "m1", "estimate": 5, "priority": "urgent", "blockedBy": ["t1"]}],
+  ["t3", "Show tax at checkout", {"parent": "m1", "estimate": 2, "priority": "medium", "blockedBy": ["t2"]}],
+  ["t4", "Retry failed charges", {"parent": "m1", "estimate": 1, "status": "landed"}],
+  ["t5", "Store card tokens", {"parent": "m2", "estimate": 3, "blockedBy": ["t6"]}],
+  ["t6", "Rotate the vault key", {"parent": "m2", "estimate": 2, "blockedBy": ["t5"]}],
+  ["p2", "Search relevance", {"kind": "project", "parent": "i1", "status": "working"}],
+  ["m3", "Exact SKU matches", {"kind": "milestone", "parent": "p2", "dueDate": "2026-11-05", "body": "Done means: SKU first"}],
+  ["t7", "Rank exact SKU above fuzzy", {"parent": "m3", "estimate": 2, "priority": "high", "status": "review", "assignee": "ME"}],
+  ["t8", "Cache the search index", {"parent": "m3", "priority": "medium", "assignee": "ME"}],
+  ["p3", "Docs site", {"kind": "project", "status": "working", "assignee": "ME"}],
+  ["m4", "Launch docs", {"kind": "milestone", "parent": "p3"}],
+  ["t9", "Write the install guide", {"parent": "m4", "estimate": 1, "status": "ready", "assignee": "ME"}]
+]"#;
+
+/// A planning board: initiative "Grow revenue" over project "Checkout
+/// rewrite" (lead `human:ada`, capacity 2, so over-allocated) with milestone
+/// "Beta checkout" due in four days (tasks t1 ← t2 ← t3 chained by
+/// `blockedBy`) and "Saved cards" (t5 and t6 blocking each other, a cycle);
+/// "Search relevance" with no lead and an overdue milestone; and "Docs site",
+/// led by the operator, whose milestone has no date. Returns the project's
+/// id and the operator's name as tasks name them.
+fn planning_fixture(core: &TestCore) -> (String, String) {
+    let c = core.client();
+    let folder = core.folder("plan");
+    std::fs::create_dir_all(folder.join(".dispatch")).unwrap();
+    std::fs::write(
+        folder.join(".dispatch/config.yml"),
+        "planning:\n  capacity: { \"human:ada\": 2 }\n  defaultCapacity: 8\n  estimates: fibonacci\n",
+    )
+    .unwrap();
+    let p = c
+        .call("project.add", &json!({"path": folder, "name": "plan"}))
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let me = c
+        .call("planning.week", &json!({"project": p, "today": PLAN_TODAY}))
+        .unwrap()["person"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let board = PLAN_BOARD.replace("ME", &me);
+    let board: Vec<(String, String, Value)> = serde_json::from_str(&board).unwrap();
+    for (id, title, fields) in board {
+        c.call(
+            "task.create",
+            &json!({"project": p, "title": title, "id": id, "fields": fields}),
+        )
+        .unwrap();
+    }
+    (p, me)
+}
+
+/// Shows a planning mod on the fixture's day and waits until it has drawn `what`.
+fn show_planning(app: &App, name: &str, project: &str, what: &[&str]) -> String {
+    app.json(&[
+        "run",
+        "panel.show",
+        &json!({"mod": name, "args": {"project": project, "today": PLAN_TODAY}}).to_string(),
+    ]);
+    wait_tree(app, name, &what.join(", "), |d| {
+        what.iter().all(|w| d.contains(w))
+    })
+}
+
+/// The planning view: My week, Allocation, Projects, the Timeline and the
+/// Graph each draw from their `planning.*` method on a seeded board, a task
+/// opens from them, and Allocate applies the plan after a confirm. Each
+/// view is shot in dark and light (`docs/shots/planning/` keeps them).
+#[test]
+#[ignore = "opens a window"]
+fn the_planning_views_draw_from_the_cores_planning_methods() {
+    let Some(core) = TestCore::start("planning") else {
+        return;
+    };
+    let (project, me) = planning_fixture(&core);
+    let app = App::open(Some(&core));
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    for name in ["week", "allocation", "projects", "timeline", "graph"] {
+        let out = app.cli(&["check", name]);
+        assert!(
+            out.status.success(),
+            "dispatch-app check {name}: {}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    app.json(&["run", "layout.use", r#"{"name": "planning"}"#]);
+    app.wait_for("the planning layout", 20, |s| {
+        s["layout"]["name"] == "planning"
+    });
+
+    let mut shots = Vec::new();
+    for theme in ["dark", "light"] {
+        app.json(&[
+            "run",
+            "settings.set",
+            &json!({"path": "theme", "value": theme}).to_string(),
+        ]);
+        app.wait_for("the theme", 20, |s| s["layout"]["theme"] == theme);
+
+        shots.extend(check_planning_views(&app, &project, &me, theme));
+    }
+
+    // A task opens from the week, in the view's place.
+    show_planning(&app, "week", &project, &["week-task-t9"]);
+    app.json(&["click", "week-task-t9"]);
+    let s = app.wait_for("the task page", 20, |s| s["args"]["task"]["id"] == "t9");
+    assert_eq!(App::shows(&s), "task");
+
+    // Allocate asks first, then gives the lead the next milestone's tasks.
+    show_planning(&app, "allocation", &project, &["Allocate 2"]);
+    app.json(&["click", "allocate"]);
+    wait_tree(&app, "allocation", "the confirm", |d| {
+        d.contains("Assign 2 tasks")
+    });
+    app.json(&["click", "allocate-confirm"]);
+    let drawn = wait_tree(&app, "allocation", "the run", |d| d.contains("2 assigned"));
+    assert!(drawn.contains("manual"), "{drawn}");
+    let t2 = core
+        .client()
+        .call("task.get", &json!({"project": project, "id": "t2"}))
+        .unwrap();
+    assert_eq!(t2["fields"]["assignee"], "human:ada", "{t2}");
+
+    let dir = support::shots_dir().join("planning");
+    std::fs::create_dir_all(&dir).unwrap();
+    for s in shots {
+        std::fs::copy(&s, dir.join(s.file_name().unwrap())).unwrap();
+    }
+}
+
+/// Each planning view on the fixture, checked and shot in `theme`.
+fn check_planning_views(
+    app: &App,
+    project: &str,
+    me: &str,
+    theme: &str,
+) -> Vec<std::path::PathBuf> {
+    let mut shots = Vec::new();
+    // My week: the operator's tasks by milestone, overdue first, and capacity.
+    let drawn = show_planning(
+        app,
+        "week",
+        project,
+        &["My week", "Exact SKU matches", "Write the install guide"],
+    );
+    let you = format!("{} (you)", me.trim_start_matches("human:"));
+    assert!(drawn.contains(&you), "the operator is picked:\n{drawn}");
+    assert!(drawn.contains("7 days overdue"), "{drawn}");
+    assert!(drawn.contains("No target date"), "{drawn}");
+    assert!(drawn.contains("of 8 pts"), "capacity:\n{drawn}");
+    assert!(
+        drawn.find("This week") < drawn.find("Later"),
+        "this week comes first:\n{drawn}"
+    );
+    shots.push(app.shot(&format!("planning-week-{theme}.png")));
+
+    // Allocation: the lead's tasks past capacity, and why projects are blocked.
+    let drawn = show_planning(
+        app,
+        "allocation",
+        project,
+        &["Allocating 2", "Persist the cart across devices", "Blocked"],
+    );
+    assert!(drawn.contains("over capacity"), "{drawn}");
+    assert!(drawn.contains("Project has no lead"), "{drawn}");
+    assert!(
+        drawn.contains("Next milestone is missing: target date, done means"),
+        "{drawn}"
+    );
+    assert!(
+        drawn.contains("draft") && drawn.contains("ready"),
+        "{drawn}"
+    );
+    shots.push(app.shot(&format!("planning-allocation-{theme}.png")));
+
+    // Projects: standing, leads, rubric gaps and the audit's warnings.
+    let drawn = show_planning(
+        app,
+        "projects",
+        project,
+        &["Checkout rewrite", "Warnings", "Blocked chain"],
+    );
+    assert!(
+        drawn.contains("at risk") && drawn.contains("overdue"),
+        "{drawn}"
+    );
+    assert!(drawn.contains("no lead"), "{drawn}");
+    assert!(drawn.contains("missing done means"), "{drawn}");
+    assert!(
+        drawn.contains("Over capacity"),
+        "ada is past capacity:\n{drawn}"
+    );
+    assert!(drawn.contains("Cycle"), "{drawn}");
+    shots.push(app.shot(&format!("planning-projects-{theme}.png")));
+
+    // Timeline: lanes by initiative, bars by milestone, banners, today.
+    let drawn = show_planning(
+        app,
+        "timeline",
+        project,
+        &["Grow revenue", "Beta checkout", "Today"],
+    );
+    assert!(drawn.contains("No initiative"), "{drawn}");
+    assert!(
+        drawn.contains("No lead") && drawn.contains("No target date"),
+        "{drawn}"
+    );
+    assert!(
+        drawn.contains("Search relevance") && drawn.contains("Launch docs"),
+        "{drawn}"
+    );
+    shots.push(app.shot(&format!("planning-timeline-{theme}.png")));
+
+    // Graph: the core's layers, a cycle marked.
+    let drawn = show_planning(app, "graph", project, &["node-t3", "node-t5", "on a cycle"]);
+    assert!(
+        drawn.contains("ready to start") && drawn.contains("after 2"),
+        "{drawn}"
+    );
+    assert!(drawn.contains("1 cycle"), "{drawn}");
+    shots.push(app.shot(&format!("planning-graph-{theme}.png")));
+    shots
+}
