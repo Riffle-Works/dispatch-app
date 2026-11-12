@@ -110,6 +110,7 @@ export default class Board extends View {
       h_flex()
         .gap(px(6))
         .items_center()
+        .flex_wrap()
         .children(all.map((p) => chip(`project-${p.id}`, p.name, p.id === project.id, (_, cx) => this.set("project", p.id, cx))))
         .child(div().flex_1())
         .child(chip("mode-list", "List", this.mode === "list", (_, cx) => this.set("mode", "list", cx)))
@@ -142,10 +143,10 @@ export default class Board extends View {
     // --- One task, as a row or a card.
     const marks = (x) => {
       const out = h_flex().gap(px(6)).items_center().text_size(px(11));
-      if (x.pending) out.child(div().text_color(t.tones.warning.ink).child("not yet synced"));
-      if (claimed.has(x.id)) out.child(div().text_color(t.tones.info.ink).child("claimed"));
+      if (x.pending) out.child(div().flex_none().text_color(t.tones.warning.ink).child("not yet synced"));
+      if (claimed.has(x.id)) out.child(div().flex_none().text_color(t.tones.info.ink).child("claimed"));
       for (const l of x.fields.labels ?? []) {
-        out.child(div().px(px(5)).rounded(px(3)).bg(tok.surface3).text_color(tok.text2).child(l));
+        out.child(div().flex_none().px(px(5)).rounded(px(3)).bg(tok.surface3).text_color(tok.text2).child(l));
       }
       return out;
     };
@@ -154,14 +155,17 @@ export default class Board extends View {
       return h_flex()
         .gap(px(5))
         .items_center()
-        .child(div().size(px(8)).rounded(px(4)).border_1().border_color(tone(s).tone).bg(tone(s).soft))
-        .child(div().text_size(px(11)).text_color(tone(s).ink).child(s));
+        .child(div().flex_none().size(px(8)).rounded(px(4)).border_1().border_color(tone(s).tone).bg(tone(s).soft))
+        .child(div().min_w(0).truncate().text_size(px(11)).text_color(tone(s).ink).child(s));
     };
     const open = (x) => () => run("task.open", { project: x.project, id: x.id });
+    // In a narrow pane the title is the last to give way: it keeps room for
+    // about twelve characters, the id shrinks away first, then the marks,
+    // then the status down to its dot.
     const row = (x) =>
       h_flex()
         .id(`task-${x.id}`)
-        .gap(px(10))
+        .gap(px(8))
         .px(px(12))
         .py(px(6))
         .items_center()
@@ -170,11 +174,11 @@ export default class Board extends View {
         .cursor_pointer()
         .hover((el) => el.bg(tok.surface2))
         .on_click(open(x))
-        .child(div().w(px(22)).text_size(px(11)).text_color(t.tones.danger.ink).child(PRIORITY_MARK[x.fields.priority] ?? ""))
-        .child(div().w(px(92)).text_size(px(11)).text_color(tok.text3).font_family("Menlo").child(x.id))
-        .child(div().flex_1().min_w(0).truncate().child(x.fields.title ?? "(untitled)"))
-        .child(marks(x))
-        .child(div().w(px(110)).child(status(x)));
+        .child(div().flex_none().w(px(18)).text_size(px(11)).text_color(t.tones.danger.ink).child(PRIORITY_MARK[x.fields.priority] ?? ""))
+        .child(div().w(px(92)).min_w(0).flex_shrink(1000).truncate().text_size(px(11)).text_color(tok.text3).font_family("Menlo").child(x.id))
+        .child(div().flex_1().min_w(px(100)).truncate().child(x.fields.title ?? "(untitled)"))
+        .child(marks(x).min_w(0).flex_shrink(10).overflow_hidden())
+        .child(div().w(px(110)).min_w(px(10)).flex_shrink(1).overflow_hidden().child(status(x)));
     const card = (x) =>
       v_flex()
         .id(`card-${x.id}`)

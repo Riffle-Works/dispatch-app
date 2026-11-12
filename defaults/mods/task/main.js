@@ -98,9 +98,9 @@ export default class TaskPage extends View {
     const seen = tasks({ project: x.project }).map((y) => y.fields.status);
     const statuses = [...new Set(["draft", "ready", "working", "review", "landed", ...seen])];
     const head = v_flex().gap(px(6)).px(px(16)).pt(px(14));
-    const top = h_flex().gap(px(8)).text_size(px(11)).text_color(tok.text3).child(div().font_family("Menlo").child(x.id));
+    const top = h_flex().gap(px(8)).text_size(px(11)).text_color(tok.text3).child(div().min_w(0).truncate().font_family("Menlo").child(x.id));
     if (x.pending) top.child(div().text_color(t.tones.warning.ink).child("not yet synced"));
-    top.child(div().flex_1()).child(div().id("back").cursor_pointer().text_color(tok.accentInk).on_click(() => run("panel.back")).child("Back"));
+    top.child(div().flex_1()).child(div().id("back").flex_none().cursor_pointer().text_color(tok.accentInk).on_click(() => run("panel.back")).child("Back"));
     head.child(top);
     head.child(div().text_size(px(18)).child(f.title ?? "(untitled)"));
     head.child(
@@ -127,7 +127,7 @@ export default class TaskPage extends View {
       ["Updated", f.updated ?? ""],
     ];
     for (const [k, v] of facts) {
-      head.child(h_flex().gap(px(4)).text_size(px(12)).child(label(k)).child(div().text_color(tok.text2).child(String(v))));
+      head.child(h_flex().gap(px(4)).text_size(px(12)).child(label(k)).child(div().flex_1().min_w(0).text_color(tok.text2).child(String(v))));
     }
     page.child(head);
 
@@ -183,6 +183,7 @@ export default class TaskPage extends View {
     for (const r of mine) {
       const row = h_flex()
         .id(`run-${r.id}`)
+        .flex_wrap()
         .gap(px(10))
         .py(px(4))
         .text_size(px(12))
