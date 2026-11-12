@@ -166,7 +166,9 @@ dispatch-app shot blocked.png
   `list("docs" | "channels" | "memory")` and `recent()` (the latest events) all
   return the core's own JSON, live. The window refreshes every mod when it
   changes; read again in `render`, do not cache. `core()` says whether a core is
-  connected.
+  connected. `sessions()` includes teammates' sessions in shared projects:
+  each has a `machine` (and `device`), has no terminal, and only its own core
+  can act on it.
 - **Changing things**: `run(command, args)` runs any command from
   `dispatch-app commands`: the app's own (`task.open`, `panel.show`, `toast`, …)
   or any core method (`task.set`, `task.comment`, …). It throws at once on a

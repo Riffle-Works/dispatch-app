@@ -87,7 +87,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.act` | `kind`: string, `project`: string, `task`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `why?`: string | Ask to requeue, reassign or split a task, or start a run on it. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.attention` |  | What needs a person: open gates and tasks in review. |
-| `overseer.cap` | `usd?`: number | Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on. |
+| `overseer.cap` | `usd?`: number | Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. |
 | `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
 | `overseer.collisions` |  | Open tasks that declare paths a claim already writes. |
 | `overseer.conversation` | `conversation?`: string | A conversation with the Overseer, line by line. |
@@ -100,6 +100,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.grants` |  | The grants in force. |
 | `overseer.hello` |  | What a turn's host starts: the agent, what to say, and what is left of the cap. |
 | `overseer.lead` | `project`: string, `core?`: string, `previous?`: string | Name the core whose Overseer acts for everyone on a project. |
+| `overseer.leads` |  | Who leads each project, and whom a server last named for its team. |
 | `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object | Open a conversation with this machine's Overseer. |
 | `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer | Report what the Overseer's agent said and spent. |
 | `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
@@ -140,13 +141,13 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `session.join` | `client`: string, `key?`: string, `cwd?`: string | Join as an agent session; answers with its token. |
 | `session.label` | `session?`: string, `label`: string | Say what a session is working on. |
 | `session.leave` |  | End the calling session: the agent is done. |
-| `session.list` | `ended?`: boolean | List the sessions on this machine and where each one is. |
+| `session.list` | `ended?`: boolean | List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it). |
 | `session.whoami` |  | Show the calling session. |
 | `sync.release` | `project`: string, `from?`: string, `cid?`: string | Stop this core syncing the project. |
 | `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |
 | `sync.take` | `project`: string, `from?`: string, `cid?`: string | Make this core the one that syncs the project. |
 | `task.append` | `project`: string, `id`: string, `kind`: string, `entry`: any, `cid?`: string | Append a record to a task: a comment, finding, ledger entry or evidence. |
-| `task.claim` | `project`: string, `id`: string, `holder`: string, `writes?`: array, `cid?`: string | Claim a task for a holder, declaring the paths it will change. |
+| `task.claim` | `project`: string, `id`: string, `holder`: string, `writes?`: array, `cid?`: string | Claim a task for a holder, declaring the paths it expects to change. |
 | `task.comment` | `project`: string, `id`: string, `text`: string, `cid?`: string | Comment on a task. |
 | `task.create` | `project`: string, `title`: string, `body?`: string, `status?`: string, `kind?`: string, `priority?`: string, `parent?`: string, `labels?`: array, `blockedBy?`: array, `writes?`: array, `assignee?`: string, `fields?`: object, `id?`: string, `cid?`: string | Create a task. |
 | `task.get` | `project`: string, `id`: string | Show a task, with its records. |

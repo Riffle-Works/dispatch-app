@@ -1,21 +1,32 @@
-// The sessions list: every session on this machine and what it is doing.
-// Blocked ones come first, because a blocked agent is waiting on you.
-// Click a session to open its terminal.
+// The sessions list: every session on this machine and what it is doing,
+// then teammates' sessions in the projects you share. Blocked ones come
+// first, because a blocked agent is waiting on you. Click a session to open
+// its terminal; a teammate's runs on their machine, so clicking it opens the
+// task it works on instead.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { sessions, terminals, core, theme, px, run } from "dispatch";
+import { sessions, terminals, tasks, core, theme, px, run } from "dispatch";
 
-// The order groups are shown in, and which states each holds.
+// The order groups are shown in, and which states each holds. Teammates'
+// live sessions have their own group: they wait on their person, not you.
 const GROUPS = [
   { title: "Needs you", states: ["blocked", "error", "stalled"] },
   { title: "Working", states: ["working"] },
   { title: "Waiting", states: ["idle", "done", null] },
+  { title: "Teammates", states: [] },
   { title: "Ended", states: ["ended"] },
 ];
+const TEAMMATES = GROUPS.findIndex((g) => g.title === "Teammates");
 
-function groupOf(state) {
-  const i = GROUPS.findIndex((g) => g.states.includes(state ?? null));
+// A teammate's session carries the machine it runs on; this machine's do not.
+function theirs(s) {
+  return s.machine != null;
+}
+
+function groupOf(s) {
+  if (theirs(s) && s.state !== "ended") return TEAMMATES;
+  const i = GROUPS.findIndex((g) => g.states.includes(s.state ?? null));
   return i === -1 ? 2 : i;
 }
 
@@ -33,12 +44,14 @@ export default class Sessions extends View {
     const tok = t.tokens;
     const tone = (state) => t.tones[t.status[state ?? "idle"] ?? "muted"];
     const all = [...sessions()].sort(
-      (a, b) => groupOf(a.state) - groupOf(b.state) || (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0),
+      (a, b) => groupOf(a) - groupOf(b) || (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0),
     );
     const c = core();
     const names = Object.fromEntries(terminals().map((x) => [x.id, x.name || (x.argv ?? []).join(" ")]));
-    const live = all.filter((s) => s.state !== "ended").length;
-    const blocked = all.filter((s) => s.state === "blocked").length;
+    const live = all.filter((s) => !theirs(s) && s.state !== "ended").length;
+    const blocked = all.filter((s) => !theirs(s) && s.state === "blocked").length;
+    const team = all.filter((s) => theirs(s) && s.state !== "ended").length;
+    const taskOf = (s) => (s.task ? tasks().find((x) => x.id === s.task) : null);
 
     const header = v_flex()
       .flex_none()
@@ -51,22 +64,30 @@ export default class Sessions extends View {
         div()
           .text_size(px(11))
           .text_color(tok.text3)
-          .child(c.state !== "connected" ? "No core connected" : `${live} live · ${blocked} need you`),
+          .child(
+            c.state !== "connected"
+              ? "No core connected"
+              : `${live} live · ${blocked} need you${team ? ` · ${team} teammates'` : ""}`,
+          ),
       );
 
     const row = (s) => {
       const tn = tone(s.state);
-      const waiting = s.state === "blocked" ? s.waitingOn || s.status?.kind || "you" : null;
+      const other = theirs(s);
+      const task = other ? taskOf(s) : null;
+      const waiting = s.state === "blocked" ? s.waitingOn || s.status?.kind || (other ? "them" : "you") : null;
       const meta = h_flex()
         .gap(px(6))
         .text_size(px(11))
-        .child(div().text_color(tn.ink).child(s.state ?? "no status"));
+        .child(div().flex_none().text_color(tn.ink).child(s.state ?? "no status"));
       if (waiting) meta.child(div().text_color(tok.text2).truncate().child(`waiting on ${waiting}`));
+      if (other) meta.child(div().text_color(tok.text2).truncate().child(`on ${s.machine}`));
       meta.child(div().text_color(tok.text3).truncate().child(s.client ?? s.kind));
+      const title = other && !s.label && task ? task.fields.title : name(s, names);
       const text = v_flex()
         .flex_1()
         .min_w(0)
-        .child(div().text_size(px(13)).text_color(tok.text).truncate().child(name(s, names)))
+        .child(div().text_size(px(13)).text_color(tok.text).truncate().child(title ?? s.id))
         .child(meta);
       if (s.status?.progress != null) {
         const pct = Math.max(0, Math.min(100, s.status.progress));
@@ -80,17 +101,28 @@ export default class Sessions extends View {
             .child(div().h_full().rounded(px(2)).bg(tn.tone).w(px(2.4 * pct))),
         );
       }
-      return h_flex()
+      const line = h_flex()
         .id(`session-${s.id}`)
         .gap(px(8))
         .px(px(12))
         .py(px(6))
         .items_start()
-        .cursor_pointer()
-        .hover((el) => el.bg(tok.surface2))
-        .on_click(() => run("session.open", { id: s.id }))
-        .child(div().flex_none().mt(px(5)).size(px(8)).rounded(px(4)).bg(tn.tone))
+        .child(
+          other
+            ? div().flex_none().mt(px(5)).size(px(8)).rounded(px(4)).border_1().border_color(tn.tone)
+            : div().flex_none().mt(px(5)).size(px(8)).rounded(px(4)).bg(tn.tone),
+        )
         .child(text);
+      if (!other) {
+        return line.cursor_pointer().hover((el) => el.bg(tok.surface2)).on_click(() => run("session.open", { id: s.id }));
+      }
+      if (task) {
+        return line
+          .cursor_pointer()
+          .hover((el) => el.bg(tok.surface2))
+          .on_click(() => run("task.open", { project: task.project, id: task.id }));
+      }
+      return line;
     };
 
     const body = v_flex().id("sessions-list").flex_1().min_h(0).overflow_y_scroll().py(px(4));
@@ -101,7 +133,7 @@ export default class Sessions extends View {
       body.child(note("No sessions yet. Start an agent from a task, or run one in a terminal."));
     }
     GROUPS.forEach((g, i) => {
-      const members = all.filter((s) => groupOf(s.state) === i);
+      const members = all.filter((s) => groupOf(s) === i);
       if (members.length === 0) return;
       const ended = g.title === "Ended";
       const head = h_flex()

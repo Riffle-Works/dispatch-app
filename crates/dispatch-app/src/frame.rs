@@ -419,8 +419,17 @@ impl Frame {
                     .iter()
                     .find(|s| s["id"] == id.as_str())
                     .cloned();
-                match session.as_ref().and_then(|s| s["terminal"].as_str()) {
-                    Some(t) => {
+                let machine = session.as_ref().and_then(|s| s["machine"].as_str());
+                let terminal = session.as_ref().and_then(|s| s["terminal"].as_str());
+                match (machine, terminal) {
+                    (Some(machine), _) => self.toast(
+                        "A teammate's session",
+                        Some(format!(
+                            "{id} runs on {machine}; only its own core can open it."
+                        )),
+                        "info",
+                    ),
+                    (None, Some(t)) => {
                         self.show(
                             "terminal",
                             json!({"terminal": t, "session": id}),
@@ -429,7 +438,7 @@ impl Frame {
                         );
                         self.focus_terminal(t.to_owned(), window);
                     }
-                    None => self.toast(
+                    (None, None) => self.toast(
                         "This session has no terminal",
                         Some(format!("{id} joined through the MCP.")),
                         "info",

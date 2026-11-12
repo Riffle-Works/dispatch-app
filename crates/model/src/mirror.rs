@@ -35,6 +35,13 @@ pub enum Op {
         item: &'static str,
         key: &'static [&'static str],
     },
+    /// Like `Upsert`; when the event has no `item`, remove the element of
+    /// `list` whose key equals the event's own (same paths).
+    Put {
+        list: &'static str,
+        item: &'static str,
+        key: &'static [&'static str],
+    },
     /// Remove the elements of `list` whose key (`elem` paths) equals the event's (`event` paths).
     Remove {
         list: &'static str,
@@ -210,6 +217,14 @@ pub const RULES: &[Rule] = &[
     Rule {
         event: "session.started",
         op: Op::Upsert {
+            list: "sessions",
+            item: "/session",
+            key: ID,
+        },
+    },
+    Rule {
+        event: "session.teammate",
+        op: Op::Put {
             list: "sessions",
             item: "/session",
             key: ID,
@@ -400,6 +415,19 @@ impl Mirror {
                 upsert(self.list_mut(list), item.clone(), key);
                 change.lists.insert(list);
             }
+            Op::Put { list, item, key } => {
+                if let Some(item) = event.pointer(item) {
+                    if list == "sessions" {
+                        change.newly_blocked = self.newly_blocked(item);
+                    }
+                    upsert(self.list_mut(list), item.clone(), key);
+                } else {
+                    let want: Vec<Option<&Value>> = key.iter().map(|p| event.pointer(p)).collect();
+                    self.list_mut(list)
+                        .retain(|x| key.iter().map(|p| x.pointer(p)).collect::<Vec<_>>() != want);
+                }
+                change.lists.insert(list);
+            }
             Op::Remove {
                 list,
                 elem,
@@ -508,9 +536,10 @@ impl Mirror {
             .find(|t| t["project"] == project && t["id"] == id)
     }
 
-    /// The session ids in `item` that turn blocked with it.
+    /// The session ids in `item` that turn blocked with it. A teammate's
+    /// session (one with a `machine`) waits on them, not on this person.
     fn newly_blocked(&self, item: &Value) -> Vec<String> {
-        if item["state"] != "blocked" {
+        if item["state"] != "blocked" || !item["machine"].is_null() {
             return vec![];
         }
         let before = self.list("sessions").iter().find(|s| s["id"] == item["id"]);
@@ -714,6 +743,41 @@ mod tests {
                 .newly_blocked,
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn a_teammates_session_is_put_replaced_and_removed_and_never_rings() {
+        let mut m = Mirror::from_snapshot(&json!({"seq": 4, "sessions": [
+            {"id": "t1", "kind": "terminal", "state": "working"},
+            {"id": "dev-a/s1", "kind": "agent", "state": "working", "machine": "m-a", "device": "dev-a"},
+        ]}));
+        let s = |id: &str, state: &str| {
+            json!({"id": id, "session": {"id": id, "kind": "agent", "state": state,
+                                         "machine": "m-a", "device": "dev-a"}})
+        };
+        // A change to one the snapshot had replaces it; blocked on her
+        // machine is not waiting on this person.
+        let c = m
+            .apply(5, "session.teammate", &s("dev-a/s1", "blocked"))
+            .unwrap();
+        assert_eq!(c.newly_blocked, Vec::<String>::new());
+        assert!(c.lists.contains("sessions"));
+        assert_eq!(m.list("sessions").len(), 2);
+        assert_eq!(m.list("sessions")[1]["state"], "blocked");
+        // A new one is appended.
+        m.apply(6, "session.teammate", &s("dev-a/s2", "working"))
+            .unwrap();
+        assert_eq!(m.list("sessions").len(), 3);
+        assert_eq!(m.list("sessions")[2]["machine"], "m-a");
+        // Without a session, it is gone; this machine's own are untouched.
+        m.apply(7, "session.teammate", &json!({"id": "dev-a/s1"}))
+            .unwrap();
+        let ids: Vec<&str> = m
+            .list("sessions")
+            .iter()
+            .map(|s| s["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["t1", "dev-a/s2"]);
     }
 
     #[test]
