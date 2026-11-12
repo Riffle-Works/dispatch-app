@@ -134,9 +134,11 @@ export default class TopBar extends View {
         .rounded(px(t.radius.control))
         .cursor_pointer()
         .hover((el) => el.bg(tok.raised))
+        .relative()
         .on_click(onClick)
         .child(label)
-        .children(extra ? [div().text_color(tok.muted).child(extra)] : []);
+        .children(extra ? [div().text_color(tok.muted).child(extra)] : [])
+        .child(Mark.new(id));
     const count = (id, tone, mark, n, onClick) =>
       h_flex()
         .id(id)
@@ -156,11 +158,13 @@ export default class TopBar extends View {
     if (c.state === "connected") {
       const rs = runs({});
       const n = (states) => rs.filter((r) => states.includes(r.state)).length;
-      const ready = n(["ready"]);
+      const ready = n(["ready", "pr-open"]);
       const failed = n(["failed"]);
       const live = n(LIVE);
       const board = () => run("panel.show", { mod: "board" });
       right.child(link("to-tasks", "tasks", board));
+      right.child(link("to-week", "week", () => run("panel.show", { mod: "week" })));
+      right.child(link("to-plan", "plan", () => run("panel.show", { mod: "projects" })));
       right.child(
         h_flex()
           .gap(px(4))

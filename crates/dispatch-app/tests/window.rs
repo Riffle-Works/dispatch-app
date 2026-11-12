@@ -1418,6 +1418,13 @@ fn the_planning_views_draw_from_the_cores_planning_methods() {
         .unwrap();
     assert_eq!(t2["fields"]["assignee"], "human:ada", "{t2}");
 
+    // The top bar reaches them: week, and plan for the projects view.
+    for (link, view) in [("to-week", "week"), ("to-plan", "projects")] {
+        app.json(&["click", link]);
+        let s = app.wait_for(view, 20, |s| App::shows(s) == view);
+        assert_eq!(App::shows(&s), view);
+    }
+
     let dir = support::shots_dir().join("planning");
     std::fs::create_dir_all(&dir).unwrap();
     for s in shots {
