@@ -98,9 +98,12 @@ fn start(
     let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
+        // The window draws its own title bar (`Frame::title_bar`) in the
+        // theme's colours; macOS keeps only the traffic lights over it.
         titlebar: Some(TitlebarOptions {
             title: Some(title.into()),
-            ..Default::default()
+            appears_transparent: cfg!(target_os = "macos"),
+            traffic_light_position: Some(gpui::point(px(14.), px(12.))),
         }),
         ..Default::default()
     };
