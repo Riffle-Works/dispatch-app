@@ -48,6 +48,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `doc.review` | `project`: string, `doc`: string, `cid?`: string | Mark a doc's head reviewed: its agent text has been read by a person. |
 | `doc.save` | `project`: string, `doc`: string, `body`: string, `base`: integer, `title?`: string, `author?`: string, `cid?`: string | Save a doc's whole body against the revision you read. |
 | `doc.search` | `project`: string, `query`: string, `includeArchived?`: boolean, `limit?`: integer | Search docs by words: titles count most, then headings, then text. |
+| `doc.shareLinear` | `project`: string, `doc`: string | Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied. |
 | `doc.status` | `project`: string, `doc`: string, `status`: string, `cid?`: string | Accept, reopen, archive or restore a doc. Only a person can. |
 | `events.subscribe` |  | Follow every change: a snapshot now, then each event in order. |
 | `file.read` | `path`: string | Read a text file on this machine. |
@@ -55,10 +56,23 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `gate.answer` | `gate`: string, `choice`: string, `body?`: string | Decide a gate: answer it with one of its choices. |
 | `gate.ask` | `type`: any, `body`: string, `data`: object | Ask a person to decide something you cannot go on without. |
 | `gate.get` | `gate`: string | Show a gate and its answer, once there is one. |
-| `integrate.connect` | `project`: string, `provider`: string, `token`: string, `team?`: string, `repo?`: string, `statuses?`: object, `states?`: array, `people?`: object, `pushComments?`: boolean, `intervalSec?`: integer, `reviewPulls?`: boolean | Connect a project to Linear or GitHub Issues. |
+| `integrate.connect` | `project`: string, `provider`: string, `token`: string, `team?`: string, `repo?`: string, `statuses?`: object, `states?`: array, `people?`: object, `pushComments?`: boolean, `createLabels?`: boolean, `containers?`: boolean, `intervalSec?`: integer, `reviewPulls?`: boolean | Connect a project to Linear or GitHub Issues. |
 | `integrate.disconnect` | `project`: string, `provider`: string, `import?`: boolean | Forget a project's connection, its token included. |
 | `integrate.status` | `project`: string | How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped. |
 | `integrate.sync` | `project`: string, `provider`: string, `import?`: boolean | Run a sync pass now. Only the core the project names as its syncer may. |
+| `linear.capacity` | `project`: string, `limit?`: integer | How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free. |
+| `linear.comment` | `project`: string, `key`: string, `body`: string | Comment on a Linear issue. The comment names who it came from. |
+| `linear.coverage` | `project`: string | What of the board is mirrored in Linear, and why each task that is not, is not. |
+| `linear.export` | `project`: string, `ids?`: array, `scope?`: any, `limit?`: integer, `dryRun?`: boolean | Send tasks that are not in Linear yet: the ones named, or every one that qualifies. |
+| `linear.import` | `project`: string | Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new. |
+| `linear.issue` | `project`: string, `key`: string | Read a Linear issue by key: its fields, comments and the states it can move to. |
+| `linear.search` | `project`: string, `query`: string | Search the connected Linear team's issues by text (at most 25). |
+| `linear.signIn` | `key?`: string, `clientId?`: string, `redirectUri?`: string | Sign in to Linear as yourself, so your board edits show in Linear as yours. |
+| `linear.signInFinish` | `url`: string | Finish a Linear OAuth sign-in with the address the browser landed on. |
+| `linear.signOut` |  | Sign out of Linear here: forget your token and ask Linear to revoke it. |
+| `linear.state` | `project`: string, `key`: string, `state`: string | Move a Linear issue to one of its team's workflow states, by name. |
+| `linear.watch` | `project`: string, `key`: string, `stop?`: boolean | Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop. |
+| `linear.whoami` |  | Who you are signed in to Linear as, if anyone. Never shows the token. |
 | `link.handover` | `project`: string, `to`: string, `projectThere`: string | For a core taking a project over: move the project's home there. |
 | `link.hello` | `project`: string, `after`: integer | For a linked core: the entries of a project's log after `after`, or a snapshot. |
 | `link.submit` | `project`: string, `cid`: string, `actor`: string, `command`: any | For a linked core: sequence one of its changes to a project here. |
