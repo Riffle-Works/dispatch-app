@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::App;
+use gpui::{App, AppContext as _, IntoElement as _, ParentElement as _, Styled as _};
 use gpui_shell::{HostError, HostModule, HostValue};
 use serde_json::{Map, Value, json};
 
@@ -81,6 +81,9 @@ export function px(points: number): number;
 export function run(command: string, args?: Obj): null;
 /** Calls a core method and resolves with its answer; rejects with the core's error. */
 export function call(method: string, params?: Obj): Promise<Json>;
+/** A terminal the core holds, attached and typed into. `terminal` is its id;
+ * null shows nothing. The element fills its place. */
+export const Terminal: { new: (id: string, props: { terminal: string | null }) => import("gpui-kit").NativeElement };
 "#;
 
 /// The JSON mods read, rebuilt by the window whenever something they may read changes.
@@ -112,6 +115,9 @@ pub struct Shared {
     pub feed: RefCell<Option<FeedHandle>>,
     /// Set once the window exists.
     pub drain: RefCell<Option<Drain>>,
+    /// The terminals mods have drawn, by the id the mod gave the element.
+    pub terminals:
+        RefCell<std::collections::BTreeMap<String, gpui::Entity<crate::terminal::TerminalView>>>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -304,6 +310,40 @@ fn writes(m: HostModule, shared: &Rc<Shared>) -> HostModule {
             gpui_shell::with_current_app(|cx| cx.defer(move |cx| drain(cx)));
         }
         Ok(HostValue::Null)
+    });
+    let s = shared.clone();
+    let m = m.component("Terminal", move |args, window, cx| {
+        let id = args.id().to_owned();
+        let terminal = args
+            .props()
+            .get("terminal")
+            .and_then(HostValue::as_str)
+            .map(str::to_owned);
+        let (family, size) = {
+            let p = s.published.borrow();
+            let family = p
+                .settings
+                .pointer("/font/mono")
+                .and_then(Value::as_str)
+                .unwrap_or("Menlo")
+                .to_owned();
+            let size = p
+                .settings
+                .pointer("/font/size")
+                .and_then(Value::as_f64)
+                .unwrap_or(13.0)
+                * p.zoom;
+            (family, size)
+        };
+        let existing = s.terminals.borrow().get(&id).cloned();
+        let view = existing.unwrap_or_else(|| {
+            let font_size: f32 = serde_json::from_value(json!(size)).unwrap_or(13.0);
+            let v = cx.new(|cx| crate::terminal::TerminalView::new(&family, font_size, window, cx));
+            s.terminals.borrow_mut().insert(id.clone(), v.clone());
+            v
+        });
+        view.update(cx, |v, cx| v.show(terminal, cx));
+        gpui::div().size_full().child(view).into_any_element()
     });
     let s = shared.clone();
     m.async_function("call", move |a| {

@@ -175,7 +175,7 @@ dispatch-app shot blocked.png
   that are not in the snapshot (`message.inbox`, `run.log`, …).
 - **Being opened with something**: `panel.show` and commands such as
   `task.open` pass arguments to a mod; read them with `args("<your mod's name>")`.
-- **A terminal**: `new Terminal("id", { terminal: "t3" })` from `dispatch` draws
+- **A terminal**: `Terminal.new("id", { terminal: "t3" })` from `dispatch` draws
   a core-held terminal you can type into.
 - **Keep a mod small.** A few hundred lines at most. Past that, something it
   needs is missing from `dispatch` (say so), or it is two mods.

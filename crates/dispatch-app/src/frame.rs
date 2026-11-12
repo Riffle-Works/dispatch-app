@@ -420,12 +420,15 @@ impl Frame {
                     .find(|s| s["id"] == id.as_str())
                     .cloned();
                 match session.as_ref().and_then(|s| s["terminal"].as_str()) {
-                    Some(t) => self.show(
-                        "terminal",
-                        json!({"terminal": t, "session": id}),
-                        window,
-                        cx,
-                    ),
+                    Some(t) => {
+                        self.show(
+                            "terminal",
+                            json!({"terminal": t, "session": id}),
+                            window,
+                            cx,
+                        );
+                        self.focus_terminal(t.to_owned(), window);
+                    }
                     None => self.toast(
                         "This session has no terminal",
                         Some(format!("{id} joined through the MCP.")),
@@ -439,6 +442,7 @@ impl Frame {
             }
             AppCommand::TerminalOpen { terminal } => {
                 self.show("terminal", json!({"terminal": terminal}), window, cx);
+                self.focus_terminal(terminal, window);
             }
             AppCommand::Toast { title, body, level } => {
                 self.toast(&title, body, level.as_deref().unwrap_or("info"));
@@ -487,6 +491,12 @@ impl Frame {
             self.visible.insert(key, name.to_owned());
         }
         self.mods.ensure(name, window, cx);
+    }
+
+    /// Gives the keyboard to the terminal view showing `terminal`, once the
+    /// mod has drawn it.
+    fn focus_terminal(&self, terminal: String, window: &mut Window) {
+        focus_terminal_soon(self.shared.clone(), terminal, window, 10);
     }
 
     /// Writes one setting into the person's settings.json, `null` removing it.
@@ -595,6 +605,14 @@ impl Frame {
             "ran": self.ran.iter().rev().take(20).collect::<Vec<_>>(),
             "toasts": self.toasts.iter().map(|t| json!({"title": t.title, "body": t.body, "level": t.level})).collect::<Vec<_>>(),
             "frames": self.frames,
+            "terminals": self.shared.terminals.borrow().iter().map(|(id, v)| {
+                let v = v.read(cx);
+                let mut st = v.status();
+                st["element"] = json!(id);
+                st["screen"] = json!(v.screen_text());
+                st["focused"] = json!(gpui::Focusable::focus_handle(v, cx).is_focused(window));
+                st
+            }).collect::<Vec<_>>(),
             "focused": focused,
         })
     }
@@ -819,6 +837,25 @@ impl Render for Frame {
                     .child(v)
             }))
     }
+}
+
+/// Focuses the terminal view showing `terminal` on a coming frame, looking
+/// again for a few frames while the mod has not drawn it yet.
+fn focus_terminal_soon(shared: Rc<Shared>, terminal: String, window: &mut Window, tries: u32) {
+    window.on_next_frame(move |window, cx| {
+        let found = shared
+            .terminals
+            .borrow()
+            .values()
+            .find(|v| v.read(cx).terminal.as_deref() == Some(terminal.as_str()))
+            .cloned();
+        match found {
+            Some(v) => window.focus(&Focusable::focus_handle(v.read(cx), cx), cx),
+            None if tries > 0 => focus_terminal_soon(shared, terminal, window, tries - 1),
+            None => {}
+        }
+    });
+    window.refresh();
 }
 
 /// The key event as a `Stroke`.

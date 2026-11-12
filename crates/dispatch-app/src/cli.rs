@@ -18,6 +18,7 @@ Usage: dispatch-app [command]
   ls                    Mods and layouts, yours and shipped, and any errors.
   commands              Every command a mod, key or `run` can call.
   check <mod>           Load a mod and draw it once; say why not.
+  tree <mod>            What a mounted mod drew, as text: its elements and their words.
   shot [file.png]       A screenshot of the window alone (default dispatch-app.png).
   run <command> [json]  Run a command, such as `run task.open '{\"project\":\"p\",\"id\":\"t\"}'`.
   key <keys>            Press keys in the window, such as `key 'g t'` or `key cmd-escape`.
@@ -40,6 +41,7 @@ pub fn main(args: &[String]) -> i32 {
         ["ls"] => Ok(ls(&home)),
         ["commands"] => Ok(command_list()),
         ["check", name] => check(&home, name),
+        ["tree", name] => ask(&home, &json!({"op": "tree", "mod": name})),
         ["shot", rest @ ..] => shot(&home, rest.first().copied().unwrap_or("dispatch-app.png")),
         ["run", name, rest @ ..] => {
             let args = match rest.first() {
@@ -227,6 +229,7 @@ fn print(v: &Value, json_out: bool, command: &str) {
                 }
             }
         }
+        "tree" => println!("{}", v["tree"].as_str().unwrap_or("")),
         _ => println!("{}", serde_json::to_string_pretty(v).unwrap_or_default()),
     }
 }

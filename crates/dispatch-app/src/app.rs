@@ -271,6 +271,26 @@ fn handle(frame: &Entity<Frame>, req: Request, window: &mut Window, cx: &mut App
                 }
             }
         }
+        "tree" => {
+            let name = req.body["mod"].as_str().unwrap_or("");
+            let f = frame.read(cx);
+            let tree = f
+                .mods
+                .mounted
+                .get(name)
+                .and_then(|m| m.view.as_ref())
+                .map(|v| {
+                    v.read(cx).snapshot().map_or_else(
+                        || "(not drawn yet)".to_owned(),
+                        gpui_shell::RenderSnapshot::debug_tree,
+                    )
+                });
+            let answer = match tree {
+                Some(t) => json!({"ok": true, "result": {"mod": name, "tree": t}}),
+                None => json!({"ok": false, "error": format!("`{name}` is not mounted")}),
+            };
+            reply.send(answer).ok();
+        }
         "check" => check(
             frame,
             req.body["mod"].as_str().unwrap_or(""),
@@ -343,8 +363,19 @@ fn check(
 
 /// Writes the mod API's types: gpui-shell's (which include `dispatch`) and ours alone.
 fn write_types(home: &AppHome, runtime: &ShellRuntime) {
-    if let Err(e) = runtime.write_type_declarations(&home.root) {
-        eprintln!("could not write the type files: {e}");
+    // Written by hand rather than with `write_type_declarations`, which also
+    // writes a copy beside every mod under the folder, shipped ones included.
+    let jsconfig = json!({
+        "compilerOptions": {"checkJs": true, "module": "esnext", "target": "es2022", "moduleResolution": "bundler", "noEmit": true},
+        "include": ["gpui-kit.d.ts", "dispatch.d.ts", "mods/**/*.js", "shipped/mods/**/*.js"],
+    });
+    for (file, text) in [
+        ("gpui-kit.d.ts", runtime.type_declarations()),
+        ("jsconfig.json", format!("{jsconfig:#}\n")),
+    ] {
+        if let Err(e) = std::fs::write(home.root.join(file), text) {
+            eprintln!("could not write {file}: {e}");
+        }
     }
     let ours = format!(
         "// Written by dispatch-app on every start: the `dispatch` module mods import.\n\

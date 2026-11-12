@@ -544,3 +544,217 @@ fn an_agent_adds_a_panel_using_only_the_guide_and_the_commands() {
     )
     .unwrap();
 }
+
+/// Starts a program in a terminal the core holds, reporting `osc` (an OSC
+/// 7501 body such as `state=blocked`) first when given.
+fn run_terminal(core: &TestCore, name: &str, osc: Option<&str>) -> String {
+    let script = osc.map_or_else(
+        || "sleep 600".to_owned(),
+        |o| format!("printf '\\033]7501;{o}\\007'; sleep 600"),
+    );
+    let t = core
+        .client()
+        .call(
+            "terminal.run",
+            &json!({"argv": ["sh", "-c", script], "name": name}),
+        )
+        .unwrap();
+    t["id"].as_str().unwrap().to_owned()
+}
+
+/// What a mod drew, as text.
+fn tree(app: &App, name: &str) -> String {
+    app.json(&["tree", name])["tree"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Step 10: every session with its status, blocked ones first, kept live;
+/// a click opens the session's terminal.
+#[test]
+#[ignore = "opens a window"]
+fn the_sessions_list_shows_every_session_blocked_first() {
+    let Some(core) = TestCore::start("sessions_list") else {
+        return;
+    };
+    let msg = "TWF5IEkgcHVzaD8="; // "May I push?"
+    run_terminal(&core, "builder", Some("state=working:progress=40"));
+    let asker = run_terminal(
+        &core,
+        "asker",
+        Some(&format!("state=blocked:kind=question:msg={msg}")),
+    );
+    run_terminal(&core, "idler", None);
+    let app = App::open(Some(&core));
+    app.wait_for("three sessions", 30, |s| s["counts"]["sessions"] == 3);
+    let mut drawn = String::new();
+    for _ in 0..50 {
+        drawn = tree(&app, "sessions");
+        if drawn.contains("May I push?") && drawn.contains("builder") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let at = |s: &str| {
+        drawn
+            .find(s)
+            .unwrap_or_else(|| panic!("`{s}` is not drawn:\n{drawn}"))
+    };
+    assert!(at("Needs you") < at("May I push?"), "{drawn}");
+    assert!(
+        at("May I push?") < at("Working"),
+        "blocked comes first:\n{drawn}"
+    );
+    assert!(at("Working") < at("builder"));
+    assert!(drawn.contains("waiting on question"));
+    assert!(drawn.contains("idler"));
+    app.shot("step10-sessions.png");
+
+    // A session that turns blocked moves up while the window is open.
+    let shell = core
+        .client()
+        .call(
+            "terminal.run",
+            &json!({"argv": ["/bin/sh"], "name": "late"}),
+        )
+        .unwrap()["id"]
+        .clone();
+    core.client()
+        .call("terminal.send", &json!({"terminal": shell, "text": "printf '\\033]7501;state=blocked:kind=permission\\007'", "enter": true}))
+        .unwrap();
+    for _ in 0..100 {
+        drawn = tree(&app, "sessions");
+        if drawn.contains("late") && drawn.find("late") < drawn.find("Working") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(
+        drawn.find("late") < drawn.find("Working"),
+        "the newly blocked session moved up:\n{drawn}"
+    );
+
+    // A click on a row runs session.open; run it as the click would.
+    let sessions = core.client().call("session.list", &json!({})).unwrap();
+    let asker_session = sessions["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["terminal"] == asker.as_str())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    app.json(&[
+        "run",
+        "session.open",
+        &json!({"id": asker_session}).to_string(),
+    ]);
+    let s = app.wait_for("the session's terminal to show", 10, |s| {
+        s["args"]["terminal"]["terminal"] == asker.as_str()
+    });
+    assert_eq!(
+        s["layout"]["tree"]["column"][0]["row"][1]["shows"],
+        "terminal"
+    );
+}
+
+/// Step 11: attach to a terminal the core holds, type into it through the
+/// window's keys, resize it to the pane, and scroll back.
+#[test]
+#[ignore = "opens a window"]
+fn the_terminal_pane_attaches_types_resizes_and_scrolls_back() {
+    let Some(core) = TestCore::start("terminal_pane") else {
+        return;
+    };
+    let t = core
+        .client()
+        .call("terminal.run", &json!({"argv": ["/bin/sh"], "name": "sh"}))
+        .unwrap();
+    let id = t["id"].as_str().unwrap().to_owned();
+    let app = App::open(Some(&core));
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    app.json(&["run", "terminal.open", &json!({"terminal": id}).to_string()]);
+    let pane = |s: &Value| {
+        s["terminals"]
+            .as_array()
+            .and_then(|ts| ts.iter().find(|t| t["terminal"] == id.as_str()).cloned())
+    };
+    app.wait_for("the pane to attach and take the keyboard", 20, |s| {
+        pane(s).is_some_and(|p| p["attach"].is_string() && p["focused"] == true)
+    });
+
+    // Typed through the window's own key dispatch, as a person's keys come.
+    for k in "stty size".chars() {
+        let key = if k == ' ' {
+            "space".to_owned()
+        } else {
+            k.to_string()
+        };
+        app.json(&["key", &key]);
+    }
+    app.json(&["key", "enter"]);
+    let s = app.wait_for("the shell to answer", 20, |s| {
+        pane(s).is_some_and(|p| {
+            let size = format!("{} {}", p["rows"], p["cols"]);
+            p["screen"].as_str().is_some_and(|scr| scr.contains(&size))
+        })
+    });
+    let p = pane(&s).unwrap();
+    assert!(
+        p["cols"].as_u64().unwrap() > 20 && p["rows"].as_u64().unwrap() > 5,
+        "the grid fits the pane: {p}"
+    );
+
+    core.client()
+        .call(
+            "terminal.send",
+            &json!({"terminal": id, "text": "seq 1 400", "enter": true}),
+        )
+        .unwrap();
+    app.wait_for("the output", 20, |s| {
+        pane(s).is_some_and(|p| p["screen"].as_str().is_some_and(|x| x.contains("400")))
+    });
+    app.json(&["key", "shift-pageup"]);
+    let s = app.wait_for("scrolled back", 10, |s| {
+        pane(s).is_some_and(|p| p["scrolled"].as_u64().unwrap_or(0) > 0)
+    });
+    let screen = pane(&s).unwrap()["screen"].as_str().unwrap().to_owned();
+    assert!(
+        !screen.contains("\n400"),
+        "scrolled back past the end:\n{screen}"
+    );
+    app.shot("step11-terminal-scrolled.png");
+    app.json(&["key", "shift-pagedown"]);
+    app.wait_for("back at the bottom", 10, |s| {
+        pane(s).is_some_and(|p| p["scrolled"] == 0)
+    });
+    app.shot("step11-terminal.png");
+
+    // The program keeps running when the pane shows another terminal.
+    let other = run_terminal(&core, "other", None);
+    app.json(&[
+        "run",
+        "terminal.open",
+        &json!({"terminal": other}).to_string(),
+    ]);
+    app.wait_for("the other terminal", 20, |s| {
+        s["terminals"].as_array().is_some_and(|ts| {
+            ts.iter()
+                .any(|t| t["terminal"] == other.as_str() && t["attach"].is_string())
+        })
+    });
+    let list = core.client().call("terminal.list", &json!({})).unwrap();
+    let first = list["terminals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == id.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(
+        first["state"], "live",
+        "detaching leaves the program running"
+    );
+}

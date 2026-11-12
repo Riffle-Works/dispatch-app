@@ -4,7 +4,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { sessions, core, theme, px, run } from "dispatch";
+import { sessions, terminals, core, theme, px, run } from "dispatch";
 
 // The order groups are shown in, and which states each holds.
 const GROUPS = [
@@ -19,8 +19,8 @@ function groupOf(state) {
   return i === -1 ? 2 : i;
 }
 
-function name(s) {
-  return s.label || s.status?.message || (s.cwd ? s.cwd.split("/").pop() : s.id);
+function name(s, names) {
+  return s.label || s.status?.message || names[s.terminal] || s.client || s.id;
 }
 
 export default class Sessions extends View {
@@ -36,6 +36,7 @@ export default class Sessions extends View {
       (a, b) => groupOf(a.state) - groupOf(b.state) || (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0),
     );
     const c = core();
+    const names = Object.fromEntries(terminals().map((x) => [x.id, x.name || (x.argv ?? []).join(" ")]));
     const live = all.filter((s) => s.state !== "ended").length;
     const blocked = all.filter((s) => s.state === "blocked").length;
 
@@ -65,7 +66,7 @@ export default class Sessions extends View {
       const text = v_flex()
         .flex_1()
         .min_w(0)
-        .child(div().text_size(px(13)).text_color(tok.text).truncate().child(name(s)))
+        .child(div().text_size(px(13)).text_color(tok.text).truncate().child(name(s, names)))
         .child(meta);
       if (s.status?.progress != null) {
         const pct = Math.max(0, Math.min(100, s.status.progress));
