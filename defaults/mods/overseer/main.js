@@ -7,7 +7,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { overseer, sessions, core, theme, px, run, call, Mark } from "dispatch";
+import { overseer, core, theme, px, run, call, Mark } from "dispatch";
 
 // What each kind of waiting item is called, and its tone.
 const KINDS = {
@@ -139,7 +139,7 @@ export default class Overseer extends View {
     const convo = v_flex().id("conversation").flex_1().min_h(0).gap(px(8)).px(px(14)).py(px(10));
     if (this.history) convo.overflow_y_scroll();
     else convo.justify_end().overflow_hidden();
-    if (!c) {
+    if (!lines.length) {
       convo.child(div().text_color(tok.text3).child("Say what you want built, for example: add offline mode. The Overseer plans it, makes the tasks and sends agents, and flags you down when something needs you."));
     }
     for (const l of lines) convo.child(this.line(l, t));
@@ -236,15 +236,10 @@ export default class Overseer extends View {
   }
 }
 
-// Who leads each shared project, in words: this core, or a teammate's.
+// Who leads each shared project, in words: this core, or a teammate's
+// (named by its machine id, as their sessions name it).
 function leads(o) {
-  const out = [];
-  for (const p of o.leads) {
-    if (!p.lead) continue;
-    const mine = p.lead.core === o.machine;
-    const theirs = mine ? null : sessions().find((s) => s.remote && s.machine === p.lead.core);
-    const who = mine ? "this core" : theirs ? `${theirs.device ?? theirs.machine}'s core` : "a teammate's core";
-    out.push(`${p.name} led by ${who}`);
-  }
-  return out;
+  return o.leads
+    .filter((p) => p.lead)
+    .map((p) => `${p.name} led by ${p.lead.core === o.machine ? "this core" : `a teammate's core, ${p.lead.core}`}`);
 }
