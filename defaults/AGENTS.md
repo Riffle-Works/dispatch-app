@@ -11,13 +11,26 @@ dispatch-app writes this guide on every start. Do not edit it; it is replaced.
 
 The window opens on the **Overseer** (`mods/overseer`): you tell it what you
 want, it plans, makes tasks and sends agents, and it flags you down when
-something needs you. Its panel is the conversation, a box that sends to it
-(Enter), and **Needs you**: each thing waiting on you (an agent's tool
-approval, a question, a run ready to merge or one that failed, a teammate
-leaving) with a button per answer. A new flag also rings `sounds.blocked`
-and shows a toast. Beside it is what is happening: the board (or a task or a
-terminal) over the sessions. Other shipped layouts: `wide` and `classic`
-(the board first, sessions on the left).
+something needs you. Along the top (`mods/topbar`) is its orb, lit with a
+count when something needs you, the project, and the way to the other views
+with the work's counts. Below, three columns:
+
+- **Coming in** (`mods/comingin`): **Needs you**, each thing waiting on you
+  (an agent's tool approval, a question, a run ready to merge or one that
+  failed, a teammate leaving) with a button per answer, then the Overseer's
+  flags as notifications. A new flag also rings `sounds.blocked` and shows
+  a toast.
+- **The conversation** (`mods/overseer`), with a box that sends to it
+  (Enter) and pickers for the agent and model a new conversation opens with.
+- **Going out** (`mods/goingout`): runs ready to land, with "Merge all
+  ready", and the agents still working.
+
+A task (`mods/task`), a run (`mods/run`: what its agent said and did, its
+approvals and changes, and a box to talk to it), the board, the sessions or
+a terminal open in the middle in the conversation's place; Expand fills the
+window (the `focus` layout) and Close returns to the Overseer. Other shipped
+layouts: `wide` and `classic` (the board first, sessions on the left, a
+session opening as its terminal).
 
 ## The folder
 
@@ -27,9 +40,11 @@ dispatch.d.ts           the `dispatch` module mods import, typed
 gpui-kit.d.ts           every element, style and event a mod can use, typed
 keys.json               your keys, laid over shipped/keys.json
 settings.json           your settings, laid over shipped/settings.json
+themes/<name>.json      your colours and sizes, laid over shipped/themes/<name>.json
 layouts/<name>.json     your layouts
 mods/<name>/main.js     your mods
 shipped/                what the app ships: replaced on every start, do not edit
+                        (fonts/ holds Geist and Geist Mono, with their licence)
 state/                  what mods keep between runs (localStorage)
 ```
 
@@ -88,7 +103,7 @@ export default class Blocked extends View {
     const tok = t.tokens;
     const waiting = sessions({ state: "blocked" });
     const list = v_flex().id("blocked-list").size_full().overflow_y_scroll().p(px(8)).gap(px(2));
-    list.child(div().text_size(px(11)).text_color(tok.text3).child(`Waiting on you: ${waiting.length}`));
+    list.child(div().text_size(px(t.text.small)).text_color(tok.muted).child(`Waiting on you: ${waiting.length}`));
     for (const s of waiting) {
       list.child(
         h_flex()
@@ -98,14 +113,14 @@ export default class Blocked extends View {
           .py(px(4))
           .rounded(px(4))
           .cursor_pointer()
-          .hover((el) => el.bg(tok.surface2))
+          .hover((el) => el.bg(tok.raised))
           .on_click(() => run("session.open", { id: s.id }))
-          .child(div().size(px(8)).rounded(px(4)).bg(t.tones.warning.tone))
+          .child(div().size(px(8)).rounded(px(4)).bg(t.tones.signal.tone))
           .child(div().text_color(tok.text).child(s.label ?? s.id))
-          .child(div().text_color(tok.text3).child(s.waitingOn ?? "")),
+          .child(div().text_color(tok.muted).child(s.waitingOn ?? "")),
       );
     }
-    return list.bg(tok.surface).text_color(tok.text);
+    return list.bg(tok.panel).text_color(tok.text);
   }
 }
 ```
@@ -122,7 +137,6 @@ dispatch-app check blocked
 ```json file=layouts/blocked.json
 {
   "about": "The shipped window with the sessions waiting on you along the bottom.",
-  "theme": "dark",
   "root": {
     "column": [
       {
@@ -160,14 +174,21 @@ dispatch-app shot blocked.png
   `.id("list").overflow_y_scroll()`, `.id("row-1").on_click(...)`.
 - **Sizes go through `px()`** from `dispatch`, so the person's zoom applies:
   `.p(px(8))`, not `.p(8)`.
-- **Colours come from `theme()`**: `tokens` by role (`bg`, `bgSide`, `surface`,
-  `surface2`, `surface3`, `border`, `text`, `text2`, `text3`, `accent`,
-  `accentInk`, …) and `tones` (`danger`, `warning`, `success`, `info`, `muted`,
-  `neutral`, `accent`, each with `tone`, `ink`, `soft` and `line`).
-  `theme().status[word]` names the tone of a status word (`blocked` is
-  `warning`, `working` is `info`, `done` is `neutral`). Never write a hex colour
-  in a mod, and never show a status by colour alone: keep its word too. The
-  purple accent is never a status.
+- **Colours, sizes and fonts come from `theme()`**: `tokens` by role
+  (`base` behind everything, `panel`, `raised` for controls and hover,
+  `raisedHover`, `hairline` and `hairlineStrong` for dividers and outlines,
+  `control` for a text box's edge, `text`, `textSoft`, `muted`, `accent`,
+  `accentInk`, `onAccent`, `focus`, the terminal's colours) and `tones`
+  (`signal` for what needs a person, `working`, `done`, `failure`, `idle`,
+  `accent`; each with `tone` for marks, `ink` for words, `soft` for a
+  tinted fill and `line` for an edge). `theme().status[word]` names the tone
+  of a status word (`blocked` is `signal`, `working` is `working`, `ready`
+  and `landed` are `done`). `theme().text` is the type scale (`small`,
+  `body`, `title`, `heading`), `radius` has `control`, `chip` and `panel`,
+  `space` is the grid's step, `fonts` the fonts in use (`ui`, `mono`) and
+  `reduceMotion` whether to keep still. Never write a hex colour or a font's
+  name in a mod, and never show a status by colour alone: keep its word too.
+  The accent is never a status; the signal is only for what needs a person.
 - **State**: keep what is yours on the view (`this.filter = ...` in `init()`,
   then `cx.notify()` after changing it), and what should survive a restart in
   `localStorage`, with keys starting with your mod's name
@@ -200,6 +221,9 @@ dispatch-app shot blocked.png
   `task.open` pass arguments to a mod; read them with `args("<your mod's name>")`.
 - **A terminal**: `Terminal.new("id", { terminal: "t3" })` from `dispatch` draws
   a core-held terminal you can type into.
+- **A run's log**: `runLog(run)` is `{entries}`, live: the first ask follows
+  the run, and new entries arrive as the agent works (`entries` is null
+  until it has been read).
 - **Clicking from a shell**: put `Mark.new("id")` (from `dispatch`) inside an
   element with `.relative()`, and `dispatch-app click id` clicks its middle,
   as a pointer would. `dispatch-app type` then types into a box it focused.
@@ -209,7 +233,8 @@ dispatch-app shot blocked.png
 Mods are trusted code with the person's access to the core, including team
 content. Read a mod before you install one, as you would a shell script. A mod
 cannot run programs or change `core.*` settings: `settings.set` changes only
-`layout`, `zoom`, `font.*` and `sounds.*`.
+`layout`, `theme`, `zoom`, `font.*`, `sounds.*`, `window.title` and
+`motion.reduce`.
 
 ## Layouts
 
@@ -220,8 +245,33 @@ cannot run programs or change `core.*` settings: `settings.set` changes only
 A node is a `row` or `column` of nodes, a `mod`, or a `stack` (several mods in
 one place, one shown at a time; `panel.show` picks which, and a mod no place
 holds is shown in the first stack). Any node may give `width` or `height` in
-points, or `grow`, its share of what is left (default 1). `theme` is `dark`,
-`light`, or `{"base": "dark", "tokens": {"accent": "#ff6600"}}`.
+points, or `grow`, its share of what is left (default 1), and `"card": true`
+draws it as a card: inset from the window's edge, rounded, its children
+without dividers. A layout may name its own `theme` (`dark`, `light`, one of
+yours, or `{"base": "dark", "tokens": {"accent": "#ff6600"}}`); without one,
+the `theme` setting picks.
+
+## Restyle it
+
+A theme is a file. `shipped/themes/dark.json` and `light.json` hold every
+token, the type scale, the radii and the spacing grid; yours in `themes/`
+holds only what you change, laid over the shipped one key by key. Change
+one token and watch the window follow on save. In `themes/dark.json`:
+
+```json
+{ "tokens": { "accent": "#ff6600", "panel": "#101418" } }
+```
+
+Switch themes with `dispatch-app run settings.set '{"path": "theme", "value": "light"}'`.
+A theme of your own names the shipped one it starts from, in `themes/dusk.json`:
+
+```json
+{ "base": "dark", "tokens": { "base": "#14101c", "panel": "#1c1626" }, "text": { "body": 14 } }
+```
+
+then set `"theme": "dusk"`. A file that does not load keeps the last good
+theme and says why in `themes/<name>.error`. Mods read every colour and size
+from the theme, so restyling never means editing a mod.
 
 ## Keys and settings
 
@@ -233,7 +283,11 @@ points, or `grow`, its share of what is left (default 1). `theme` is `dark`,
 
 `null` unbinds a shipped key. Keys holding cmd work everywhere; other keys only
 when no text field or terminal has focus. `settings.json` holds only what you
-changed from `shipped/settings.json`: `layout`, `zoom`, `font.ui`, `font.mono`,
-`font.size`, `sounds.on`, `sounds.blocked` (a macOS sound's name, played when a
-session starts waiting on you or the Overseer flags something) and `core.bin` (a core program to use first,
+changed from `shipped/settings.json`: `layout`, `theme`, `zoom`, `font.ui`,
+`font.mono` (Geist and Geist Mono, which ship; a font that is not installed
+falls back to the system's), `font.size`, `sounds.on`, `sounds.blocked` (a
+macOS sound's name, played when a session starts waiting on you or the
+Overseer flags something), `window.title` (the window's title, "Dispatch";
+`DISPATCH_APP_TITLE` wins over it), `motion.reduce` (`true`, `false`, or
+`"system"` to follow the system) and `core.bin` (a core program to use first,
 which only you can set, by editing the file).

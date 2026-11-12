@@ -7,6 +7,8 @@
   "cmd-0": "zoom.reset",
   "cmd-r": "core.retry",
   "cmd-q": "app.quit",
+  "g o": { "command": "panel.show", "args": { "mod": "overseer" } },
+  "g s": { "command": "panel.show", "args": { "mod": "sessions" } },
   "g t": { "command": "panel.show", "args": { "mod": "board" } },
   "g x": { "command": "panel.show", "args": { "mod": "terminal" } }
 }

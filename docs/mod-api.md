@@ -21,7 +21,8 @@ import one module of ours, `dispatch`:
 | `Mark.new(id)` | a native element filling its parent that records where it is drawn, so `dispatch-app click <id>` clicks there through the window's own hit testing | overseer (and tests) |
 | `core()` | where the app stands with its core: looking, starting, connected, missing (with where it looked and the install command), down | all, status bar |
 | `args(mod)` | what `panel.show`/`task.open`/`terminal.open` asked the mod to show | task page, terminal pane, board presets |
-| `theme()` | tokens by role, tones (`tone`/`ink`/`soft`/`line`), status word → tone | all |
+| `theme()` | tokens by role, tones (`tone`/`ink`/`soft`/`line`), status word → tone, the type scale (`text`), `radius`, `space`, the fonts in use, `reduceMotion` | all |
+| `runLog(run)` | a run's log, live: `run.log` read once, then `run.entry` notifications applied | run view |
 | `settings()`, `px(points)` | the merged settings; a size at the person's zoom | all |
 | `run(command, args)` | any command: the app's or any core method, checked at once, run after the call | all |
 | `call(method, params)` | a core method, as a promise of its answer | task page (mail) |
@@ -54,6 +55,42 @@ and `.flagged` between reads), the app ringing and toasting on
 `overseer.flagged` (it happens while no mod watches), and `Mark` with
 `dispatch-app click`/`type` so a test drives it as a person does.
 
+## The base look (2026-11-12)
+
+The shipped window follows the old desktop's Overseer: a top bar (`topbar`)
+over a card of three columns, Coming in (`comingin`), the conversation
+(`overseer`) and Going out (`goingout`), with a task, a run, the board, the
+sessions or a terminal opening in the middle. What it needed:
+
+- **Themes as files.** `themes/<name>.json` (`tokens`, `text`, `radius`,
+  `space`), shipped `dark` and `light`, the person's file laid over the
+  shipped one key by key like `settings.json`, watched like every other file.
+  The `theme` setting picks one; a layout may still name its own. Every
+  shipped mod reads colours, sizes and fonts from `theme()`; none names a hex
+  colour or a font.
+- **Fonts that ship.** Geist and Geist Mono (OFL) are registered at start;
+  `theme().fonts` and `settings().font` give the fonts in use, the system's
+  when one is missing. gpui-base's own theme (text boxes' text, caret,
+  selection) is set from the tokens.
+- **Card nodes** in layouts (`"card": true`): inset, rounded, no dividers.
+- **The run view** (`run`, phase 9 step 14): `runLog`, `run.open`, and
+  `session.open` opening a run's session in it when the layout has it.
+  `list(...)` with `with_follow_mode("tail")` keeps it at the end unless the
+  person scrolls up; because `list` draws rows lazily, the list also carries
+  its rows as words in `accessibility_label`, which is what `dispatch-app
+  tree` and tests read.
+- **The core's run methods.** `run.diff` draws the changes and
+  `run.message` the box that talks to the agent (dispatch-core `48ef769`);
+  a call that fails says why in the view.
+
+### Restyle it
+
+Copy nothing: write `themes/dark.json` in the app folder with only the keys
+you change, `{"tokens": {"accent": "#ff6600"}}`, and save; the window
+follows. `settings.set {"path": "theme", "value": "light"}` switches themes,
+and a theme of your own (`{"base": "dark", ...}` in `themes/dusk.json`)
+is picked by name. `AGENTS.md` has the whole guide.
+
 ## Still missing (found while writing them)
 
 - **A mod's own name.** `args("task")` hard-codes it; a copy named `task-mine`
@@ -61,10 +98,11 @@ and `.flagged` between reads), the app ringing and toasting on
 - **Per-mod refresh.** Every model change refreshes every mod. gpui-shell keeps
   `current_view()` private, so the host cannot tell which mod read what. An
   upstream ask (with the reload-error accessor the decision already listed).
-- **Shared helpers.** Each mod repeats its chip, tone and empty-state code;
-  mods cannot import each other. Fine at four mods; worth a `dispatch/ui`
-  helper module before twenty.
-- **Markdown.** The task page shows a body as plain text.
+- **Shared helpers.** Each mod repeats its chip, button, tone and
+  empty-state code; mods cannot import each other. Ten mods now repeat
+  them: worth a `dispatch/ui` helper module.
+- **Markdown.** The task page and the run view split text into paragraphs,
+  headings and fenced code themselves; gpui-shell draws no Markdown.
 - **A virtual list** for long boards (gpui-shell has `uniform_list`; not used yet).
 - **Clicking an element a mod did not mark.** `dispatch-app click` reaches
   only elements holding a `Mark`; GPUI keeps element bounds private outside

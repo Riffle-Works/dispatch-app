@@ -33,3 +33,19 @@ without a rebuild.
    one; `project list` starts one as a side effect, which is what the app runs.
    A `core start` (start if none runs, then print the status) would say what is
    meant.
+
+## The run view (2026-11-12)
+
+The run view (`defaults/mods/run`) reads `run.get` (through the snapshot's
+`runs`), `run.log` with its `run.entry` notifications, the attention items
+whose `run` is the run, and two methods the core added for it (dispatch-core
+`48ef769`):
+
+4. **`run.diff {run}`**: the run's changes, file by file with hunks, for the
+   "Changes" section. Done. A finished run whose worktree is gone should
+   still answer from its landed commit; the view says why when it does not.
+5. **`run.message {run, text}`** (an operator method): the box at the foot
+   of the run view. Done. The log's `person` entries (`sending <id>: <text>`,
+   then `delivered <id>`) show as "You" lines marked sending, then
+   delivered. Entries carrying the id and the text as fields, rather than in
+   the text, would spare the app parsing them.

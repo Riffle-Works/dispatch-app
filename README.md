@@ -13,8 +13,10 @@ from the core, layout files, commands, keys and the mod API.
 - `crates/dispatch-app`: the window, the mod host, the terminal element and the
   `dispatch-app` command line.
 - `defaults/`: what ships into the app folder: the guide (`AGENTS.md`), keys,
-  settings, layouts and the mods (overseer, sessions, terminal, board, task,
-  statusbar). The default layout opens on the Overseer.
+  settings, layouts, themes (`dark`, `light`), fonts (Geist and Geist Mono,
+  OFL) and the mods (topbar, comingin, overseer, goingout, run, task, board,
+  sessions, terminal, statusbar). The default layout opens on the Overseer
+  between what is coming in and what is going out.
 - `docs/commands.md` (generated), `docs/mod-api.md`, `docs/core-changes.md`.
 - `spikes/`: the phase 8 spike, kept as built.
 

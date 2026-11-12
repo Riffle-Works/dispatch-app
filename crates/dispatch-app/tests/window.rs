@@ -62,27 +62,27 @@ fn starts_an_installed_core() {
 #[ignore = "opens a window"]
 fn a_broken_edit_keeps_the_old_panel_and_says_why_beside_the_file() {
     let app = App::open(None);
-    let good = app.read("shipped/mods/statusbar/main.js").unwrap();
+    let good = app.read("shipped/mods/topbar/main.js").unwrap();
     // Copy the shipped mod to make it ours, the documented way.
     app.write(
-        "mods/statusbar/main.js",
-        &good.replace("No Dispatch core is installed.", "No core here (edited)."),
+        "mods/topbar/main.js",
+        &good.replace("No Dispatch core is installed", "No core here (edited)."),
     );
     let s = app.wait_for("the personal copy to load", 20, |s| {
-        let p = App::panel(s, "statusbar");
+        let p = App::panel(s, "topbar");
         p["origin"] == "personal" && p["loadError"].is_null()
     });
-    let loads = App::panel(&s, "statusbar")["loads"].as_u64().unwrap();
+    let loads = App::panel(&s, "topbar")["loads"].as_u64().unwrap();
     app.shot("step3-a-edited.png");
 
     app.write(
-        "mods/statusbar/main.js",
+        "mods/topbar/main.js",
         &format!("{good}\nexport const oops = ;\n"),
     );
     let s = app.wait_for("the load error", 20, |s| {
-        App::panel(s, "statusbar")["loadError"].is_string()
+        App::panel(s, "topbar")["loadError"].is_string()
     });
-    let p = App::panel(&s, "statusbar");
+    let p = App::panel(&s, "topbar");
     assert_eq!(p["mounted"], true, "the last good panel stays");
     assert_eq!(
         p["loads"].as_u64().unwrap(),
@@ -90,7 +90,7 @@ fn a_broken_edit_keeps_the_old_panel_and_says_why_beside_the_file() {
         "nothing new was loaded"
     );
     let reason = app
-        .read("mods/statusbar.error")
+        .read("mods/topbar.error")
         .expect("the reason is written beside the mod");
     assert!(
         reason.contains("main.js"),
@@ -102,34 +102,34 @@ fn a_broken_edit_keeps_the_old_panel_and_says_why_beside_the_file() {
     );
     app.shot("step3-b-broken.png");
 
-    app.write("mods/statusbar/main.js", &good);
+    app.write("mods/topbar/main.js", &good);
     let s = app.wait_for("the fix to load", 20, |s| {
-        App::panel(s, "statusbar")["loadError"].is_null()
+        App::panel(s, "topbar")["loadError"].is_null()
     });
     assert_eq!(
-        App::panel(&s, "statusbar")["loads"].as_u64().unwrap(),
+        App::panel(&s, "topbar")["loads"].as_u64().unwrap(),
         loads + 1
     );
     assert_eq!(
-        app.read("mods/statusbar.error"),
+        app.read("mods/topbar.error"),
         None,
         "the reason goes when the fix loads"
     );
 
     app.write(
-        "mods/statusbar/main.js",
+        "mods/topbar/main.js",
         &good.replace(
             "render(cx) {",
             "render(cx) {\n    throw new Error(\"boom in render\");",
         ),
     );
     app.wait_for("the render error", 20, |s| {
-        App::panel(s, "statusbar")["renderError"]
+        App::panel(s, "topbar")["renderError"]
             .as_str()
             .is_some_and(|e| e.contains("boom"))
     });
     assert!(
-        app.read("mods/statusbar.error")
+        app.read("mods/topbar.error")
             .unwrap()
             .contains("boom in render")
     );
@@ -206,6 +206,7 @@ fn the_command_list_is_generated_and_matches_what_runs() {
         ("task.open", json!({"project": "p", "id": "t"})),
         ("terminal.open", json!({"terminal": "t9"})),
         ("session.open", json!({"id": "nope"})),
+        ("run.open", json!({"run": "r-nope"})),
         ("settings.set", json!({"path": "sounds.on", "value": false})),
         ("zoom.in", json!({})),
         ("zoom.out", json!({})),
@@ -586,6 +587,8 @@ fn the_sessions_list_shows_every_session_blocked_first() {
     run_terminal(&core, "idler", None);
     let app = App::open(Some(&core));
     app.wait_for("three sessions", 30, |s| s["counts"]["sessions"] == 3);
+    // The default layout opens on the Overseer; the sessions open in its place.
+    app.json(&["run", "panel.show", r#"{"mod": "sessions"}"#]);
     let mut drawn = String::new();
     for _ in 0..50 {
         drawn = tree(&app, "sessions");
@@ -877,6 +880,7 @@ fn the_board_lists_filters_and_follows_the_core() {
     drop(app);
     let app = App::open_at(&root, Some(&core));
     app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    app.json(&["run", "panel.show", r#"{"mod": "board"}"#]);
     wait_tree(&app, "board", "columns after a restart", |d| {
         d.contains("column-draft")
     });
@@ -931,7 +935,7 @@ fn the_task_page_shows_fields_records_thread_and_runs() {
         "The token expires before the charge.",
         "Finding",
         "human:test",
-        "No agent has run on this task.",
+        "No agent has run on this task yet.",
         "Status",
         "urgent",
     ] {
@@ -962,7 +966,7 @@ fn the_task_page_shows_fields_records_thread_and_runs() {
         .unwrap();
     assert_eq!(t["fields"]["status"], "review");
     app.json(&["run", "panel.back"]);
-    app.wait_for("back to the board", 10, |s| App::shows(s) == "board");
+    app.wait_for("back to the Overseer", 10, |s| App::shows(s) == "overseer");
 }
 
 /// The core's free stand-in agent, beside the core, or none (and why).
@@ -1031,7 +1035,7 @@ fn typing_in_the_overseer_box_reaches_the_conversation() {
     let s = app.status();
     assert_eq!(App::panel(&s, "overseer")["visible"], true, "{s:#}");
     wait_tree(&app, "overseer", "the empty conversation", |t| {
-        t.contains("Enter sends")
+        t.contains("What should we work on?")
     });
 
     app.json(&["click", "overseer-box"]);
@@ -1111,8 +1115,8 @@ fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
         .unwrap()["task"]["id"]
         .clone();
     let app = App::open(Some(&core));
-    wait_tree(&app, "overseer", "nothing waiting", |t| {
-        t.contains("0 need you")
+    wait_tree(&app, "comingin", "nothing waiting", |t| {
+        t.contains("Needs you · 0")
     });
 
     let script = core.folder("scripts").join("run.json");
@@ -1130,8 +1134,8 @@ fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
         )
         .unwrap()["id"]
         .clone();
-    let drawn = wait_tree(&app, "overseer", "the gate under Needs you", |t| {
-        t.contains("Needs you · 1") && t.contains("Tool approval")
+    let drawn = wait_tree(&app, "comingin", "the gate under Needs you", |t| {
+        t.contains("Needs you · 1") && t.contains("approval")
     });
     let items = c.call("overseer.attention", &json!({})).unwrap()["items"].clone();
     let gate = items[0]["item"].as_str().unwrap().to_owned();
@@ -1161,8 +1165,8 @@ fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
         answer.to_string().contains("approve"),
         "the click answered it: {answer}"
     );
-    wait_tree(&app, "overseer", "the answered item to leave", |t| {
-        !t.contains(&gate) || !t.contains("Needs you ·")
+    wait_tree(&app, "comingin", "the answered item to leave", |t| {
+        !t.contains(&format!("item-{gate}"))
     });
     let mut state = Value::Null;
     for _ in 0..150 {
@@ -1173,4 +1177,113 @@ fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
         std::thread::sleep(Duration::from_millis(200));
     }
     assert_ne!(state, "blocked", "the run went on");
+}
+
+/// The run view: a run's log reads as the agent's words, one step line per
+/// tool call and its approval with answer buttons; one click on Approve
+/// answers the gate, and the answer then shows in the log.
+#[test]
+#[ignore = "opens a window"]
+fn a_runs_log_reads_as_words_steps_and_an_approval_a_click_answers() {
+    let Some(core) = TestCore::start("run_view") else {
+        return;
+    };
+    let Some(fake) = fake_agent(&core, "run_view") else {
+        return;
+    };
+    let repo = core.folder("repo");
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["commit", "-q", "--allow-empty", "-m", "start"][..],
+    ] {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let c = core.client();
+    c.call("project.add", &json!({"path": repo, "name": "p"}))
+        .unwrap();
+    let task = c
+        .call(
+            "task.create",
+            &json!({"project": "p", "title": "Cache the forecast", "status": "ready"}),
+        )
+        .unwrap()["task"]["id"]
+        .clone();
+    let script = core.folder("scripts").join("run.json");
+    std::fs::write(
+        &script,
+        json!({"work": [
+            {"say": "Reading the forecast code."},
+            {"write": "forecast.txt", "content": "sunny\n"},
+            {"tool": "Bash", "input": {"command": "python3 -m pytest"}, "ask": true},
+            {"say": "Tests pass."},
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let run = c
+        .call(
+            "run.start",
+            &json!({"project": "p", "task": task, "agent": "claude", "program": fake,
+                    "env": {"DISPATCH_FAKE_SCRIPT": script}}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let app = App::open(Some(&core));
+    app.json(&["run", "run.open", &json!({"run": run}).to_string()]);
+    let drawn = wait_tree(&app, "run", "words, steps and the approval", |t| {
+        t.contains("Said: Reading the forecast code.")
+            && t.contains("Step: Wrote forecast.txt")
+            && t.contains("Step: Ran: python3 -m pytest")
+            && t.contains("Tool approval")
+    });
+    assert!(drawn.contains("Cache the forecast"), "{drawn}");
+    let items = c.call("overseer.attention", &json!({})).unwrap()["items"].clone();
+    let gate = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|it| it["run"] == run.as_str())
+        .and_then(|it| it["item"].as_str())
+        .expect("the run's gate waits on the person")
+        .to_owned();
+    app.shot("run-view.png");
+
+    // The box at the foot talks to the run's agent; the line shows as "You".
+    app.json(&["click", "run-box"]);
+    app.json(&["type", "Also cache the wind."]);
+    app.json(&["key", "enter"]);
+    let drawn = wait_tree(&app, "run", "the person's line", |t| {
+        t.contains("You: Also cache the wind.") || t.contains("Not sent")
+    });
+    assert!(!drawn.contains("Not sent"), "{drawn}");
+
+    let clicked = app.json(&["click", &format!("run-answer-{gate}-approve")]);
+    assert!(clicked["x"].as_f64().unwrap() > 0.0, "{clicked}");
+    let mut answer = Value::Null;
+    for _ in 0..100 {
+        answer = c.call("gate.get", &json!({"gate": gate})).unwrap()["answer"].clone();
+        if !answer.is_null() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(
+        answer.to_string().contains("approve"),
+        "the click answered it: {answer}"
+    );
+    wait_tree(&app, "run", "the answer in the log", |t| {
+        t.contains("a person answered approve") && t.contains("Said: Tests pass.")
+    });
 }
