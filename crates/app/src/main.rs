@@ -25,6 +25,8 @@ use list_view::ListView;
 use model::Model;
 
 struct Root {
+    started: Instant,
+    first: bool,
     panel: AnyView,
     terminal: Option<gpui::Entity<terminal::TerminalPane>>,
     frames: Rc<RefCell<Frames>>,
@@ -33,6 +35,10 @@ struct Root {
 impl Render for Root {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         self.frames.borrow_mut().begin();
+        if self.first {
+            self.first = false;
+            println!("first-frame-ms {}", self.started.elapsed().as_millis());
+        }
         let frames = self.frames.clone();
         div()
             .size_full()
@@ -95,7 +101,7 @@ fn main() {
                     let terminal = std::env::var_os("SPIKE_NO_TERMINAL").is_none().then(|| {
                         cx.new(|cx| terminal::TerminalPane::new(window, cx).expect("terminal"))
                     });
-                    cx.new(|_| Root { panel, terminal, frames: f })
+                    cx.new(|_| Root { started, first: true, panel, terminal, frames: f })
                 },
             )
             .expect("open window");

@@ -1,0 +1,45 @@
+== sizes (bytes, stripped, thin LTO)
+  39545352  target/release/dispatch-app
+    507360  target/release/stub-core
+   8218336  spikes/thin-mods/target/release/thin-mods
+   6967072  spikes/window-gpui-pre/target/release/window-gpui-pre
+== linked libraries
+libobjc.A.dylib IOKit SystemConfiguration Security ApplicationServices CoreFoundation CoreVideo Carbon AppKit Foundation libSystem.B.dylib UserNotifications CoreText CoreGraphics CoreData CoreImage CloudKit QuartzCore UniformTypeIdentifiers Metal libiconv.2.dylib CoreServices 
+== start: process start to window open and to first frame, 5 runs (mod + terminal)
+panel-mount-ms 7 native=false first-frame-ms 735 window-open-ms 759 
+panel-mount-ms 5 native=false first-frame-ms 309 window-open-ms 337 
+panel-mount-ms 6 native=false first-frame-ms 388 window-open-ms 412 
+panel-mount-ms 11 native=false first-frame-ms 375 window-open-ms 401 
+panel-mount-ms 6 native=false first-frame-ms 306 window-open-ms 328 
+== 15 sessions at 60 Hz, mod list + terminal, 10 s
+panel-mount-ms 6 native=false
+first-frame-ms 303
+terminal-resize 52x33 pane=Size { 410px × 561px }
+window-open-ms 327
+terminal-resize 56x46 pane=Size { 439px × 792px }
+terminal-resize 56x60 pane=Size { 439px × 1032px }
+frames frames=93 fps=46.5 events/s=834 cpu_ms p50=6.70 p95=8.86 p99=14.84 max=18.12 interval_ms p50=16.7 p95=33.5 max=141.5
+frames frames=96 fps=48.0 events/s=712 cpu_ms p50=7.16 p95=8.68 p99=8.99 max=9.23 interval_ms p50=16.7 p95=33.4 max=33.5
+frames frames=94 fps=47.0 events/s=705 cpu_ms p50=6.67 p95=8.56 p99=8.95 max=8.96 interval_ms p50=16.7 p95=33.4 max=33.5
+rss_mb=82 cpu_pct=37.0
+frames frames=94 fps=47.0 events/s=705 cpu_ms p50=7.67 p95=8.67 p99=8.76 max=9.37 interval_ms p50=16.7 p95=33.4 max=33.5
+frames frames=97 fps=48.5 events/s=735 cpu_ms p50=7.75 p95=8.63 p99=8.81 max=9.60 interval_ms p50=16.7 p95=33.4 max=33.5
+quitting-ms 10550
+== same, native Rust list instead of the mod
+frames frames=97 fps=48.5 events/s=728 cpu_ms p50=5.15 p95=7.17 p99=7.27 max=7.35 interval_ms p50=16.7 p95=33.4 max=35.0
+frames frames=95 fps=47.5 events/s=720 cpu_ms p50=6.74 p95=7.28 p99=7.32 max=7.37 interval_ms p50=16.7 p95=33.4 max=35.4
+== 150 sessions at 60 Hz through the mod
+frames frames=60 fps=30.0 events/s=6225 cpu_ms p50=24.57 p95=27.14 p99=28.14 max=28.65 interval_ms p50=33.3 p95=35.6 max=37.2
+frames frames=61 fps=30.5 events/s=6300 cpu_ms p50=24.48 p95=26.80 p99=28.77 max=29.89 interval_ms p50=33.3 p95=36.0 max=39.1
+== idle: nothing changing, 8 s
+panel-mount-ms 6 native=false
+first-frame-ms 665
+terminal-resize 52x33 pane=Size { 410px × 561px }
+window-open-ms 687
+terminal-resize 56x60 pane=Size { 439px × 1032px }
+frames frames=5 fps=2.5 events/s=1 cpu_ms p50=5.33 p95=17.03 p99=17.03 max=17.03 interval_ms p50=43.4 p95=117.5 max=117.5
+frames frames=0 fps=0.0 events/s=0 cpu_ms p50=0.00 p95=0.00 p99=0.00 max=0.00 interval_ms p50=0.0 p95=0.0 max=0.0
+idle rss_mb=70 cpu_pct=0.4
+frames frames=0 fps=0.0 events/s=0 cpu_ms p50=0.00 p95=0.00 p99=0.00 max=0.00 interval_ms p50=0.0 p95=0.0 max=0.0
+frames frames=0 fps=0.0 events/s=0 cpu_ms p50=0.00 p95=0.00 p99=0.00 max=0.00 interval_ms p50=0.0 p95=0.0 max=0.0
+quitting-ms 8895
