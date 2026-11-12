@@ -157,7 +157,7 @@ const APP: &[(&str, &str, &[Arg])] = &[
     ),
     (
         "settings.set",
-        "Change one setting in your settings.json: layout, zoom, font.* or sounds.*, never core.*.",
+        "Change one setting in your settings.json: layout, theme, zoom, font.*, sounds.*, window.title or motion.reduce, never core.*.",
         &[
             req(
                 "path",

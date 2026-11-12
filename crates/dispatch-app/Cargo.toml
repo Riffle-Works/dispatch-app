@@ -17,6 +17,7 @@ core-client.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 gpui-shell.workspace = true
+gpui-base.workspace = true
 alacritty_terminal.workspace = true
 futures.workspace = true
 serde.workspace = true

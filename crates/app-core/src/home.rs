@@ -7,8 +7,9 @@
 //!   keys.json  settings.json  yours: laid over the shipped ones, never overwritten
 //!   layouts/<name>.json       yours
 //!   mods/<name>/main.js       yours
+//!   themes/<name>.json        yours: laid over the shipped theme of that name
 //!   shipped/                  replaced on every start; do not edit
-//!     keys.json settings.json layouts/ mods/
+//!     keys.json settings.json layouts/ mods/ themes/ fonts/
 //!   state/                    what mods keep (their own storage)
 //!   app.sock                  where `dispatch-app status` and friends reach the window
 //! ```
@@ -79,6 +80,12 @@ impl AppHome {
 
     pub fn guide(&self) -> PathBuf {
         self.root.join("AGENTS.md")
+    }
+
+    /// The person's file for a theme, `themes/<name>.json`, or `None` for a name
+    /// that could leave the folder.
+    pub fn theme_file(&self, name: &str) -> Option<PathBuf> {
+        valid_name(name).then(|| self.root.join("themes").join(format!("{name}.json")))
     }
 
     /// The person's file and the shipped one, for `keys.json` or `settings.json`.

@@ -30,6 +30,8 @@ gpui = { package = "gpui-pre", version = "=0.3.12" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit", "runtime_shaders"] }
 # No default features: they pull in a web view (wry), which the spec rules out.
 gpui-shell = { version = "=0.9.1", default-features = false, features = ["quickjs"] }
+# gpui-shell's own widget kit: the app hands it the theme its text boxes draw with.
+gpui-base = { version = "=0.9.1", features = ["inspector"] }
 alacritty_terminal = "=0.26.0"
 
 [workspace.lints.rust]

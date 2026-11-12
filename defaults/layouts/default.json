@@ -1,6 +1,5 @@
 {
   "about": "The Overseer in front: talk to it, and answer what needs you. Beside it, what is happening: the board (or a task or a terminal) over the sessions; the core's state along the bottom.",
-  "theme": "dark",
   "root": {
     "column": [
       {

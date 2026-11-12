@@ -1,4 +1,4 @@
-//! Layout files: which mods sit where in the window, and the theme.
+//! Layout files: which mods sit where in the window, and optionally the theme.
 //!
 //! ```json
 //! {
@@ -16,7 +16,8 @@
 //! A node is a `row` or `column` of nodes, a `mod` (one panel), or a `stack`
 //! (several mods in one place, one shown at a time; `panel.show` picks which).
 //! Any node may say `width` or `height` in points, fixed, or `grow`, its share
-//! of what is left (default 1).
+//! of what is left (default 1). `theme` names a theme (or a base with token
+//! overrides) for this layout alone; without it the `theme` setting picks.
 
 use serde_json::{Map, Value};
 
@@ -24,7 +25,8 @@ use crate::theme::Theme;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
-    pub theme: Theme,
+    /// The layout's own theme, as written (a name or `{base, tokens}`), if any.
+    pub theme: Option<Value>,
     pub root: Node,
 }
 
@@ -74,7 +76,8 @@ impl Layout {
                 "a layout has no `{k}` (it has `theme`, `root` and `about`)"
             ));
         }
-        let theme = Theme::from_value(o.get("theme").unwrap_or(&Value::Null))
+        let theme = o.get("theme").filter(|t| !t.is_null()).cloned();
+        Theme::check_spec(theme.as_ref().unwrap_or(&Value::Null))
             .map_err(|e| format!("theme: {e}"))?;
         let root = node(o.get("root").ok_or("a layout needs `root`")?, "root")?;
         Ok(Layout { theme, root })

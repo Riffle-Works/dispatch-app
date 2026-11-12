@@ -1,14 +1,21 @@
 {
   "layout": "default",
+  "theme": "dark",
   "zoom": 1,
   "font": {
-    "ui": ".SystemUIFont",
-    "mono": "Menlo",
+    "ui": "IBM Plex Sans",
+    "mono": "IBM Plex Mono",
     "size": 13
   },
   "sounds": {
     "on": true,
     "blocked": "Glass"
+  },
+  "window": {
+    "title": "Dispatch"
+  },
+  "motion": {
+    "reduce": "system"
   },
   "core": {
     "bin": null

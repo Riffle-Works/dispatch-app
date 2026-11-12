@@ -61,12 +61,21 @@ export interface Overseer {
 }
 /** Where the app stands with its core: state is looking, starting, connected, missing or down. */
 export interface Core { state: string; seq: number; [key: string]: Json }
-/** Colours by role (tokens), each tone's colours, and the tone of every status word. */
+/** The theme: colours by role (tokens), each tone's colours, the tone of
+ * every status word, the type scale in points (`small`, `body`, `title`,
+ * `heading`), radii (`control`, `panel`), the spacing grid, the fonts in use,
+ * and whether to keep still. `appearance` is `dark` or `light`. */
 export interface Theme {
-  base: string;
+  name: string;
+  appearance: string;
   tokens: { [name: string]: string };
   tones: { [tone: string]: { tone: string; ink: string; soft: string; line: string } };
   status: { [word: string]: string };
+  text: { small: number; body: number; title: number; heading: number; [name: string]: number };
+  radius: { control: number; panel: number; [name: string]: number };
+  space: number;
+  fonts: { ui: string; mono: string };
+  reduceMotion: boolean;
 }
 
 /** Registered projects. */
@@ -93,7 +102,8 @@ export function overseer(): Overseer;
 export function core(): Core;
 /** What a mod was asked to show, by `panel.show` or a command such as `task.open`. */
 export function args(mod: string): Obj;
-/** The layout's theme. */
+/** The theme in force: colours by role, tones, the status map, the type
+ * scale (`text`), `radius`, `space`, the fonts in use and `reduceMotion`. */
 export function theme(): Theme;
 /** The person's settings, merged over the shipped ones. */
 export function settings(): Obj;
@@ -357,8 +367,22 @@ fn writes(m: HostModule, shared: &Rc<Shared>) -> HostModule {
             .get("terminal")
             .and_then(HostValue::as_str)
             .map(str::to_owned);
-        let (family, size) = {
+        let (family, size, colors) = {
             let p = s.published.borrow();
+            let tok = |name: &str, fallback: gpui::Hsla| {
+                p.theme
+                    .pointer(&format!("/tokens/{name}"))
+                    .and_then(Value::as_str)
+                    .map_or(fallback, crate::frame::color)
+            };
+            let d = crate::terminal::Colors::default();
+            let colors = crate::terminal::Colors {
+                bg: tok("terminalBg", d.bg),
+                fg: tok("terminalFg", d.fg),
+                cursor: tok("terminalCursor", d.cursor),
+                banner: tok("raised", d.banner),
+                banner_text: tok("textSoft", d.banner_text),
+            };
             let family = p
                 .settings
                 .pointer("/font/mono")
@@ -371,7 +395,7 @@ fn writes(m: HostModule, shared: &Rc<Shared>) -> HostModule {
                 .and_then(Value::as_f64)
                 .unwrap_or(13.0)
                 * p.zoom;
-            (family, size)
+            (family, size, colors)
         };
         let existing = s.terminals.borrow().get(&id).cloned();
         let view = existing.unwrap_or_else(|| {
@@ -380,7 +404,10 @@ fn writes(m: HostModule, shared: &Rc<Shared>) -> HostModule {
             s.terminals.borrow_mut().insert(id.clone(), v.clone());
             v
         });
-        view.update(cx, |v, cx| v.show(terminal, cx));
+        view.update(cx, |v, cx| {
+            v.set_colors(colors, cx);
+            v.show(terminal, cx);
+        });
         gpui::div().size_full().child(view).into_any_element()
     });
     let m = mark(m, shared);

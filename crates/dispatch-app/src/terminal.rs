@@ -80,6 +80,9 @@ pub struct TerminalView {
     line_height: f32,
     font_size: f32,
     font_family: SharedString,
+    /// The theme's terminal colours: background, text, cursor, and the
+    /// ended banner's background and text.
+    colors: Colors,
     focus: FocusHandle,
     /// Why it stopped: the program ended, or the attach failed.
     pub ended: Option<String>,
@@ -95,7 +98,46 @@ impl std::fmt::Debug for TerminalView {
     }
 }
 
+/// What the theme says a terminal is drawn with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Colors {
+    pub bg: Hsla,
+    pub fg: Hsla,
+    pub cursor: Hsla,
+    pub banner: Hsla,
+    pub banner_text: Hsla,
+}
+
+impl Default for Colors {
+    fn default() -> Self {
+        Colors {
+            bg: rgb(0x0012_1824).into(),
+            fg: rgb(0x00dc_e0e9).into(),
+            cursor: rgb(0x008f_a6ff).into(),
+            banner: rgb(0x0028_3044).into(),
+            banner_text: rgb(0x00c3_c8d4).into(),
+        }
+    }
+}
+
 impl TerminalView {
+    /// Draws with the theme's colours from now on.
+    pub fn set_colors(&mut self, colors: Colors, cx: &mut Context<Self>) {
+        if self.colors != colors {
+            self.colors = colors;
+            cx.notify();
+        }
+    }
+
+    /// A cell's colour: the theme's for the default text and background.
+    fn paint(&self, c: Color) -> Hsla {
+        match c {
+            Color::Named(NamedColor::Foreground) => self.colors.fg,
+            Color::Named(NamedColor::Background) => self.colors.bg,
+            c => color(c),
+        }
+    }
+
     pub fn new(
         font_family: &str,
         font_size: f32,
@@ -127,6 +169,7 @@ impl TerminalView {
             line_height: (font_size * 1.3).round(),
             font_size,
             font_family: family,
+            colors: Colors::default(),
             focus: cx.focus_handle(),
             ended: None,
             bytes: 0,
@@ -472,28 +515,29 @@ pub fn key_bytes(ev: &KeyDownEvent) -> Option<Vec<u8>> {
     Some(fixed.to_vec())
 }
 
-/// The sixteen ANSI colours: the one place colours are not theme tokens, as in
-/// today's desktop (`terminalPalette.ts`).
+/// The sixteen ANSI colours, in the shipped themes' hues, for the dark
+/// terminal both themes draw: the one place colours are not theme tokens.
+/// The default text, background and cursor are the theme's.
 fn named(c: NamedColor) -> u32 {
     match c {
-        NamedColor::Black => 0x001c_1c1b,
-        NamedColor::Red => 0x00e5_7d70,
-        NamedColor::Green => 0x005c_ba86,
-        NamedColor::Yellow => 0x00d8_a443,
-        NamedColor::Blue => 0x0072_a5ea,
-        NamedColor::Magenta => 0x00b3_85ff,
-        NamedColor::Cyan => 0x0056_d4dd,
-        NamedColor::White => 0x00d6_d4cf,
-        NamedColor::BrightBlack => 0x0077_746e,
-        NamedColor::BrightRed => 0x00ff_938a,
-        NamedColor::BrightGreen => 0x006b_c46d,
-        NamedColor::BrightYellow => 0x00da_aa3f,
-        NamedColor::BrightBlue => 0x008f_b8ff,
-        NamedColor::BrightMagenta => 0x00dc_bdfb,
-        NamedColor::BrightCyan => 0x007e_e0e8,
-        NamedColor::BrightWhite => 0x00f5_f3ee,
-        NamedColor::Background => 0x001a_1a19,
-        _ => 0x00ec_eae5,
+        NamedColor::Black => 0x0028_3044,
+        NamedColor::Red => 0x00e5_645e,
+        NamedColor::Green => 0x0086_c08f,
+        NamedColor::Yellow => 0x00f2_b544,
+        NamedColor::Blue => 0x008f_a6ff,
+        NamedColor::Magenta => 0x00c4_9bf2,
+        NamedColor::Cyan => 0x004f_b3a9,
+        NamedColor::White => 0x00c3_c8d4,
+        NamedColor::BrightBlack => 0x006a_7590,
+        NamedColor::BrightRed => 0x00f0_7b75,
+        NamedColor::BrightGreen => 0x00a3_d4ab,
+        NamedColor::BrightYellow => 0x00f7_cb72,
+        NamedColor::BrightBlue => 0x00b0_c0ff,
+        NamedColor::BrightMagenta => 0x00d8_bbf7,
+        NamedColor::BrightCyan => 0x007d_ccc3,
+        NamedColor::BrightWhite => 0x00f4_f6f9,
+        NamedColor::Background => 0x0012_1824,
+        _ => 0x00dc_e0e9,
     }
 }
 
@@ -568,11 +612,11 @@ impl TerminalView {
                 text.push(ch);
                 let len = text.len() - start;
                 let background = if at_cursor {
-                    Some(rgb(0x00b5_b2ab).into())
+                    Some(self.colors.cursor)
                 } else if bg == Color::Named(NamedColor::Background) {
                     None
                 } else {
-                    Some(color(bg))
+                    Some(self.paint(bg))
                 };
                 let mut f = base.clone();
                 if cell.flags.contains(Flags::BOLD) {
@@ -582,9 +626,9 @@ impl TerminalView {
                     len,
                     font: f,
                     color: if at_cursor {
-                        rgb(0x001a_1a19).into()
+                        self.colors.bg
                     } else {
-                        color(fg)
+                        self.paint(fg)
                     },
                     background_color: background,
                     underline: None,
@@ -629,7 +673,7 @@ impl Render for TerminalView {
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(rgb(named(NamedColor::Background)))
+            .bg(self.colors.bg)
             .text_size(px(self.font_size))
             .line_height(line)
             .font_family(self.font_family.clone())
@@ -669,8 +713,8 @@ impl Render for TerminalView {
                     .right_0()
                     .px(px(8.))
                     .py(px(4.))
-                    .bg(rgb(0x002e_2e2c))
-                    .text_color(rgb(0x00b5_b2ab))
+                    .bg(self.colors.banner)
+                    .text_color(self.colors.banner_text)
                     .child(SharedString::from(why))
             }))
     }

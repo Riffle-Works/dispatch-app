@@ -3,7 +3,7 @@
 //!
 //! A person who edits a shipped file in place (instead of copying it out
 //! first) does not lose the edit: the app keeps a manifest of what it wrote,
-//! and on the next start moves an edited mod or layout into the person's
+//! and on the next start moves an edited mod, layout or theme into the person's
 //! folders, under its own name if that is free, so it keeps replacing the
 //! shipped one. Only then is the fresh shipped copy written.
 
@@ -43,7 +43,7 @@ pub struct Report {
 pub fn install(home: &AppHome) -> std::io::Result<Report> {
     let shipped = home.shipped();
     std::fs::create_dir_all(&shipped)?;
-    for dir in ["mods", "layouts", "state"] {
+    for dir in ["mods", "layouts", "themes", "state"] {
         std::fs::create_dir_all(home.root.join(dir))?;
     }
     let manifest: BTreeMap<String, String> = std::fs::read(shipped.join(MANIFEST))
@@ -137,12 +137,13 @@ fn edited_units(shipped: &Path, manifest: &BTreeMap<String, String>) -> BTreeSet
     units
 }
 
-/// The unit moved together: a mod's folder, or a layout file.
+/// The unit moved together: a mod's folder, or a layout or theme file.
 fn unit_of(rel: &str) -> Option<String> {
     let mut parts = rel.split('/');
     match (parts.next(), parts.next()) {
         (Some("mods"), Some(name)) => Some(format!("mods/{name}")),
         (Some("layouts"), Some(file)) => Some(format!("layouts/{file}")),
+        (Some("themes"), Some(file)) => Some(format!("themes/{file}")),
         _ => None,
     }
 }

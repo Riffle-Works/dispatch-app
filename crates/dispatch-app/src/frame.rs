@@ -14,6 +14,7 @@ use app_core::commands::{AppCommand, Invocation};
 use app_core::keys::{Keymap, Resolved, Stroke};
 use app_core::layout::{Kind, Layout, Node};
 use app_core::settings::{self, Settings};
+use app_core::theme::Theme;
 use app_core::{AppHome, Origin, shipped};
 use gpui::{
     AnyElement, App, ClipboardItem, Context, FocusHandle, Focusable, Hsla, IntoElement,
@@ -78,6 +79,18 @@ pub struct Frame {
     keys_stamps: (FileStamp, FileStamp),
     pub keys_error: Option<String>,
     pub layout: Layout,
+    /// The theme in force: the layout's, else the `theme` setting's.
+    pub theme: Theme,
+    /// What the theme was built from: its spec and the person's theme files.
+    theme_inputs: (Value, Vec<(String, FileStamp)>),
+    pub theme_error: Option<String>,
+    /// Font families the system has, read once, so a font that is not there
+    /// falls back to the system's instead of to whatever GPUI finds.
+    installed_fonts: std::collections::BTreeSet<String>,
+    /// Whether mods should keep still (`motion.reduce`, or the system's).
+    reduce_motion: bool,
+    /// `$DISPATCH_APP_TITLE`, read once: it wins over `window.title`.
+    title_env: Option<String>,
     source: LayoutSource,
     pub layout_error: Option<String>,
     /// Which mod each stack shows, by the stack's first mod.
@@ -140,6 +153,12 @@ impl Frame {
             keys_stamps: Default::default(),
             keys_error: None,
             layout: builtin,
+            theme: Theme::named("dark").expect("the shipped dark theme"),
+            theme_inputs: (Value::Null, Vec::new()),
+            theme_error: None,
+            installed_fonts: cx.text_system().all_font_names().into_iter().collect(),
+            reduce_motion: false,
+            title_env: std::env::var("DISPATCH_APP_TITLE").ok(),
             source: LayoutSource {
                 name: "default".into(),
                 path: None,
@@ -161,6 +180,8 @@ impl Frame {
         };
         frame.read_settings(true);
         frame.read_keys(true);
+        frame.read_theme(true);
+        frame.sync_looks(cx);
         frame
     }
 
@@ -213,6 +234,112 @@ impl Frame {
         true
     }
 
+    /// Builds the theme from the layout's spec (else the `theme` setting) and
+    /// the person's theme files, when either changed. A broken theme file
+    /// keeps the last good theme and writes why beside itself.
+    fn read_theme(&mut self, force: bool) -> bool {
+        let spec = self
+            .layout
+            .theme
+            .clone()
+            .unwrap_or_else(|| json!(self.settings.theme));
+        let stamps = theme_stamps(&self.home);
+        if !force && self.theme_inputs.0 == spec && self.theme_inputs.1 == stamps {
+            return false;
+        }
+        let home = self.home.clone();
+        let personal = |name: &str| match home.theme_file(name) {
+            Some(path) => read_json(&path),
+            None => Err(format!("`{name}` is not a theme name")),
+        };
+        match Theme::resolve(&spec, &personal) {
+            Ok(t) => {
+                self.theme = t;
+                self.theme_error = None;
+            }
+            Err(e) => self.theme_error = Some(e),
+        }
+        let named = spec
+            .as_str()
+            .or_else(|| spec.get("base").and_then(Value::as_str))
+            .unwrap_or("dark");
+        if let Some(path) = self.home.theme_file(named) {
+            note_error(&path, self.theme_error.as_deref());
+        }
+        self.theme_inputs = (spec, stamps);
+        true
+    }
+
+    /// Hands the theme and fonts to gpui-base, whose text boxes draw with
+    /// them, and reads whether mods should keep still.
+    fn sync_looks(&mut self, cx: &mut App) {
+        let (ui, mono) = self.fonts();
+        let t = &self.theme;
+        let c = |name: &str| color(t.token(name));
+        let base = gpui_base::Theme::global_mut(cx);
+        base.appearance = if t.appearance == "light" {
+            gpui_base::ThemeAppearance::Light
+        } else {
+            gpui_base::ThemeAppearance::Dark
+        };
+        let colors = &mut base.tokens.colors;
+        colors.background = c("panel");
+        colors.foreground = c("text");
+        colors.surface = c("panel");
+        colors.surface_foreground = c("text");
+        colors.primary = c("accent");
+        colors.primary_foreground = c("onAccent");
+        colors.secondary = c("raised");
+        colors.secondary_foreground = c("text");
+        colors.muted = c("raised");
+        colors.muted_foreground = c("muted");
+        colors.accent = c("raisedHover");
+        colors.accent_foreground = c("text");
+        colors.destructive = c("failure");
+        colors.border = c("hairline");
+        colors.input = c("control");
+        colors.ring = c("focus");
+        colors.selection = color(&format!("{}55", &t.token("accent")[..7]));
+        base.tokens.typography.sans = ui.into();
+        base.tokens.typography.mono = mono.into();
+        self.reduce_motion = match &self.settings.motion.reduce {
+            Value::Bool(b) => *b,
+            _ => cx.reduce_motion(),
+        };
+    }
+
+    /// The fonts in use: the settings', or the system's when one is not installed.
+    pub fn fonts(&self) -> (String, String) {
+        let have = |name: &str, fallback: &str| {
+            if self.installed_fonts.contains(name) || name.starts_with('.') {
+                name.to_owned()
+            } else {
+                fallback.to_owned()
+            }
+        };
+        (
+            have(&self.settings.font.ui, ".SystemUIFont"),
+            have(&self.settings.font.mono, "Menlo"),
+        )
+    }
+
+    /// The window's title, from `$DISPATCH_APP_TITLE` or `window.title`.
+    pub fn title(&self) -> String {
+        self.settings.title(self.title_env.as_deref())
+    }
+
+    /// Applies what settings and theme files say to the window: the theme,
+    /// the fonts and the title. Returns whether anything changed.
+    fn apply_looks(&mut self, window: &mut Window, cx: &mut App) -> bool {
+        let changed = self.read_theme(false);
+        self.sync_looks(cx);
+        let title = self.title();
+        if window.window_title() != title {
+            window.set_window_title(&title);
+        }
+        changed
+    }
+
     /// Uses the layout named `name`: yours, else the shipped one. A broken file
     /// keeps the window as it is and writes why beside the file.
     pub fn use_layout(&mut self, name: &str, window: &mut Window, cx: &mut App) {
@@ -238,6 +365,7 @@ impl Frame {
                 self.layout = layout;
                 self.layout_error = None;
                 self.mount_layout(window, cx);
+                self.apply_looks(window, cx);
             }
             Err(e) => self.layout_error = Some(e),
         }
@@ -256,6 +384,7 @@ impl Frame {
         self.layout_error = None;
         self.visible.clear();
         self.mount_layout(window, cx);
+        self.apply_looks(window, cx);
     }
 
     fn mount_layout(&mut self, window: &mut Window, cx: &mut App) {
@@ -278,6 +407,7 @@ impl Frame {
             self.use_layout(&name, window, cx);
         }
         changed |= self.read_keys(false);
+        changed |= self.apply_looks(window, cx);
         if let Some(path) = &self.source.path {
             let now = self.home.layout_file(&self.source.name).map(|(p, _)| p);
             if now.as_ref() != Some(path) || FileStamp::of(path) != self.source.stamp {
@@ -333,7 +463,16 @@ impl Frame {
     pub fn publish(&self) {
         let mut core = serde_json::to_value(&self.core).unwrap_or(Value::Null);
         core["seq"] = json!(self.mirror.seq);
-        let theme = self.layout.theme.to_json();
+        let mut theme = self.theme.to_json();
+        let (ui, mono) = self.fonts();
+        theme["fonts"] = json!({"ui": ui, "mono": mono});
+        theme["reduceMotion"] = json!(self.reduce_motion);
+        // Mods read the fonts in use, which are the settings' unless one is missing.
+        let mut settings = self.settings_value.clone();
+        if settings.get("font").is_some_and(Value::is_object) {
+            settings["font"]["ui"] = json!(ui);
+            settings["font"]["mono"] = json!(mono);
+        }
         *self.shared.published.borrow_mut() = Published {
             lists: self.mirror.lists.clone(),
             recent: self.mirror.recent.iter().cloned().collect(),
@@ -341,7 +480,7 @@ impl Frame {
             core,
             args: self.args.clone(),
             theme,
-            settings: self.settings_value.clone(),
+            settings,
             zoom: f64::from(self.settings.zoom),
         };
     }
@@ -474,6 +613,7 @@ impl Frame {
         }
         // Settings changes land through the file, as anyone's edit would.
         self.read_settings(false);
+        self.apply_looks(window, cx);
         self.publish();
         self.mods.refresh_all(cx);
         cx.notify();
@@ -608,7 +748,7 @@ impl Frame {
                 "origin": self.source.origin,
                 "path": self.source.path.as_ref().map(|p| p.display().to_string()),
                 "error": self.layout_error,
-                "theme": self.layout.theme.base,
+                "theme": self.theme.name,
                 "tree": tree_json(&self.layout.root, self),
             },
             "panels": panels,
@@ -618,6 +758,9 @@ impl Frame {
             "counts": counts,
             "settings": self.settings_value,
             "settingsError": self.settings_error,
+            "themeError": self.theme_error,
+            "title": window.window_title(),
+            "fonts": {"ui": self.fonts().0, "mono": self.fonts().1},
             "keysError": self.keys_error,
             "ran": self.ran.iter().rev().take(20).collect::<Vec<_>>(),
             "toasts": self.toasts.iter().map(|t| json!({"title": t.title, "body": t.body, "level": t.level})).collect::<Vec<_>>(),
@@ -650,14 +793,7 @@ impl Frame {
     // ---- Drawing -----------------------------------------------------------
 
     fn token(&self, name: &str) -> Hsla {
-        color(
-            self.layout
-                .theme
-                .tokens
-                .get(name)
-                .and_then(Value::as_str)
-                .unwrap_or("#ff00ff"),
-        )
+        color(self.theme.token(name))
     }
 
     fn render_node(&self, node: &Node, last: bool, row: bool) -> AnyElement {
@@ -679,7 +815,7 @@ impl Frame {
             } else {
                 el.border_b_1()
             }
-            .border_color(self.token("border"));
+            .border_color(self.token("hairline"));
         }
         match &node.kind {
             Kind::Row(children) => el.flex_row().children(
@@ -723,10 +859,10 @@ impl Frame {
                 .flex_none()
                 .px(px(self.settings.px(8.)))
                 .py(px(self.settings.px(4.)))
-                .bg(self.token("surface3"))
+                .bg(self.token("raised"))
                 .border_b_1()
-                .border_color(self.token("red"))
-                .text_color(self.token("red"))
+                .border_color(self.token("failure"))
+                .text_color(self.token("failureInk"))
                 .text_size(px(self.settings.px(11.)))
                 .child(SharedString::from(format!(
                     "Reload failed: {} ({})",
@@ -748,14 +884,15 @@ impl Frame {
                 .flex()
                 .flex_col()
                 .gap(px(self.settings.px(6.)))
-                .text_color(self.token("text2"))
+                .bg(self.token("panel"))
+                .text_color(self.token("textSoft"))
                 .child(SharedString::from(format!(
                     "The `{name}` panel cannot be shown."
                 )))
                 .child(
                     div()
-                        .text_color(self.token("red"))
-                        .font_family(SharedString::from(self.settings.font.mono.clone()))
+                        .text_color(self.token("failureInk"))
+                        .font_family(SharedString::from(self.fonts().1))
                         .text_size(px(self.settings.px(11.)))
                         .child(SharedString::from(
                             m.and_then(|m| m.load_error.clone())
@@ -776,26 +913,43 @@ impl Frame {
             .gap(px(self.settings.px(6.)))
             .children(self.toasts.iter().map(|t| {
                 let edge = match t.level.as_str() {
-                    "error" => "red",
-                    "warning" => "amber",
-                    "success" => "green",
-                    _ => "blue",
+                    "error" => "failure",
+                    "warning" => "signal",
+                    "success" => "done",
+                    _ => "hairlineStrong",
                 };
+                let z = |p: f32| px(self.settings.px(p));
                 div()
-                    .w(px(self.settings.px(320.)))
-                    .p(px(self.settings.px(10.)))
-                    .rounded(px(8.))
-                    .bg(self.token("surface2"))
+                    .w(z(320.))
+                    .flex()
+                    .rounded(z(8.))
+                    .overflow_hidden()
+                    .bg(self.token("raised"))
                     .border_1()
-                    .border_color(self.token(edge))
+                    .border_color(self.token("hairlineStrong"))
                     .text_color(self.token("text"))
-                    .child(SharedString::from(t.title.clone()))
-                    .children(t.body.clone().map(|b| {
+                    .child(div().w(z(3.)).flex_none().bg(self.token(edge)))
+                    .child(
                         div()
-                            .text_color(self.token("text2"))
-                            .text_size(px(self.settings.px(11.)))
-                            .child(SharedString::from(b))
-                    }))
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(z(4.))
+                            .px(z(12.))
+                            .py(z(8.))
+                            .child(
+                                div()
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .child(SharedString::from(t.title.clone())),
+                            )
+                            .children(t.body.clone().map(|b| {
+                                div()
+                                    .text_color(self.token("textSoft"))
+                                    .text_size(z(12.))
+                                    .child(SharedString::from(b))
+                            })),
+                    )
             }))
     }
 
@@ -836,9 +990,9 @@ impl Render for Frame {
             .size_full()
             .relative()
             .flex()
-            .bg(self.token("bg"))
+            .bg(self.token("base"))
             .text_color(self.token("text"))
-            .font_family(SharedString::from(s.font.ui.clone()))
+            .font_family(SharedString::from(self.fonts().0))
             .text_size(px(s.px(s.font.size)))
             .child(self.render_node(&self.layout.root, true, false))
             .child(self.render_toasts())
@@ -984,6 +1138,21 @@ fn check_bound_commands(k: &Keymap) -> Result<(), String> {
             .map_err(|e| format!("a key's command: {e}"))?;
     }
     Ok(())
+}
+
+/// The person's theme files and when each last changed, so an edit to any
+/// of them rebuilds the theme.
+fn theme_stamps(home: &AppHome) -> Vec<(String, FileStamp)> {
+    let mut out: Vec<(String, FileStamp)> = std::fs::read_dir(home.root.join("themes"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .map(|p| (p.display().to_string(), FileStamp::of(&p)))
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
 }
 
 /// The settings on disk, for what is needed before the window exists.

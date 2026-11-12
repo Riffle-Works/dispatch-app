@@ -1,4 +1,5 @@
-//! `settings.json`: the person's fonts, zoom, sounds and chosen layout.
+//! `settings.json`: the person's theme, fonts, zoom, sounds, window title and
+//! chosen layout.
 //!
 //! The shipped `settings.json` holds every default; the person's own file
 //! holds only what they changed, and wins key by key (objects merge, anything
@@ -15,11 +16,30 @@ use serde_json::{Map, Value};
 pub struct Settings {
     /// The layout the window opens with, by name.
     pub layout: String,
+    /// The theme, by name (`themes/<name>.json`), unless the layout names one.
+    pub theme: String,
     /// Scales every size a mod draws through `dispatch.px` and the window's text.
     pub zoom: f32,
     pub font: Fonts,
     pub sounds: Sounds,
     pub core: CoreSettings,
+    pub window: WindowSettings,
+    pub motion: Motion,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowSettings {
+    /// The window's title. `DISPATCH_APP_TITLE` wins over it.
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Motion {
+    /// Whether mods keep still: `true`, `false`, or `"system"` to follow the
+    /// system's reduce-motion setting.
+    pub reduce: Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,6 +81,12 @@ impl Settings {
             return Err(format!("zoom must be a positive number, not {}", s.zoom));
         }
         s.zoom = s.zoom.clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
+        if !matches!(&s.motion.reduce, Value::Bool(_)) && s.motion.reduce != "system" {
+            return Err(format!(
+                "motion.reduce must be true, false or \"system\", not {}",
+                s.motion.reduce
+            ));
+        }
         if !(6.0..=48.0).contains(&s.font.size) {
             return Err(format!(
                 "font.size must be between 6 and 48, not {}",
@@ -68,6 +94,13 @@ impl Settings {
             ));
         }
         Ok(s)
+    }
+
+    /// The window's title: `$DISPATCH_APP_TITLE` when set, else `window.title`.
+    pub fn title(&self, env: Option<&str>) -> String {
+        env.map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map_or_else(|| self.window.title.clone(), str::to_owned)
     }
 
     /// A size in points at this zoom.
@@ -82,6 +115,9 @@ impl Settings {
 /// mods have no other way to run a program, and must not get one here.
 pub const SETTABLE: &[&str] = &[
     "layout",
+    "theme",
+    "window.title",
+    "motion.reduce",
     "zoom",
     "font.ui",
     "font.mono",
@@ -163,6 +199,10 @@ mod tests {
     fn the_shipped_settings_resolve_on_their_own() {
         let s = Settings::resolve(&shipped(), &json!({})).unwrap();
         assert_eq!(s.layout, "default");
+        assert_eq!(
+            (s.theme.as_str(), s.window.title.as_str()),
+            ("dark", "Dispatch")
+        );
         assert!((s.zoom - 1.0).abs() < f32::EPSILON);
     }
 
@@ -185,6 +225,18 @@ mod tests {
         assert!(Settings::resolve(&shipped(), &json!({"font": {"size": 200}})).is_err());
         let s = Settings::resolve(&shipped(), &json!({"zoom": 9})).unwrap();
         assert!((s.zoom - ZOOM_RANGE.1).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn the_title_is_the_settings_unless_the_environment_names_one() {
+        let s =
+            Settings::resolve(&shipped(), &json!({"window": {"title": "Ada's Dispatch"}})).unwrap();
+        assert_eq!(s.title(None), "Ada's Dispatch");
+        assert_eq!(s.title(Some("Bob's Dispatch")), "Bob's Dispatch");
+        assert_eq!(s.title(Some("  ")), "Ada's Dispatch");
+        assert!(
+            Settings::resolve(&shipped(), &json!({"motion": {"reduce": "sometimes"}})).is_err()
+        );
     }
 
     #[test]

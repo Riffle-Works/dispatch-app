@@ -70,6 +70,7 @@ fn start(
             .with_host_module(module)
             .expect("the `dispatch` module's declarations match its functions")
     });
+    register_fonts(cx);
     let runtime = ShellRuntime::new(cx)?;
     // Mods live in the app folder; nothing is written into their folders.
     runtime.set_editor_files(false);
@@ -92,12 +93,13 @@ fn start(
         mounted: std::collections::BTreeMap::default(),
     };
     let frame = cx.new(|cx| Frame::new(home.clone(), shared.clone(), mods, feed, cx));
+    let title = frame.read(cx).title();
     let (w, h) = window_size();
     let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("Dispatch".into()),
+            title: Some(title.into()),
             ..Default::default()
         }),
         ..Default::default()
@@ -436,6 +438,26 @@ fn write_types(home: &AppHome, runtime: &ShellRuntime) {
         api::DECLARATIONS
     );
     std::fs::write(home.root.join("dispatch.d.ts"), ours).ok();
+}
+
+/// Registers the fonts the app ships (IBM Plex Sans and Mono), so the
+/// default settings' fonts are there on any machine. When they cannot be
+/// registered the frame falls back to the system's fonts.
+fn register_fonts(cx: &mut App) {
+    let fonts: Vec<std::borrow::Cow<'static, [u8]>> = shipped::SHIPPED
+        .iter()
+        .filter(|(path, _)| {
+            let path = std::path::Path::new(path);
+            path.starts_with("fonts")
+                && path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("ttf"))
+        })
+        .map(|(_, bytes)| std::borrow::Cow::Borrowed(*bytes))
+        .collect();
+    if let Err(e) = cx.text_system().add_fonts(fonts) {
+        eprintln!("dispatch-app: the shipped fonts did not load, using the system's: {e:#}");
+    }
 }
 
 /// The window's size: `DISPATCH_APP_SIZE=WIDTHxHEIGHT`, else 1280 by 800.
