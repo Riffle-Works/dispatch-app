@@ -29,8 +29,19 @@ A task (`mods/task`), a run (`mods/run`: what its agent said and did, its
 approvals and changes, and a box to talk to it), the board, the sessions or
 a terminal open in the middle in the conversation's place; Expand fills the
 window (the `focus` layout) and Close returns to the Overseer. Other shipped
-layouts: `wide` and `classic` (the board first, sessions on the left, a
-session opening as its terminal).
+layouts: `wide`, `classic` (the board first, sessions on the left, a
+session opening as its terminal) and `planning`.
+
+The **planning view** is five mods, each drawn from the core's `planning.*`
+methods and opened like the board (`panel.show`, or the keys `g w`, `g a`,
+`g p`, `g l`, `g d`): **My week** (`mods/week`, one person's open tasks by
+milestone against their capacity), **Allocation** (`mods/allocation`, what
+applying the plan would assign, people's load, and Allocate), **Projects**
+(`mods/projects`, standing, progress and rubric gaps, with the audit's
+warnings), the **Timeline** (`mods/timeline`) and the dependency **Graph**
+(`mods/graph`). The `planning` layout gives them the whole window. Each
+takes `{project, today}` as arguments; a task clicked in one opens in its
+place.
 
 ## The folder
 

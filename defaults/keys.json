@@ -10,5 +10,10 @@
   "g o": { "command": "panel.show", "args": { "mod": "overseer" } },
   "g s": { "command": "panel.show", "args": { "mod": "sessions" } },
   "g t": { "command": "panel.show", "args": { "mod": "board" } },
-  "g x": { "command": "panel.show", "args": { "mod": "terminal" } }
+  "g x": { "command": "panel.show", "args": { "mod": "terminal" } },
+  "g w": { "command": "panel.show", "args": { "mod": "week" } },
+  "g a": { "command": "panel.show", "args": { "mod": "allocation" } },
+  "g p": { "command": "panel.show", "args": { "mod": "projects" } },
+  "g l": { "command": "panel.show", "args": { "mod": "timeline" } },
+  "g d": { "command": "panel.show", "args": { "mod": "graph" } }
 }
