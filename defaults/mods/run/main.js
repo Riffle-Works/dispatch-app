@@ -237,11 +237,11 @@ export default class RunView extends View {
           .id("run-box")
           .relative()
           .px(px(12))
-          .py(px(8))
-          .rounded(px(t.radius.control))
+          .py(px(10))
+          .rounded(px(8))
           .border_1()
-          .border_color(this.focused ? tok.focus : tok.control)
-          .bg(tok.base)
+          .border_color(this.focused ? tok.focus : tok.hairlineStrong)
+          .bg(tok.raised)
           .child(Input.new(this.msg))
           .child(Mark.new("run-box")),
       );
