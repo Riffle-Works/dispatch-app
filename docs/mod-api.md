@@ -17,6 +17,8 @@ import one module of ours, `dispatch`:
 | --- | --- | --- |
 | `projects()`, `sessions({state})`, `terminals()`, `tasks({project,status,parent})`, `task(project, id)`, `runs({project,task})`, `claims()`, `list("docs"\|"channels"\|"memory")` | the core's lists, live, as the core's JSON | all four |
 | `recent()` | the latest 200 events | task page (re-read mail when `message.sent` arrives) |
+| `overseer()` | the Overseer's open conversation and lines, what waits on the person (`items`), `willing`, `leads`, this core's `machine`; kept by the feed (read after the snapshot and after events that may change it) | overseer |
+| `Mark.new(id)` | a native element filling its parent that records where it is drawn, so `dispatch-app click <id>` clicks there through the window's own hit testing | overseer (and tests) |
 | `core()` | where the app stands with its core: looking, starting, connected, missing (with where it looked and the install command), down | all, status bar |
 | `args(mod)` | what `panel.show`/`task.open`/`terminal.open` asked the mod to show | task page, terminal pane, board presets |
 | `theme()` | tokens by role, tones (`tone`/`ink`/`soft`/`line`), status word → tone | all |
@@ -43,6 +45,15 @@ prefixed by the mod's name (the board keeps project, mode and filters there).
    theme carried the word → tone table.
 7. **`dispatch-app tree <mod>`**, for tests and agents: what a mod drew, as text.
 
+## What the Overseer needed (2026-11-12)
+
+The Overseer panel is the shipped window's main panel. It needed `overseer()`
+(the conversation and `overseer.attention`'s items are not in the snapshot,
+so the model reads them beside it and applies `overseer.line`, `.changed`
+and `.flagged` between reads), the app ringing and toasting on
+`overseer.flagged` (it happens while no mod watches), and `Mark` with
+`dispatch-app click`/`type` so a test drives it as a person does.
+
 ## Still missing (found while writing them)
 
 - **A mod's own name.** `args("task")` hard-codes it; a copy named `task-mine`
@@ -55,6 +66,11 @@ prefixed by the mod's name (the board keeps project, mode and filters there).
   helper module before twenty.
 - **Markdown.** The task page shows a body as plain text.
 - **A virtual list** for long boards (gpui-shell has `uniform_list`; not used yet).
-- **Driving clicks and typing in a mod's inputs** from `dispatch-app`. Tests use
-  the same commands a click runs, and `key` for keys; a click on a specific
-  element is not reachable from outside.
+- **Clicking an element a mod did not mark.** `dispatch-app click` reaches
+  only elements holding a `Mark`; GPUI keeps element bounds private outside
+  its test support, so the mod opts in. `dispatch-app type` types into
+  whatever has the keyboard, so a box is clicked first.
+- **Scrolling a plain list to its end.** The conversation shows its end by
+  anchoring lines to the bottom (older ones clip) and offers "Earlier lines"
+  to scroll from the top; gpui-shell scrolls from code only virtual lists,
+  whose rows here vary in height.

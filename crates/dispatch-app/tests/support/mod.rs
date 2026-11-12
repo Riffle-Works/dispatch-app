@@ -167,6 +167,21 @@ impl App {
             .unwrap_or(Value::Null)
     }
 
+    /// What the layout's first stack shows, wherever the layout puts it.
+    pub fn shows(status: &Value) -> Value {
+        fn find(node: &Value) -> Option<Value> {
+            if node.get("stack").is_some() {
+                return Some(node["shows"].clone());
+            }
+            ["row", "column"]
+                .iter()
+                .filter_map(|k| node[*k].as_array())
+                .flatten()
+                .find_map(find)
+        }
+        find(&status["layout"]["tree"]).unwrap_or(Value::Null)
+    }
+
     /// A screenshot of the window, after a pause for the frame to settle.
     pub fn shot(&self, name: &str) -> PathBuf {
         std::thread::sleep(Duration::from_millis(700));

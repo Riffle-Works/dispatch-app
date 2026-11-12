@@ -266,12 +266,10 @@ fn a_key_file_that_binds_everything_away_is_still_escapable() {
     let app = App::open(None);
     app.json(&["key", "g", "x"]);
     app.wait_for("g x to show the terminal", 10, |s| {
-        s["layout"]["tree"]["column"][0]["row"][1]["shows"] == "terminal"
+        App::shows(s) == "terminal"
     });
     app.json(&["key", "cmd-1"]);
-    app.wait_for("cmd-1 to show the board", 10, |s| {
-        s["layout"]["tree"]["column"][0]["row"][1]["shows"] == "board"
-    });
+    app.wait_for("cmd-1 to show the board", 10, |s| App::shows(s) == "board");
 
     let mut hostile = serde_json::Map::new();
     for k in ["cmd-escape", "escape", "cmd-1", "cmd-0", "cmd-q"] {
@@ -654,10 +652,7 @@ fn the_sessions_list_shows_every_session_blocked_first() {
     let s = app.wait_for("the session's terminal to show", 10, |s| {
         s["args"]["terminal"]["terminal"] == asker.as_str()
     });
-    assert_eq!(
-        s["layout"]["tree"]["column"][0]["row"][1]["shows"],
-        "terminal"
-    );
+    assert_eq!(App::shows(&s), "terminal");
 }
 
 /// Step 11: attach to a terminal the core holds, type into it through the
@@ -967,7 +962,215 @@ fn the_task_page_shows_fields_records_thread_and_runs() {
         .unwrap();
     assert_eq!(t["fields"]["status"], "review");
     app.json(&["run", "panel.back"]);
-    app.wait_for("back to the board", 10, |s| {
-        s["layout"]["tree"]["column"][0]["row"][1]["shows"] == "board"
+    app.wait_for("back to the board", 10, |s| App::shows(s) == "board");
+}
+
+/// The core's free stand-in agent, beside the core, or none (and why).
+fn fake_agent(core: &TestCore, test: &str) -> Option<std::path::PathBuf> {
+    let fake = core.bin.with_file_name("dispatch-fake-agent");
+    if fake.is_file() {
+        Some(fake)
+    } else {
+        eprintln!("{test}: skipped, no dispatch-fake-agent beside the core");
+        None
+    }
+}
+
+/// A conversation with the Overseer, played by the fake agent from `script`.
+fn open_overseer(core: &TestCore, fake: &std::path::Path, script: &Value) -> String {
+    let path = core.folder("scripts").join("overseer.json");
+    std::fs::write(&path, script.to_string()).unwrap();
+    core.client()
+        .call(
+            "overseer.open",
+            &json!({"agent": "claude", "program": fake, "env": {"DISPATCH_FAKE_SCRIPT": path}}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The Overseer's lines as `role: text`, as the core keeps them.
+fn spoken(core: &TestCore) -> Vec<String> {
+    core.client()
+        .call("overseer.conversation", &json!({}))
+        .unwrap()["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            format!(
+                "{}: {}",
+                l["role"].as_str().unwrap(),
+                l["text"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+/// The Overseer first: the shipped window opens on the Overseer, and what a
+/// person types in its box (clicked into, typed, Enter) reaches the
+/// conversation and draws the reply.
+#[test]
+#[ignore = "opens a window"]
+fn typing_in_the_overseer_box_reaches_the_conversation() {
+    let Some(core) = TestCore::start("overseer_box") else {
+        return;
+    };
+    let Some(fake) = fake_agent(&core, "overseer_box") else {
+        return;
+    };
+    open_overseer(
+        &core,
+        &fake,
+        &json!({"when": [{"contains": "add offline mode", "steps": [{"say": "Planning offline mode."}]}],
+                "work": [{"say": "Noted."}]}),
+    );
+    let app = App::open(Some(&core));
+    let s = app.status();
+    assert_eq!(App::panel(&s, "overseer")["visible"], true, "{s:#}");
+    wait_tree(&app, "overseer", "the empty conversation", |t| {
+        t.contains("Enter sends")
     });
+
+    app.json(&["click", "overseer-box"]);
+    app.json(&["type", "add offline mode"]);
+    app.json(&["key", "enter"]);
+    let mut lines = Vec::new();
+    for _ in 0..150 {
+        lines = spoken(&core);
+        if lines
+            .iter()
+            .any(|l| l == "assistant: Planning offline mode.")
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(
+        lines.first().map(String::as_str),
+        Some("user: add offline mode"),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "assistant: Planning offline mode."),
+        "{lines:?}"
+    );
+    let drawn = wait_tree(&app, "overseer", "the person's line and the reply", |t| {
+        t.contains("add offline mode") && t.contains("Planning offline mode.")
+    });
+    assert!(!drawn.contains("Not sent"), "{drawn}");
+    app.shot("overseer-box.png");
+}
+
+/// The Overseer flags the person down: an agent's tool approval shows under
+/// Needs you with a count and a toast, and one click on its first answer
+/// answers it, which lets the run go on.
+#[test]
+#[ignore = "opens a window"]
+fn a_flagged_item_shows_in_needs_you_and_a_click_answers_it() {
+    let Some(core) = TestCore::start("needs_you") else {
+        return;
+    };
+    let Some(fake) = fake_agent(&core, "needs_you") else {
+        return;
+    };
+    open_overseer(
+        &core,
+        &fake,
+        &json!({"work": [{"say": "Something needs you."}]}),
+    );
+    let repo = core.folder("repo");
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["commit", "-q", "--allow-empty", "-m", "start"][..],
+    ] {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+            .args(args)
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let c = core.client();
+    c.call("project.add", &json!({"path": repo, "name": "p"}))
+        .unwrap();
+    let task = c
+        .call(
+            "task.create",
+            &json!({"project": "p", "title": "Run the tests", "status": "ready"}),
+        )
+        .unwrap()["task"]["id"]
+        .clone();
+    let app = App::open(Some(&core));
+    wait_tree(&app, "overseer", "nothing waiting", |t| {
+        t.contains("0 need you")
+    });
+
+    let script = core.folder("scripts").join("run.json");
+    std::fs::write(
+        &script,
+        json!({"work": [{"tool": "Bash", "input": {"command": "true"}, "ask": true}, {"say": "Tests pass."}]})
+            .to_string(),
+    )
+    .unwrap();
+    let run = c
+        .call(
+            "run.start",
+            &json!({"project": "p", "task": task, "agent": "claude", "program": fake,
+                    "env": {"DISPATCH_FAKE_SCRIPT": script}}),
+        )
+        .unwrap()["id"]
+        .clone();
+    let drawn = wait_tree(&app, "overseer", "the gate under Needs you", |t| {
+        t.contains("Needs you · 1") && t.contains("Tool approval")
+    });
+    let items = c.call("overseer.attention", &json!({})).unwrap()["items"].clone();
+    let gate = items[0]["item"].as_str().unwrap().to_owned();
+    assert_eq!(items[0]["kind"], "gate");
+    assert!(drawn.contains(&gate), "{drawn}");
+    let s = app.wait_for("the flag's toast", 30, |s| {
+        s["toasts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["title"] == "Needs you")
+    });
+    assert!(s["toasts"].to_string().contains(&gate), "{s:#}");
+    app.shot("overseer-needs-you.png");
+
+    let clicked = app.json(&["click", &format!("answer-{gate}-approve")]);
+    assert!(clicked["x"].as_f64().unwrap() > 0.0, "{clicked}");
+    let mut answer = Value::Null;
+    for _ in 0..100 {
+        answer = c.call("gate.get", &json!({"gate": gate})).unwrap()["answer"].clone();
+        if !answer.is_null() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(
+        answer.to_string().contains("approve"),
+        "the click answered it: {answer}"
+    );
+    wait_tree(&app, "overseer", "the answered item to leave", |t| {
+        !t.contains(&gate) || !t.contains("Needs you ·")
+    });
+    let mut state = Value::Null;
+    for _ in 0..150 {
+        state = c.call("run.get", &json!({"run": run})).unwrap()["state"].clone();
+        if state != "running" && state != "blocked" && state != "starting" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_ne!(state, "blocked", "the run went on");
 }

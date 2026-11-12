@@ -7,6 +7,18 @@ any of it, and the window picks up a save at once.
 
 dispatch-app writes this guide on every start. Do not edit it; it is replaced.
 
+## What ships
+
+The window opens on the **Overseer** (`mods/overseer`): you tell it what you
+want, it plans, makes tasks and sends agents, and it flags you down when
+something needs you. Its panel is the conversation, a box that sends to it
+(Enter), and **Needs you**: each thing waiting on you (an agent's tool
+approval, a question, a run ready to merge or one that failed, a teammate
+leaving) with a button per answer. A new flag also rings `sounds.blocked`
+and shows a toast. Beside it is what is happening: the board (or a task or a
+terminal) over the sessions. Other shipped layouts: `wide` and `classic`
+(the board first, sessions on the left).
+
 ## The folder
 
 ```text
@@ -39,6 +51,8 @@ dispatch-app check <mod>     load a mod and draw it once; say why not
 dispatch-app shot out.png    a screenshot of the window alone
 dispatch-app run <command> '<json args>'
 dispatch-app key 'g t'       press keys in the window
+dispatch-app type 'hello'    type into whatever has the keyboard
+dispatch-app click <mark>    click an element a mod marked with Mark.new(<mark>)
 ```
 
 When something is wrong, look beside the file: a mod that does not load writes
@@ -161,6 +175,13 @@ dispatch-app shot blocked.png
 - **Text entry**: create an `InputState` in `init()` (never in `render`), draw it
   with `Input.new(state)`, read it with `state.value()`, and listen with
   `state.on("submit", (event, cx) => ...)`.
+- **The Overseer**: `overseer()` is its open conversation (`conversation`,
+  `lines` with roles `user`, `assistant`, `report` (a flag), `notice`), what
+  waits on the person (`items`, each with `todo`, `choices` and `item`;
+  answer with `run("overseer.answer", {item, choice})`), whether it is on
+  (`willing`) and who leads each project (`leads`, `machine`). Talk to it
+  with `call("overseer.say", {text})` (`overseer.open` first when
+  `conversation` is null).
 - **Reading the core**: `projects()`, `sessions(filter)`, `terminals()`,
   `tasks(filter)`, `task(project, id)`, `runs(filter)`, `claims()`,
   `list("docs" | "channels" | "memory")` and `recent()` (the latest events) all
@@ -179,6 +200,9 @@ dispatch-app shot blocked.png
   `task.open` pass arguments to a mod; read them with `args("<your mod's name>")`.
 - **A terminal**: `Terminal.new("id", { terminal: "t3" })` from `dispatch` draws
   a core-held terminal you can type into.
+- **Clicking from a shell**: put `Mark.new("id")` (from `dispatch`) inside an
+  element with `.relative()`, and `dispatch-app click id` clicks its middle,
+  as a pointer would. `dispatch-app type` then types into a box it focused.
 - **Keep a mod small.** A few hundred lines at most. Past that, something it
   needs is missing from `dispatch` (say so), or it is two mods.
 
@@ -211,5 +235,5 @@ points, or `grow`, its share of what is left (default 1). `theme` is `dark`,
 when no text field or terminal has focus. `settings.json` holds only what you
 changed from `shipped/settings.json`: `layout`, `zoom`, `font.ui`, `font.mono`,
 `font.size`, `sounds.on`, `sounds.blocked` (a macOS sound's name, played when a
-session starts waiting on you) and `core.bin` (a core program to use first,
+session starts waiting on you or the Overseer flags something) and `core.bin` (a core program to use first,
 which only you can set, by editing the file).
