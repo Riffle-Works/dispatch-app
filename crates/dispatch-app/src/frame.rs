@@ -1,0 +1,1018 @@
+//! The window's frame: the five things the app core is (the model, layouts,
+//! commands, keys and the mod host), and nothing a mod could do instead.
+//!
+//! It draws the layout's tree of rows, columns and stacks with a mod in each
+//! place, runs commands, turns key presses into commands, and watches the app
+//! folder's files so a save applies at once. Everything else on screen is a mod.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, Instant, SystemTime};
+
+use app_core::commands::{AppCommand, Invocation};
+use app_core::keys::{Keymap, Resolved, Stroke};
+use app_core::layout::{Kind, Layout, Node};
+use app_core::settings::{self, Settings};
+use app_core::{AppHome, Origin, shipped};
+use gpui::{
+    AnyElement, App, ClipboardItem, Context, FocusHandle, Focusable, Hsla, IntoElement,
+    KeyDownEvent, ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px, rgba,
+};
+use model::{Change, CoreState, FeedHandle, FeedMsg, Mirror};
+use serde_json::{Map, Value, json};
+
+use crate::api::{Published, Shared};
+use crate::mods::Mods;
+
+/// How long the keys of a sequence (`g t`) may be apart.
+const SEQUENCE_WAIT: Duration = Duration::from_millis(1200);
+/// How long an app toast stays.
+const TOAST_FOR: Duration = Duration::from_secs(6);
+
+/// A file the frame reads and watches: when it last changed, and whether it exists.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct FileStamp(Option<(SystemTime, u64)>);
+
+impl FileStamp {
+    fn of(path: &std::path::Path) -> FileStamp {
+        FileStamp(
+            std::fs::metadata(path)
+                .ok()
+                .and_then(|m| Some((m.modified().ok()?, m.len()))),
+        )
+    }
+}
+
+/// A short notice from the app itself (a command that failed, a core error).
+#[derive(Debug, Clone)]
+struct Toast {
+    title: String,
+    body: Option<String>,
+    level: String,
+    at: Instant,
+}
+
+/// Which layout is in force and where it came from.
+#[derive(Debug, Clone)]
+struct LayoutSource {
+    name: String,
+    /// `None` for the copy built into the binary, which `layout.reset` uses.
+    path: Option<PathBuf>,
+    origin: Origin,
+    stamp: FileStamp,
+}
+
+pub struct Frame {
+    pub home: AppHome,
+    pub shared: Rc<Shared>,
+    pub mods: Mods,
+    pub feed: FeedHandle,
+    pub mirror: Mirror,
+    pub core: CoreState,
+    pub settings: Settings,
+    settings_value: Value,
+    settings_stamps: (FileStamp, FileStamp),
+    pub settings_error: Option<String>,
+    keymap: Keymap,
+    keys_stamps: (FileStamp, FileStamp),
+    pub keys_error: Option<String>,
+    pub layout: Layout,
+    source: LayoutSource,
+    pub layout_error: Option<String>,
+    /// Which mod each stack shows, by the stack's first mod.
+    visible: BTreeMap<String, String>,
+    /// What was shown before, for `panel.back`: (stack, mod).
+    history: Vec<(String, String)>,
+    pub args: Map<String, Value>,
+    pending_keys: Vec<Stroke>,
+    pending_at: Instant,
+    /// Commands run, newest last, for `status` and tests.
+    pub ran: Vec<String>,
+    toasts: Vec<Toast>,
+    focus: FocusHandle,
+    pub frames: u64,
+    pub quit: bool,
+    /// A mod `dispatch-app check` is drawing out of sight.
+    pub probe: Option<gpui::Entity<gpui_shell::ScriptView>>,
+}
+
+impl std::fmt::Debug for Frame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Frame")
+            .field("layout", &self.source.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `#rrggbb` or `#rrggbbaa` as a colour; magenta when it is neither, so a bad token shows.
+pub fn color(hex: &str) -> Hsla {
+    let h = hex.trim_start_matches('#');
+    let v = u32::from_str_radix(h, 16).unwrap_or(0x00ff_00ff);
+    match h.len() {
+        8 => rgba(v).into(),
+        _ => rgba((v << 8) | 0xff).into(),
+    }
+}
+
+impl Frame {
+    pub fn new(
+        home: AppHome,
+        shared: Rc<Shared>,
+        mods: Mods,
+        feed: FeedHandle,
+        cx: &mut Context<Self>,
+    ) -> Frame {
+        let builtin = Layout::parse(builtin_layout()).expect("the shipped default layout parses");
+        let mut frame = Frame {
+            home,
+            shared,
+            mods,
+            feed,
+            mirror: Mirror::default(),
+            core: CoreState::Looking,
+            settings: Settings::resolve(&shipped_json("settings.json"), &json!({}))
+                .expect("shipped settings resolve"),
+            settings_value: Value::Null,
+            settings_stamps: Default::default(),
+            settings_error: None,
+            keymap: Keymap::default(),
+            keys_stamps: Default::default(),
+            keys_error: None,
+            layout: builtin,
+            source: LayoutSource {
+                name: "default".into(),
+                path: None,
+                origin: Origin::Shipped,
+                stamp: FileStamp::default(),
+            },
+            layout_error: None,
+            visible: BTreeMap::new(),
+            history: Vec::new(),
+            args: Map::new(),
+            pending_keys: Vec::new(),
+            pending_at: Instant::now(),
+            ran: Vec::new(),
+            toasts: Vec::new(),
+            focus: cx.focus_handle(),
+            frames: 0,
+            quit: false,
+            probe: None,
+        };
+        frame.read_settings(true);
+        frame.read_keys(true);
+        frame
+    }
+
+    // ---- Files -------------------------------------------------------------
+
+    /// Reads `settings.json` over the shipped one. A broken file keeps the last
+    /// good settings and writes why beside itself.
+    fn read_settings(&mut self, force: bool) -> bool {
+        let (mine, theirs) = self.home.layered("settings.json");
+        let stamps = (FileStamp::of(&mine), FileStamp::of(&theirs));
+        if !force && stamps == self.settings_stamps {
+            return false;
+        }
+        self.settings_stamps = stamps;
+        let result = read_json(&theirs)
+            .and_then(|s| read_json(&mine).map(|m| (s, m)))
+            .and_then(|(s, m)| Settings::resolve(&s, &m).map(|r| (settings::merge(&s, &m), r)));
+        match result {
+            Ok((value, s)) => {
+                self.settings = s;
+                self.settings_value = value;
+                self.settings_error = None;
+            }
+            Err(e) => self.settings_error = Some(e),
+        }
+        note_error(&mine, self.settings_error.as_deref());
+        true
+    }
+
+    /// Reads `keys.json` over the shipped one, keeping the last good keys on an error.
+    fn read_keys(&mut self, force: bool) -> bool {
+        let (mine, theirs) = self.home.layered("keys.json");
+        let stamps = (FileStamp::of(&mine), FileStamp::of(&theirs));
+        if !force && stamps == self.keys_stamps {
+            return false;
+        }
+        self.keys_stamps = stamps;
+        let result = read_json(&theirs)
+            .and_then(|s| read_json(&mine).map(|m| (s, m)))
+            .and_then(|(s, m)| Keymap::resolve(&s, &m))
+            .and_then(|k| check_bound_commands(&k).map(|()| k));
+        match result {
+            Ok(k) => {
+                self.keymap = k;
+                self.keys_error = None;
+            }
+            Err(e) => self.keys_error = Some(e),
+        }
+        note_error(&mine, self.keys_error.as_deref());
+        true
+    }
+
+    /// Uses the layout named `name`: yours, else the shipped one. A broken file
+    /// keeps the window as it is and writes why beside the file.
+    pub fn use_layout(&mut self, name: &str, window: &mut Window, cx: &mut App) {
+        let Some((path, origin)) = self.home.layout_file(name) else {
+            self.layout_error = Some(format!(
+                "no layout `{name}` in layouts/ or shipped/layouts/"
+            ));
+            return;
+        };
+        let stamp = FileStamp::of(&path);
+        let parsed = std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| Layout::parse(&t));
+        note_error(&path, parsed.as_ref().err().map(String::as_str));
+        self.source = LayoutSource {
+            name: name.to_owned(),
+            path: Some(path),
+            origin,
+            stamp,
+        };
+        match parsed {
+            Ok(layout) => {
+                self.layout = layout;
+                self.layout_error = None;
+                self.mount_layout(window, cx);
+            }
+            Err(e) => self.layout_error = Some(e),
+        }
+    }
+
+    /// The shipped default layout as built into the binary: what the escape key
+    /// returns to, whatever the files on disk say.
+    fn reset_layout(&mut self, window: &mut Window, cx: &mut App) {
+        self.layout = Layout::parse(builtin_layout()).expect("the shipped default layout parses");
+        self.source = LayoutSource {
+            name: "default".into(),
+            path: None,
+            origin: Origin::Shipped,
+            stamp: FileStamp::default(),
+        };
+        self.layout_error = None;
+        self.visible.clear();
+        self.mount_layout(window, cx);
+    }
+
+    fn mount_layout(&mut self, window: &mut Window, cx: &mut App) {
+        for name in self.layout.mods() {
+            self.mods.ensure(&name, window, cx);
+        }
+        for extra in self.args.keys().cloned().collect::<Vec<_>>() {
+            if self.visible.values().any(|v| *v == extra) {
+                self.mods.ensure(&extra, window, cx);
+            }
+        }
+    }
+
+    /// Looks at every watched file; applies what changed. Returns whether
+    /// anything on screen may have.
+    pub fn poll_files(&mut self, window: &mut Window, cx: &mut App) -> bool {
+        let mut changed = self.read_settings(false);
+        if changed && self.settings.layout != self.source.name && self.source.path.is_some() {
+            let name = self.settings.layout.clone();
+            self.use_layout(&name, window, cx);
+        }
+        changed |= self.read_keys(false);
+        if let Some(path) = &self.source.path {
+            let now = self.home.layout_file(&self.source.name).map(|(p, _)| p);
+            if now.as_ref() != Some(path) || FileStamp::of(path) != self.source.stamp {
+                let name = self.source.name.clone();
+                self.use_layout(&name, window, cx);
+                changed = true;
+            }
+        }
+        changed |= self.mods.poll(window, cx);
+        self.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
+        if !self.pending_keys.is_empty() && self.pending_at.elapsed() > SEQUENCE_WAIT {
+            self.pending_keys.clear();
+        }
+        changed
+    }
+
+    // ---- The model ---------------------------------------------------------
+
+    /// Applies what the feed said. Returns what changed, for sounds and refreshes.
+    pub fn apply_feed(&mut self, msg: FeedMsg) -> Change {
+        let mut change = Change::default();
+        match msg {
+            FeedMsg::State(s) => {
+                if s != self.core {
+                    self.core = s;
+                    change.lists.insert("core");
+                }
+            }
+            FeedMsg::Snapshot(s) => {
+                self.mirror = Mirror::from_snapshot(&s);
+                change.lists.extend(model::mirror::LISTS.iter().copied());
+            }
+            FeedMsg::Event { seq, kind, params } => match self.mirror.apply(seq, &kind, &params) {
+                Ok(c) => change.merge(c),
+                Err(_) => self.feed.resubscribe(),
+            },
+        }
+        change
+    }
+
+    /// Copies what mods read into the module's shared state.
+    pub fn publish(&self) {
+        let mut core = serde_json::to_value(&self.core).unwrap_or(Value::Null);
+        core["seq"] = json!(self.mirror.seq);
+        let theme = self.layout.theme.to_json();
+        *self.shared.published.borrow_mut() = Published {
+            lists: self.mirror.lists.clone(),
+            recent: self.mirror.recent.iter().cloned().collect(),
+            core,
+            args: self.args.clone(),
+            theme,
+            settings: self.settings_value.clone(),
+            zoom: f64::from(self.settings.zoom),
+        };
+    }
+
+    // ---- Commands ----------------------------------------------------------
+
+    /// Runs the commands mods queued.
+    pub fn drain(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let queued: Vec<_> = self.shared.queue.borrow_mut().drain(..).collect();
+        for q in queued {
+            self.execute(q.invocation, window, cx);
+        }
+    }
+
+    /// Runs one command. Core methods go to the core off the main thread;
+    /// their errors come back as toasts.
+    pub fn execute(&mut self, invocation: Invocation, window: &mut Window, cx: &mut Context<Self>) {
+        match invocation {
+            Invocation::Core { method, params } => {
+                self.ran.push(method.clone());
+                let Some(client) = self.feed.client() else {
+                    self.toast(
+                        "No core is connected",
+                        Some(format!("`{method}` was not run.")),
+                        "error",
+                    );
+                    cx.notify();
+                    return;
+                };
+                cx.spawn(async move |this, cx| {
+                    let result = cx
+                        .background_executor()
+                        .spawn(async move {
+                            client
+                                .call(&method, &params)
+                                .map_err(|e| (method, e.to_string()))
+                        })
+                        .await;
+                    if let Err((method, e)) = result {
+                        this.update(cx, |f, cx| {
+                            f.toast(&format!("`{method}` failed"), Some(e), "error");
+                            cx.notify();
+                        })
+                        .ok();
+                    }
+                })
+                .detach();
+            }
+            Invocation::App(c) => {
+                self.ran.push(command_name(&c).to_owned());
+                self.app_command(c, window, cx);
+            }
+        }
+    }
+
+    fn app_command(&mut self, c: AppCommand, window: &mut Window, cx: &mut Context<Self>) {
+        match c {
+            AppCommand::Quit => {
+                self.quit = true;
+                cx.quit();
+            }
+            AppCommand::ClipboardCopy { text } => {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+            }
+            AppCommand::CoreRetry => self.feed.look_now(),
+            AppCommand::LayoutReset => {
+                self.reset_layout(window, cx);
+                self.write_setting("layout", Value::Null);
+            }
+            AppCommand::LayoutUse { name } => {
+                self.use_layout(&name, window, cx);
+                if self.layout_error.is_none() {
+                    self.write_setting("layout", json!(name));
+                }
+            }
+            AppCommand::ModReload { name } => self.mods.reload(&name, window, cx),
+            AppCommand::PanelBack => {
+                if let Some((stack, name)) = self.history.pop() {
+                    self.visible.insert(stack, name);
+                }
+            }
+            AppCommand::PanelShow { name, args } => self.show(&name, args, window, cx),
+            AppCommand::SessionOpen { id } => {
+                let session = self
+                    .mirror
+                    .list("sessions")
+                    .iter()
+                    .find(|s| s["id"] == id.as_str())
+                    .cloned();
+                match session.as_ref().and_then(|s| s["terminal"].as_str()) {
+                    Some(t) => self.show(
+                        "terminal",
+                        json!({"terminal": t, "session": id}),
+                        window,
+                        cx,
+                    ),
+                    None => self.toast(
+                        "This session has no terminal",
+                        Some(format!("{id} joined through the MCP.")),
+                        "info",
+                    ),
+                }
+            }
+            AppCommand::SettingsSet { path, value } => self.write_setting(&path, value),
+            AppCommand::TaskOpen { project, id } => {
+                self.show("task", json!({"project": project, "id": id}), window, cx);
+            }
+            AppCommand::TerminalOpen { terminal } => {
+                self.show("terminal", json!({"terminal": terminal}), window, cx);
+            }
+            AppCommand::Toast { title, body, level } => {
+                self.toast(&title, body, level.as_deref().unwrap_or("info"));
+            }
+            AppCommand::ZoomIn => {
+                self.write_setting("zoom", json!(round2(self.settings.zoom * 1.1)));
+            }
+            AppCommand::ZoomOut => {
+                self.write_setting("zoom", json!(round2(self.settings.zoom / 1.1)));
+            }
+            AppCommand::ZoomReset => self.write_setting("zoom", Value::Null),
+        }
+        // Settings changes land through the file, as anyone's edit would.
+        self.read_settings(false);
+        self.publish();
+        self.mods.refresh_all(cx);
+        cx.notify();
+    }
+
+    /// Shows `name` with `args` where the layout keeps it. A mod the layout
+    /// does not place is shown in the first stack, until something else is.
+    fn show(&mut self, name: &str, args: Value, window: &mut Window, cx: &mut App) {
+        if !app_core::layout::valid_name(name) {
+            self.toast(
+                "No such panel",
+                Some(format!("`{name}` is not a mod name.")),
+                "error",
+            );
+            return;
+        }
+        self.args.insert(name.to_owned(), args);
+        let stack = self
+            .layout
+            .stack_of(name)
+            .or_else(|| first_stack(&self.layout.root));
+        if let Some(stack) = stack {
+            let key = stack[0].clone();
+            let was = self
+                .visible
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| key.clone());
+            if was != name {
+                self.history.push((key.clone(), was));
+            }
+            self.visible.insert(key, name.to_owned());
+        }
+        self.mods.ensure(name, window, cx);
+    }
+
+    /// Writes one setting into the person's settings.json, `null` removing it.
+    fn write_setting(&mut self, path: &str, value: Value) {
+        let (mine, _) = self.home.layered("settings.json");
+        let mut personal = read_json(&mine).unwrap_or_else(|_| json!({}));
+        let result = if value.is_null() {
+            remove_path(&mut personal, path);
+            Ok(())
+        } else {
+            settings::set_path(&mut personal, path, value)
+        };
+        match result.and_then(|()| {
+            let text = serde_json::to_string_pretty(&personal).map_err(|e| e.to_string())?;
+            std::fs::write(&mine, text + "\n").map_err(|e| e.to_string())
+        }) {
+            Ok(()) => {}
+            Err(e) => self.toast("Settings not saved", Some(e), "error"),
+        }
+    }
+
+    fn toast(&mut self, title: &str, body: Option<String>, level: &str) {
+        self.toasts.push(Toast {
+            title: title.to_owned(),
+            body,
+            level: level.to_owned(),
+            at: Instant::now(),
+        });
+        if self.toasts.len() > 4 {
+            self.toasts.remove(0);
+        }
+    }
+
+    // ---- Keys --------------------------------------------------------------
+
+    /// A key press, from either phase. Returns whether it ran or began something.
+    pub fn key(&mut self, stroke: Stroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.pending_at.elapsed() > SEQUENCE_WAIT {
+            self.pending_keys.clear();
+        }
+        self.pending_keys.push(stroke);
+        self.pending_at = Instant::now();
+        match self.keymap.lookup(&self.pending_keys) {
+            Resolved::Run(binding) => {
+                self.pending_keys.clear();
+                match app_core::commands::parse(&binding.command, &binding.args) {
+                    Ok(inv) => self.execute(inv, window, cx),
+                    Err(e) => self.toast("A key's command did not run", Some(e), "error"),
+                }
+                cx.notify();
+                true
+            }
+            Resolved::Pending => true,
+            Resolved::None => {
+                self.pending_keys.clear();
+                false
+            }
+        }
+    }
+
+    // ---- What `status` reports -----------------------------------------------
+
+    pub fn status(&self, window: &Window, cx: &App) -> Value {
+        let panels: Vec<Value> = self
+            .layout
+            .mods()
+            .iter()
+            .map(|name| {
+                let m = self.mods.mounted.get(name);
+                json!({
+                    "mod": name,
+                    "visible": self.is_visible(name),
+                    "mounted": m.is_some_and(|m| m.view.is_some()),
+                    "origin": m.map(|m| m.origin),
+                    "dir": m.map(|m| m.dir.display().to_string()),
+                    "loads": m.map_or(0, |m| m.loads),
+                    "loadError": m.and_then(|m| m.load_error.clone()),
+                    "renderError": m.and_then(|m| m.render_error.clone()),
+                })
+            })
+            .collect();
+        let counts: Map<String, Value> = model::mirror::LISTS
+            .iter()
+            .map(|l| ((*l).to_owned(), json!(self.mirror.list(l).len())))
+            .collect();
+        let focused = self.focus.contains_focused(window, cx);
+        json!({
+            "pid": std::process::id(),
+            "home": self.home.root.display().to_string(),
+            "layout": {
+                "name": self.source.name,
+                "origin": self.source.origin,
+                "path": self.source.path.as_ref().map(|p| p.display().to_string()),
+                "error": self.layout_error,
+                "theme": self.layout.theme.base,
+                "tree": tree_json(&self.layout.root, self),
+            },
+            "panels": panels,
+            "args": self.args,
+            "core": self.core,
+            "seq": self.mirror.seq,
+            "counts": counts,
+            "settings": self.settings,
+            "settingsError": self.settings_error,
+            "keysError": self.keys_error,
+            "ran": self.ran.iter().rev().take(20).collect::<Vec<_>>(),
+            "toasts": self.toasts.iter().map(|t| json!({"title": t.title, "body": t.body, "level": t.level})).collect::<Vec<_>>(),
+            "frames": self.frames,
+            "focused": focused,
+        })
+    }
+
+    fn is_visible(&self, name: &str) -> bool {
+        match self.layout.stack_of(name) {
+            Some(stack) => self
+                .visible
+                .get(&stack[0])
+                .map_or(stack[0] == name, |v| v == name),
+            None => {
+                self.layout.mods().iter().any(|m| m == name)
+                    || self.visible.values().any(|v| v == name)
+            }
+        }
+    }
+
+    // ---- Drawing -----------------------------------------------------------
+
+    fn token(&self, name: &str) -> Hsla {
+        color(
+            self.layout
+                .theme
+                .tokens
+                .get(name)
+                .and_then(Value::as_str)
+                .unwrap_or("#ff00ff"),
+        )
+    }
+
+    fn render_node(&self, node: &Node, last: bool, row: bool) -> AnyElement {
+        let mut el = div().flex().overflow_hidden().min_w_0().min_h_0();
+        if let Some(w) = node.size.width {
+            el = el.w(px(self.settings.px(w))).flex_none();
+        }
+        if let Some(h) = node.size.height {
+            el = el.h(px(self.settings.px(h))).flex_none();
+        }
+        if node.size.width.is_none() && node.size.height.is_none() {
+            el.style().flex_grow = Some(node.size.grow);
+            el.style().flex_shrink = Some(1.0);
+            el.style().flex_basis = Some(px(0.).into());
+        }
+        if !last {
+            el = if row {
+                el.border_r_1()
+            } else {
+                el.border_b_1()
+            }
+            .border_color(self.token("border"));
+        }
+        match &node.kind {
+            Kind::Row(children) => el.flex_row().children(
+                children
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| self.render_node(c, i + 1 == children.len(), true)),
+            ),
+            Kind::Column(children) => el.flex_col().children(
+                children
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| self.render_node(c, i + 1 == children.len(), false)),
+            ),
+            Kind::Mod(name) => el.child(self.panel(name)),
+            Kind::Stack(names) => {
+                let shown = self
+                    .visible
+                    .get(&names[0])
+                    .cloned()
+                    .unwrap_or_else(|| names[0].clone());
+                el.child(self.panel(&shown))
+            }
+        }
+        .into_any_element()
+    }
+
+    /// One mod's place: the mod, under a banner while its newest files do
+    /// not load; or why it cannot be shown at all.
+    fn panel(&self, name: &str) -> AnyElement {
+        let m = self.mods.mounted.get(name);
+        let error_line = |e: &str| {
+            e.lines()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or(e)
+                .to_owned()
+        };
+        let banner = m.and_then(|m| m.load_error.as_ref()).map(|e| {
+            let file = AppHome::error_file(&m.map(|m| m.dir.clone()).unwrap_or_default());
+            div()
+                .flex_none()
+                .px(px(self.settings.px(8.)))
+                .py(px(self.settings.px(4.)))
+                .bg(self.token("surface3"))
+                .border_b_1()
+                .border_color(self.token("red"))
+                .text_color(self.token("red"))
+                .text_size(px(self.settings.px(11.)))
+                .child(SharedString::from(format!(
+                    "Reload failed: {} ({})",
+                    error_line(e),
+                    file.display()
+                )))
+        });
+        match m.and_then(|m| m.view.clone()) {
+            Some(view) => div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .children(banner)
+                .child(div().flex_1().min_h_0().overflow_hidden().child(view))
+                .into_any_element(),
+            None => div()
+                .size_full()
+                .p(px(self.settings.px(16.)))
+                .flex()
+                .flex_col()
+                .gap(px(self.settings.px(6.)))
+                .text_color(self.token("text2"))
+                .child(SharedString::from(format!(
+                    "The `{name}` panel cannot be shown."
+                )))
+                .child(
+                    div()
+                        .text_color(self.token("red"))
+                        .font_family(SharedString::from(self.settings.font.mono.clone()))
+                        .text_size(px(self.settings.px(11.)))
+                        .child(SharedString::from(
+                            m.and_then(|m| m.load_error.clone())
+                                .unwrap_or_else(|| "Loading…".into()),
+                        )),
+                )
+                .into_any_element(),
+        }
+    }
+
+    fn render_toasts(&self) -> impl IntoElement {
+        div()
+            .absolute()
+            .bottom(px(self.settings.px(40.)))
+            .right(px(self.settings.px(16.)))
+            .flex()
+            .flex_col()
+            .gap(px(self.settings.px(6.)))
+            .children(self.toasts.iter().map(|t| {
+                let edge = match t.level.as_str() {
+                    "error" => "red",
+                    "warning" => "amber",
+                    "success" => "green",
+                    _ => "blue",
+                };
+                div()
+                    .w(px(self.settings.px(320.)))
+                    .p(px(self.settings.px(10.)))
+                    .rounded(px(8.))
+                    .bg(self.token("surface2"))
+                    .border_1()
+                    .border_color(self.token(edge))
+                    .text_color(self.token("text"))
+                    .child(SharedString::from(t.title.clone()))
+                    .children(t.body.clone().map(|b| {
+                        div()
+                            .text_color(self.token("text2"))
+                            .text_size(px(self.settings.px(11.)))
+                            .child(SharedString::from(b))
+                    }))
+            }))
+    }
+
+    fn on_capture_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let stroke = stroke_of(ev);
+        // Only cmd chords are taken before the focused element sees them, so a
+        // terminal still gets ctrl-c and every plain key.
+        if stroke.as_str().contains("cmd-") && self.key(stroke, window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
+    fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let stroke = stroke_of(ev);
+        // A plain key is a binding only when nothing that takes typing has focus.
+        let typing = window.focused(cx).is_some_and(|f| f != self.focus);
+        if (stroke.is_chord() || !typing) && self.key(stroke, window, cx) {
+            cx.stop_propagation();
+        }
+    }
+}
+
+impl Focusable for Frame {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for Frame {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.frames += 1;
+        let s = &self.settings;
+        div()
+            .id("frame")
+            .track_focus(&self.focus)
+            .capture_key_down(cx.listener(Self::on_capture_key))
+            .on_key_down(cx.listener(Self::on_key))
+            .size_full()
+            .relative()
+            .flex()
+            .bg(self.token("bg"))
+            .text_color(self.token("text"))
+            .font_family(SharedString::from(s.font.ui.clone()))
+            .text_size(px(s.px(s.font.size)))
+            .child(self.render_node(&self.layout.root, true, false))
+            .child(self.render_toasts())
+            .children(self.probe.clone().map(|v| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w(px(480.))
+                    .h(px(320.))
+                    .opacity(0.)
+                    .overflow_hidden()
+                    .child(v)
+            }))
+    }
+}
+
+/// The key event as a `Stroke`.
+fn stroke_of(ev: &KeyDownEvent) -> Stroke {
+    let m = &ev.keystroke.modifiers;
+    let mut held = Vec::new();
+    for (on, name) in [
+        (m.control, "ctrl"),
+        (m.alt, "alt"),
+        (m.shift, "shift"),
+        (m.platform, "cmd"),
+        (m.function, "fn"),
+    ] {
+        if on {
+            held.push(name);
+        }
+    }
+    Stroke::from_parts(&held, &ev.keystroke.key)
+}
+
+/// A `Stroke` as the window's key event, for driving keys from a test.
+pub fn keystroke_of(stroke: &Stroke) -> gpui::Keystroke {
+    let text = stroke.as_str();
+    let (mods, key) = match text.rfind('-') {
+        Some(i) if i + 1 < text.len() => (&text[..i], &text[i + 1..]),
+        Some(i) => (&text[..i.saturating_sub(1)], "-"),
+        None => ("", text),
+    };
+    let has = |m: &str| mods.split('-').any(|x| x == m);
+    let modifiers = gpui::Modifiers {
+        control: has("ctrl"),
+        alt: has("alt"),
+        shift: has("shift"),
+        platform: has("cmd"),
+        function: has("fn"),
+    };
+    let plain = !modifiers.control && !modifiers.alt && !modifiers.platform && !modifiers.function;
+    let key_char = (plain && key.chars().count() == 1).then(|| key.to_owned());
+    gpui::Keystroke {
+        modifiers,
+        key: key.to_owned(),
+        key_char,
+    }
+}
+
+fn first_stack(node: &Node) -> Option<Vec<String>> {
+    match &node.kind {
+        Kind::Stack(ms) => Some(ms.clone()),
+        Kind::Row(c) | Kind::Column(c) => c.iter().find_map(first_stack),
+        Kind::Mod(_) => None,
+    }
+}
+
+/// The layout as `status` shows it: the tree with what each place shows.
+fn tree_json(node: &Node, frame: &Frame) -> Value {
+    match &node.kind {
+        Kind::Row(c) => json!({"row": c.iter().map(|n| tree_json(n, frame)).collect::<Vec<_>>()}),
+        Kind::Column(c) => {
+            json!({"column": c.iter().map(|n| tree_json(n, frame)).collect::<Vec<_>>()})
+        }
+        Kind::Mod(m) => json!({"mod": m}),
+        Kind::Stack(ms) => {
+            json!({"stack": ms, "shows": frame.visible.get(&ms[0]).unwrap_or(&ms[0])})
+        }
+    }
+}
+
+fn command_name(c: &AppCommand) -> &'static str {
+    match c {
+        AppCommand::Quit => "app.quit",
+        AppCommand::ClipboardCopy { .. } => "clipboard.copy",
+        AppCommand::CoreRetry => "core.retry",
+        AppCommand::LayoutReset => "layout.reset",
+        AppCommand::LayoutUse { .. } => "layout.use",
+        AppCommand::ModReload { .. } => "mod.reload",
+        AppCommand::PanelBack => "panel.back",
+        AppCommand::PanelShow { .. } => "panel.show",
+        AppCommand::SessionOpen { .. } => "session.open",
+        AppCommand::SettingsSet { .. } => "settings.set",
+        AppCommand::TaskOpen { .. } => "task.open",
+        AppCommand::TerminalOpen { .. } => "terminal.open",
+        AppCommand::Toast { .. } => "toast",
+        AppCommand::ZoomIn => "zoom.in",
+        AppCommand::ZoomOut => "zoom.out",
+        AppCommand::ZoomReset => "zoom.reset",
+    }
+}
+
+/// Every bound command must exist; a typo in keys.json is an error like any other.
+fn check_bound_commands(k: &Keymap) -> Result<(), String> {
+    for b in k.commands() {
+        app_core::commands::parse(&b.command, &b.args)
+            .map_err(|e| format!("a key's command: {e}"))?;
+    }
+    Ok(())
+}
+
+/// The settings on disk, for what is needed before the window exists.
+pub fn settings_on_disk(home: &AppHome) -> Option<Settings> {
+    let (mine, theirs) = home.layered("settings.json");
+    Settings::resolve(&read_json(&theirs).ok()?, &read_json(&mine).ok()?).ok()
+}
+
+fn builtin_layout() -> &'static str {
+    std::str::from_utf8(shipped::file("layouts/default.json").expect("a shipped default layout"))
+        .expect("UTF-8")
+}
+
+fn shipped_json(path: &str) -> Value {
+    shipped::file(path)
+        .and_then(|b| serde_json::from_slice(b).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+/// A JSON file, `{}` when it does not exist.
+fn read_json(path: &std::path::Path) -> Result<Value, String> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => serde_json::from_str(&t).map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+/// Writes `<file>.error` with the reason, or removes it.
+fn note_error(path: &std::path::Path, error: Option<&str>) {
+    let file = AppHome::error_file(path);
+    match error {
+        Some(e) => {
+            let text = format!("{e}\n\nThe last good version is in use until this is fixed.\n");
+            if std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
+                std::fs::write(&file, text).ok();
+            }
+        }
+        None => {
+            std::fs::remove_file(&file).ok();
+        }
+    }
+}
+
+fn remove_path(v: &mut Value, path: &str) {
+    let mut keys: Vec<&str> = path.split('.').collect();
+    let Some(last) = keys.pop() else { return };
+    let mut at = v;
+    for k in keys {
+        match at.get_mut(k) {
+            Some(next) => at = next,
+            None => return,
+        }
+    }
+    if let Value::Object(o) = at {
+        o.remove(last);
+    }
+}
+
+fn round2(x: f32) -> f32 {
+    (x * 100.0).round() / 100.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keystrokes_round_trip_through_the_window_form() {
+        for k in ["cmd-escape", "g", "cmd-shift-k", "cmd--", "ctrl-c", "cmd-="] {
+            let s = Stroke::parse(k).unwrap();
+            let ks = keystroke_of(&s);
+            let m = &ks.modifiers;
+            let mut held = Vec::new();
+            for (on, name) in [
+                (m.control, "ctrl"),
+                (m.alt, "alt"),
+                (m.shift, "shift"),
+                (m.platform, "cmd"),
+            ] {
+                if on {
+                    held.push(name);
+                }
+            }
+            assert_eq!(Stroke::from_parts(&held, &ks.key), s, "{k}");
+        }
+    }
+
+    #[test]
+    fn colors_read_six_and_eight_digits() {
+        assert_eq!(color("#ffffff"), rgba(0xffff_ffff).into());
+        assert_eq!(color("#00000080"), rgba(0x0000_0080).into());
+    }
+
+    #[test]
+    fn removing_a_setting_leaves_the_rest() {
+        let mut v = json!({"zoom": 2, "font": {"size": 14, "mono": "x"}});
+        remove_path(&mut v, "font.size");
+        remove_path(&mut v, "no.such");
+        assert_eq!(v, json!({"zoom": 2, "font": {"mono": "x"}}));
+    }
+}

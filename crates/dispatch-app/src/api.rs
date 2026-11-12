@@ -1,0 +1,321 @@
+//! The `dispatch` module: the only API mods import from the app.
+//!
+//! Mods read the model through functions, not pushed props: when the model
+//! changes the app refreshes the mods and each reads what it needs again. A
+//! mod changes things only through commands (`run`, the same ones keys and the
+//! command line use) or by calling the core (`call`). Keeping this one module
+//! the whole surface is what lets the script engine change under it later.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::App;
+use gpui_shell::{HostError, HostModule, HostValue};
+use serde_json::{Map, Value, json};
+
+use app_core::commands::{self, Invocation};
+use model::FeedHandle;
+
+/// What `import { … } from "dispatch"` offers. Written into the app folder as
+/// `dispatch.d.ts`; gpui-shell refuses to start if a name here and a function
+/// registered below disagree.
+pub const DECLARATIONS: &str = r#"/** Any JSON value, as the core sends it. */
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+type Obj = { [key: string]: Json };
+
+/** A registered project. */
+export interface Project { id: string; name: string; path: string; addedAtMs: number; [key: string]: Json }
+/** Anything doing work on this machine. `state` is one of the core's words
+ * (working, blocked, done, idle, error, stalled, ended) or null; tolerate others. */
+export interface Session {
+  id: string; address: string; kind: string; client: string | null; label: string | null;
+  terminal: string | null; cwd: string | null; state: string | null; waitingOn: string | null;
+  status: Obj | null; startedAtMs: number; endedAtMs: number | null; [key: string]: Json;
+}
+/** A terminal the core holds. */
+export interface Terminal { id: string; name: string | null; argv: string[]; cwd: string; state: string; status: Obj | null; [key: string]: Json }
+/** A task: its fields by name (title, status, priority, …), each field's rev, and its records. */
+export interface Task { project: string; id: string; fields: Obj; revs: { [field: string]: number }; records: Obj[]; pending: boolean }
+/** A run of an agent on a task. */
+export interface Run { id: string; project: string; task: string; agent: string; state: string; costUsd: number; turns: number; [key: string]: Json }
+/** Where the app stands with its core: state is looking, starting, connected, missing or down. */
+export interface Core { state: string; seq: number; [key: string]: Json }
+/** Colours by role (tokens), each tone's colours, and the tone of every status word. */
+export interface Theme {
+  base: string;
+  tokens: { [name: string]: string };
+  tones: { [tone: string]: { tone: string; ink: string; soft: string; line: string } };
+  status: { [word: string]: string };
+}
+
+/** Registered projects. */
+export function projects(): Project[];
+/** Sessions, optionally only those in one state. */
+export function sessions(filter?: { state?: string }): Session[];
+/** Terminals the core holds. */
+export function terminals(): Terminal[];
+/** Tasks, optionally of one project, status or parent. */
+export function tasks(filter?: { project?: string; status?: string; parent?: string }): Task[];
+/** One task with its records, or null. */
+export function task(project: string, id: string): Task | null;
+/** Runs, optionally of one project or task. */
+export function runs(filter?: { project?: string; task?: string }): Run[];
+/** Claims: which holder is working on which task. */
+export function claims(): Obj[];
+/** Docs, channels and memory, as the snapshot lists them. */
+export function list(name: "docs" | "channels" | "memory"): Obj[];
+/** The latest events, oldest first, whatever their type. */
+export function recent(): Obj[];
+/** Where the app stands with its core. */
+export function core(): Core;
+/** What a mod was asked to show, by `panel.show` or a command such as `task.open`. */
+export function args(mod: string): Obj;
+/** The layout's theme. */
+export function theme(): Theme;
+/** The person's settings, merged over the shipped ones. */
+export function settings(): Obj;
+/** A size in points at the person's zoom. Use it for every size you draw. */
+export function px(points: number): number;
+/** Runs a command by name: the app's own or any core method (`dispatch-app commands`).
+ * Throws when the name or the arguments are wrong; runs after the current call returns. */
+export function run(command: string, args?: Obj): null;
+/** Calls a core method and resolves with its answer; rejects with the core's error. */
+export function call(method: string, params?: Obj): Promise<Json>;
+"#;
+
+/// The JSON mods read, rebuilt by the window whenever something they may read changes.
+#[derive(Debug, Default)]
+pub struct Published {
+    pub lists: Map<String, Value>,
+    pub recent: Vec<Value>,
+    pub core: Value,
+    pub args: Map<String, Value>,
+    pub theme: Value,
+    pub settings: Value,
+    pub zoom: f64,
+}
+
+/// A command a mod ran, waiting for the window to run it.
+#[derive(Debug, Clone)]
+pub struct Queued {
+    pub invocation: Invocation,
+}
+
+/// Runs the queued commands, from outside any script call.
+pub type Drain = Rc<dyn Fn(&mut App)>;
+
+/// What the module's functions share with the window.
+#[derive(Default)]
+pub struct Shared {
+    pub published: RefCell<Published>,
+    pub queue: RefCell<Vec<Queued>>,
+    pub feed: RefCell<Option<FeedHandle>>,
+    /// Set once the window exists.
+    pub drain: RefCell<Option<Drain>>,
+}
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shared").finish_non_exhaustive()
+    }
+}
+
+/// JSON to the value a script receives.
+pub fn to_host(v: &Value) -> HostValue {
+    match v {
+        Value::Null => HostValue::Null,
+        Value::Bool(b) => HostValue::Bool(*b),
+        Value::Number(n) => HostValue::Number(n.as_f64().unwrap_or(0.0)),
+        Value::String(s) => HostValue::Str(s.clone()),
+        Value::Array(a) => HostValue::Array(a.iter().map(to_host).collect()),
+        Value::Object(o) => {
+            HostValue::Object(o.iter().map(|(k, v)| (k.clone(), to_host(v))).collect())
+        }
+    }
+}
+
+/// A script's value as JSON. Whole numbers stay integers, so the core reads them as such.
+pub fn from_host(v: &HostValue) -> Value {
+    match v {
+        HostValue::Null => Value::Null,
+        HostValue::Bool(b) => Value::Bool(*b),
+        HostValue::Number(n) => {
+            if n.fract() == 0.0 && n.abs() < 9.0e15 {
+                // Exact: a whole number this small converts without loss.
+                format!("{n:.0}")
+                    .parse::<i64>()
+                    .map_or_else(|_| json!(n), |i| json!(i))
+            } else {
+                json!(n)
+            }
+        }
+        HostValue::Str(s) => Value::String(s.clone()),
+        HostValue::Array(a) => Value::Array(a.iter().map(from_host).collect()),
+        HostValue::Object(o) => {
+            Value::Object(o.iter().map(|(k, v)| (k.clone(), from_host(v))).collect())
+        }
+    }
+}
+
+/// The string field `key` of argument `index`, if it was given.
+fn filter_field(args: &gpui_shell::HostArguments, index: usize, key: &str) -> Option<String> {
+    args.get(index)
+        .and_then(|f| f.get(key))
+        .and_then(HostValue::as_str)
+        .map(str::to_owned)
+}
+
+/// The elements of one list whose `fields` match, field by JSON pointer.
+fn select(shared: &Shared, list: &str, want: &[(&str, Option<String>)]) -> HostValue {
+    let p = shared.published.borrow();
+    let items = p
+        .lists
+        .get(list)
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    HostValue::Array(
+        items
+            .iter()
+            .filter(|x| {
+                want.iter().all(|(ptr, w)| {
+                    w.as_deref()
+                        .is_none_or(|w| x.pointer(ptr).and_then(Value::as_str) == Some(w))
+                })
+            })
+            .map(to_host)
+            .collect(),
+    )
+}
+
+/// Builds the module over `shared`.
+pub fn module(shared: &Rc<Shared>) -> HostModule {
+    let m = HostModule::new("dispatch").declarations(DECLARATIONS);
+    let m = reads(m, shared);
+    let m = app_reads(m, shared);
+    writes(m, shared)
+}
+
+/// The core's lists, filtered.
+fn reads(m: HostModule, shared: &Rc<Shared>) -> HostModule {
+    let s = shared.clone();
+    let m = m.function("projects", move |_| Ok(select(&s, "projects", &[])));
+    let s = shared.clone();
+    let m = m.function("sessions", move |a| {
+        Ok(select(
+            &s,
+            "sessions",
+            &[("/state", filter_field(a, 0, "state"))],
+        ))
+    });
+    let s = shared.clone();
+    let m = m.function("terminals", move |_| Ok(select(&s, "terminals", &[])));
+    let s = shared.clone();
+    let m = m.function("tasks", move |a| {
+        Ok(select(
+            &s,
+            "tasks",
+            &[
+                ("/project", filter_field(a, 0, "project")),
+                ("/fields/status", filter_field(a, 0, "status")),
+                ("/fields/parent", filter_field(a, 0, "parent")),
+            ],
+        ))
+    });
+    let s = shared.clone();
+    let m = m.function("task", move |a| {
+        let (project, id) = (a.string(0)?.to_owned(), a.string(1)?.to_owned());
+        let found = select(
+            &s,
+            "tasks",
+            &[("/project", Some(project)), ("/id", Some(id))],
+        );
+        Ok(found
+            .as_array()
+            .and_then(|x| x.first().cloned())
+            .unwrap_or(HostValue::Null))
+    });
+    let s = shared.clone();
+    let m = m.function("runs", move |a| {
+        Ok(select(
+            &s,
+            "runs",
+            &[
+                ("/project", filter_field(a, 0, "project")),
+                ("/task", filter_field(a, 0, "task")),
+            ],
+        ))
+    });
+    let s = shared.clone();
+    let m = m.function("claims", move |_| Ok(select(&s, "claims", &[])));
+    let s = shared.clone();
+
+    m.function("list", move |a| {
+        let name = a.string(0)?;
+        if !["docs", "channels", "memory"].contains(&name) {
+            return Err(HostError::new(format!(
+                "list: no list `{name}` (docs, channels or memory)"
+            )));
+        }
+        Ok(select(&s, name, &[]))
+    })
+}
+
+/// What the app itself knows: the core's state, args, theme, settings.
+fn app_reads(m: HostModule, shared: &Rc<Shared>) -> HostModule {
+    let s = shared.clone();
+    let m = m.function("recent", move |_| {
+        Ok(HostValue::Array(
+            s.published.borrow().recent.iter().map(to_host).collect(),
+        ))
+    });
+    let s = shared.clone();
+    let m = m.function("core", move |_| Ok(to_host(&s.published.borrow().core)));
+    let s = shared.clone();
+    let m = m.function("args", move |a| {
+        let name = a.string(0)?;
+        Ok(s.published
+            .borrow()
+            .args
+            .get(name)
+            .map_or_else(|| HostValue::Object(vec![]), to_host))
+    });
+    let s = shared.clone();
+    let m = m.function("theme", move |_| Ok(to_host(&s.published.borrow().theme)));
+    let s = shared.clone();
+    let m = m.function("settings", move |_| {
+        Ok(to_host(&s.published.borrow().settings))
+    });
+    let s = shared.clone();
+
+    m.function("px", move |a| {
+        Ok(HostValue::Number(a.number(0)? * s.published.borrow().zoom))
+    })
+}
+
+/// Commands and calls to the core.
+fn writes(m: HostModule, shared: &Rc<Shared>) -> HostModule {
+    let s = shared.clone();
+    let m = m.function("run", move |a| {
+        let name = a.string(0)?;
+        let args = a.get(1).map_or(Value::Null, from_host);
+        let invocation = commands::parse(name, &args).map_err(HostError::new)?;
+        s.queue.borrow_mut().push(Queued { invocation });
+        if let Some(drain) = s.drain.borrow().clone() {
+            gpui_shell::with_current_app(|cx| cx.defer(move |cx| drain(cx)));
+        }
+        Ok(HostValue::Null)
+    });
+    let s = shared.clone();
+    m.async_function("call", move |a| {
+        let method = a.string(0)?.to_owned();
+        let params = a.get(1).map_or_else(|| json!({}), from_host);
+        let client = s.feed.borrow().as_ref().and_then(FeedHandle::client);
+        Ok(async move {
+            let client = client.ok_or_else(|| HostError::new("no core is connected"))?;
+            client
+                .call(&method, &params)
+                .map(|v| to_host(&v))
+                .map_err(|e| HostError::new(e.to_string()))
+        })
+    })
+}

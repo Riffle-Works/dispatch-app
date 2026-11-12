@@ -112,7 +112,11 @@ fn edited_units(shipped: &Path, manifest: &BTreeMap<String, String>) -> BTreeSet
     walk(shipped, shipped, &mut on_disk);
     let mut units = BTreeSet::new();
     for rel in on_disk {
-        if rel == MANIFEST {
+        // The manifest, and the notes the app itself writes beside a mod.
+        let note = Path::new(&rel)
+            .extension()
+            .is_some_and(|e| e == "error" || e == "kept");
+        if rel == MANIFEST || note {
             continue;
         }
         let changed = match manifest.get(&rel) {
@@ -292,6 +296,15 @@ mod tests {
             std::fs::read_to_string(home.root.join(path)).unwrap(),
             "// edited in place\n"
         );
+    }
+
+    #[test]
+    fn the_apps_own_error_notes_are_not_edits() {
+        let (_d, home) = home();
+        install(&home).unwrap();
+        let unit = unit_of(a_shipped_mod()).unwrap();
+        std::fs::write(home.shipped().join(format!("{unit}.error")), "Load failed").unwrap();
+        assert_eq!(install(&home).unwrap().kept, []);
     }
 
     #[test]
