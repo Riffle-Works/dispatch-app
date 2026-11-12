@@ -1,0 +1,186 @@
+# Commands
+
+Generated from the app's command table and the core's schema by `just generate`. Mods call these with `run(name, args)`, keys bind them in `keys.json`, and `dispatch-app run <name> [json]` runs one from a shell.
+
+## The app's commands
+
+| Command | Arguments | Does |
+| --- | --- | --- |
+| `app.quit` |  | Close the window. The core keeps running. |
+| `clipboard.copy` | `text`: string | Put text on the clipboard. |
+| `core.retry` |  | Look for a core now instead of in a few seconds. |
+| `layout.reset` |  | Go back to the default layout. Bound to cmd-escape, which nothing can rebind. |
+| `layout.use` | `name`: string | Arrange the window by another layout file. |
+| `mod.reload` | `name`: string | Load a mod again from its files. |
+| `panel.back` |  | Show the panel shown before the current one, in the same place. |
+| `panel.show` | `mod`: string, `args?`: object | Show a mod where the layout keeps it, with arguments the mod reads through `args()`. |
+| `session.open` | `id`: string | Open a session: its terminal when it has one. |
+| `settings.set` | `path`: string, `value?`: any | Change one setting in your settings.json. |
+| `task.open` | `project`: string, `id`: string | Open a task's page. |
+| `terminal.open` | `terminal`: string | Show a terminal in the terminal pane and attach to it. |
+| `toast` | `title`: string, `body?`: string, `level?`: string | Show a short notice in the corner of the window. |
+| `zoom.in` |  | Make everything bigger. |
+| `zoom.out` |  | Make everything smaller. |
+| `zoom.reset` |  | Go back to the shipped zoom. |
+
+## The core's methods
+
+| Command | Arguments | Does |
+| --- | --- | --- |
+| `channel.join` | `channel`: string, `member?`: string | Join a channel, creating it if it is new. |
+| `channel.leave` | `channel`: string, `member?`: string | Leave a channel. |
+| `channel.list` |  | List channels and their members. |
+| `core.auth` | `token`: string | Act as the operator from now on, on this connection. |
+| `core.status` |  | Show what is running and since when. |
+| `core.stop` |  | Stop the core. |
+| `doc.attach` | `project`: string, `doc`: string, `file`: string, `author?`: string, `cid?`: string | Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`. |
+| `doc.create` | `project`: string, `title`: string, `body`: string, `slug?`: string, `scope?`: string, `links?`: array, `author?`: string, `cid?`: string | Create a doc. Team docs travel with the project; personal ones stay here. |
+| `doc.decide` | `project`: string, `doc`: string, `proposal`: string, `approve`: boolean, `reason?`: string, `cid?`: string | Approve or reject a proposed edit. Approving merges it over the current head. |
+| `doc.delete` | `project`: string, `doc`: string, `cid?`: string | Delete a doc. Only a person can; its id and slugs are never reused. |
+| `doc.edit` | `project`: string, `doc`: string, `ops`: array, `base?`: integer, `author?`: string, `cid?`: string | Edit a doc's sections: replace, insert or append, all or none. |
+| `doc.get` | `project`: string, `doc`: string, `section?`: string, `rev?`: string | Read a doc, one section of it (`slug#anchor` or --section), or an older revision. |
+| `doc.link` | `project`: string, `doc`: string, `target`: string, `rel?`: any, `remove?`: boolean, `replace?`: boolean, `author?`: string, `cid?`: string | Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry. |
+| `doc.list` | `project`: string, `task?`: string, `scope?`: string, `status?`: string, `includeArchived?`: boolean | List docs, team and personal. Archived ones only with --include-archived. |
+| `doc.prompt` | `project`: string, `task`: string, `tools?`: boolean | The `## Docs` section of a task's prompt: the docs it and its parents link. |
+| `doc.publish` | `project`: string, `doc`: string, `path`: string, `cid?`: string | Make a task that writes an accepted doc into the repository at a path. |
+| `doc.rename` | `project`: string, `doc`: string, `slug`: string, `cid?`: string | Give a doc a new slug. The old one keeps resolving and is never reused. |
+| `doc.review` | `project`: string, `doc`: string, `cid?`: string | Mark a doc's head reviewed: its agent text has been read by a person. |
+| `doc.save` | `project`: string, `doc`: string, `body`: string, `base`: integer, `title?`: string, `author?`: string, `cid?`: string | Save a doc's whole body against the revision you read. |
+| `doc.search` | `project`: string, `query`: string, `includeArchived?`: boolean, `limit?`: integer | Search docs by words: titles count most, then headings, then text. |
+| `doc.status` | `project`: string, `doc`: string, `status`: string, `cid?`: string | Accept, reopen, archive or restore a doc. Only a person can. |
+| `events.subscribe` |  | Follow every change: a snapshot now, then each event in order. |
+| `file.read` | `path`: string | Read a text file on this machine. |
+| `file.write` | `path`: string, `text`: string | Write a text file on this machine. |
+| `gate.answer` | `gate`: string, `choice`: string, `body?`: string | Decide a gate: answer it with one of its choices. |
+| `gate.ask` | `type`: any, `body`: string, `data`: object | Ask a person to decide something you cannot go on without. |
+| `gate.get` | `gate`: string | Show a gate and its answer, once there is one. |
+| `integrate.connect` | `project`: string, `provider`: string, `token`: string, `team?`: string, `repo?`: string, `statuses?`: object, `states?`: array, `people?`: object, `pushComments?`: boolean, `intervalSec?`: integer, `reviewPulls?`: boolean | Connect a project to Linear or GitHub Issues. |
+| `integrate.disconnect` | `project`: string, `provider`: string, `import?`: boolean | Forget a project's connection, its token included. |
+| `integrate.status` | `project`: string | How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped. |
+| `integrate.sync` | `project`: string, `provider`: string, `import?`: boolean | Run a sync pass now. Only the core the project names as its syncer may. |
+| `link.handover` | `project`: string, `to`: string, `projectThere`: string | For a core taking a project over: move the project's home there. |
+| `link.hello` | `project`: string, `after`: integer | For a linked core: the entries of a project's log after `after`, or a snapshot. |
+| `link.submit` | `project`: string, `cid`: string, `actor`: string, `command`: any | For a linked core: sequence one of its changes to a project here. |
+| `machine.add` | `name`: string, `target?`: string, `command?`: array, `server?`: string, `install?`: boolean | Add one of your other machines, or a Dispatch server. |
+| `machine.call` | `machine`: string, `method`: string, `params?`: any | Call a method on one of your other machines and return its answer. |
+| `machine.list` |  | List your machines and whether each is reachable. |
+| `machine.remove` | `name`: string | Forget a machine. Refused while a project's home is on it. |
+| `machine.terminals` |  | Every terminal on this machine and on your other machines, in one list. |
+| `machine.whoami` |  | This core's machine id. |
+| `memory.decide` | `project`: string, `proposal`: string, `approve`: boolean, `reason?`: string, `cid?`: string | Approve or reject a memory proposal. Only a person can. |
+| `memory.export` | `project`: string, `dir`: string, `author?`: string | Write memory into an agent's memory folder: a file per entry and a MEMORY.md index. |
+| `memory.forget` | `project`: string, `entry`: string, `reason`: string, `author?`: string, `cid?`: string | Retire a memory entry. A run's or agent's request for a team entry is proposed. |
+| `memory.get` | `project`: string, `entry`: string | Read one memory entry by `#handle` or id. |
+| `memory.import` | `project`: string, `dir`: string, `author?`: string | Read an agent's memory folder into personal memory. Importing again changes nothing. |
+| `memory.list` | `project`: string, `scope?`: string, `all?`: boolean | List memory entries, active ones unless --all. |
+| `memory.prompt` | `project`: string, `task`: string, `tools?`: boolean | The `## Memory` section of a task's prompt. |
+| `memory.proposals` | `project`: string | List open memory proposals, which wait for a person. |
+| `memory.save` | `project`: string, `scope?`: string, `kind`: string, `title`: string, `body?`: string, `milestone?`: string, `appliesTo?`: array, `projectOnly?`: boolean, `pinned?`: boolean, `supersedes?`: string, `author?`: string, `cid?`: string | Save a lesson. |
+| `memory.search` | `project`: string, `query`: string, `scope?`: string, `kind?`: string, `includeStale?`: boolean, `limit?`: integer | Find memory by words; every word must appear. |
+| `message.inbox` | `recipient?`: string, `state?`: array, `limit?`: integer, `markRead?`: boolean | Read an inbox, newest first. |
+| `message.reply` | `message`: string, `body`: string, `choice?`: string, `data?`: any | Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. |
+| `message.send` | `to`: array, `body`: string, `kind?`: any, `replyTo?`: string, `data?`: any, `urgent?`: boolean, `blocking?`: boolean, `choices?`: array, `choice?`: string | Send a message to sessions, people or channels. |
+| `message.thread` | `message`: string | Read a whole thread, oldest first. Only its participants may. |
+| `message.unread` | `session?`: string | Count unread mail, and say who it is from. |
+| `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: merge its branch onto the default branch. |
+| `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands. |
+| `overseer.act` | `kind`: string, `project`: string, `task`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `why?`: string | Ask to requeue, reassign or split a task, or start a run on it. |
+| `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
+| `overseer.attention` |  | What needs a person: open gates and tasks in review. |
+| `overseer.cap` | `usd?`: number | Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on. |
+| `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
+| `overseer.collisions` |  | Open tasks that declare paths a claim already writes. |
+| `overseer.conversation` | `conversation?`: string | A conversation with the Overseer, line by line. |
+| `overseer.conversations` |  | Every conversation with the Overseer, oldest first. |
+| `overseer.cost` |  | What the Overseer has spent, per conversation and in all, and its cap. |
+| `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
+| `overseer.end` | `conversation?`: string | End a conversation. A turn running now is stopped, and the grants made in the conversation end with it. |
+| `overseer.finish` | `ok`: boolean, `error?`: string | Say the Overseer's turn is over. |
+| `overseer.grant` | `kind`: string, `minutes`: integer, `conversation?`: string | Let the Overseer take one kind of action without asking, for a while. |
+| `overseer.grants` |  | The grants in force. |
+| `overseer.hello` |  | What a turn's host starts: the agent, what to say, and what is left of the cap. |
+| `overseer.lead` | `project`: string, `core?`: string, `previous?`: string | Name the core whose Overseer acts for everyone on a project. |
+| `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object | Open a conversation with this machine's Overseer. |
+| `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer | Report what the Overseer's agent said and spent. |
+| `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
+| `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
+| `overseer.say` | `text`: string, `conversation?`: string | Say something to the Overseer. A turn starts at once, or after the one running now. |
+| `overseer.status` |  | Whether this core's Overseer is on and willing to lead. |
+| `overseer.stuck` |  | Claimed work whose holder stalled, ended or is blocked. |
+| `overseer.willing` | `willing`: boolean | Say whether this core's Overseer is on and may lead. A core that is not willing is never named. |
+| `plan.apply` | `project`: string, `proposal`: any | Create a plan's milestone and tasks. |
+| `pr.comment` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Comment on a pull request. |
+| `pr.diff` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Read a pull request's diff. |
+| `pr.list` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | List the repository's open pull requests. |
+| `pr.review` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Review a pull request: approve, request changes, or comment. |
+| `project.add` | `path`: string, `name?`: string | Register a folder as a project. |
+| `project.home` | `project`: string, `here?`: boolean | Show which machine a project's home is on, or move it here with --here. |
+| `project.import` | `project`: string, `from?`: string | Copy a project's board from today's Dispatch. |
+| `project.link` | `machine`: string, `project`: string, `path`: string, `name?`: string, `team?`: string | Add a project whose home is on another of your machines. |
+| `project.list` |  | List registered projects. |
+| `project.remove` | `project`: string | Unregister a project. Its folder is left untouched. |
+| `project.share` | `project`: string, `team`: string | Share a project into a team: its board moves, sealed, to the team's home. |
+| `run.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the run's agent wants to make. |
+| `run.finish` | `ok`: boolean, `result?`: string, `error?`: string | Say the run's current agent phase is over. |
+| `run.get` | `run`: string | Show one run. |
+| `run.hello` |  | What a run's host starts: its phase, agent, prompt and caps. |
+| `run.list` | `all?`: boolean | List runs: live ones unless --all. |
+| `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
+| `run.merge` | `run`: string | Merge a reviewed, verified run: it joins the merge queue and lands. |
+| `run.record` | `kind`: string, `entry`: any | Record verification evidence on the run's task. |
+| `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer | Report a run's log entries and what its agent has used. |
+| `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object | Dispatch a task: start its agent in a worktree, in a held terminal. |
+| `run.stop` | `run`: string | Stop a run: end its agent and free its task. Its worktree stays. |
+| `sealed.create` | `team`: string | Make a sealed project for a hosted team. |
+| `sealed.hello` | `project`: string, `after`: integer | A sealed project's entries after `after`, and its snapshot when behind it. |
+| `sealed.putSnapshot` | `project`: string, `n`: integer, `sealed`: any | Keep a sealed snapshot of a project at entry `n`. |
+| `sealed.submit` | `project`: string, `sealed`: any | Line up one sealed change. |
+| `session.auth` | `token`: string | Act as a session from now on, on this connection. |
+| `session.get` | `session`: string | Show one session. |
+| `session.join` | `client`: string, `key?`: string, `cwd?`: string | Join as an agent session; answers with its token. |
+| `session.label` | `session?`: string, `label`: string | Say what a session is working on. |
+| `session.leave` |  | End the calling session: the agent is done. |
+| `session.list` | `ended?`: boolean | List the sessions on this machine and where each one is. |
+| `session.whoami` |  | Show the calling session. |
+| `sync.release` | `project`: string, `from?`: string, `cid?`: string | Stop this core syncing the project. |
+| `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |
+| `sync.take` | `project`: string, `from?`: string, `cid?`: string | Make this core the one that syncs the project. |
+| `task.append` | `project`: string, `id`: string, `kind`: string, `entry`: any, `cid?`: string | Append a record to a task: a comment, finding, ledger entry or evidence. |
+| `task.claim` | `project`: string, `id`: string, `holder`: string, `writes?`: array, `cid?`: string | Claim a task for a holder, declaring the paths it will change. |
+| `task.comment` | `project`: string, `id`: string, `text`: string, `cid?`: string | Comment on a task. |
+| `task.create` | `project`: string, `title`: string, `body?`: string, `status?`: string, `kind?`: string, `priority?`: string, `parent?`: string, `labels?`: array, `blockedBy?`: array, `writes?`: array, `assignee?`: string, `fields?`: object, `id?`: string, `cid?`: string | Create a task. |
+| `task.get` | `project`: string, `id`: string | Show a task, with its records. |
+| `task.list` | `project`: string, `status?`: string, `kind?`: string, `parent?`: string, `label?`: string, `assignee?`: string, `milestone?`: string, `all?`: boolean | List tasks, open ones unless --all. |
+| `task.next` | `project`: string, `limit?`: integer | What to work on next: ready, unblocked, unclaimed work, best first. |
+| `task.release` | `project`: string, `id`: string, `holder`: string, `cid?`: string | Release a claim. Only its holder can. |
+| `task.remove` | `project`: string, `id`: string, `cid?`: string | Remove a task. Its id is never reused. |
+| `task.set` | `project`: string, `id`: string, `status?`: string, `title?`: string, `priority?`: string, `assignee?`: string, `fields?`: object, `base?`: object, `cid?`: string | Change a task's fields. |
+| `team.append` | `team`: string, `entry`: any | Add a signed entry to a hosted team's device list. |
+| `team.depart` | `team`: string, `device`: string, `choice`: string | Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. |
+| `team.departures` | `team?`: string | Devices a server says have left a team, and what was decided. |
+| `team.devices` | `team`: string | The team's devices, checked against the signed list. |
+| `team.envelopes` | `team`: string, `device`: string | The sealed team keys for one device. |
+| `team.found` | `machine`: string, `name?`: string | Found a team hosted on one of your machines, which never gets its key. |
+| `team.host` | `founding`: any | For a team's founder: host its device list here. |
+| `team.invite` | `team`: string, `hours?`: integer | Make a one-time link that lets a new device join. |
+| `team.join` | `link`: string, `machine?`: string, `name?`: string | Join a team with an invite link. |
+| `team.putEnvelopes` | `team`: string, `envelopes`: array | Store team keys sealed to devices. |
+| `team.putInvite` | `team`: string, `id`: string, `sealed`: any, `expiresMs`: integer | Store a sealed invite until it is taken or expires. |
+| `team.recover` | `team`: string, `machine`: string, `phrase`: string, `name?`: string | Add this device to a team with its recovery phrase. |
+| `team.remove` | `team`: string, `device`: string | Remove a device. A new key is made for the rest; the removed device keeps what it had. |
+| `team.roster` | `team`: string | A hosted team's signed device list. |
+| `team.takeInvite` | `id`: string | Hand out a sealed invite, once. |
+| `terminal.attach` | `terminal`: string, `cols?`: integer, `rows?`: integer, `observe?`: boolean, `window?`: integer, `backlog?`: integer | Attach to a running terminal: see its screen, then everything it prints. |
+| `terminal.credit` | `attach`: string, `bytes`: integer | Give an attachment with a `window` more credit. |
+| `terminal.detach` | `attach`: string | Detach from a terminal. Its program keeps running. |
+| `terminal.focus` | `attach`: string, `focused`: boolean | Tell a terminal you attached to that your window gained or lost focus. |
+| `terminal.get` | `terminal`: string | Show one terminal. |
+| `terminal.input` | `attach`: string, `text?`: string, `data?`: string | Type into a terminal you attached to. |
+| `terminal.keep` | `terminal`: string, `off?`: boolean | Recover a terminal if its program is lost. |
+| `terminal.kill` | `terminal`: string | End a terminal's program. |
+| `terminal.list` |  | List terminals: running ones and finished ones not yet removed. |
+| `terminal.read` | `terminal`: string, `history?`: integer | Read a terminal's screen as text, without attaching. |
+| `terminal.remove` | `terminal`: string | Forget a finished terminal and delete its saved output. |
+| `terminal.resize` | `attach`: string, `cols`: integer, `rows`: integer | Tell a terminal you attached to your new size. |
+| `terminal.run` | `command?`: string, `argv?`: array, `cwd?`: string, `name?`: string, `keep?`: boolean, `wait?`: boolean, `outlive?`: boolean, `timeoutMs?`: integer | Start a program in a new terminal that outlives the core. |
+| `terminal.send` | `terminal`: string, `text`: string, `enter?`: boolean | Type text into a running terminal. |

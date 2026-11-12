@@ -1,0 +1,16 @@
+{
+  "layout": "default",
+  "zoom": 1,
+  "font": {
+    "ui": ".SystemUIFont",
+    "mono": "Menlo",
+    "size": 13
+  },
+  "sounds": {
+    "on": true,
+    "blocked": "Glass"
+  },
+  "core": {
+    "bin": null
+  }
+}

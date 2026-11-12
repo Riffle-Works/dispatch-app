@@ -1,0 +1,12 @@
+{
+  "cmd-1": { "command": "panel.show", "args": { "mod": "board" } },
+  "cmd-2": { "command": "panel.show", "args": { "mod": "terminal" } },
+  "cmd-[": "panel.back",
+  "cmd-=": "zoom.in",
+  "cmd--": "zoom.out",
+  "cmd-0": "zoom.reset",
+  "cmd-r": "core.retry",
+  "cmd-q": "app.quit",
+  "g t": { "command": "panel.show", "args": { "mod": "board" } },
+  "g x": { "command": "panel.show", "args": { "mod": "terminal" } }
+}

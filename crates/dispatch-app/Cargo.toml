@@ -1,0 +1,37 @@
+[package]
+name = "dispatch-app"
+description = "Dispatch's window: a client of the core whose every panel is a mod."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "dispatch-app"
+path = "src/main.rs"
+
+[dependencies]
+app-core.workspace = true
+model.workspace = true
+core-client.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+gpui-shell.workspace = true
+alacritty_terminal.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Finding the app's own window for `dispatch-app shot`, through safe wrappers.
+core-graphics = "0.24"
+core-foundation = "0.10"
+
+[dev-dependencies]
+test-core.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
