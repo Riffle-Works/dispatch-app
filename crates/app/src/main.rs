@@ -8,6 +8,7 @@ mod feed;
 mod frames;
 mod list_view;
 mod model;
+mod mods;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -15,7 +16,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
-use gpui::{App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size};
+use gpui::{AnyView, App, AppContext, Bounds, Context, IntoElement, ParentElement, Render, Styled, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size};
 
 use feed::{Connect, Source};
 use frames::Frames;
@@ -23,7 +24,7 @@ use list_view::ListView;
 use model::Model;
 
 struct Root {
-    list: Entity<ListView>,
+    panel: AnyView,
     frames: Rc<RefCell<Frames>>,
 }
 
@@ -35,7 +36,7 @@ impl Render for Root {
             .size_full()
             .bg(rgb(0x1b1d22))
             .text_color(rgb(0xd6d9df))
-            .child(self.list.clone())
+            .child(self.panel.clone())
             .child(canvas(|_, _, _| {}, move |_, _, _, _| frames.borrow_mut().end()).absolute().size_0())
     }
 }
@@ -56,12 +57,39 @@ fn main() {
         }
 
         let bounds = Bounds::centered(None, size(px(820.), px(560.)), cx);
-        let list = cx.new(|_| ListView { model: model.clone() });
+        let host = match mods::Host::new(cx) {
+            Ok(h) => {
+                if let Err(e) = mods::write_app_folder(&mods::app_home(), &h.runtime) {
+                    eprintln!("app folder: {e}");
+                }
+                Some(Rc::new(RefCell::new(h)))
+            }
+            Err(e) => {
+                eprintln!("mod runtime failed, mods are off: {e:#}");
+                None
+            }
+        };
+        let native = std::env::var_os("SPIKE_NATIVE").is_some();
         let f = frames.clone();
+        let (h, m) = (host.clone(), model.clone());
         let window = cx
             .open_window(
                 WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
-                |_, cx| cx.new(|_| Root { list, frames: f }),
+                move |window, cx| {
+                    let t = Instant::now();
+                    let panel: AnyView = match (&h, native) {
+                        (Some(h), false) => match h.borrow_mut().mount("sessions", window, cx) {
+                            Ok(root) => root.into(),
+                            Err(e) => {
+                                eprintln!("mod sessions failed to load: {e:#}");
+                                cx.new(|_| ListView { model: m.clone() }).into()
+                            }
+                        },
+                        _ => cx.new(|_| ListView { model: m.clone() }).into(),
+                    };
+                    println!("panel-mount-ms {} native={native}", t.elapsed().as_millis());
+                    cx.new(|_| Root { panel, frames: f })
+                },
             )
             .expect("open window");
         cx.activate(true);
@@ -81,9 +109,16 @@ fn main() {
                         changed |= model.apply(msg);
                         n += 1;
                     }
+                    if changed {
+                        mods::publish(model);
+                    }
                 });
                 fr.borrow_mut().events += n;
                 if changed {
+                    if let Some(h) = &host {
+                        let h = h.clone();
+                        cx.update(|cx| h.borrow().refresh_all(cx));
+                    }
                     let _ = window.update(cx, |_, _, cx| cx.notify());
                 }
             }
