@@ -8,7 +8,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { projects, runs, overseer, core, theme, settings, px, run, Mark } from "dispatch";
 
-const LIVE = ["starting", "working", "reviewing", "fixing", "verifying", "queued", "merging"];
+const LIVE = ["starting", "working", "checking", "reviewing", "fixing"];
 
 export default class TopBar extends View {
   render(cx) {

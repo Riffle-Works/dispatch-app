@@ -1,14 +1,15 @@
-// Going out: the work on its way out. "Landing" lists the runs that are
-// ready to merge (and those already queued or merging), with "Merge all
-// ready"; "Working" lists the agents still at it. Click a run to open it.
+// Going out: the work on its way out. "Landing" lists runs with an open pull
+// request, runs whose checks passed with no pull request yet, and runs whose
+// checks failed, with "Merge all open"; "Working" lists the agents still at
+// it. Click a run to open it.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { runs, task, core, theme, px, run, Mark } from "dispatch";
 import { chip, head } from "./ui.js";
 
-const LANDING = ["ready", "queued", "merging"];
-const WORKING = ["starting", "working", "reviewing", "fixing", "verifying"];
+const LANDING = ["pr-open", "ready", "checks-failed"];
+const WORKING = ["starting", "working", "checking", "reviewing", "fixing", "waiting"];
 
 export default class GoingOut extends View {
   render(cx) {
@@ -20,7 +21,7 @@ export default class GoingOut extends View {
     const all = runs({}).sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
     const landing = all.filter((r) => LANDING.includes(r.state));
     const working = all.filter((r) => WORKING.includes(r.state));
-    const ready = landing.filter((r) => r.state === "ready");
+    const open = landing.filter((r) => r.state === "pr-open");
 
     root.child(head("Going out", landing.length + working.length));
 
@@ -46,16 +47,16 @@ export default class GoingOut extends View {
             .items_center()
             .rounded(px(t.radius.control))
             .cursor_pointer()
-            .text_color(ready.length ? tok.textSoft : tok.muted)
+            .text_color(open.length ? tok.textSoft : tok.muted)
             .hover((el) => el.bg(tok.raised).text_color(tok.text))
             .on_click(() => {
-              for (const r of ready) run("run.merge", { run: r.id });
+              for (const r of open) run("run.merge", { run: r.id });
             })
-            .child(`Merge all ready (${ready.length})`)
+            .child(`Merge all open (${open.length})`)
             .child(Mark.new("merge-all")),
         ),
     );
-    if (!landing.length) root.child(note("Nothing is ready to land. Runs that pass review wait here for you to merge them.", t));
+    if (!landing.length) root.child(note("Nothing is ready to land. Runs that pass their checks open a pull request and wait here.", t));
     for (const r of landing) root.child(this.row(r, t, true));
 
     // --- Working.
@@ -66,8 +67,8 @@ export default class GoingOut extends View {
     return root;
   }
 
-  // One run: its state as a dot, its task's title, its id, and for a ready
-  // one a Merge button.
+  // One run: its state as a dot, its task's title, its id and pull request;
+  // an open pull request offers Merge, a run with none offers to open one.
   row(r, t, landing) {
     const tok = t.tokens;
     const size = t.text;
@@ -95,11 +96,14 @@ export default class GoingOut extends View {
               .text_size(px(size.small))
               .text_color(tok.muted)
               .child(div().text_color(tone.ink).child(r.state))
-              .child(div().font_family(t.fonts.mono).child(r.id)),
+              .child(div().font_family(t.fonts.mono).child(r.id))
+              .child(r.pr?.number ? div().child(`#${r.pr.number}`) : div()),
           ),
       );
-    if (landing && r.state === "ready") {
+    if (landing && r.state === "pr-open") {
       line.child(chip(`merge-${r.id}`, "Merge", () => run("run.merge", { run: r.id }), { small: true }));
+    } else if (landing && r.state === "ready") {
+      line.child(chip(`merge-${r.id}`, "Open pull request", () => run("run.merge", { run: r.id }), { small: true }));
     }
     return line;
   }

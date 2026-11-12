@@ -15,10 +15,10 @@ import { runs, task, overseer, runLog, core, args, theme, px, run, call, Mark } 
 import { button, note, needs, sentence, clock, viewControls } from "./ui.js";
 
 // States after which the run takes no more messages (the core refuses them).
-const ENDED = ["landed", "merged", "failed", "stopped", "needs-person", "needsPerson", "canceled", "dropped"];
+const ENDED = ["landed", "merged", "closed", "failed", "stopped", "canceled", "dropped"];
 
 // States in which the agent is still at it.
-const LIVE = ["starting", "working", "reviewing", "fixing", "verifying", "queued", "merging"];
+const LIVE = ["starting", "working", "checking", "reviewing", "fixing"];
 
 // What each phase of a run is called where it begins.
 const PHASES = { work: "Working on the task", review: "Review", fix: "Fixing what review found", answer: "Resumed with your answers" };
@@ -132,6 +132,7 @@ export default class RunView extends View {
     const facts = h_flex().gap(px(12)).items_center().text_size(px(size.small)).text_color(tok.muted).min_w(0);
     facts.child(div().flex_none().child(r.agent));
     if (r.model) facts.child(div().flex_none().font_family(mono).child(r.model));
+    if (r.pr?.number) facts.child(div().flex_none().child(`pull request #${r.pr.number}`));
     facts.child(div().flex_none().child(`${duration((live ? Date.now() : r.updatedAtMs) - r.createdAtMs)} ${live ? "running" : "in all"}`));
     if (r.tokens) facts.child(div().flex_none().font_family(mono).child(`${compact(r.tokens)} tokens`));
     facts.child(div().flex_none().font_family(mono).child(`$${(r.costUsd ?? 0).toFixed(2)}`));

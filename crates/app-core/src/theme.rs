@@ -60,15 +60,15 @@ pub const STATUS: &[(&str, &str)] = &[
     ("starting", "working"),
     ("reviewing", "working"),
     ("fixing", "working"),
-    ("verifying", "working"),
+    ("checking", "working"),
+    ("checks-failed", "signal"),
     ("ready", "done"),
-    ("queued", "working"),
-    ("merging", "working"),
+    ("pr-open", "done"),
     ("landed", "done"),
     ("merged", "done"),
     ("failed", "failure"),
     ("stopped", "idle"),
-    ("needs-person", "signal"),
+    ("closed", "idle"),
     // A run that asked its person something and waits for the answer.
     ("waiting", "signal"),
     // Tasks.
@@ -362,7 +362,7 @@ mod tests {
             .filter(|(_, t)| *t == "signal")
             .map(|(w, _)| *w)
             .collect();
-        assert_eq!(signal, ["blocked", "stalled", "needs-person", "waiting"]);
+        assert_eq!(signal, ["blocked", "stalled", "checks-failed", "waiting"]);
     }
 
     #[test]

@@ -97,11 +97,11 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `message.send` | `to`: array, `body`: string, `kind?`: any, `replyTo?`: string, `data?`: any, `urgent?`: boolean, `blocking?`: boolean, `choices?`: array, `choice?`: string | Send a message to sessions, people or channels. |
 | `message.thread` | `message`: string | Read a whole thread, oldest first. Only its participants may. |
 | `message.unread` | `session?`: string | Count unread mail, and say who it is from. |
-| `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: merge its branch onto the default branch. |
+| `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: open its one pull request from its branch into the default branch. |
 | `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands. |
 | `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
-| `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure. |
+| `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
 | `overseer.attention` |  | What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. |
 | `overseer.cap` | `usd?`: number | Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. |
 | `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
@@ -130,10 +130,22 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
 | `overseer.say` | `text`: string, `conversation?`: string | Say something to the Overseer. A turn starts at once, or after the one running now. |
 | `overseer.sendAsPerson` | `project`: string, `to`: array, `body`: string, `why?`: string | Send mail or a channel message as its person. |
+| `overseer.sendBack` | `project`: string, `run`: string, `why`: string | Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request. |
 | `overseer.status` |  | Whether this core's Overseer is on and willing to lead. |
 | `overseer.stuck` |  | Claimed work whose holder stalled, ended or is blocked. |
 | `overseer.willing` | `willing`: boolean | Say whether this core's Overseer is on and may lead. A core that is not willing is never named. |
 | `plan.apply` | `project`: string, `proposal`: any | Create a plan's milestone and tasks. |
+| `planning.allocate` | `project`: string, `today?`: string | Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why. |
+| `planning.allocation` | `project`: string, `today?`: string | Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity. |
+| `planning.audit` | `project`: string, `today?`: string, `kind?`: string | The planning audit: every way the plan is weaker than it looks. Slipping dates, cycles, people past their capacity, chains of blocked work, dates past their milestone's, projects with no lead or an invalid next milestone, missing estimates and work in no milestone. |
+| `planning.digest` | `project`: string, `today?`: string, `sinceMs?`: integer, `person?`: string | The daily digest: what changed since a day ago (created, completed, canceled, started, edited) and what is at risk now (milestones overdue, at risk, or due soon while failing the rubric, and projects whose allocation is blocked), with who should hear about each. |
+| `planning.graph` | `project`: string, `root?`: string | The dependency graph: every task and container as a node, `parent` and `blockedBy` as edges, cycles among open work, and the layers open work can go in. |
+| `planning.progress` | `project`: string, `id?`: string, `today?`: string | Progress, dates and standing of each initiative, project and milestone: tasks and points done and open, days left, on track or at risk and why, and each project's next milestone. |
+| `planning.rubric` | `project`: string, `id?`: string, `today?`: string | Each milestone against the rubric: a target date, a "Done means" line in its body, a project lead and tasks. Allocation never skips past a milestone that fails it. |
+| `planning.runs` | `project`: string, `limit?`: integer | The allocation runs applied on this machine, newest first: by hand or daily, each task given and each project's verdict. |
+| `planning.settings` | `project`: string | The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds. |
+| `planning.timeline` | `project`: string, `today?`: string | The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs. |
+| `planning.week` | `project`: string, `person?`: string, `today?`: string | One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity. |
 | `pr.comment` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Comment on a pull request. |
 | `pr.diff` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Read a pull request's diff. |
 | `pr.list` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | List the repository's open pull requests. |
@@ -153,10 +165,12 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.hello` |  | What a run's host starts: its phase, agent, prompt and caps. |
 | `run.list` | `all?`: boolean | List runs: live ones unless --all. |
 | `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
-| `run.merge` | `run`: string | Merge a reviewed, verified run: it joins the merge queue and lands. |
+| `run.merge` | `run`: string | Merge a run. |
 | `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
 | `run.record` | `kind`: string, `entry`: any | Record verification evidence on the run's task. |
 | `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer | Report a run's log entries and what its agent has used. |
+| `run.review` | `run`: string | Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. |
+| `run.sendBack` | `run`: string, `why`: string | Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. |
 | `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object | Dispatch a task: start its agent in a worktree, in a held terminal. |
 | `run.stop` | `run`: string | Stop a run: end its agent and free its task. Its worktree stays. |
 | `sealed.create` | `team`: string | Make a sealed project for a hosted team. |
