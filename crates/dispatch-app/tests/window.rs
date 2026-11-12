@@ -886,3 +886,88 @@ fn the_board_lists_filters_and_follows_the_core() {
         d.contains("column-draft")
     });
 }
+
+/// Step 13: the task page shows a task's fields, its comments and findings,
+/// the mail about it and its runs; status and comments change from it.
+#[test]
+#[ignore = "opens a window"]
+fn the_task_page_shows_fields_records_thread_and_runs() {
+    let Some(core) = TestCore::start("task_page") else {
+        return;
+    };
+    let (project, ids) = board_fixture(&core);
+    let c = core.client();
+    c.call(
+        "task.comment",
+        &json!({"project": project, "id": ids[0], "text": "Reproduced with a test card."}),
+    )
+    .unwrap();
+    c.call("task.append", &json!({"project": project, "id": ids[0], "kind": "finding", "entry": "The token expires before the charge."})).unwrap();
+    // Mail from an agent session to the person, mentioning the task.
+    let user = std::env::var("USER").unwrap_or_default();
+    let joined = c
+        .call("session.join", &json!({"client": "test-agent"}))
+        .unwrap();
+    let agent = core_client::Client::connect_socket(&core.paths().socket).unwrap();
+    agent
+        .call("session.auth", &json!({"token": joined["token"]}))
+        .unwrap();
+    agent
+        .call("message.send", &json!({"to": [format!("human:{user}")], "body": format!("About {}: can you look?", ids[0])}))
+        .unwrap();
+    let inbox = c.call("message.inbox", &json!({})).unwrap();
+    assert_eq!(
+        inbox["items"].as_array().map(Vec::len),
+        Some(1),
+        "the mail arrived: {inbox}"
+    );
+    let app = App::open(Some(&core));
+    app.wait_for("the tasks", 30, |s| s["counts"]["tasks"] == 3);
+    app.json(&[
+        "run",
+        "task.open",
+        &json!({"project": project, "id": ids[0]}).to_string(),
+    ]);
+    let drawn = wait_tree(&app, "task", "the page", |d| {
+        d.contains("Checkout fails on a saved card") && !d.contains("Reading the mail")
+    });
+    for want in [
+        "Reproduced with a test card.",
+        "The token expires before the charge.",
+        "Finding",
+        "human:test",
+        "No agent has run on this task.",
+        "Status",
+        "urgent",
+    ] {
+        assert!(drawn.contains(want), "the page lacks `{want}`:\n{drawn}");
+    }
+    assert!(
+        drawn.contains("can you look?"),
+        "the mail about the task is on the page:\n{drawn}"
+    );
+    app.shot("step13-task-page.png");
+
+    // Changing the status from the page is a command like any other; the page follows.
+    app.json(&[
+        "run",
+        "task.set",
+        &json!({"project": project, "id": ids[0], "status": "review"}).to_string(),
+    ]);
+    app.json(&[
+        "run",
+        "task.comment",
+        &json!({"project": project, "id": ids[0], "text": "Second look done."}).to_string(),
+    ]);
+    wait_tree(&app, "task", "the new comment", |d| {
+        d.contains("Second look done.")
+    });
+    let t = c
+        .call("task.get", &json!({"project": project, "id": ids[0]}))
+        .unwrap();
+    assert_eq!(t["fields"]["status"], "review");
+    app.json(&["run", "panel.back"]);
+    app.wait_for("back to the board", 10, |s| {
+        s["layout"]["tree"]["column"][0]["row"][1]["shows"] == "board"
+    });
+}
