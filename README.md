@@ -32,6 +32,47 @@ tools/seed.py            # something to look at
 tools/dev.sh status      # any dispatch-app command, against that window
 ```
 
+## Install
+
+On a Mac (Apple silicon or Intel, macOS 11 or later):
+
+```sh
+curl -fsSL https://dispatch.foo/install.sh | sh
+```
+
+`scripts/install.sh` takes the newest `app-v*` release from
+[wsoule/dispatch](https://github.com/wsoule/dispatch/releases), checks that
+`Dispatch.app` is signed by team `6G9AQYBJ47`, and installs it into
+`/Applications`, or into `~/Applications` when `/Applications/Dispatch.app` is
+a different app (the older Dispatch, `dev.dispatch.app`) or not writable. It
+links `dispatch-core` and `dispatch-app` into `~/.local/bin`, leaving any
+real file already there alone. Or download the DMG from the release and drag
+Dispatch to Applications.
+
+The app (`foo.dispatch.Dispatch`) carries its core in
+`Dispatch.app/Contents/MacOS/dispatch-core` and finds it there wherever the
+bundle is, also when started through a link.
+
+## Release
+
+```sh
+just package             # dist/Dispatch_<version>_universal.dmg, signed
+```
+
+`scripts/package-macos.sh` builds `dispatch-app` and `dispatch-core` (from
+`../dispatch-core`, or `DISPATCH_CORE_REPO`) for both architectures, joins them
+with `lipo`, signs the app with the hardened runtime and makes a signed DMG.
+It signs with `APPLE_SIGNING_IDENTITY` (default the Developer ID in the login
+keychain) and notarizes and staples the DMG when `NOTARY_PROFILE` (a
+`xcrun notarytool store-credentials` profile) or `APPLE_ID`,
+`APPLE_PASSWORD` and `APPLE_TEAM_ID` are set.
+
+To ship: bump `version` in `Cargo.toml`, then push a tag `v<version>`.
+`.github/workflows/release.yml` packages, signs and notarizes on macOS and
+publishes the DMG and `install.sh` as release `app-v<version>` on
+wsoule/dispatch, never marked latest (the older app's updater reads latest).
+The secrets it needs are listed at the top of the workflow.
+
 ## Check it
 
 ```sh
