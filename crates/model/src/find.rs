@@ -20,12 +20,12 @@ pub const INSTALL_HINT: &str =
     "cargo install --locked --git https://github.com/wsoule/dispatch-core dispatch-core";
 
 /// Where a core program may be, in the order to try them: the person's
-/// setting, `DISPATCH_CORE_BIN`, beside the app, each `PATH` entry, then
-/// `~/.cargo/bin`. Duplicates are dropped.
+/// setting, `DISPATCH_CORE_BIN`, beside the app (each of `app_dirs`), each
+/// `PATH` entry, then `~/.cargo/bin`. Duplicates are dropped.
 pub fn candidates(
     setting: Option<&Path>,
     env_bin: Option<&OsStr>,
-    app_dir: Option<&Path>,
+    app_dirs: &[PathBuf],
     path_var: Option<&OsStr>,
     home: Option<&Path>,
 ) -> Vec<PathBuf> {
@@ -41,7 +41,7 @@ pub fn candidates(
     if let Some(e) = env_bin.filter(|e| !e.is_empty()) {
         push(PathBuf::from(e));
     }
-    if let Some(d) = app_dir {
+    for d in app_dirs {
         push(d.join(CORE_PROGRAM));
     }
     for dir in path_var.map(std::env::split_paths).into_iter().flatten() {
@@ -55,13 +55,32 @@ pub fn candidates(
     out
 }
 
+/// The folders the app's program is in: the one it was started from, then
+/// the one it really lives in when that path went through a symlink (say
+/// `~/.local/bin/dispatch-app` into `~/Applications/Dispatch.app`). The
+/// installed app keeps its core beside it in `Contents/MacOS`.
+pub fn app_dirs(exe: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = exe.parent().map(Path::to_path_buf).into_iter().collect();
+    if let Some(real) = std::fs::canonicalize(exe)
+        .ok()
+        .as_deref()
+        .and_then(Path::parent)
+        && !out.iter().any(|d| d == real)
+    {
+        out.push(real.to_path_buf());
+    }
+    out
+}
+
 /// `candidates` read from this process's environment.
 pub fn candidates_from_env(setting: Option<&Path>) -> Vec<PathBuf> {
-    let exe = std::env::current_exe().ok();
+    let dirs = std::env::current_exe()
+        .map(|e| app_dirs(&e))
+        .unwrap_or_default();
     candidates(
         setting,
         std::env::var_os("DISPATCH_CORE_BIN").as_deref(),
-        exe.as_deref().and_then(Path::parent),
+        &dirs,
         std::env::var_os("PATH").as_deref(),
         std::env::home_dir().as_deref(),
     )
@@ -112,7 +131,7 @@ mod tests {
         let got = candidates(
             Some(Path::new("/opt/mine")),
             Some(OsStr::new("/env/dispatch-core")),
-            Some(Path::new("/Applications/Dispatch.app/Contents/MacOS")),
+            &[PathBuf::from("/Applications/Dispatch.app/Contents/MacOS")],
             Some(OsStr::new("/usr/local/bin::/usr/bin")),
             Some(Path::new("/Users/me")),
         );
@@ -135,12 +154,39 @@ mod tests {
         let got = candidates(
             None,
             Some(OsStr::new("")),
-            None,
+            &[],
             Some(OsStr::new("/a:/a")),
             None,
         );
         assert_eq!(got, [PathBuf::from("/a/dispatch-core")]);
         assert_eq!(installed(&[PathBuf::from("/no/such/dispatch-core")]), None);
+    }
+
+    #[test]
+    fn the_core_beside_the_app_is_found_wherever_the_bundle_is() {
+        let home = tempfile::tempdir().unwrap();
+        let macos = home.path().join("Applications/Dispatch.app/Contents/MacOS");
+        std::fs::create_dir_all(&macos).unwrap();
+        let app = macos.join("dispatch-app");
+        let core = macos.join(CORE_PROGRAM);
+        for p in [&app, &core] {
+            std::fs::write(p, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // Started through a symlink, as `~/.local/bin/dispatch-app`.
+        let bin = home.path().join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let link = bin.join("dispatch-app");
+        std::os::unix::fs::symlink(&app, &link).unwrap();
+
+        let dirs = app_dirs(&link);
+        assert_eq!(dirs[0], bin);
+        assert_eq!(dirs[1], std::fs::canonicalize(&macos).unwrap());
+        let got = candidates(None, None, &dirs, None, None);
+        assert_eq!(installed(&got), Some(dirs[1].join(CORE_PROGRAM)));
+
+        // Started from the bundle itself: one folder, the bundle's.
+        assert_eq!(app_dirs(&std::fs::canonicalize(&app).unwrap()).len(), 1);
     }
 
     #[test]
