@@ -157,11 +157,13 @@ fn the_model_follows_the_conversation_and_what_waits_on_the_person() {
         texts(m).iter().any(|t| t == "assistant: Noted.")
     });
     assert_eq!(texts(&mirror)[0], "user: hello there");
+    // The core marks the person's line delivered in an event of its own,
+    // which may land after the reply.
     let fresh = client.call("overseer.conversation", &json!({})).unwrap();
-    assert_eq!(
-        mirror.overseer.lines,
-        fresh["lines"].as_array().unwrap().clone()
-    );
+    let lines = fresh["lines"].as_array().unwrap().clone();
+    until(&mut mirror, &rx, "the core's lines", |m| {
+        m.overseer.lines == lines
+    });
 
     // A run that asks a tool approval: flagged, and it waits on the person.
     start_a_run_that_asks(&core, &client, &fake);
