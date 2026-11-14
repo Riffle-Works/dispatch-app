@@ -1,7 +1,7 @@
 // Settings: how the window looks (theme, zoom, motion), what the Overseer
 // runs on (the agent and the model a new conversation opens with, and
 // whether it is on), the projects, the layouts and keys, and how to change
-// this app itself. Theme, zoom and motion are `settings.set`; the agent and
+// this app itself (first: the app is files an agent can change). Theme, zoom and motion are `settings.set`; the agent and
 // model are kept here, in localStorage, where the Overseer reads them.
 
 import { View, div } from "gpui-kit";
@@ -65,6 +65,17 @@ export default class Settings extends View {
         .child(h_flex().flex_none().gap(px(6)).children(controls));
     const choice = (id, label, on, onClick) => chip(id, label, onClick, { small: true, primary: on });
 
+    // --- Customize this app.
+    const home = String(a.home).replace(/^\/(Users|home)\/[^/]+/, "~");
+    page.child(
+      section("Customize this app", [
+        row(
+          "It is files",
+          `Every panel is a small JavaScript file in ${home}/mods, every theme a JSON file in ${home}/themes, and AGENTS.md there explains it all. Ask Claude or Codex to change anything; the window reloads as they save.`,
+          [chip("customize-again", "Show the welcome", () => run("panel.show", { mod: "overseer", args: { welcome: true } }), { small: true })],
+        ),
+      ]),
+    );
     // --- Appearance.
     const dark = t.appearance !== "light";
     page.child(
@@ -136,17 +147,6 @@ export default class Settings extends View {
       ]),
     );
 
-    // --- Customize this app.
-    const home = String(a.home).replace(/^\/(Users|home)\/[^/]+/, "~");
-    page.child(
-      section("Customize this app", [
-        row(
-          "It is files",
-          `Every panel is a small JavaScript file in ${home}/mods, every theme a JSON file in ${home}/themes, and AGENTS.md there explains it all. Ask Claude or Codex to change anything; the window reloads as they save.`,
-          [chip("customize-again", "Show the welcome", () => run("panel.show", { mod: "overseer", args: { welcome: true } }), { small: true })],
-        ),
-      ]),
-    );
     return root.child(page);
   }
 }

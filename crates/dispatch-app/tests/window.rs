@@ -1637,12 +1637,19 @@ fn the_default_screen_is_the_sidebar_and_the_overseer() {
         assert!(side.contains(words), "{words}:\n{side}");
     }
     wait_tree(&app, "topbar", "the crumbs", |t| {
-        t.contains("storefront") && t.contains("Overseer") && t.contains("Search or jump to")
+        t.contains("storefront") && t.contains("Overseer") && t.contains("Str(\"search\")")
     });
     let middle = wait_tree(&app, "overseer", "the empty conversation", |t| {
         t.contains("What should we work on?")
     });
-    for words in ["Plans", "Opus 5.5", "Default"] {
+    // The open conversation was opened without a model: it says so.
+    for words in [
+        "Plans",
+        "pick-model",
+        "Agent's default",
+        "pick-mode",
+        "Default",
+    ] {
         assert!(middle.contains(words), "{words}:\n{middle}");
     }
     let landing = wait_tree(&app, "goingout", "Landing", |t| {
@@ -1827,4 +1834,103 @@ fn the_first_start_welcomes_and_an_example_reaches_the_coding_agent() {
     wait_tree(&app, "overseer", "the welcome again", |t| {
         t.contains("Welcome to Dispatch")
     });
+}
+
+/// Two runs on a `storefront` project whose agents ask their person a
+/// question with choices, as the 0.56 screenshots show.
+fn questions_fixture(core: &TestCore, fake: &std::path::Path) {
+    let repo = git_repo(core);
+    let c = core.client();
+    c.call("project.add", &json!({"path": repo, "name": "storefront"}))
+        .unwrap();
+    let me = c
+        .call("planning.week", &json!({"project": "storefront"}))
+        .unwrap()["person"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let asks = [
+        (
+            "Add address autocomplete",
+            "Which geocoding provider should this use — no default is specified in the task?",
+            ["Google Places", "Mapbox"],
+        ),
+        (
+            "Validate discount codes server-side",
+            "Should the API key live in an env var already used elsewhere, or a new one?",
+            ["Reuse an existing key", "Add a new one"],
+        ),
+    ];
+    for (i, (title, question, choices)) in asks.iter().enumerate() {
+        let task = c
+            .call(
+                "task.create",
+                &json!({"project": "storefront", "title": title, "status": "ready"}),
+            )
+            .unwrap()["task"]["id"]
+            .clone();
+        let script = core.folder("scripts").join(format!("ask{i}.json"));
+        std::fs::write(
+            &script,
+            json!({"work": [{"say": "I need to know something first."},
+                {"mcp": "msg_send", "arguments": {"to": [me], "body": question, "kind": "question",
+                 "blocking": true, "choices": choices}}]})
+            .to_string(),
+        )
+        .unwrap();
+        c.call(
+            "run.start",
+            &json!({"project": "storefront", "task": task, "agent": "claude", "program": fake,
+                    "mode": "bypassPermissions", "env": {"DISPATCH_FAKE_SCRIPT": script}}),
+        )
+        .unwrap();
+    }
+}
+
+/// The default screen at the old window's size, in both themes, on a fresh
+/// app folder (the welcome showing) and once it is dismissed, for
+/// `docs/shots/default/`.
+#[test]
+#[ignore = "opens a window"]
+fn the_default_screen_shots() {
+    let Some(core) = TestCore::start("default_shots") else {
+        return;
+    };
+    let Some(fake) = fake_agent(&core, "default_shots") else {
+        return;
+    };
+    questions_fixture(&core, &fake);
+    let extra = [
+        ("DISPATCH_APP_SIZE", "1440x900"),
+        ("DISPATCH_APP_PERSON", "Dispatch Demo"),
+    ];
+    let app = App::open_with(&App::folder(), Some(&core), &extra);
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    wait_tree(&app, "comingin", "both questions and their choices", |t| {
+        t.contains("Needs you · 2") && t.contains("Mapbox") && t.contains("Add a new one")
+    });
+    let dir = support::shots_dir().join("default");
+    std::fs::create_dir_all(&dir).unwrap();
+    for welcome in [true, false] {
+        if !welcome {
+            app.json(&["click", "welcome-dismiss"]);
+            wait_tree(&app, "overseer", "the welcome to go", |t| {
+                !t.contains("Welcome to Dispatch")
+            });
+        }
+        for theme in ["dark", "light"] {
+            app.json(&[
+                "run",
+                "settings.set",
+                &json!({"path": "theme", "value": theme}).to_string(),
+            ]);
+            app.wait_for("the theme", 20, |s| s["layout"]["theme"] == theme);
+            let name = format!(
+                "{}-{theme}.png",
+                if welcome { "first-run" } else { "overseer" }
+            );
+            let shot = app.shot(&name);
+            std::fs::copy(&shot, dir.join(&name)).unwrap();
+        }
+    }
 }

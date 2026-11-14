@@ -676,7 +676,7 @@ impl Frame {
         let params = json!({
             "argv": [program, prompt],
             "cwd": self.home.root.display().to_string(),
-            "name": format!("{agent}: change the app"),
+            "name": format!("{agent}-changes-the-app"),
         });
         cx.spawn(async move |this, cx| {
             let result = cx
