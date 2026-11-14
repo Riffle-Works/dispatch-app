@@ -1937,6 +1937,9 @@ fn the_default_screen_shots() {
             let shot = app.shot(&name);
             std::fs::copy(&shot, dir.join(&name)).unwrap();
         }
+    }
+}
+
 /// The Graph fixture: an initiative over two projects, a project in none,
 /// four milestones, and tasks whose waits cross milestones (Beta checkout's
 /// t1 and t3 hold up Saved cards twice; Saved cards' t5 holds up Exact SKU
