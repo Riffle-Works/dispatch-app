@@ -17,8 +17,12 @@
 //! (several mods in one place, one shown at a time; `panel.show` picks which).
 //! Any node may say `width` or `height` in points, fixed, or `grow`, its share
 //! of what is left (default 1). `"card": true` draws a node as a card, inset
-//! and rounded, its children without dividers. `theme` names a theme (or a base with token
-//! overrides) for this layout alone; without it the `theme` setting picks.
+//! and rounded, its children without dividers. `"plain": true` lays out a
+//! row or column without the dividers between its children. `"with": "<mod>"`
+//! draws a node only while that mod is shown (the Overseer's side columns
+//! give way when the middle shows another view). `theme` names a theme (or a
+//! base with token overrides) for this layout alone; without it the `theme`
+//! setting picks.
 
 use serde_json::{Map, Value};
 
@@ -38,6 +42,10 @@ pub struct Node {
     /// Drawn as a card: inset from the window's edges, rounded, on the
     /// theme's panel, its children side by side without dividers.
     pub card: bool,
+    /// Laid out without dividers between its children.
+    pub plain: bool,
+    /// Drawn only while this mod is shown.
+    pub with: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,6 +108,21 @@ impl Layout {
         out
     }
 
+    /// The `with` of the node that places `name` as a plain mod: the mod
+    /// that must be shown for it to be drawn.
+    pub fn with_of(&self, name: &str) -> Option<String> {
+        let mut found = None;
+        self.root.walk_with(None, &mut |n, with| {
+            if found.is_none()
+                && let Kind::Mod(m) = &n.kind
+                && m == name
+            {
+                found = with.map(str::to_owned);
+            }
+        });
+        found
+    }
+
     /// The stack that holds `name`, by the stack's first mod, if one does.
     pub fn stack_of(&self, name: &str) -> Option<Vec<String>> {
         let mut found = None;
@@ -124,6 +147,17 @@ impl Node {
             }
         }
     }
+
+    /// Walks the tree with the innermost `with` that holds each node.
+    fn walk_with<'a>(&'a self, with: Option<&'a str>, f: &mut dyn FnMut(&Node, Option<&str>)) {
+        let with = self.with.as_deref().or(with);
+        f(self, with);
+        if let Kind::Row(c) | Kind::Column(c) = &self.kind {
+            for n in c {
+                n.walk_with(with, f);
+            }
+        }
+    }
 }
 
 fn node(v: &Value, at: &str) -> Result<Node, String> {
@@ -145,7 +179,16 @@ fn node(v: &Value, at: &str) -> Result<Node, String> {
     if let Some(k) = o.keys().find(|k| {
         !matches!(
             k.as_str(),
-            "row" | "column" | "mod" | "stack" | "width" | "height" | "grow" | "card"
+            "row"
+                | "column"
+                | "mod"
+                | "stack"
+                | "width"
+                | "height"
+                | "grow"
+                | "card"
+                | "plain"
+                | "with"
         )
     }) {
         return Err(format!("{at}: a node has no `{k}`"));
@@ -191,7 +234,22 @@ fn node(v: &Value, at: &str) -> Result<Node, String> {
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err(format!("{at}.card: true or false")),
     };
-    Ok(Node { kind, size, card })
+    let plain = match o.get("plain") {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(format!("{at}.plain: true or false")),
+    };
+    let with = o
+        .get("with")
+        .map(|w| mod_name(w, &format!("{at}.with")))
+        .transpose()?;
+    Ok(Node {
+        kind,
+        size,
+        card,
+        plain,
+        with,
+    })
 }
 
 fn size(o: &Map<String, Value>, at: &str) -> Result<Size, String> {
@@ -265,6 +323,22 @@ mod tests {
             panic!()
         };
         assert!((col[0].size.grow - 3.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_node_can_be_plain_and_shown_with_another_mod() {
+        let l = Layout::parse(
+            r#"{"root": {"row": [{"mod": "side", "with": "main"}, {"stack": ["main", "other"]}], "plain": true}}"#,
+        )
+        .unwrap();
+        assert!(l.root.plain);
+        assert_eq!(l.with_of("side").as_deref(), Some("main"));
+        assert_eq!(l.with_of("main"), None);
+        assert!(
+            Layout::parse(r#"{"root": {"mod": "a", "with": "b c"}}"#)
+                .unwrap_err()
+                .contains("root.with")
+        );
     }
 
     #[test]

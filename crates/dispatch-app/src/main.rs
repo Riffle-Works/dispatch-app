@@ -3,6 +3,7 @@
 
 mod api;
 mod app;
+mod assets;
 mod cli;
 mod control;
 mod frame;

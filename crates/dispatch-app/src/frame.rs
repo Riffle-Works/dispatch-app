@@ -484,7 +484,27 @@ impl Frame {
             settings["font"]["ui"] = json!(ui);
             settings["font"]["mono"] = json!(mono);
         }
+        let mut shown: Vec<String> = self
+            .layout
+            .mods()
+            .into_iter()
+            .filter(|m| self.is_visible(m))
+            .collect();
+        for v in self.visible.values() {
+            if !shown.contains(v) {
+                shown.push(v.clone());
+            }
+        }
+        let app = json!({
+            "home": self.home.root.display().to_string(),
+            "layout": self.source.name,
+            "shown": shown,
+            "person": std::env::var("DISPATCH_APP_PERSON")
+                .or_else(|_| std::env::var("USER"))
+                .unwrap_or_default(),
+        });
         *self.shared.published.borrow_mut() = Published {
+            app,
             lists: self.mirror.lists.clone(),
             recent: self.mirror.recent.iter().cloned().collect(),
             overseer: self.mirror.overseer.to_json(),
@@ -555,6 +575,7 @@ impl Frame {
 
     fn app_command(&mut self, c: AppCommand, window: &mut Window, cx: &mut Context<Self>) {
         match c {
+            AppCommand::Customize { prompt, agent } => self.customize(&prompt, agent, cx),
             AppCommand::Quit => {
                 self.quit = true;
                 cx.quit();
@@ -634,6 +655,56 @@ impl Frame {
         self.publish();
         self.mods.refresh_all(cx);
         cx.notify();
+    }
+
+    /// Starts the person's coding agent (`claude` or `codex`, or the program
+    /// `DISPATCH_APP_AGENT_BIN` names) in a core-held terminal whose folder is
+    /// the app folder, with `prompt` as its first words, and shows that
+    /// terminal. The agent reads `AGENTS.md` there and edits the mods and
+    /// themes in place; the window reloads what it saves.
+    fn customize(&mut self, prompt: &str, agent: Option<String>, cx: &mut Context<Self>) {
+        let Some(client) = self.feed.client() else {
+            self.toast(
+                "No core is connected",
+                Some("The agent runs in a terminal the core holds.".into()),
+                "error",
+            );
+            return;
+        };
+        let agent = agent.unwrap_or_else(|| "claude".into());
+        let program = std::env::var("DISPATCH_APP_AGENT_BIN").unwrap_or_else(|_| agent.clone());
+        let params = json!({
+            "argv": [program, prompt],
+            "cwd": self.home.root.display().to_string(),
+            "name": format!("{agent}-changes-the-app"),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.call("terminal.run", &params) })
+                .await;
+            this.update(cx, |f, cx| {
+                match result {
+                    Ok(t) => {
+                        let id = t["id"].as_str().unwrap_or_default().to_owned();
+                        f.shared.queue.borrow_mut().push(crate::api::Queued {
+                            invocation: Invocation::App(AppCommand::TerminalOpen { terminal: id }),
+                        });
+                        if let Some(drain) = f.shared.drain.borrow().clone() {
+                            cx.defer(move |cx| drain(cx));
+                        }
+                    }
+                    Err(e) => f.toast(
+                        &format!("{agent} did not start"),
+                        Some(e.to_string()),
+                        "error",
+                    ),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Shows `name` with `args` where the layout keeps it. A mod the layout
@@ -827,16 +898,19 @@ impl Frame {
     }
 
     fn is_visible(&self, name: &str) -> bool {
-        match self.layout.stack_of(name) {
-            Some(stack) => self
+        if let Some(stack) = self.layout.stack_of(name) {
+            return self
                 .visible
                 .get(&stack[0])
-                .map_or(stack[0] == name, |v| v == name),
-            None => {
-                self.layout.mods().iter().any(|m| m == name)
-                    || self.visible.values().any(|v| v == name)
-            }
+                .map_or(stack[0] == name, |v| v == name);
         }
+        // A plain node with a `with` is drawn only while that mod is shown.
+        let placed = self.layout.mods().iter().any(|m| m == name)
+            && self
+                .layout
+                .with_of(name)
+                .is_none_or(|w| w != name && self.is_visible(&w));
+        placed || self.visible.values().any(|v| v == name)
     }
 
     // ---- Drawing -----------------------------------------------------------
@@ -887,18 +961,25 @@ impl Frame {
             }
             .border_color(self.token("hairline"));
         }
+        let quiet = node.card || node.plain;
         match &node.kind {
-            Kind::Row(children) => el.flex_row().children(
-                children
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| self.render_node_in(c, i + 1 == children.len(), true, node.card)),
-            ),
+            Kind::Row(children) => {
+                let shown = self.drawn(children);
+                el.flex_row().children(
+                    shown
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| self.render_node_in(c, i + 1 == shown.len(), true, quiet)),
+                )
+            }
             Kind::Column(children) => {
-                el.flex_col()
-                    .children(children.iter().enumerate().map(|(i, c)| {
-                        self.render_node_in(c, i + 1 == children.len(), false, node.card)
-                    }))
+                let shown = self.drawn(children);
+                el.flex_col().children(
+                    shown
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| self.render_node_in(c, i + 1 == shown.len(), false, quiet)),
+                )
             }
             Kind::Mod(name) => el.child(self.panel(name)),
             Kind::Stack(names) => {
@@ -911,6 +992,14 @@ impl Frame {
             }
         }
         .into_any_element()
+    }
+
+    /// The children drawn now: those without a `with`, or whose `with` mod is shown.
+    fn drawn<'a>(&self, children: &'a [Node]) -> Vec<&'a Node> {
+        children
+            .iter()
+            .filter(|c| c.with.as_deref().is_none_or(|w| self.is_visible(w)))
+            .collect()
     }
 
     /// One mod's place: the mod, under a banner while its newest files do
@@ -975,16 +1064,26 @@ impl Frame {
 
     /// The window's title bar on macOS, where the system's is transparent:
     /// the title in the theme's quiet ink over its base, just right of the
-    /// traffic lights, so the top bar's orb below has the middle to itself. Dragging it moves the window; a double click zooms it.
+    /// traffic lights. When the layout opens with a sidebar (a row whose
+    /// first node is a mod of fixed width), the bar continues the sidebar
+    /// over its width and the main surface beside it, with no title, as
+    /// the sidebar names the app. Dragging it moves the window; a double
+    /// click zooms it.
     fn title_bar(&self) -> impl IntoElement {
-        div()
+        let side = match &self.layout.root.kind {
+            Kind::Row(c) => c
+                .first()
+                .filter(|n| matches!(n.kind, Kind::Mod(_)))
+                .and_then(|n| n.size.width),
+            _ => None,
+        };
+        let bar = div()
             .id("title-bar")
             .flex_none()
             .h(px(28.))
             .w_full()
             .flex()
             .items_center()
-            .pl(px(84.))
             .bg(self.token("base"))
             .text_color(self.token("muted"))
             .text_size(px(12.))
@@ -995,8 +1094,20 @@ impl Frame {
                 } else {
                     window.start_window_move();
                 }
-            })
-            .child(SharedString::from(self.title()))
+            });
+        match side {
+            Some(w) => bar
+                .child(
+                    div()
+                        .h_full()
+                        .flex_none()
+                        .w(px(self.settings.px(w)))
+                        .border_r_1()
+                        .border_color(self.token("hairline")),
+                )
+                .child(div().h_full().flex_1().bg(self.token("panel"))),
+            None => bar.pl(px(84.)).child(SharedString::from(self.title())),
+        }
     }
 
     fn render_toasts(&self) -> impl IntoElement {
@@ -1214,6 +1325,7 @@ fn tree_json(node: &Node, frame: &Frame) -> Value {
 
 fn command_name(c: &AppCommand) -> &'static str {
     match c {
+        AppCommand::Customize { .. } => "app.customize",
         AppCommand::Quit => "app.quit",
         AppCommand::ClipboardCopy { .. } => "clipboard.copy",
         AppCommand::CoreRetry => "core.retry",

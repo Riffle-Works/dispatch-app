@@ -7,30 +7,64 @@ any of it, and the window picks up a save at once.
 
 dispatch-app writes this guide on every start. Do not edit it; it is replaced.
 
+## When someone asks you to change the app
+
+You are probably here because a person asked you (from the window's welcome,
+or in their own words) to change Dispatch's window: move a panel, add one,
+restyle it. Everything you need is in this folder:
+
+1. Read this guide, then `dispatch-app ls` to see the mods and layouts.
+2. Never edit under `shipped/`. Copy what you change out first, under the same
+   name: `cp -R shipped/mods/goingout mods/goingout`,
+   `cp shipped/layouts/default.json layouts/default.json`. A theme change is a
+   small `themes/dark.json` holding only the keys you change.
+3. Save; the window reloads the file at once.
+4. Check it: `dispatch-app check <mod>` loads and draws a mod once and says
+   why not; `dispatch-app status` shows each panel and any error;
+   `dispatch-app shot out.png` shows you the window. A file that does not
+   load writes its reason beside itself (`mods/<name>.error`).
+5. Say what you changed, and that `cmd-escape` returns to the shipped layout
+   if the person dislikes it; deleting your copy brings the shipped one back.
+
 ## What ships
 
 The window opens on the **Overseer** (`mods/overseer`): you tell it what you
 want, it plans, makes tasks and sends agents, and it flags you down when
-something needs you. Along the top (`mods/topbar`) is its orb, lit with a
-count when something needs you, the project, and the way to the other views
-with the work's counts. Below, three columns:
+something needs you. On the left, the **sidebar** (`mods/sidebar`): the app
+and the project (the arrows move to the next one), a row per view with its
+count (Overseer, Issues, Needs you, My week, Timeline, Graph, Threads,
+Landing, Docs, Runs), the projects, and at the foot Settings, the person and
+the theme. Over the middle, the **header** (`mods/topbar`): where you are,
+a setup line while the core is not there, and "Search or jump to…" (a
+view's name, a task's id or title). The middle opens on three columns:
 
 - **Coming in** (`mods/comingin`): **Needs you**, each thing waiting on you
   (an agent's tool approval, a question, a run ready to merge or one that
   failed, a teammate leaving) with a button per answer, then the Overseer's
   flags as notifications. A new flag also rings `sounds.blocked` and shows
   a toast.
-- **The conversation** (`mods/overseer`), with a box that sends to it
-  (Enter) and pickers for the agent and model a new conversation opens with.
+- **The conversation** (`mods/overseer`), with Plans over it, a box that
+  sends to it (Enter) and pickers for the model a new conversation opens
+  with and the mode (Default asks before it acts; Auto grants it the
+  everyday actions for an hour). On the first start a welcome says what the
+  Overseer is and that this folder can be changed by an agent; its examples
+  fill the box addressed to the person's coding agent, and sending starts
+  that agent in a terminal here (`app.customize`).
 - **Going out** (`mods/goingout`): runs ready to land, with "Merge all
   ready", and the agents still working.
 
-A task (`mods/task`), a run (`mods/run`: what its agent said and did, its
-approvals and changes, and a box to talk to it), the board, the sessions or
-a terminal open in the middle in the conversation's place; Expand fills the
-window (the `focus` layout) and Close returns to the Overseer. Other shipped
-layouts: `wide`, `classic` (the board first, sessions on the left, a
-session opening as its terminal) and `planning`.
+Any other view a sidebar row opens takes the whole middle and the two
+columns give way (a layout node with `"with": "overseer"` is drawn only
+while the Overseer is shown): a task (`mods/task`), a run (`mods/run`: what
+its agent said and did, its approvals and changes, and a box to talk to
+it), the board, the sessions, a terminal, **Threads** (`mods/threads`: your
+mail as conversations, with replies), **Docs** (`mods/docs`: the project's
+docs, searched and read) and **Settings** (`mods/settings`: theme, the
+Overseer's agent and model, projects, layouts and keys, and "Customize this
+app"). Expand fills the window (the `focus` layout, no sidebar) and Close
+returns to the Overseer. Other shipped layouts: `wide`, `classic` (the board
+first, sessions on the left, a session opening as its terminal) and
+`planning`.
 
 The **planning view** is five mods, each drawn from the core's `planning.*`
 methods and opened like the board (`panel.show`, or the keys `g w`, `g a`,
@@ -215,6 +249,13 @@ dispatch-app shot blocked.png
   (`willing`) and who leads each project (`leads`, `machine`). Talk to it
   with `call("overseer.say", {text})` (`overseer.open` first when
   `conversation` is null).
+- **The app**: `app()` is `{home, layout, shown, person}`: the app folder,
+  the layout in use, every mod on screen now (the sidebar lights the view
+  shown) and who is at the window.
+- **Icons**: `icon(name, size, colour)` from `ui.js` draws
+  `icons/<name>.svg`. A path in `svg()` is read from this folder (so your
+  own `icons/` wins), then from `shipped/lib/` (the shipped set is in
+  `shipped/lib/icons/`). An icon is drawn in its text colour.
 - **Reading the core**: `projects()`, `sessions(filter)`, `terminals()`,
   `tasks(filter)`, `task(project, id)`, `runs(filter)`, `claims()`,
   `list("docs" | "channels" | "memory")` and `recent()` (the latest events) all
@@ -241,7 +282,8 @@ dispatch-app shot blocked.png
   as a pointer would. `dispatch-app type` then types into a box it focused.
 - **Shared pieces**: every shipped mod has a `ui.js` beside its `main.js`
   (one file, `shipped/lib/ui.js`, copied into each): `chip`, `button`,
-  `link`, `dot`, `status`, `note`, `head`, `viewControls` (Expand and Close),
+  `link`, `icon`, `badge`, `dot`, `status`, `note`, `head`, `viewControls`
+  (Expand and Close),
   times (`clock`, `ago`, `when`), and the words that turn the core's
   id-only lines into sentences (`needs(item)`, `flagged(line, items)`,
   `step(tool, input, output)`). Mods import only files in their own folder,
@@ -265,9 +307,11 @@ cannot run programs or change `core.*` settings: `settings.set` changes only
 A node is a `row` or `column` of nodes, a `mod`, or a `stack` (several mods in
 one place, one shown at a time; `panel.show` picks which, and a mod no place
 holds is shown in the first stack). Any node may give `width` or `height` in
-points, or `grow`, its share of what is left (default 1), and `"card": true`
+points, or `grow`, its share of what is left (default 1); `"card": true`
 draws it as a card: inset from the window's edge, rounded, its children
-without dividers. A layout may name its own `theme` (`dark`, `light`, one of
+without dividers; `"plain": true` leaves out the dividers between a row's or
+column's children; and `"with": "<mod>"` draws the node only while that mod
+is shown. A layout may name its own `theme` (`dark`, `light`, one of
 yours, or `{"base": "dark", "tokens": {"accent": "#ff6600"}}`); without one,
 the `theme` setting picks.
 

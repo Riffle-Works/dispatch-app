@@ -100,6 +100,11 @@ export function recent(): Obj[];
 export function overseer(): Overseer;
 /** Where the app stands with its core. */
 export function core(): Core;
+/** The app itself: `home` is the app folder (where `mods/`, `themes/` and
+ * `AGENTS.md` are), `layout` the layout in use, `shown` every mod on screen
+ * now (a sidebar marks the view it shows), `person` who is at the window
+ * (their login name, or empty). */
+export function app(): { home: string; layout: string; shown: string[]; person: string };
 /** A run's log, live: `entries` (each `{n, kind, text, phase, atMs}`; kinds
  * `system`, `assistant`, `tool`, `result`, `approval`, `usage`, `error`,
  * `review`, `verify`, `merge`), or null until it has been read. Asking
@@ -130,6 +135,8 @@ export const Mark: { new: (id: string, props?: Obj) => import("gpui-kit").Native
 /// The JSON mods read, rebuilt by the window whenever something they may read changes.
 #[derive(Debug, Default)]
 pub struct Published {
+    /// The app itself: its folder, the layout, the mods shown, the person.
+    pub app: Value,
     pub lists: Map<String, Value>,
     pub recent: Vec<Value>,
     pub overseer: Value,
@@ -345,6 +352,8 @@ fn app_reads(m: HostModule, shared: &Rc<Shared>) -> HostModule {
     });
     let s = shared.clone();
     let m = m.function("core", move |_| Ok(to_host(&s.published.borrow().core)));
+    let s = shared.clone();
+    let m = m.function("app", move |_| Ok(to_host(&s.published.borrow().app)));
     let s = shared.clone();
     let m = m.function("args", move |a| {
         let name = a.string(0)?;

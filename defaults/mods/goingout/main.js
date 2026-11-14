@@ -1,7 +1,8 @@
 // Going out: the work on its way out. "Landing" lists runs with an open pull
 // request, runs whose checks passed with no pull request yet, and runs whose
-// checks failed, with "Merge all open"; "Working" lists the agents still at
-// it. Click a run to open it.
+// checks failed, with "Merge all ready" (it merges every open pull request);
+// "Working" lists the agents still at it. Click a run to open it. Beside the
+// Overseer it is a column; the sidebar's "Landing" shows it in the middle.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -16,7 +17,7 @@ export default class GoingOut extends View {
     const t = theme();
     const tok = t.tokens;
     const size = t.text;
-    const root = v_flex().id("going-out").size_full().overflow_y_scroll().px(px(24)).pt(px(12)).pb(px(16)).gap(px(4)).bg(tok.panel).text_color(tok.text).text_size(px(size.body));
+    const root = v_flex().id("going-out").size_full().overflow_y_scroll().px(px(24)).pt(px(14)).pb(px(16)).gap(px(4)).bg(tok.panel).text_color(tok.text).text_size(px(size.body));
     if (core().state !== "connected") return root;
     const all = runs({}).sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
     const landing = all.filter((r) => LANDING.includes(r.state));
@@ -28,14 +29,13 @@ export default class GoingOut extends View {
     // --- Landing.
     root.child(
       h_flex()
-        .mt(px(8))
+        .mt(px(6))
         .h(px(28))
-        .px(px(8))
         .gap(px(6))
         .items_center()
         .text_size(px(size.small))
         .text_color(tok.muted)
-        .child(div().child("Landing"))
+        .child(div().border_b_1().border_color(tok.hairlineStrong).child("Landing"))
         .child(div().flex_1())
         .child(
           div()
@@ -52,7 +52,7 @@ export default class GoingOut extends View {
             .on_click(() => {
               for (const r of open) run("run.merge", { run: r.id });
             })
-            .child(`Merge all open (${open.length})`)
+            .child(`Merge all ready (${open.length})`)
             .child(Mark.new("merge-all")),
         ),
     );
@@ -110,5 +110,5 @@ export default class GoingOut extends View {
 }
 
 function note(s, t) {
-  return div().px(px(8)).py(px(4)).text_size(px(t.text.small)).text_color(t.tokens.muted).line_height(1.45).child(s);
+  return div().py(px(4)).text_size(px(t.text.small)).text_color(t.tokens.muted).line_height(1.45).child(s);
 }

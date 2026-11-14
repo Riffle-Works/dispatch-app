@@ -40,6 +40,12 @@ impl App {
 
     /// Opens the window on a folder an earlier window used.
     pub fn open_at(folder: &Path, core: Option<&TestCore>) -> App {
+        App::open_with(folder, core, &[])
+    }
+
+    /// Opens the window on `folder` with `extra` in its environment (a
+    /// window size, a stand-in for the coding agent).
+    pub fn open_with(folder: &Path, core: Option<&TestCore>, extra: &[(&str, &str)]) -> App {
         let mut env = vec![
             (
                 "DISPATCH_APP_HOME".to_owned(),
@@ -72,6 +78,10 @@ impl App {
         env.push(("DISPATCH_CORE_HOME".into(), core_home));
         env.push(("DISPATCH_SESSION".into(), session));
         env.push(("DISPATCH_CORE_BIN".into(), bin));
+        for (k, v) in extra {
+            env.retain(|(key, _)| key != k);
+            env.push(((*k).to_owned(), (*v).to_owned()));
+        }
         std::fs::create_dir_all(folder.join("home")).unwrap();
         let log = std::fs::File::create(folder.join("app.log")).unwrap();
         let child = Command::new(BIN)
@@ -91,6 +101,15 @@ impl App {
             s["frames"].as_u64().unwrap_or(0) > 0
         });
         app
+    }
+
+    /// A fresh test folder under `/tmp`, kept after the test.
+    pub fn folder() -> PathBuf {
+        tempfile::Builder::new()
+            .prefix("dapp-app")
+            .tempdir_in("/tmp")
+            .unwrap()
+            .keep()
     }
 
     pub fn home(&self) -> PathBuf {

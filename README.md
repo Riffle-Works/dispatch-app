@@ -14,12 +14,27 @@ from the core, layout files, commands, keys and the mod API.
   `dispatch-app` command line.
 - `defaults/`: what ships into the app folder: the guide (`AGENTS.md`), keys,
   settings, layouts, themes (`dark`, `light`), fonts (Geist and Geist Mono,
-  OFL) and the mods (topbar, comingin, overseer, goingout, run, task, board,
-  sessions, terminal, statusbar, and the planning view: week, allocation,
-  projects, timeline, graph). The default layout opens on the Overseer
-  between what is coming in and what is going out.
+  OFL), the mods' shared `lib/` (`ui.js` and `icons/`) and the mods (sidebar,
+  topbar, comingin, overseer, goingout, run, task, board, sessions, terminal,
+  threads, docs, settings, statusbar, and the planning view: week,
+  allocation, projects, timeline, graph). The default layout puts the
+  sidebar on the left and opens on the Overseer between what is coming in
+  and what is going out.
 - `docs/commands.md` (generated), `docs/mod-api.md`, `docs/core-changes.md`.
 - `spikes/`: the phase 8 spike, kept as built.
+
+## Change it with an agent
+
+The window is files in the app folder (`$DISPATCH_APP_HOME`, else
+`~/.config/dispatch-app`): each panel a small JavaScript file under `mods/`,
+each theme a JSON file under `themes/`, the arrangement under `layouts/`, and
+`AGENTS.md` there explaining all of it to whoever edits. So a person can ask
+Claude or Codex to change anything, and the window reloads as the agent
+saves. The first start's welcome (Settings › Customize this app shows it
+again) offers examples; sending one runs `app.customize`, which starts the
+person's coding agent in a core-held terminal whose folder is the app
+folder. An agent checks its work with `dispatch-app check <mod>`,
+`dispatch-app status` and `dispatch-app shot out.png`.
 
 ## Run it
 

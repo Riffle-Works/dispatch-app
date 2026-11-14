@@ -6,6 +6,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 
 | Command | Arguments | Does |
 | --- | --- | --- |
+| `app.customize` | `prompt`: string, `agent?`: string | Ask your coding agent to change this app: start it in a terminal in the app folder with your words, and show the terminal. |
 | `app.quit` |  | Close the window. The core keeps running. |
 | `clipboard.copy` | `text`: string | Put text on the clipboard. |
 | `core.retry` |  | Look for a core now instead of in a few seconds. |

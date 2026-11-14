@@ -44,12 +44,14 @@ pub fn run() -> anyhow::Result<()> {
     let (requests_tx, requests_rx) = unbounded::<Request>();
     let server = control::serve(&home.socket(), requests_tx)?;
 
-    gpui_platform::application().run(move |cx: &mut App| {
-        if let Err(e) = start(&home, requests_rx, cx) {
-            eprintln!("dispatch-app: {e:#}");
-            cx.quit();
-        }
-    });
+    gpui_platform::application()
+        .with_assets(crate::assets::Assets::new(&home))
+        .run(move |cx: &mut App| {
+            if let Err(e) = start(&home, requests_rx, cx) {
+                eprintln!("dispatch-app: {e:#}");
+                cx.quit();
+            }
+        });
     drop(server);
     Ok(())
 }

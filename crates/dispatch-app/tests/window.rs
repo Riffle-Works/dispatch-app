@@ -216,6 +216,10 @@ fn the_command_list_is_generated_and_matches_what_runs() {
         ("layout.reset", json!({})),
         ("core.retry", json!({})),
         ("clipboard.copy", json!({"text": "dispatch"})),
+        (
+            "app.customize",
+            json!({"prompt": "Make the dark theme warmer"}),
+        ),
     ];
     for (name, args) in &samples {
         let out = app.cli(&["run", name, &args.to_string()]);
@@ -1418,8 +1422,17 @@ fn the_planning_views_draw_from_the_cores_planning_methods() {
         .unwrap();
     assert_eq!(t2["fields"]["assignee"], "human:ada", "{t2}");
 
-    // The top bar reaches them: week, and plan for the projects view.
-    for (link, view) in [("to-week", "week"), ("to-plan", "projects")] {
+    // The sidebar reaches them: My week, Timeline, Graph, and All projects.
+    app.json(&["run", "layout.use", r#"{"name": "default"}"#]);
+    app.wait_for("the default layout", 20, |s| {
+        s["layout"]["name"] == "default"
+    });
+    for (link, view) in [
+        ("nav-week", "week"),
+        ("nav-timeline", "timeline"),
+        ("nav-graph", "graph"),
+        ("projects-all", "projects"),
+    ] {
         app.json(&["click", link]);
         let s = app.wait_for(view, 20, |s| App::shows(s) == view);
         assert_eq!(App::shows(&s), view);
@@ -1524,4 +1537,404 @@ fn check_planning_views(
     assert!(drawn.contains("1 cycle"), "{drawn}");
     shots.push(app.shot(&format!("planning-graph-{theme}.png")));
     shots
+}
+
+/// The sidebar's rows, top to bottom, as `nav-<id>` marks.
+const NAV: [&str; 10] = [
+    "nav-overseer",
+    "nav-issues",
+    "nav-needs",
+    "nav-week",
+    "nav-timeline",
+    "nav-graph",
+    "nav-threads",
+    "nav-landing",
+    "nav-docs",
+    "nav-runs",
+];
+
+/// The last text a sidebar row draws (its badge's count), or None when
+/// the row ends on its label.
+fn row_badge(tree: &str, row: &str) -> Option<String> {
+    let start = tree.find(&format!("Str(\"{row}\")"))?;
+    let rest = &tree[start..];
+    let end = rest[1..].find(":id[").map_or(rest.len(), |i| i + 1);
+    let texts: Vec<&str> = rest[..end]
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("text \""))
+        .map(|t| t.trim_end_matches('"'))
+        .collect();
+    (texts.len() > 1).then(|| texts[texts.len() - 1].to_owned())
+}
+
+/// A stand-in for the person's coding agent: a shell script that, started
+/// by `app.customize` in the app folder, warms the dark theme the way an
+/// agent following the guide would (a small `themes/dark.json`), keeps the
+/// words it was given, and stays up like an interactive agent.
+fn stand_in_agent(folder: &std::path::Path) -> std::path::PathBuf {
+    let path = folder.join("agent.sh");
+    std::fs::write(
+        &path,
+        "#!/bin/sh\nprintf '%s\\n' \"$1\" > asked.txt\nprintf '{\"tokens\": {\"base\": \"#241a12\"}}\\n' > themes/dark.json\necho changed the dark theme\nsleep 60\n",
+    )
+    .unwrap();
+    std::process::Command::new("chmod")
+        .args(["+x", path.to_str().unwrap()])
+        .status()
+        .unwrap();
+    path
+}
+
+/// The default screen is the old window's: the sidebar with its rows in
+/// order and the needs-you count on Overseer and Needs you, the header,
+/// and the Overseer between Coming in and Going out. Docs, Threads and
+/// Settings open from the sidebar in the middle, and the side columns give
+/// way to them; Overseer brings them back.
+#[test]
+#[ignore = "opens a window"]
+fn the_default_screen_is_the_sidebar_and_the_overseer() {
+    let Some(core) = TestCore::start("default_screen") else {
+        return;
+    };
+    let Some(fake) = fake_agent(&core, "default_screen") else {
+        return;
+    };
+    open_overseer(&core, &fake, &json!({"work": [{"say": "Noted."}]}));
+    let repo = git_repo(&core);
+    let c = core.client();
+    c.call("project.add", &json!({"path": repo, "name": "storefront"}))
+        .unwrap();
+    let task = c
+        .call(
+            "task.create",
+            &json!({"project": "storefront", "title": "Run the tests", "status": "ready"}),
+        )
+        .unwrap()["task"]["id"]
+        .clone();
+    let app = App::open(Some(&core));
+    let s = app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    assert_eq!(s["layout"]["name"], "default");
+    assert_eq!(App::shows(&s), "overseer");
+    for name in ["sidebar", "topbar", "comingin", "overseer", "goingout"] {
+        let p = App::panel(&s, name);
+        assert_eq!(p["visible"], true, "{name}: {p}");
+        assert_eq!(p["loadError"], Value::Null, "{name}: {p}");
+    }
+
+    // The rows, in order, and the header's crumbs.
+    let side = wait_tree(&app, "sidebar", "the rows", |t| t.contains("Runs"));
+    let mut at = 0;
+    for mark in NAV.iter().chain(["nav-settings"].iter()) {
+        let i = side[at..]
+            .find(mark)
+            .unwrap_or_else(|| panic!("{mark} after {at}:\n{side}"));
+        at += i;
+    }
+    for words in [
+        "Dispatch",
+        "storefront",
+        "Projects",
+        "All",
+        "Settings",
+        "Operator",
+    ] {
+        assert!(side.contains(words), "{words}:\n{side}");
+    }
+    wait_tree(&app, "topbar", "the crumbs", |t| {
+        t.contains("storefront") && t.contains("Overseer") && t.contains("Str(\"search\")")
+    });
+    let middle = wait_tree(&app, "overseer", "the empty conversation", |t| {
+        t.contains("What should we work on?")
+    });
+    // The open conversation was opened without a model: it says so.
+    for words in [
+        "Plans",
+        "pick-model",
+        "Agent's default",
+        "pick-mode",
+        "Default",
+    ] {
+        assert!(middle.contains(words), "{words}:\n{middle}");
+    }
+    let landing = wait_tree(&app, "goingout", "Landing", |t| {
+        t.contains("Merge all ready (0)")
+    });
+    assert!(landing.contains("Going out"), "{landing}");
+
+    // Something needs you: the count on Overseer and Needs you.
+    let script = core.folder("scripts").join("run.json");
+    std::fs::write(
+        &script,
+        json!({"work": [{"tool": "Bash", "input": {"command": "true"}, "ask": true}, {"say": "Done."}]})
+            .to_string(),
+    )
+    .unwrap();
+    c.call(
+        "run.start",
+        &json!({"project": "storefront", "task": task, "agent": "claude", "program": fake,
+                "env": {"DISPATCH_FAKE_SCRIPT": script}}),
+    )
+    .unwrap();
+    wait_tree(&app, "comingin", "the gate", |t| {
+        t.contains("Needs you · 1") && t.contains("oldest first · this machine only")
+    });
+    let side = wait_tree(&app, "sidebar", "the badges", |t| {
+        row_badge(t, "nav-overseer").as_deref() == Some("1")
+    });
+    assert_eq!(
+        row_badge(&side, "nav-needs").as_deref(),
+        Some("1"),
+        "{side}"
+    );
+    assert_eq!(row_badge(&side, "nav-issues"), None, "{side}");
+    app.shot("default-screen.png");
+
+    views_take_the_middle(&app);
+}
+
+/// Docs, Threads, Settings, Needs you and Landing each take the middle from
+/// the sidebar, the side columns giving way; Overseer brings them back.
+fn views_take_the_middle(app: &App) {
+    for (mark, view, words) in [
+        ("nav-docs", "docs", "Pick a doc to read it."),
+        ("nav-threads", "threads", "Pick a thread"),
+        ("nav-settings", "settings", "Customize this app"),
+        ("nav-needs", "comingin", "Needs you · 1"),
+        ("nav-landing", "goingout", "Merge all ready"),
+    ] {
+        app.json(&["click", mark]);
+        let s = app.wait_for(view, 20, |s| App::shows(s) == view);
+        if view != "comingin" {
+            assert_eq!(App::panel(&s, "comingin")["visible"], false, "{view}");
+        }
+        if view != "goingout" {
+            assert_eq!(App::panel(&s, "goingout")["visible"], false, "{view}");
+        }
+        wait_tree(app, view, words, |t| t.contains(words));
+        wait_tree(app, "topbar", "the crumb", |t| {
+            t.contains(match view {
+                "comingin" => "Needs you",
+                "goingout" => "Landing",
+                "docs" => "Docs",
+                "threads" => "Threads",
+                _ => "Settings",
+            })
+        });
+    }
+    app.json(&["click", "nav-overseer"]);
+    let s = app.wait_for("the Overseer", 20, |s| App::shows(s) == "overseer");
+    assert_eq!(App::panel(&s, "comingin")["visible"], true);
+    assert_eq!(App::panel(&s, "goingout")["visible"], true);
+}
+
+/// Settings switches the theme, and so does the sidebar's toggle.
+#[test]
+#[ignore = "opens a window"]
+fn the_theme_switches_from_settings_and_the_sidebar() {
+    let Some(core) = TestCore::start("settings_theme") else {
+        return;
+    };
+    let app = App::open(Some(&core));
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    app.json(&["click", "nav-settings"]);
+    app.wait_for("settings", 20, |s| App::shows(s) == "settings");
+    wait_tree(&app, "settings", "the theme row", |t| {
+        t.contains("theme-light")
+    });
+    app.json(&["click", "theme-light"]);
+    let s = app.wait_for("the light theme", 20, |s| s["layout"]["theme"] == "light");
+    assert_eq!(s["settings"]["theme"], "light", "{:#}", s["settings"]);
+    app.shot("settings-light.png");
+    app.json(&["click", "theme-dark"]);
+    app.wait_for("the dark theme", 20, |s| s["layout"]["theme"] == "dark");
+    app.json(&["click", "theme-toggle"]);
+    app.wait_for("light again, from the sidebar", 20, |s| {
+        s["layout"]["theme"] == "light"
+    });
+}
+
+/// The first start welcomes the person in the Overseer's column: what the
+/// Overseer is, where the app's files are, and examples that fill the box
+/// for the coding agent. Sending one starts that agent in a terminal in
+/// the app folder, and what it saves there changes the window. Dismissed,
+/// it stays dismissed across a restart; Settings shows it again.
+#[test]
+#[ignore = "opens a window"]
+fn the_first_start_welcomes_and_an_example_reaches_the_coding_agent() {
+    let Some(core) = TestCore::start("welcome") else {
+        return;
+    };
+    let folder = App::folder();
+    let agent = stand_in_agent(&folder);
+    let extra = [("DISPATCH_APP_AGENT_BIN", agent.to_str().unwrap())];
+    let app = App::open_with(&folder, Some(&core), &extra);
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    let home = app.home().display().to_string();
+    let drawn = wait_tree(&app, "overseer", "the welcome", |t| {
+        t.contains("Welcome to Dispatch")
+    });
+    assert!(drawn.contains("This is your Overseer"), "{drawn}");
+    assert!(drawn.contains(&home), "the real folder, {home}:\n{drawn}");
+    for words in [
+        "Move Going out to the left",
+        "Add a panel that shows my open pull requests",
+        "Make the dark theme warmer",
+    ] {
+        assert!(drawn.contains(words), "{words}:\n{drawn}");
+    }
+    app.shot("welcome.png");
+
+    // A chip fills the box, addressed to the agent; send starts it there.
+    app.json(&["click", "customize-2"]);
+    wait_tree(&app, "overseer", "the box addressed to the agent", |t| {
+        t.contains("To Claude, in a terminal in the app folder")
+    });
+    app.json(&["click", "send"]);
+    let s = app.wait_for("the agent's terminal", 30, |s| App::shows(s) == "terminal");
+    assert!(s["ran"].to_string().contains("app.customize"), "{s:#}");
+    let mut asked = None;
+    for _ in 0..100 {
+        asked = app.read("asked.txt");
+        if asked.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(asked.as_deref(), Some("Make the dark theme warmer\n"));
+    let terminal = core.client().call("terminal.list", &json!({})).unwrap();
+    let folder_name = folder.file_name().unwrap().to_str().unwrap();
+    assert!(
+        terminal.to_string().contains(folder_name),
+        "it ran in the app folder: {terminal}"
+    );
+    // What it saved changed the window: the sidebar draws the warmer base.
+    wait_tree(&app, "sidebar", "the warmer theme", |t| {
+        t.contains("#241a12")
+    });
+    assert!(app.status()["themeError"].is_null());
+    app.json(&["click", "nav-overseer"]);
+    app.shot("welcome-after-edit.png");
+
+    // Dismissed, it stays dismissed after a restart.
+    app.json(&["click", "welcome-dismiss"]);
+    wait_tree(&app, "overseer", "the welcome to go", |t| {
+        !t.contains("Welcome to Dispatch")
+    });
+    drop(app);
+    let app = App::open_with(&folder, Some(&core), &extra);
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    let drawn = wait_tree(&app, "overseer", "the conversation", |t| {
+        t.contains("What should we work on?")
+    });
+    assert!(!drawn.contains("Welcome to Dispatch"), "{drawn}");
+
+    // Settings › Customize this app shows it again.
+    app.json(&["click", "nav-settings"]);
+    wait_tree(&app, "settings", "Customize this app", |t| {
+        t.contains("customize-again")
+    });
+    app.json(&["click", "customize-again"]);
+    app.wait_for("the Overseer", 20, |s| App::shows(s) == "overseer");
+    wait_tree(&app, "overseer", "the welcome again", |t| {
+        t.contains("Welcome to Dispatch")
+    });
+}
+
+/// Two runs on a `storefront` project whose agents ask their person a
+/// question with choices, as the 0.56 screenshots show.
+fn questions_fixture(core: &TestCore, fake: &std::path::Path) {
+    let repo = git_repo(core);
+    let c = core.client();
+    c.call("project.add", &json!({"path": repo, "name": "storefront"}))
+        .unwrap();
+    let me = c
+        .call("planning.week", &json!({"project": "storefront"}))
+        .unwrap()["person"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let asks = [
+        (
+            "Add address autocomplete",
+            "Which geocoding provider should this use — no default is specified in the task?",
+            ["Google Places", "Mapbox"],
+        ),
+        (
+            "Validate discount codes server-side",
+            "Should the API key live in an env var already used elsewhere, or a new one?",
+            ["Reuse an existing key", "Add a new one"],
+        ),
+    ];
+    for (i, (title, question, choices)) in asks.iter().enumerate() {
+        let task = c
+            .call(
+                "task.create",
+                &json!({"project": "storefront", "title": title, "status": "ready"}),
+            )
+            .unwrap()["task"]["id"]
+            .clone();
+        let script = core.folder("scripts").join(format!("ask{i}.json"));
+        std::fs::write(
+            &script,
+            json!({"work": [{"say": "I need to know something first."},
+                {"mcp": "msg_send", "arguments": {"to": [me], "body": question, "kind": "question",
+                 "blocking": true, "choices": choices}}]})
+            .to_string(),
+        )
+        .unwrap();
+        c.call(
+            "run.start",
+            &json!({"project": "storefront", "task": task, "agent": "claude", "program": fake,
+                    "mode": "bypassPermissions", "env": {"DISPATCH_FAKE_SCRIPT": script}}),
+        )
+        .unwrap();
+    }
+}
+
+/// The default screen at the old window's size, in both themes, on a fresh
+/// app folder (the welcome showing) and once it is dismissed, for
+/// `docs/shots/default/`.
+#[test]
+#[ignore = "opens a window"]
+fn the_default_screen_shots() {
+    let Some(core) = TestCore::start("default_shots") else {
+        return;
+    };
+    let Some(fake) = fake_agent(&core, "default_shots") else {
+        return;
+    };
+    questions_fixture(&core, &fake);
+    let extra = [
+        ("DISPATCH_APP_SIZE", "1440x900"),
+        ("DISPATCH_APP_PERSON", "Dispatch Demo"),
+    ];
+    let app = App::open_with(&App::folder(), Some(&core), &extra);
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    wait_tree(&app, "comingin", "both questions and their choices", |t| {
+        t.contains("Needs you · 2") && t.contains("Mapbox") && t.contains("Add a new one")
+    });
+    let dir = support::shots_dir().join("default");
+    std::fs::create_dir_all(&dir).unwrap();
+    for welcome in [true, false] {
+        if !welcome {
+            app.json(&["click", "welcome-dismiss"]);
+            wait_tree(&app, "overseer", "the welcome to go", |t| {
+                !t.contains("Welcome to Dispatch")
+            });
+        }
+        for theme in ["dark", "light"] {
+            app.json(&[
+                "run",
+                "settings.set",
+                &json!({"path": "theme", "value": theme}).to_string(),
+            ]);
+            app.wait_for("the theme", 20, |s| s["layout"]["theme"] == theme);
+            let name = format!(
+                "{}-{theme}.png",
+                if welcome { "first-run" } else { "overseer" }
+            );
+            let shot = app.shot(&name);
+            std::fs::copy(&shot, dir.join(&name)).unwrap();
+        }
+    }
 }
