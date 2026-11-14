@@ -216,6 +216,10 @@ fn the_command_list_is_generated_and_matches_what_runs() {
         ("layout.reset", json!({})),
         ("core.retry", json!({})),
         ("clipboard.copy", json!({"text": "dispatch"})),
+        (
+            "app.customize",
+            json!({"prompt": "Make the dark theme warmer"}),
+        ),
     ];
     for (name, args) in &samples {
         let out = app.cli(&["run", name, &args.to_string()]);

@@ -4,10 +4,16 @@
 // press Enter to open it. In a layout without the sidebar it offers the
 // default layout, sidebar and all, back.
 
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, Input, InputState } from "gpui-base";
 import { projects, tasks, core, app, theme, px, run, Mark } from "dispatch";
-import { icon } from "./ui.js";
+
+// An icon from the shipped set. The header imports nothing beside it, so a
+// copy of its main.js alone loads.
+function icon(name, size, color) {
+  const el = svg(`icons/${name}.svg`).flex_none().size(px(size));
+  return color ? el.text_color(color) : el;
+}
 
 // Each view's name in the breadcrumb, by the mod that draws it.
 const NAMES = {
