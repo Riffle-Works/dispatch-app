@@ -1,33 +1,38 @@
 {
-  "about": "The Overseer in the middle, what is coming in for you on the left (what needs you, notifications) and what is going out on the right (runs landing, agents working). A task, a run, the board or the sessions open in the middle in the Overseer's place; the top bar leads to them.",
+  "about": "The sidebar on the left (a row per view, the projects, Settings), and beside it a header over the middle. The middle opens on the Overseer between what is coming in for you (what needs you, notifications) and what is going out (runs landing, agents working); any other view a sidebar row opens takes the whole middle, and the two columns give way to it.",
   "root": {
-    "column": [
+    "row": [
+      { "mod": "sidebar", "width": 252 },
       {
-        "mod": "topbar",
-        "height": 62
-      },
-      {
-        "row": [
+        "column": [
+          { "mod": "topbar", "height": 46 },
           {
-            "mod": "comingin",
-            "width": 372
-          },
-          {
-            "stack": [
-              "overseer",
-              "task",
-              "run",
-              "board",
-              "sessions",
-              "terminal"
-            ]
-          },
-          {
-            "mod": "goingout",
-            "width": 372
+            "row": [
+              { "mod": "comingin", "grow": 1, "with": "overseer" },
+              {
+                "grow": 1.2,
+                "stack": [
+                  "overseer",
+                  "task",
+                  "run",
+                  "board",
+                  "sessions",
+                  "terminal",
+                  "week",
+                  "allocation",
+                  "projects",
+                  "timeline",
+                  "graph",
+                  "threads",
+                  "docs",
+                  "settings"
+                ]
+              },
+              { "mod": "goingout", "grow": 1, "with": "overseer" }
+            ],
+            "plain": true
           }
-        ],
-        "card": true
+        ]
       }
     ]
   }

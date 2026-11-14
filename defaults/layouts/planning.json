@@ -1,10 +1,10 @@
 {
-  "about": "The planning views across the window: My week, Allocation, Projects, the Timeline and the dependency Graph, one at a time, with a task or a run opening in their place. The top bar leads back to the Overseer.",
+  "about": "The planning views across the window: My week, Allocation, Projects, the Timeline and the dependency Graph, one at a time, with a task or a run opening in their place. The header's sidebar button leads back to the default layout.",
   "root": {
     "column": [
       {
         "mod": "topbar",
-        "height": 64
+        "height": 46
       },
       {
         "row": [
@@ -23,8 +23,7 @@
               "terminal"
             ]
           }
-        ],
-        "card": true
+        ]
       }
     ]
   }

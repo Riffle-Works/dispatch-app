@@ -1,25 +1,25 @@
 {
-  "about": "One view across the whole window: what Expand on a task or a run shows. Collapse returns to the default layout.",
+  "about": "One view across the whole window, with no sidebar: what Expand on a view and the sidebar's hide button show. The header's sidebar button returns to the default layout.",
   "root": {
     "column": [
+      { "mod": "topbar", "height": 46 },
       {
-        "mod": "topbar",
-        "height": 62
-      },
-      {
-        "row": [
-          {
-            "stack": [
-              "overseer",
-              "task",
-              "run",
-              "board",
-              "sessions",
-              "terminal"
-            ]
-          }
-        ],
-        "card": true
+        "stack": [
+          "overseer",
+          "task",
+          "run",
+          "board",
+          "sessions",
+          "terminal",
+          "week",
+          "allocation",
+          "projects",
+          "timeline",
+          "graph",
+          "threads",
+          "docs",
+          "settings"
+        ]
       }
     ]
   }
