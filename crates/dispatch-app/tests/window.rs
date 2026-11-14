@@ -1973,12 +1973,13 @@ fn graph_click(app: &App, mark: &str, what: &str, ok: impl Fn(&str) -> bool) -> 
     wait_tree(app, "graph", what, ok)
 }
 
-/// Shows the Graph on the whole board at `level`.
-fn show_graph(app: &App, project: &str, level: &str) {
+/// Shows the Graph on the whole board at `level`. `ask` tells one request
+/// from the last: the mod applies arguments only when they change.
+fn show_graph(app: &App, project: &str, level: &str, ask: &str) {
     app.json(&[
         "run",
         "panel.show",
-        &json!({"mod": "graph", "args": {"project": project, "scope": {"kind": "workspace", "id": null}, "level": level}})
+        &json!({"mod": "graph", "args": {"project": project, "scope": {"kind": "workspace", "id": null}, "level": level, "ask": ask}})
             .to_string(),
     ]);
 }
@@ -2010,7 +2011,7 @@ fn graph_fixture(core: &TestCore) -> String {
 fn check_graph_levels(app: &App, project: &str, theme: &str) -> Vec<std::path::PathBuf> {
     let mut shots = Vec::new();
     // Milestones: a card each, the waits between them counted.
-    show_graph(app, project, "milestone");
+    show_graph(app, project, "milestone", theme);
     let drawn = wait_tree(app, "graph", "the milestone cards", |d| {
         d.contains("graph-node-m1") && d.contains("graph-node-m4")
     });
@@ -2101,7 +2102,7 @@ fn the_graph_draws_each_level_and_drills_down_like_the_old_chart() {
 /// a selected card.
 fn drive_the_graph(app: &App, project: &str) -> std::path::PathBuf {
     // A card selected lights its neighbours and offers its way down.
-    show_graph(app, project, "milestone");
+    show_graph(app, project, "milestone", "drive");
     wait_tree(app, "graph", "the cards", |d| d.contains("graph-node-m2"));
     let drawn = graph_click(app, "graph-node-m2", "the milestone's panel", |d| {
         d.contains("graph-drill")
