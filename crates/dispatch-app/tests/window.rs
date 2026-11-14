@@ -1458,7 +1458,13 @@ fn check_planning_views(
         app,
         "week",
         project,
-        &["My week", "Exact SKU matches", "Write the install guide"],
+        // "7 days overdue" only once the pinned day has replaced the real one.
+        &[
+            "My week",
+            "Exact SKU matches",
+            "Write the install guide",
+            "7 days overdue",
+        ],
     );
     let you = format!("{} (you)", me.trim_start_matches("human:"));
     assert!(drawn.contains(&you), "the operator is picked:\n{drawn}");
