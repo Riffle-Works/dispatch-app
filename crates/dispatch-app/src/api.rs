@@ -130,6 +130,9 @@ export const Terminal: { new: (id: string, props: { terminal: string | null }) =
 /** Marks the element it is placed in (filling it, drawing nothing) so that
  * `dispatch-app click <id>` clicks the middle of that element, as a person would. */
 export const Mark: { new: (id: string, props?: Obj) => import("gpui-kit").NativeElement };
+/** Where the `Mark` with this id was last drawn, in window pixels, or null
+ * before it has been: what a mod that pans and zooms its own canvas fits to. */
+export function markBounds(id: string): { x: number; y: number; width: number; height: number } | null;
 "#;
 
 /// The JSON mods read, rebuilt by the window whenever something they may read changes.
@@ -468,6 +471,8 @@ fn writes(m: HostModule, shared: &Rc<Shared>) -> HostModule {
 /// reaches a mod's button the way a pointer does.
 fn mark(m: HostModule, shared: &Rc<Shared>) -> HostModule {
     let s = shared.clone();
+    let m = m.function("markBounds", move |a| Ok(mark_bounds(&s, a.string(0)?)));
+    let s = shared.clone();
     m.component("Mark", move |args, _window, _cx| {
         let id = args.id().to_owned();
         let s = s.clone();
@@ -487,4 +492,39 @@ fn mark(m: HostModule, shared: &Rc<Shared>) -> HostModule {
             )
             .into_any_element()
     })
+}
+
+/// Where a `Mark` was last drawn, as `{x, y, width, height}` in window
+/// pixels, or null before it has been drawn.
+fn mark_bounds(shared: &Shared, id: &str) -> HostValue {
+    shared.marks.borrow().get(id).map_or(HostValue::Null, |b| {
+        to_host(&json!({
+            "x": f32::from(b.origin.x),
+            "y": f32::from(b.origin.y),
+            "width": f32::from(b.size.width),
+            "height": f32::from(b.size.height),
+        }))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mark_answers_where_it_was_last_drawn_and_null_before() {
+        let shared = Shared::default();
+        assert_eq!(from_host(&mark_bounds(&shared, "stage")), Value::Null);
+        shared.marks.borrow_mut().insert(
+            "stage".to_owned(),
+            gpui::Bounds::new(
+                gpui::point(gpui::px(10.0), gpui::px(20.0)),
+                gpui::size(gpui::px(300.0), gpui::px(200.0)),
+            ),
+        );
+        assert_eq!(
+            from_host(&mark_bounds(&shared, "stage")),
+            json!({"x": 10, "y": 20, "width": 300, "height": 200})
+        );
+    }
 }

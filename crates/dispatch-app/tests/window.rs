@@ -1528,13 +1528,14 @@ fn check_planning_views(
     );
     shots.push(app.shot(&format!("planning-timeline-{theme}.png")));
 
-    // Graph: the core's layers, a cycle marked.
-    let drawn = show_planning(app, "graph", project, &["node-t3", "node-t5", "on a cycle"]);
-    assert!(
-        drawn.contains("ready to start") && drawn.contains("after 2"),
-        "{drawn}"
+    // Graph: the milestones as cards, the longest chain beside them.
+    let drawn = show_planning(
+        app,
+        "graph",
+        project,
+        &["graph-node-m1", "graph-node-m2", "Longest open chain"],
     );
-    assert!(drawn.contains("1 cycle"), "{drawn}");
+    assert!(drawn.contains("Beta checkout"), "{drawn}");
     shots.push(app.shot(&format!("planning-graph-{theme}.png")));
     shots
 }
@@ -1937,4 +1938,234 @@ fn the_default_screen_shots() {
             std::fs::copy(&shot, dir.join(&name)).unwrap();
         }
     }
+}
+
+/// The Graph fixture: an initiative over two projects, a project in none,
+/// four milestones, and tasks whose waits cross milestones (Beta checkout's
+/// t1 and t3 hold up Saved cards twice; Saved cards' t5 holds up Exact SKU
+/// matches once), with landed, working, review, ready and draft work.
+const GRAPH_BOARD: &str = r#"[
+  ["i1", "Grow revenue", {"kind": "initiative", "status": "working"}],
+  ["p1", "Checkout rewrite", {"kind": "project", "parent": "i1", "status": "working"}],
+  ["p2", "Search relevance", {"kind": "project", "parent": "i1", "status": "working"}],
+  ["p3", "Docs site", {"kind": "project", "status": "working"}],
+  ["m1", "Beta checkout", {"kind": "milestone", "parent": "p1"}],
+  ["m2", "Saved cards", {"kind": "milestone", "parent": "p1"}],
+  ["m3", "Exact SKU matches", {"kind": "milestone", "parent": "p2"}],
+  ["m4", "Launch docs", {"kind": "milestone", "parent": "p3"}],
+  ["t1", "Take card payments", {"parent": "m1", "status": "working"}],
+  ["t2", "Persist the cart across devices", {"parent": "m1", "blockedBy": ["t1"]}],
+  ["t3", "Show tax at checkout", {"parent": "m1", "blockedBy": ["t2"]}],
+  ["t4", "Retry failed charges", {"parent": "m1", "status": "landed"}],
+  ["t5", "Store card tokens", {"parent": "m2", "blockedBy": ["t1"]}],
+  ["t6", "Validate discount codes", {"parent": "m2", "blockedBy": ["t3"]}],
+  ["t7", "Rank exact SKU above fuzzy", {"parent": "m3", "status": "review"}],
+  ["t8", "Cache the search index", {"parent": "m3", "blockedBy": ["t7"]}],
+  ["t9", "Rate limit the search endpoint", {"parent": "m3", "blockedBy": ["t5"]}],
+  ["t10", "Write the install guide", {"parent": "m4", "status": "ready"}],
+  ["t11", "Add a health endpoint", {"parent": "m4", "status": "landed"}],
+  ["t12", "Add address autocomplete", {"parent": "m1", "status": "draft"}]
+]"#;
+
+/// Clicks a mark in the graph and waits until the graph draws what it should.
+fn graph_click(app: &App, mark: &str, what: &str, ok: impl Fn(&str) -> bool) -> String {
+    app.json(&["click", mark]);
+    wait_tree(app, "graph", what, ok)
+}
+
+/// Shows the Graph on the whole board at `level`. `ask` tells one request
+/// from the last: the mod applies arguments only when they change.
+fn show_graph(app: &App, project: &str, level: &str, ask: &str) {
+    app.json(&[
+        "run",
+        "panel.show",
+        &json!({"mod": "graph", "args": {"project": project, "scope": {"kind": "workspace", "id": null}, "level": level, "ask": ask}})
+            .to_string(),
+    ]);
+}
+
+/// A core holding the Graph fixture, and the project's id.
+fn graph_fixture(core: &TestCore) -> String {
+    let c = core.client();
+    let p = c
+        .call(
+            "project.add",
+            &json!({"path": core.folder("storefront"), "name": "storefront"}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let board: Vec<(String, String, Value)> = serde_json::from_str(GRAPH_BOARD).unwrap();
+    for (id, title, fields) in board {
+        c.call(
+            "task.create",
+            &json!({"project": p, "title": title, "id": id, "fields": fields}),
+        )
+        .unwrap();
+    }
+    p
+}
+
+/// Each level of the Graph on the fixture, checked and shot in `theme`.
+fn check_graph_levels(app: &App, project: &str, theme: &str) -> Vec<std::path::PathBuf> {
+    let mut shots = Vec::new();
+    // Milestones: a card each, the waits between them counted.
+    show_graph(app, project, "milestone", theme);
+    let drawn = wait_tree(app, "graph", "the milestone cards", |d| {
+        d.contains("graph-node-m1") && d.contains("graph-node-m4")
+    });
+    for want in [
+        "4 milestones",
+        "3 waits between them",
+        "graph-link-m1-m2",
+        "graph-link-m2-m3",
+        "Longest open chain",
+        "Waits on",
+        "Unblocks",
+        "Task waits",
+    ] {
+        assert!(drawn.contains(want), "{want}:\n{drawn}");
+    }
+    shots.push(app.shot(&format!("graph-milestones-{theme}.png")));
+
+    // Projects and Initiatives: the same cards a level up.
+    let drawn = graph_click(app, "graph-level-project", "the project cards", |d| {
+        d.contains("graph-node-p1") && d.contains("graph-node-p3")
+    });
+    assert!(drawn.contains("graph-link-p1-p2"), "{drawn}");
+    shots.push(app.shot(&format!("graph-projects-{theme}.png")));
+    let drawn = graph_click(app, "graph-level-initiative", "the initiative cards", |d| {
+        d.contains("graph-node-i1")
+    });
+    assert!(drawn.contains("No initiative"), "{drawn}");
+    shots.push(app.shot(&format!("graph-initiatives-{theme}.png")));
+
+    // Issues: every linked task, traced by its waits.
+    let drawn = graph_click(app, "graph-level-issue", "the tasks", |d| {
+        d.contains("graph-node-t2") && d.contains("graph-node-t9")
+    });
+    assert!(
+        !drawn.contains("graph-node-t10"),
+        "unlinked work is left off:\n{drawn}"
+    );
+    assert!(drawn.contains("Not on the chart"), "{drawn}");
+    shots.push(app.shot(&format!("graph-issues-{theme}.png")));
+    shots
+}
+
+/// The Graph, as the old desktop's dependency chart: the Initiatives,
+/// Projects, Milestones and Issues levels, counted waits between cards, a
+/// card's way down a level, a highlight chip, Find, the side panel and the
+/// zoom buttons. Each level is shot in dark and light
+/// (`docs/shots/graph/` keeps them).
+#[test]
+#[ignore = "opens a window"]
+fn the_graph_draws_each_level_and_drills_down_like_the_old_chart() {
+    let Some(core) = TestCore::start("graph") else {
+        return;
+    };
+    let p = graph_fixture(&core);
+    let app = App::open(Some(&core));
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    let out = app.cli(&["check", "graph"]);
+    assert!(
+        out.status.success(),
+        "dispatch-app check graph: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    app.json(&["run", "layout.use", r#"{"name": "planning"}"#]);
+    app.wait_for("the planning layout", 20, |s| {
+        s["layout"]["name"] == "planning"
+    });
+    let mut shots = Vec::new();
+    for theme in ["dark", "light"] {
+        app.json(&[
+            "run",
+            "settings.set",
+            &json!({"path": "theme", "value": theme}).to_string(),
+        ]);
+        app.wait_for("the theme", 20, |s| s["layout"]["theme"] == theme);
+        shots.extend(check_graph_levels(&app, &p, theme));
+    }
+    shots.push(drive_the_graph(&app, &p));
+    let dir = support::shots_dir().join("graph");
+    std::fs::create_dir_all(&dir).unwrap();
+    for s in shots {
+        std::fs::copy(&s, dir.join(s.file_name().unwrap())).unwrap();
+    }
+}
+
+/// A card's way down and back up, a highlight chip, Find, the zoom buttons
+/// and the side panel's toggle, as a person clicks them. Answers the shot of
+/// a selected card.
+fn drive_the_graph(app: &App, project: &str) -> std::path::PathBuf {
+    // A card selected lights its neighbours and offers its way down.
+    show_graph(app, project, "milestone", "drive");
+    wait_tree(app, "graph", "the cards", |d| d.contains("graph-node-m2"));
+    let drawn = graph_click(app, "graph-node-m2", "the milestone's panel", |d| {
+        d.contains("graph-drill")
+    });
+    assert!(
+        drawn.contains("Show its tasks") && drawn.contains("Open milestone"),
+        "{drawn}"
+    );
+    let shot = app.shot("graph-select-light.png");
+    let drawn = graph_click(app, "graph-drill", "Saved cards' tasks", |d| {
+        d.contains("graph-trail-m2") && d.contains("graph-node-t5")
+    });
+    assert!(
+        drawn.contains("Whole board"),
+        "the trail climbs back:\n{drawn}"
+    );
+    graph_click(app, "graph-trail-board", "the whole board", |d| {
+        d.contains("graph-node-m1") && !d.contains("graph-trail-m2")
+    });
+
+    // A chip highlights its set; Find selects and centres a task.
+    let drawn = graph_click(app, "graph-preset-chain", "the chain", |d| {
+        d.contains("Highlighted")
+    });
+    assert!(drawn.contains("Longest chain · 4"), "{drawn}");
+    graph_click(app, "graph-find", "the find box", |d| {
+        d.contains("graph-find-input")
+    });
+    app.json(&["click", "graph-find-input"]);
+    app.json(&["type", "tax"]);
+    app.json(&["key", "enter"]);
+    let drawn = wait_tree(app, "graph", "the found task", |d| {
+        d.contains("graph-fit-chain") && d.contains("t3 Show tax at checkout")
+    });
+    assert!(
+        drawn.contains("graph-node-t3"),
+        "Find moves to the Issues level:\n{drawn}"
+    );
+
+    // The zoom buttons move the view; fit frames the whole chart again.
+    let zoom = |d: &str| {
+        d.split("Chart at ")
+            .nth(1)
+            .and_then(|r| r.split('%').next())
+            .and_then(|n| n.parse::<u32>().ok())
+            .unwrap_or(0)
+    };
+    let before = zoom(&tree(app, "graph"));
+    let drawn = graph_click(app, "graph-zoom-in", "a closer view", |d| zoom(d) > before);
+    let closer = zoom(&drawn);
+    graph_click(app, "graph-zoom-out", "a further view", |d| {
+        zoom(d) < closer
+    });
+    graph_click(app, "graph-zoom-in", "a closer view again", |d| {
+        zoom(d) == closer
+    });
+    graph_click(app, "graph-zoom-fit", "the whole chart", |d| {
+        zoom(d) < closer
+    });
+
+    // The side panel's toggle.
+    graph_click(app, "graph-inspector-toggle", "no side panel", |d| {
+        !d.contains("graph-inspector\"")
+    });
+    shot
 }
