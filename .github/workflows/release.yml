@@ -1,0 +1,136 @@
+# Builds the signed, notarized Dispatch.app DMG and publishes it as a release
+# tagged `app-v<version>` on the public wsoule/dispatch repository, where
+# scripts/install.sh finds it.
+#
+# Runs on a `v*` tag pushed here (the tag must match the version in
+# Cargo.toml), or by hand (workflow_dispatch) from any branch; a hand run
+# with `publish` off stops after building, signing and notarizing.
+#
+# Secrets (repository settings > Secrets and variables > Actions):
+#   DISPATCH_CORE_KEY           read-only deploy key on wsoule/dispatch-core
+#                               (the one CI in dispatch-server uses)
+#   APPLE_CERTIFICATE           the "Developer ID Application: Wyat Soule
+#                               (6G9AQYBJ47)" certificate and key, as a
+#                               base64-encoded .p12
+#   APPLE_CERTIFICATE_PASSWORD  the .p12's password
+#   APPLE_ID                    the Apple ID that notarizes
+#   APPLE_PASSWORD              an app-specific password for that Apple ID
+#   APPLE_TEAM_ID               6G9AQYBJ47
+#   DISPATCH_RELEASE_TOKEN      a token that can create releases on
+#                               wsoule/dispatch (fine-grained: Contents
+#                               read and write on that repository)
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release on wsoule/dispatch
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Package and release (macOS universal)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      APPLE_SIGNING_IDENTITY: "Developer ID Application: Wyat Soule (6G9AQYBJ47)"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # dispatch-core is private: DISPATCH_CORE_KEY is a read-only deploy key
+      # on it. checkout keeps it out of the clone; the package script finds
+      # the core next to this repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: wsoule/dispatch-core
+          ssh-key: ${{ secrets.DISPATCH_CORE_KEY }}
+          path: dispatch-core
+          persist-credentials: false
+      - run: mv dispatch-core ../dispatch-core
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(awk '/^\[workspace\.package\]/ { s = 1; next } /^\[/ { s = 0 }
+            s && /^version *=/ { gsub(/.*= *"|".*/, ""); print; exit }' Cargo.toml)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            . -> target
+          cache-directories: target/core
+
+      # A keychain of its own for this run, deleted at the end.
+      - name: Import the signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -base64 32)
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" \
+            $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          security find-identity -v -p codesigning "$keychain"
+
+      - name: Package, sign and notarize
+        env:
+          DISPATCH_CORE_REPO: ${{ github.workspace }}/../dispatch-core
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: scripts/package-macos.sh
+
+      - name: Check the app and DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          codesign --verify --deep --strict --verbose=2 dist/Dispatch.app
+          spctl -a -vv dist/Dispatch.app
+          xcrun stapler validate "dist/Dispatch_${VERSION}_universal.dmg"
+
+      # `--latest=false`: the older Dispatch's updater and Homebrew cask read
+      # wsoule/dispatch's latest release, which must stay theirs.
+      - name: Publish app-v${{ steps.version.outputs.version }} on wsoule/dispatch
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.DISPATCH_RELEASE_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tag="app-v$VERSION"
+          dmg="dist/Dispatch_${VERSION}_universal.dmg"
+          if gh release view "$tag" --repo wsoule/dispatch > /dev/null 2>&1; then
+            gh release upload "$tag" "$dmg" scripts/install.sh --repo wsoule/dispatch --clobber
+          else
+            gh release create "$tag" "$dmg" scripts/install.sh --repo wsoule/dispatch \
+              --title "Dispatch $VERSION" --latest=false \
+              --notes "Dispatch $VERSION for macOS (Apple silicon and Intel). Install with \`curl -fsSL https://dispatch.foo/install.sh | sh\`, or open the DMG and drag Dispatch to Applications."
+          fi
+
+      - name: Delete the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

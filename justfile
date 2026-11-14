@@ -28,3 +28,7 @@ check-window:
 # Rewrite the generated command reference after a change to the commands.
 generate:
     UPDATE_GENERATED=1 cargo test --workspace --locked generated
+
+# Build, sign (and, given notary credentials, notarize) dist/Dispatch_<version>_universal.dmg.
+package:
+    scripts/package-macos.sh
