@@ -252,7 +252,7 @@ export default class Graph extends View {
     if (!g) return root.child(this.error ? note(this.error) : note("Reading the graph…"));
 
     const ctx = context(project.id, overseer().items ?? [], runs({ project: project.id }));
-    const chart = chartModel(g, ctx);
+    const chart = chartModel(g, ctx, this.whole ?? g);
     if (this.scope.id === NO_INITIATIVE) {
       for (const [id, task] of chart.tasks) if (task.home.initiative !== NO_INITIATIVE) chart.tasks.delete(id);
       chart.order = chart.order.filter((id) => chart.tasks.has(id));
@@ -267,7 +267,6 @@ export default class Graph extends View {
 
     root.child(this.head(t, all, project, levels, hasInitiatives));
     const frame = v_flex().id("graph-frame").relative().flex_1().min_h(0).mx(px(16)).mb(px(16)).rounded(px(t.radius.panel)).border_1().border_color(tok.hairline).bg(tok.panel).overflow_hidden();
-    root.child(frame);
 
     // --- What is drawn, laid out once per shape.
     const drawn = level === "issue" ? drawnTasks(chart, this.prefs) : [];
@@ -343,7 +342,7 @@ export default class Graph extends View {
           .child(div().font_weight(600).child(cards ? `No ${unit.many} yet` : "No tasks yet"))
           .child(div().text_color(tok.muted).text_size(px(t.text.small)).child(cards ? `Group tasks under ${unit.many} to see how they wait on each other.` : "Tasks show up here with the waits between them.")),
       );
-      return root;
+      return root.child(frame);
     }
 
     // --- The selection: what lights up, the rest fades.
@@ -352,12 +351,12 @@ export default class Graph extends View {
     const hl = this.highlight(sel, chart, cards);
 
     const body = h_flex().flex_1().min_h(0).items_start();
-    frame.child(body);
     body.child(this.stageEl(t, { chart, cards, unit, layout, hl, drawn }));
     if (this.prefs.inspector) body.child(this.inspector(t, { chart, cards, level, unit, sel }));
+    frame.child(body);
     if (this.findOpen) frame.child(this.findMenu(t, chart, cards, unit, findable));
     if (this.displayOpen) frame.child(this.displayMenu(t, level));
-    return root;
+    return root.child(frame);
   }
 
   // The page head: the title, the trail back up from a narrowed scope, the
@@ -576,7 +575,7 @@ export default class Graph extends View {
       .min_w(0)
       .h_full()
       .overflow_hidden()
-      .bg(tok.base)
+      .bg(mix(tok.panel, tok.base, 0.45))
       .track_focus(this.focus)
       .on_key_down((e, cx) => this.key(e, cx))
       .on_mouse_down("left", (e, cx) => {
@@ -896,7 +895,7 @@ export default class Graph extends View {
     );
     // The bar: one segment per state, sized by its task count, landed first.
     const bar = h_flex().flex_none().w_full().h(S(6)).rounded(S(3)).overflow_hidden().bg(tok.hairline);
-    const segColour = { landed: tok.idle, landing: tok.working, review: tok.done, working: tok.working, needYou: tok.signal, failed: tok.failure, ready: tok.control, waiting: null };
+    const segColour = { landed: tok.idle, landing: tok.working, review: tok.done, working: tok.working, needYou: tok.signal, failed: tok.failure, ready: alpha(tok.control, 0.45), waiting: null };
     const inner = CARD.w - 24;
     for (const key of MIX_ORDER) {
       if (!counts[key]) continue;
@@ -1187,6 +1186,8 @@ export default class Graph extends View {
       .border_color(tok.hairlineStrong)
       .bg(tok.raised)
       .shadow([{ y: 8, blur: 24, color: alpha("#000000", 0.3) }])
+      // Presses here stay here: the stage beneath would take them as its own.
+      .on_mouse_down("left", (_, cx) => cx.stop_propagation())
       .on_key_down((e, cx) => {
         if (e.key === "escape") {
           this.findOpen = false;
@@ -1241,7 +1242,9 @@ export default class Graph extends View {
       .border_1()
       .border_color(tok.hairlineStrong)
       .bg(tok.raised)
-      .shadow([{ y: 8, blur: 24, color: alpha("#000000", 0.3) }]);
+      .shadow([{ y: 8, blur: 24, color: alpha("#000000", 0.3) }])
+      // Presses here stay here: the stage beneath would take them as its own.
+      .on_mouse_down("left", (_, cx) => cx.stop_propagation());
     const toggle = (key, label) => {
       const on = this.prefs[key];
       return h_flex()

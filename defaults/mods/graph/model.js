@@ -169,8 +169,9 @@ export function trace(chart, id, dir) {
 // The chart model from a `planning.graph` answer: one task per non-canceled,
 // non-container node, the blocking waits between them, each task's home at
 // every level, and the side panel's lists.
-export function chartModel(g, ctx) {
+export function chartModel(g, ctx, whole = g) {
   const byId = new Map(g.nodes.map((n) => [n.id, n]));
+  const named = new Map(whole.nodes.map((n) => [n.id, n.title]));
   const parentOf = new Map();
   for (const e of g.edges) if (e.kind === "parent") parentOf.set(e.to, e.from);
   const ancestor = (id, kind) => {
@@ -198,7 +199,7 @@ export function chartModel(g, ctx) {
       external: !!n.external,
       state: stateOf(n, ctx),
       home: { milestone, project, initiative },
-      milestoneTitle: milestone ? (byId.get(milestone)?.title ?? milestone) : "No milestone",
+      milestoneTitle: milestone ? (named.get(milestone) ?? milestone) : "No milestone",
     });
     order.push(n.id);
   }
@@ -226,6 +227,7 @@ export function chartModel(g, ctx) {
   const inStates = (states) => order.filter((id) => states.includes(tasks.get(id).state));
   return {
     byId,
+    named,
     tasks,
     order,
     edges,
@@ -302,8 +304,9 @@ export function cardMap(chart, level, ctx) {
     childrenOf.get(home).push(id);
   }
   const ids = [...chart.byId.values()].filter((n) => n.kind === level && childrenOf.has(n.id)).map((n) => n.id);
+  for (const id of childrenOf.keys()) if (id !== NO_INITIATIVE && !ids.includes(id)) ids.push(id);
   if (level === "initiative" && childrenOf.has(NO_INITIATIVE)) ids.push(NO_INITIATIVE);
-  const titleOf = new Map(ids.map((id) => [id, id === NO_INITIATIVE ? "No initiative" : (chart.byId.get(id)?.title ?? id)]));
+  const titleOf = new Map(ids.map((id) => [id, id === NO_INITIATIVE ? "No initiative" : (chart.named.get(id) ?? id)]));
   const pairs = new Map();
   for (const [from, to] of chart.edges) {
     const a = chart.tasks.get(from).home[level];
@@ -332,7 +335,7 @@ export function cardParent(chart, level, id) {
   if (!up) return null;
   for (const t of chart.tasks.values()) {
     const p = t.home[level] === id ? t.home[up] : null;
-    if (p && p !== NO_INITIATIVE) return { id: p, label: chart.byId.get(p)?.title ?? p };
+    if (p && p !== NO_INITIATIVE) return { id: p, label: chart.named.get(p) ?? p };
   }
   return null;
 }
