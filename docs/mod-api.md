@@ -134,6 +134,23 @@ from `dispatch`:
 - **A layout and keys.** `layouts/planning.json` gives the five the whole
   window; `g w`, `g a`, `g p`, `g l`, `g d` show each with `panel.show`.
 
+## The Graph as the old chart (2026-11-14)
+
+The Graph was redrawn as the old desktop's (0.56) dependency chart: levels
+(Initiatives, Projects, Milestones, Issues) with drill-down, cards with a
+progress bar and counted waits, a dotted stage panned by dragging and zoomed
+by the wheel, a pinch or the + − and fit buttons, Find, highlight chips,
+Display and a side panel. It is three files beside `main.js` (`model.js`,
+`layout.js`, `draw.js`; a mod imports files in its own folder) and needed one
+thing from `dispatch`:
+
+- **`markBounds(id)`**: where a `Mark` was last drawn, `{x, y, width,
+  height}` in window pixels, or null before its first paint. A mod that
+  pans and zooms its own canvas fits the chart to the stage's real size; the
+  mod re-reads it on a timer to follow a resized window. gpui-kit's mouse
+  events (`on_mouse_down`/`move`/`up`, `on_scroll_wheel`, `on_pinch`) and
+  `window.paint_path` did the rest.
+
 Still missing, felt again: **shared helpers**. The five repeat the same view
 tabs (`nav`), date words and standing tones, about sixty lines each.
 
