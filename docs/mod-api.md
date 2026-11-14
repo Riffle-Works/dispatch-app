@@ -136,3 +136,39 @@ from `dispatch`:
 
 Still missing, felt again: **shared helpers**. The five repeat the same view
 tabs (`nav`), date words and standing tones, about sixty lines each.
+
+## The sidebar shell and changing the app (2026-11-12)
+
+The shipped window now follows Dispatch 0.56: a sidebar (`sidebar`) beside a
+header (`topbar`) over the middle, which opens on the Overseer between
+Coming in and Going out; Threads (`threads`), Docs (`docs`) and Settings
+(`settings`) are new mods. Themes carry 0.56's warm charcoal and paper
+palettes, its purple accent and its amber signal. What they needed:
+
+- **`app()`**: the app folder (`home`), the layout in use, every mod on
+  screen (`shown`, so the sidebar lights the view shown and the header
+  names it) and the person at the window.
+- **Layout nodes `with` and `plain`.** `"with": "overseer"` draws Coming in
+  and Going out only while the Overseer is shown, so any other view takes
+  the whole middle; `"plain": true` lays the three out without dividers.
+  `panel.show` of a mod the layout places as a plain node (the sidebar's
+  Needs you and Landing) shows it in the first stack, as before.
+- **Icons.** The window had no asset source, so `svg()` drew nothing. It
+  now reads a path from the app folder, then from `shipped/lib/`, where the
+  shipped icons are (`lib/icons/`); `icon()` in `ui.js` draws one.
+- **`app.customize`**: the one way the app runs a program. It starts the
+  person's coding agent (`claude` or `codex`, never a program a mod names;
+  `DISPATCH_APP_AGENT_BIN` stands in for tests) in a core-held terminal
+  whose folder is the app folder, with the person's words, and shows that
+  terminal. The Overseer itself cannot do this: the core refuses it every
+  file edit (`overseer/look.rs`) and its runs work in a project's worktree,
+  so the edit goes to the agent the person already uses, in the folder
+  `AGENTS.md` describes, and the window reloads what it saves.
+- **The mode picker** is the core's grants: Auto grants the everyday
+  Overseer actions for an hour (`overseer.grant`), Default withdraws them
+  (`overseer.revoke`). The core has no other Overseer mode.
+
+Still missing: a read mark for the Overseer's flags (Coming in keeps one in
+`localStorage`), notes ("Noted" in 0.56), a way for a mod to move the
+keyboard into a text box (so `cmd-k` cannot focus the header's search), and
+underlined text.

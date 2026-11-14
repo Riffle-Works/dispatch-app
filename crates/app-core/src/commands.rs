@@ -107,6 +107,18 @@ const fn opt(name: &'static str, ty: Ty, doc: &'static str) -> Arg {
 
 /// The app's own commands: name, summary, arguments.
 const APP: &[(&str, &str, &[Arg])] = &[
+    (
+        "app.customize",
+        "Ask your coding agent to change this app: start it in a terminal in the app folder with your words, and show the terminal.",
+        &[
+            req("prompt", Ty::String, "What to change, in your words."),
+            opt(
+                "agent",
+                Ty::String,
+                "`claude` (the default) or `codex`: the program started.",
+            ),
+        ],
+    ),
     ("app.quit", "Close the window. The core keeps running.", &[]),
     (
         "clipboard.copy",
@@ -207,9 +219,16 @@ const APP: &[(&str, &str, &[Arg])] = &[
     ("zoom.reset", "Go back to the shipped zoom.", &[]),
 ];
 
+/// The coding agents `app.customize` may start: a mod names one, never a program.
+pub const CUSTOMIZERS: &[&str] = &["claude", "codex"];
+
 /// An app command with its arguments read.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AppCommand {
+    Customize {
+        prompt: String,
+        agent: Option<String>,
+    },
     Quit,
     ClipboardCopy {
         text: String,
@@ -373,6 +392,21 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
     };
     let maybe = |k: &str| args.get(k).and_then(Value::as_str).map(str::to_owned);
     let app = match name {
+        "app.customize" => {
+            let agent = maybe("agent");
+            if let Some(a) = agent.as_deref().filter(|a| !CUSTOMIZERS.contains(a)) {
+                return Err(format!(
+                    "`app.customize` runs `claude` or `codex`, not `{a}`"
+                ));
+            }
+            if s("prompt").trim().is_empty() {
+                return Err("`app.customize` needs words in `prompt`".into());
+            }
+            AppCommand::Customize {
+                prompt: s("prompt"),
+                agent,
+            }
+        }
         "app.quit" => AppCommand::Quit,
         "clipboard.copy" => AppCommand::ClipboardCopy { text: s("text") },
         "core.retry" => AppCommand::CoreRetry,
