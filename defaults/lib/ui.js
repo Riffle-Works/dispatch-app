@@ -5,12 +5,13 @@
 // `import { chip } from "./ui.js"` works in each. To use it in a mod of your
 // own, copy `shipped/lib/ui.js` into its folder.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { tasks, theme, settings, px, run, Mark } from "dispatch";
 
-// A rounded chip: an answer, a starting question, a filter. `primary` fills
-// it with the accent.
+// A chip: an answer, a starting question, a filter. Square-ish corners and
+// a hairline edge, as the old window drew them; `primary` fills it with the
+// accent, `small` makes it 24 points high.
 export function chip(id, label, onClick, opts = {}) {
   const t = theme();
   const tok = t.tokens;
@@ -24,17 +25,24 @@ export function chip(id, label, onClick, opts = {}) {
     .items_center()
     .h(px(h))
     .px(px(opts.small ? 8 : 10))
-    .rounded(px(h / 2))
+    .rounded(px(t.radius.chip ?? 5))
     .text_size(px(opts.small ? t.text.small : t.text.body))
     .cursor_pointer()
     .border_1()
     .border_color(primary ? tok.accent : tok.hairlineStrong)
-    .bg(primary ? tok.accent : tok.raised)
+    .bg(primary ? tok.accent : tok.panel)
     .text_color(primary ? tok.onAccent : tok.text)
-    .hover((el) => (primary ? el.opacity(0.9) : el.bg(tok.raisedHover)))
+    .hover((el) => (primary ? el.opacity(0.9) : el.bg(tok.raised)))
     .on_click(onClick)
     .child(label)
     .child(Mark.new(id));
+}
+
+// An icon from the shipped set (`icons/<name>.svg` beside the mod), drawn in
+// `color` (a token's value) or the text colour around it.
+export function icon(name, size = 16, color = null) {
+  const el = svg(`icons/${name}.svg`).flex_none().size(px(size));
+  return color ? el.text_color(color) : el;
 }
 
 // A button with square-ish corners, for actions in a header or a form.
@@ -282,22 +290,44 @@ export function parse(text) {
   }
 }
 
-// A column's heading bar: its name, a count, and the fold marks.
+// A column's heading: its name underlined, a count, and the fold marks on
+// the right, as Coming in and Going out read in the old window.
 export function head(title, n) {
   const t = theme();
   const tok = t.tokens;
   return h_flex()
     .flex_none()
-    .h(px(34))
-    .px(px(8))
+    .h(px(30))
     .gap(px(8))
     .items_center()
-    .rounded(px(t.radius.control))
-    .bg(tok.raised)
-    .child(div().font_weight(500).child(title))
+    .child(div().font_weight(500).text_color(tok.textSoft).border_b_1().border_color(tok.hairlineStrong).child(title))
     .child(div().text_color(tok.muted).child(String(n)))
     .child(div().flex_1())
     .child(div().text_size(px(t.text.small)).text_color(tok.muted).child("›››"));
+}
+
+// A badge's count: amber for what needs you, the accent for unread words,
+// a quiet number otherwise. Nothing when `n` is 0.
+export function badge(n, tone) {
+  const t = theme();
+  const tok = t.tokens;
+  if (!n) return div();
+  const fill = tone === "accent" ? tok.accent : tone ? t.tones[tone].soft : tok.raised;
+  const ink = tone === "accent" ? tok.onAccent : tone ? t.tones[tone].ink : tok.muted;
+  return div()
+    .flex_none()
+    .min_w(px(16))
+    .h(px(16))
+    .px(px(4))
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(px(8))
+    .bg(fill)
+    .text_color(ink)
+    .text_size(px(11))
+    .font_weight(600)
+    .child(String(n));
 }
 
 // Raw text in mono on a recessed well, for the "expand" of a step or flag.
