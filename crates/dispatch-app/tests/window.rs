@@ -220,6 +220,8 @@ fn the_command_list_is_generated_and_matches_what_runs() {
             "app.customize",
             json!({"prompt": "Make the dark theme warmer"}),
         ),
+        // No core here, so it says so instead of opening the folder chooser.
+        ("app.addProject", json!({})),
     ];
     for (name, args) in &samples {
         let out = app.cli(&["run", name, &args.to_string()]);
@@ -1758,6 +1760,59 @@ fn the_theme_switches_from_settings_and_the_sidebar() {
     app.wait_for("light again, from the sidebar", 20, |s| {
         s["layout"]["theme"] == "light"
     });
+}
+
+/// The sidebar's top row opens the Projects menu, as 0.56's did: each
+/// project with its folder, the current one checked, and Add project…,
+/// which adds the chosen folder and makes it the current project.
+#[test]
+#[ignore = "opens a window"]
+fn the_project_picker_lists_projects_and_adds_a_folder() {
+    let Some(core) = TestCore::start("picker") else {
+        return;
+    };
+    let (shop, _) = board_fixture(&core);
+    let atlas = core.folder("atlas");
+    let folder = App::folder();
+    let extra = [("DISPATCH_APP_PICK_FOLDER", atlas.to_str().unwrap())];
+    let app = App::open_with(&folder, Some(&core), &extra);
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+
+    app.json(&["click", "project-picker"]);
+    let menu = wait_tree(&app, "sidebar", "the Projects menu", |t| {
+        t.contains("Add project…")
+    });
+    for words in ["other", "shop", "/shop"] {
+        assert!(menu.contains(words), "{words}:\n{menu}");
+    }
+    app.shot("project-picker.png");
+
+    // Picking a project closes the menu and shows its board.
+    app.json(&["click", &format!("pick-{shop}")]);
+    let s = app.wait_for("the shop board", 30, |s| {
+        s["args"]["board"]["project"] == shop.as_str()
+    });
+    assert_eq!(App::shows(&s), "board", "{s:#}");
+    wait_tree(&app, "sidebar", "the menu to close", |t| {
+        !t.contains("Add project…")
+    });
+
+    // Add project… adds the chosen folder and makes it current.
+    app.json(&["click", "project-picker"]);
+    wait_tree(&app, "sidebar", "the menu", |t| t.contains("Add project…"));
+    app.json(&["click", "add-project"]);
+    let s = app.wait_for("the new project's board", 30, |s| {
+        s["ran"].to_string().contains("app.addProject")
+            && s["args"]["board"]["project"] != shop.as_str()
+    });
+    let added = s["args"]["board"]["project"].as_str().unwrap().to_owned();
+    let list = core.client().call("project.list", &json!({})).unwrap();
+    assert!(list.to_string().contains(&added), "{list}");
+    assert!(list.to_string().contains("atlas"), "{list}");
+    let head = wait_tree(&app, "sidebar", "atlas as the current project", |t| {
+        t.contains("atlas") && !t.contains("Add project…")
+    });
+    assert!(head.contains("atlas"), "{head}");
 }
 
 /// The first start welcomes the person in the Overseer's column: what the

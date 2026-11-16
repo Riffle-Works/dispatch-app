@@ -108,6 +108,11 @@ const fn opt(name: &'static str, ty: Ty, doc: &'static str) -> Arg {
 /// The app's own commands: name, summary, arguments.
 const APP: &[(&str, &str, &[Arg])] = &[
     (
+        "app.addProject",
+        "Choose a folder and add it to the core as a project.",
+        &[],
+    ),
+    (
         "app.customize",
         "Ask your coding agent to change this app: start it in a terminal in the app folder with your words, and show the terminal.",
         &[
@@ -225,6 +230,7 @@ pub const CUSTOMIZERS: &[&str] = &["claude", "codex"];
 /// An app command with its arguments read.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AppCommand {
+    AddProject,
     Customize {
         prompt: String,
         agent: Option<String>,
@@ -392,6 +398,7 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
     };
     let maybe = |k: &str| args.get(k).and_then(Value::as_str).map(str::to_owned);
     let app = match name {
+        "app.addProject" => AppCommand::AddProject,
         "app.customize" => {
             let agent = maybe("agent");
             if let Some(a) = agent.as_deref().filter(|a| !CUSTOMIZERS.contains(a)) {

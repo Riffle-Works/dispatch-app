@@ -575,6 +575,7 @@ impl Frame {
 
     fn app_command(&mut self, c: AppCommand, window: &mut Window, cx: &mut Context<Self>) {
         match c {
+            AppCommand::AddProject => self.add_project(cx),
             AppCommand::Customize { prompt, agent } => self.customize(&prompt, agent, cx),
             AppCommand::Quit => {
                 self.quit = true;
@@ -699,6 +700,67 @@ impl Frame {
                         Some(e.to_string()),
                         "error",
                     ),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Asks for a folder and adds it to the core as a project, then shows its
+    /// board. `DISPATCH_APP_PICK_FOLDER` stands in for the chooser in tests.
+    fn add_project(&mut self, cx: &mut Context<Self>) {
+        let Some(client) = self.feed.client() else {
+            self.toast(
+                "No core is connected",
+                Some("Projects live in the core.".into()),
+                "error",
+            );
+            return;
+        };
+        let chosen = std::env::var_os("DISPATCH_APP_PICK_FOLDER").map(PathBuf::from);
+        let asked = chosen.is_none().then(|| {
+            cx.prompt_for_paths(gpui::PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some("Add project".into()),
+            })
+        });
+        cx.spawn(async move |this, cx| {
+            let folder = match asked {
+                None => chosen,
+                Some(rx) => rx
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .flatten()
+                    .and_then(|paths| paths.into_iter().next()),
+            };
+            let Some(folder) = folder else { return };
+            let params = json!({ "path": folder.display().to_string() });
+            let result = cx
+                .background_executor()
+                .spawn(async move { client.call("project.add", &params) })
+                .await;
+            this.update(cx, |f, cx| {
+                match result {
+                    Ok(p) => {
+                        let name = p["name"].as_str().unwrap_or_default().to_owned();
+                        let id = p["id"].as_str().unwrap_or_default().to_owned();
+                        f.toast(&format!("Added {name}"), None, "success");
+                        f.shared.queue.borrow_mut().push(crate::api::Queued {
+                            invocation: Invocation::App(AppCommand::PanelShow {
+                                name: "board".into(),
+                                args: json!({ "project": id }),
+                            }),
+                        });
+                        if let Some(drain) = f.shared.drain.borrow().clone() {
+                            cx.defer(move |cx| drain(cx));
+                        }
+                    }
+                    Err(e) => f.toast("Project not added", Some(e.to_string()), "error"),
                 }
                 cx.notify();
             })
@@ -1325,6 +1387,7 @@ fn tree_json(node: &Node, frame: &Frame) -> Value {
 
 fn command_name(c: &AppCommand) -> &'static str {
     match c {
+        AppCommand::AddProject => "app.addProject",
         AppCommand::Customize { .. } => "app.customize",
         AppCommand::Quit => "app.quit",
         AppCommand::ClipboardCopy { .. } => "clipboard.copy",
