@@ -1,13 +1,15 @@
-// Settings: how the window looks (theme, zoom, motion), what the Overseer
-// runs on (the agent and the model a new conversation opens with, and
-// whether it is on), the projects, the layouts and keys, and how to change
-// this app itself (first: the app is files an agent can change). Theme, zoom and motion are `settings.set`; the agent and
-// model are kept here, in localStorage, where the Overseer reads them.
+// Settings, in order: how to change this app itself (it is files an agent
+// can change), Linear (`linear.js`) and the projects, how the window looks
+// (theme, zoom, motion), what the Overseer runs on (the agent and the model a
+// new conversation opens with, and whether it is on), then layouts and keys.
+// Theme, zoom and motion are `settings.set`; the agent and model are kept
+// here, in localStorage, where the Overseer reads them.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { projects, overseer, core, app, theme, settings, px, run } from "dispatch";
-import { chip, link, viewControls } from "./ui.js";
+import { chip, link, button, viewControls } from "./ui.js";
+import { Linear } from "./linear.js";
 
 // The models a new Overseer conversation can open with, as the Overseer lists them.
 const MODELS = ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "Agent's default"];
@@ -32,6 +34,10 @@ const KEYS = [
 ];
 
 export default class Settings extends View {
+  init(_props, cx) {
+    this.linear = new Linear(cx);
+  }
+
   render(cx) {
     const t = theme();
     const tok = t.tokens;
@@ -76,6 +82,26 @@ export default class Settings extends View {
         ),
       ]),
     );
+    // --- Linear, then the projects.
+    const all = core().state === "connected" ? projects() : [];
+    if (all.length || core().state === "connected") {
+      this.linear.refresh(all);
+      page.child(v_flex().id("settings-linear").child(section("Linear", this.linear.rows(all, row))));
+    }
+    page.child(
+      section("Projects", [
+        ...all.map((p) =>
+          row(p.name, p.path, [
+            link(`project-open-${p.id}`, "Issues", () => {
+              localStorage.setItem("sidebar.project", p.id);
+              run("panel.show", { mod: "board", args: { project: p.id } });
+            }),
+          ]),
+        ),
+        row("Add a project", "Choose a folder; it shows here and in the sidebar at once.", [button("settings-add-project", "Add project…", () => run("app.addProject"))]),
+      ]),
+    );
+
     // --- Appearance.
     const dark = t.appearance !== "light";
     page.child(
@@ -116,22 +142,6 @@ export default class Settings extends View {
           o?.willing === false ? "It is off: it neither thinks nor wakes for what needs you." : "It plans, makes tasks, sends agents and flags you.",
           o ? [choice("overseer-willing", o.willing === false ? "Turn it on" : "Turn it off", false, () => run("overseer.willing", { willing: o.willing === false }))] : [],
         ),
-      ]),
-    );
-
-    // --- Projects.
-    const all = core().state === "connected" ? projects() : [];
-    page.child(
-      section("Projects", [
-        ...all.map((p) =>
-          row(p.name, p.path, [
-            link(`project-open-${p.id}`, "Issues", () => {
-              localStorage.setItem("sidebar.project", p.id);
-              run("panel.show", { mod: "board", args: { project: p.id } });
-            }),
-          ]),
-        ),
-        row("Add a project", "In a terminal: dispatch-core project add <folder>. It shows here at once.", []),
       ]),
     );
 

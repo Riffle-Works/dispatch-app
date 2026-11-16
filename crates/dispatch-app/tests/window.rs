@@ -222,6 +222,7 @@ fn the_command_list_is_generated_and_matches_what_runs() {
         ),
         // No core here, so it says so instead of opening the folder chooser.
         ("app.addProject", json!({})),
+        ("browser.open", json!({"url": "https://linear.app"})),
     ];
     for (name, args) in &samples {
         let out = app.cli(&["run", name, &args.to_string()]);
@@ -1813,6 +1814,59 @@ fn the_project_picker_lists_projects_and_adds_a_folder() {
         t.contains("atlas") && !t.contains("Add project…")
     });
     assert!(head.contains("atlas"), "{head}");
+}
+
+/// Settings › Linear signs in from the window: the button sends the browser
+/// to Linear's approval page and the row waits for the answer, saying which
+/// workspace Linear will approve.
+#[test]
+#[ignore = "opens a window"]
+fn settings_signs_in_to_linear_from_the_window() {
+    let Some(core) = TestCore::start("linear-ui") else {
+        return;
+    };
+    board_fixture(&core);
+    let folder = App::folder();
+    let app = App::open_with(&folder, Some(&core), &[]);
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    app.json(&["run", "panel.show", r#"{"mod":"settings"}"#]);
+    let signed_out = wait_tree(&app, "settings", "the sign-in button", |t| {
+        t.contains("Sign in to Linear")
+    });
+    assert!(
+        signed_out.contains("Linear approves the workspace open in your browser"),
+        "{signed_out}"
+    );
+    assert!(
+        signed_out.contains("Add project…"),
+        "the Projects section adds folders: {signed_out}"
+    );
+
+    app.json(&["click", "linear-sign-in"]);
+    let waiting = wait_tree(&app, "settings", "the wait for Linear", |t| {
+        t.contains("Waiting for Linear")
+    });
+    assert!(waiting.contains("Open again"), "{waiting}");
+    let mut opened = None;
+    for _ in 0..50 {
+        opened = app.read("browser.log");
+        if opened.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let opened = opened.unwrap_or_default();
+    assert!(
+        opened.starts_with("https://linear.app/oauth/authorize?"),
+        "{opened}"
+    );
+    assert!(s_ran(&app).contains("browser.open"), "{opened}");
+    app.shot("settings-linear-waiting.png");
+}
+
+/// The commands the window has run, as one string.
+fn s_ran(app: &App) -> String {
+    app.status()["ran"].to_string()
 }
 
 /// The first start welcomes the person in the Overseer's column: what the

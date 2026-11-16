@@ -283,6 +283,15 @@ export default class Overseer extends View {
       )
       .child(div().line_height(1.5).text_color(tok.textSoft).child("This is your Overseer. Tell it what you want: it plans the work, makes tasks, sends agents to do them, and flags you in Coming in when something needs you."))
       .child(
+        h_flex()
+          .gap(px(6))
+          .flex_wrap()
+          .items_center()
+          .child(div().text_color(tok.textSoft).child("First:"))
+          .child(chip("welcome-add-project", "Add a project", () => run("app.addProject"), { small: true }))
+          .child(chip("welcome-linear", "Connect Linear", () => run("panel.show", { mod: "settings" }), { small: true })),
+      )
+      .child(
         div()
           .line_height(1.5)
           .text_color(tok.textSoft)

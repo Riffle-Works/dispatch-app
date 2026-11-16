@@ -52,6 +52,11 @@ impl App {
                 folder.join("app").display().to_string(),
             ),
             ("DISPATCH_APP_SIZE".to_owned(), "1100x700".to_owned()),
+            // Addresses a mod opens land in this file, never in a browser.
+            (
+                "DISPATCH_APP_BROWSER_LOG".to_owned(),
+                folder.join("app").join("browser.log").display().to_string(),
+            ),
             // A HOME of its own, so no core under ~/.cargo/bin is found by accident.
             ("HOME".to_owned(), folder.join("home").display().to_string()),
             (

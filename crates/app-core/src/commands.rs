@@ -126,6 +126,11 @@ const APP: &[(&str, &str, &[Arg])] = &[
     ),
     ("app.quit", "Close the window. The core keeps running.", &[]),
     (
+        "browser.open",
+        "Open an https address in the person's browser, such as a sign-in page.",
+        &[req("url", Ty::String, "The address; only https.")],
+    ),
+    (
         "clipboard.copy",
         "Put text on the clipboard.",
         &[req("text", Ty::String, "What to copy.")],
@@ -236,6 +241,9 @@ pub enum AppCommand {
         agent: Option<String>,
     },
     Quit,
+    BrowserOpen {
+        url: String,
+    },
     ClipboardCopy {
         text: String,
     },
@@ -415,6 +423,13 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
             }
         }
         "app.quit" => AppCommand::Quit,
+        "browser.open" => {
+            let url = s("url");
+            if !url.starts_with("https://") {
+                return Err(format!("`browser.open` opens https addresses, not `{url}`"));
+            }
+            AppCommand::BrowserOpen { url }
+        }
         "clipboard.copy" => AppCommand::ClipboardCopy { text: s("text") },
         "core.retry" => AppCommand::CoreRetry,
         "layout.reset" => AppCommand::LayoutReset,
@@ -509,6 +524,7 @@ mod tests {
             for a in c.args.iter().filter(|a| a.required) {
                 let v = match a.ty {
                     Ty::String if a.name == "path" => json!("zoom"),
+                    Ty::String if a.name == "url" => json!("https://linear.app"),
                     Ty::String => json!("x"),
                     Ty::Object => json!({}),
                     Ty::Integer | Ty::Number => json!(1),
@@ -521,6 +537,21 @@ mod tests {
             let got = parse(c.name, &Value::Object(args));
             assert!(matches!(got, Ok(Invocation::App(_))), "{}: {got:?}", c.name);
         }
+    }
+
+    #[test]
+    fn the_browser_opens_only_https_addresses() {
+        for url in [
+            "http://linear.app",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+        ] {
+            assert!(
+                parse("browser.open", &json!({ "url": url })).is_err(),
+                "{url}"
+            );
+        }
+        assert!(parse("browser.open", &json!({ "url": "https://linear.app" })).is_ok());
     }
 
     #[test]

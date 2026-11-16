@@ -581,6 +581,21 @@ impl Frame {
                 self.quit = true;
                 cx.quit();
             }
+            AppCommand::BrowserOpen { url } => {
+                // Tests read the address from a file instead of a browser opening.
+                if let Some(log) = std::env::var_os("DISPATCH_APP_BROWSER_LOG") {
+                    let line = format!("{url}\n");
+                    let mut f = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(log);
+                    if let Ok(f) = f.as_mut() {
+                        let _ = std::io::Write::write_all(f, line.as_bytes());
+                    }
+                } else {
+                    cx.open_url(&url);
+                }
+            }
             AppCommand::ClipboardCopy { text } => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
             }
@@ -1390,6 +1405,7 @@ fn command_name(c: &AppCommand) -> &'static str {
         AppCommand::AddProject => "app.addProject",
         AppCommand::Customize { .. } => "app.customize",
         AppCommand::Quit => "app.quit",
+        AppCommand::BrowserOpen { .. } => "browser.open",
         AppCommand::ClipboardCopy { .. } => "clipboard.copy",
         AppCommand::CoreRetry => "core.retry",
         AppCommand::LayoutReset => "layout.reset",
