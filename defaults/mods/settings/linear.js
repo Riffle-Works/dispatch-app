@@ -17,6 +17,10 @@ const WAITING_EVERY = 1500;
 // Offered when a project's statuses have no Linear state of the same name.
 const SUGGESTED = { draft: "Backlog", ready: "Todo", working: "In Progress", landed: "Done", dropped: "Canceled" };
 
+// Seconds between sync passes for a project connected here. Several projects
+// on one team each poll it, and every 30 seconds runs into Linear's rate limit.
+const INTERVAL_SEC = 120;
+
 // What the core last said about the Linear account and each project's link.
 export class Linear {
   constructor(cx) {
@@ -103,7 +107,7 @@ export class Linear {
   // first pass, which only links what is already on both sides.
   connect(p, team, all) {
     this.act(p.id, "Connecting", all, async () => {
-      await call("integrate.connect", { project: p.id, provider: "linear", team: team.key });
+      await call("integrate.connect", { project: p.id, provider: "linear", team: team.key, intervalSec: INTERVAL_SEC });
       await call("sync.take", { project: p.id });
       await call("integrate.sync", { project: p.id, provider: "linear" });
       return `${p.name} is connected to ${team.name}`;
@@ -116,7 +120,13 @@ export class Linear {
     const statuses = { ...link.settings.mapping.statuses };
     for (const s of missing) if (SUGGESTED[s]) statuses[s] = SUGGESTED[s];
     this.act(p.id, "Mapping statuses", all, async () => {
-      await call("integrate.connect", { project: p.id, provider: "linear", team: team?.key ?? link.settings.team, statuses });
+      await call("integrate.connect", {
+        project: p.id,
+        provider: "linear",
+        team: team?.key ?? link.settings.team,
+        statuses,
+        intervalSec: link.settings.intervalSec ?? INTERVAL_SEC,
+      });
       await call("integrate.sync", { project: p.id, provider: "linear" });
       return `${p.name}'s statuses are mapped`;
     });
