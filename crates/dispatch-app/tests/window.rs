@@ -1918,12 +1918,19 @@ fn the_hub_shows_a_mods_code_then_installs_it() {
         t.contains("Runs that landed today")
     });
     assert!(list.contains("read its code before you install"), "{list}");
+    wait_tree(&app, "topbar", "the Hub named in the top bar", |t| {
+        t.contains("text \"Hub\"")
+    });
 
     app.json(&["click", "hub-preview-today"]);
     let preview = wait_tree(&app, "hub", "the code", |t| {
         t.contains("// Today: runs that landed today.")
     });
     assert!(preview.contains("Install Today"), "{preview}");
+    assert!(
+        preview.contains("installs to mods/today in your app folder"),
+        "{preview}"
+    );
     assert!(
         preview.contains(commit) || preview.contains(&commit[..7]),
         "{preview}"

@@ -33,7 +33,16 @@ const NAMES = {
   run: "Run",
   terminal: "Terminal",
   settings: "Settings",
+  hub: "Hub",
 };
+
+// Panels around the view rather than the view itself.
+const CHROME = new Set(["sidebar", "topbar", "comingin", "goingout"]);
+
+// A mod's name as words, for a view this file does not name: "my-prs" is "My prs".
+function named(mod) {
+  return NAMES[mod] ?? mod.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
 
 export default class TopBar extends View {
   init(_props, cx) {
@@ -87,10 +96,10 @@ export default class TopBar extends View {
     // --- Where you are.
     const all = c.state === "connected" ? projects() : [];
     const project = all.find((p) => p.id === localStorage.getItem("sidebar.project")) ?? all[0];
-    const page = a.shown.includes("overseer") ? "overseer" : Object.keys(NAMES).find((m) => a.shown.includes(m) && m !== "comingin" && m !== "goingout") ?? a.shown.find((m) => NAMES[m]);
+    const page = a.shown.includes("overseer") ? "overseer" : Object.keys(NAMES).find((m) => a.shown.includes(m) && m !== "comingin" && m !== "goingout") ?? a.shown.find((m) => !CHROME.has(m)) ?? a.shown.find((m) => NAMES[m]);
     const crumbs = h_flex().id("crumbs").pl(px(32)).gap(px(8)).items_center();
     if (project) crumbs.child(div().text_color(tok.muted).child(project.name)).child(div().text_color(tok.muted).child("/"));
-    crumbs.child(div().font_weight(500).child(NAMES[page] ?? "Overseer"));
+    crumbs.child(div().font_weight(500).child(page ? named(page) : "Overseer"));
     bar.child(crumbs);
 
     // --- Setup: only when the core is not there, what is happening.

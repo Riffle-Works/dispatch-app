@@ -126,7 +126,7 @@ export default class Hub extends View {
     const out = v_flex().gap(px(12)).max_w(px(860));
     out.child(h_flex().child(link("hub-back", "Back to the hub", () => run("hub.refresh"))));
     out.child(div().text_size(px(size.title)).font_weight(600).child(`${e.name}`));
-    out.child(div().text_color(tok.textSoft).line_height(1.45).child(`${e.summary} A ${e.kind} by ${e.author}, from ${e.repo} at ${e.commit.slice(0, 7)}. It installs to ${p.place}.`));
+    out.child(div().text_color(tok.textSoft).line_height(1.45).child(`${e.summary} A ${e.kind} by ${e.author}, from ${e.repo} at ${e.commit.slice(0, 7)}. It installs to ${p.place} in your app folder.`));
     out.child(
       div()
         .p(px(10))

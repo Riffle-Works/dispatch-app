@@ -561,7 +561,10 @@ impl Job {
                 let e = find(&id)?;
                 let target = fetch_entry(home, &e)?;
                 Ok(json!({ "preview": { "entry": e, "files": files(&target),
-                    "place": place(home, &e).display().to_string() } }))
+                    "place": place(home, &e).strip_prefix(&home.root).map_or_else(
+                        |_| place(home, &e).display().to_string(),
+                        |p| p.display().to_string(),
+                    ) } }))
             }
             Job::Install(id, commit) => {
                 let e = find_pinned(&id, commit.as_deref())?;
