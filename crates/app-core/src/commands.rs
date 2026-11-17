@@ -126,6 +126,22 @@ const APP: &[(&str, &str, &[Arg])] = &[
     ),
     ("app.quit", "Close the window. The core keeps running.", &[]),
     (
+        "hub.install",
+        "Install a mod from the hub at the commit it is pinned to; the Hub panel shows its code first.",
+        &[req("id", Ty::String, "The mod's hub id.")],
+    ),
+    (
+        "hub.preview",
+        "Download a hub mod and show every file of it in the Hub panel, without installing it.",
+        &[req("id", Ty::String, "The mod's hub id.")],
+    ),
+    ("hub.refresh", "Read the hub's list of mods again.", &[]),
+    (
+        "hub.remove",
+        "Remove a mod the hub installed.",
+        &[req("id", Ty::String, "The mod's hub id.")],
+    ),
+    (
         "browser.open",
         "Open an https address in the person's browser, such as a sign-in page.",
         &[req("url", Ty::String, "The address; only https.")],
@@ -241,6 +257,16 @@ pub enum AppCommand {
         agent: Option<String>,
     },
     Quit,
+    HubInstall {
+        id: String,
+    },
+    HubPreview {
+        id: String,
+    },
+    HubRefresh,
+    HubRemove {
+        id: String,
+    },
     BrowserOpen {
         url: String,
     },
@@ -423,6 +449,10 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
             }
         }
         "app.quit" => AppCommand::Quit,
+        "hub.install" => AppCommand::HubInstall { id: s("id") },
+        "hub.preview" => AppCommand::HubPreview { id: s("id") },
+        "hub.refresh" => AppCommand::HubRefresh,
+        "hub.remove" => AppCommand::HubRemove { id: s("id") },
         "browser.open" => {
             let url = s("url");
             if !url.starts_with("https://") {

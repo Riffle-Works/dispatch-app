@@ -102,6 +102,8 @@ pub struct Frame {
     pending_at: Instant,
     /// Commands run, newest last, for `status` and tests.
     pub ran: Vec<String>,
+    /// The Hub panel's state, which `hub()` hands mods.
+    pub hub: Value,
     toasts: Vec<Toast>,
     focus: FocusHandle,
     pub frames: u64,
@@ -172,6 +174,7 @@ impl Frame {
             pending_keys: Vec::new(),
             pending_at: Instant::now(),
             ran: Vec::new(),
+            hub: json!({}),
             toasts: Vec::new(),
             focus: cx.focus_handle(),
             frames: 0,
@@ -509,6 +512,7 @@ impl Frame {
             recent: self.mirror.recent.iter().cloned().collect(),
             overseer: self.mirror.overseer.to_json(),
             run_logs: self.mirror.run_logs.to_json(),
+            hub: self.hub.clone(),
             core,
             args: self.args.clone(),
             theme,
@@ -581,6 +585,10 @@ impl Frame {
                 self.quit = true;
                 cx.quit();
             }
+            AppCommand::HubInstall { id } => self.hub_job(crate::hub::Job::Install(id), cx),
+            AppCommand::HubPreview { id } => self.hub_job(crate::hub::Job::Preview(id), cx),
+            AppCommand::HubRefresh => self.hub_job(crate::hub::Job::Refresh, cx),
+            AppCommand::HubRemove { id } => self.hub_job(crate::hub::Job::Remove(id), cx),
             AppCommand::BrowserOpen { url } => {
                 // Tests read the address from a file instead of a browser opening.
                 if let Some(log) = std::env::var_os("DISPATCH_APP_BROWSER_LOG") {
@@ -716,6 +724,38 @@ impl Frame {
                         "error",
                     ),
                 }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Runs a hub job off the main thread; the Hub panel reads the result,
+    /// and any refusal, through `hub()`.
+    fn hub_job(&mut self, job: crate::hub::Job, cx: &mut Context<Self>) {
+        self.hub["busy"] = json!(job.words());
+        self.hub["error"] = Value::Null;
+        self.hub["done"] = Value::Null;
+        let home = app_core::AppHome::new(self.home.root.clone());
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { job.run(&home) })
+                .await;
+            this.update(cx, |f, cx| {
+                f.hub["busy"] = Value::Null;
+                match result {
+                    Ok(Value::Object(changes)) => {
+                        for (k, v) in changes {
+                            f.hub[k] = v;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) => f.hub["error"] = json!(e),
+                }
+                f.publish();
+                f.mods.refresh_all(cx);
                 cx.notify();
             })
             .ok();
@@ -959,7 +999,7 @@ impl Frame {
             "title": window.window_title(),
             "fonts": {"ui": self.fonts().0, "mono": self.fonts().1},
             "keysError": self.keys_error,
-            "ran": self.ran.iter().rev().take(20).collect::<Vec<_>>(),
+            "ran": self.ran.iter().rev().take(40).collect::<Vec<_>>(),
             "toasts": self.toasts.iter().map(|t| json!({"title": t.title, "body": t.body, "level": t.level})).collect::<Vec<_>>(),
             "frames": self.frames,
             "terminals": self.shared.terminals.borrow().iter().map(|(id, v)| {
@@ -1405,6 +1445,10 @@ fn command_name(c: &AppCommand) -> &'static str {
         AppCommand::AddProject => "app.addProject",
         AppCommand::Customize { .. } => "app.customize",
         AppCommand::Quit => "app.quit",
+        AppCommand::HubInstall { .. } => "hub.install",
+        AppCommand::HubPreview { .. } => "hub.preview",
+        AppCommand::HubRefresh => "hub.refresh",
+        AppCommand::HubRemove { .. } => "hub.remove",
         AppCommand::BrowserOpen { .. } => "browser.open",
         AppCommand::ClipboardCopy { .. } => "clipboard.copy",
         AppCommand::CoreRetry => "core.retry",

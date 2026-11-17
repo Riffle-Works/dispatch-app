@@ -2,6 +2,7 @@
 //! window without seeing it. All but `commands` and `ls` talk to the running
 //! window through its control socket.
 
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use app_core::AppHome;
@@ -25,6 +26,10 @@ Usage: dispatch-app [command]
   type <text>           Type text into whatever has the keyboard, such as a mod's text box.
   click <mark>          Click the middle of the element a mod marked with `Mark.new(<mark>)`.
   quit                  Close the window.
+  hub list              The mods dispatch.foo lists after review, and which are installed.
+  hub show <id>         Every file of a mod and its code, at the commit it is pinned to.
+  hub install <id>      Install a mod at its pinned commit (read `hub show` first).
+  hub remove <id>       Remove a mod the hub installed.
 
 Add --json for JSON. The app folder is $DISPATCH_APP_HOME, else ~/.config/dispatch-app;
 its AGENTS.md says how to write a mod.";
@@ -38,6 +43,9 @@ pub fn main(args: &[String]) -> i32 {
         .filter(|a| *a != "--json")
         .collect();
     let home = AppHome::from_env();
+    if args.first() == Some(&"hub") {
+        return hub(&home, &args[1..], json_out);
+    }
     let result = match args.as_slice() {
         ["status"] => ask(&home, &json!({"op": "status"})),
         ["ls"] => Ok(ls(&home)),
@@ -237,5 +245,96 @@ fn print(v: &Value, json_out: bool, command: &str) {
         }
         "tree" => println!("{}", v["tree"].as_str().unwrap_or("")),
         _ => println!("{}", serde_json::to_string_pretty(v).unwrap_or_default()),
+    }
+}
+
+/// `dispatch-app hub ...`: the same list, preview and install the Hub panel
+/// uses, for a person at a terminal or an agent. Needs no window.
+fn hub(home: &AppHome, args: &[&str], json_out: bool) -> i32 {
+    use crate::hub;
+    let done = |v: Value, text: String| {
+        if json_out {
+            println!("{v}");
+        } else {
+            println!("{text}");
+        }
+        0
+    };
+    let result = match args {
+        ["list"] => hub::index().map(|list| {
+            let v = hub::listing(home, &list);
+            let mut text = String::new();
+            for (e, row) in list.iter().zip(v.as_array().into_iter().flatten()) {
+                let mark = if row["installed"].is_null() { "" } else { "  (installed)" };
+                let _ = writeln!(text, "{:<22} {:<7} {}: {}{mark}", e.id, kind(e.kind), e.name, e.summary);
+            }
+            if list.is_empty() {
+                text.push_str("The hub lists no mods yet.\n");
+            }
+            text.push_str("\n`dispatch-app hub show <id>` shows a mod's code; `hub install <id>` installs it.");
+            (v, text)
+        }),
+        ["show", id] => hub::find(id).and_then(|e| {
+            let target = hub::fetch_entry(home, &e)?;
+            let files = hub::files(&target);
+            let mut text = format!(
+                "{} ({}) by {}: {}\nFrom {} at {}; installs to {}\n",
+                e.name,
+                kind(e.kind),
+                e.author,
+                e.summary,
+                e.repo,
+                e.commit,
+                hub::place(home, &e).display()
+            );
+            for f in &files {
+                let _ = writeln!(text, "\n--- {} ({} bytes) ---", f.path, f.size);
+                text.push_str(f.text.as_deref().unwrap_or("(not shown: binary or large)"));
+                text.push('\n');
+            }
+            Ok((json!({ "entry": e, "files": files }), text))
+        }),
+        ["install", id] => hub::find(id).and_then(|e| {
+            let dest = hub::install(home, &e)?;
+            let next = match e.kind {
+                hub::Kind::Panel => format!("dispatch-app run panel.show '{{\"mod\":\"{}\"}}'", e.id),
+                hub::Kind::Theme => format!("dispatch-app run settings.set '{{\"path\":\"theme\",\"value\":\"{}\"}}'", e.id),
+                hub::Kind::Layout => format!("dispatch-app run layout.use '{{\"name\":\"{}\"}}'", e.id),
+            };
+            let text = format!(
+                "Installed {} from {} at {} into {}.\nUse it: {next}",
+                e.name,
+                e.repo,
+                &e.commit[..7],
+                dest.display()
+            );
+            Ok((json!({ "installed": e, "path": dest, "use": next }), text))
+        }),
+        ["remove", id] => hub::remove(home, id).map(|dest| {
+            (json!({ "removed": id, "path": dest }), format!("Removed {id} ({}).", dest.display()))
+        }),
+        _ => {
+            eprintln!("Usage: dispatch-app hub list | show <id> | install <id> | remove <id>");
+            return 64;
+        }
+    };
+    match result {
+        Ok((v, text)) => done(v, text),
+        Err(e) => {
+            if json_out {
+                println!("{}", json!({ "error": e }));
+            } else {
+                eprintln!("dispatch-app: {e}");
+            }
+            1
+        }
+    }
+}
+
+fn kind(k: crate::hub::Kind) -> &'static str {
+    match k {
+        crate::hub::Kind::Panel => "panel",
+        crate::hub::Kind::Theme => "theme",
+        crate::hub::Kind::Layout => "layout",
     }
 }

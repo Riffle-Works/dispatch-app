@@ -80,6 +80,11 @@ export default class Settings extends View {
           `Every panel is a small JavaScript file in ${home}/mods, every theme a JSON file in ${home}/themes, and AGENTS.md there explains it all. Ask Claude or Codex to change anything; the window reloads as they save.`,
           [chip("customize-again", "Show the welcome", () => run("panel.show", { mod: "overseer", args: { welcome: true } }), { small: true })],
         ),
+        row(
+          "The hub",
+          "Panels, themes and layouts other people made, reviewed before they are listed. Read a mod's code, then install it pinned to that exact version.",
+          [button("settings-hub", "Browse the hub", () => run("panel.show", { mod: "hub" }))],
+        ),
       ]),
     );
     // --- Linear, then the projects.

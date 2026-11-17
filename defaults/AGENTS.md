@@ -26,6 +26,9 @@ restyle it. Everything you need is in this folder:
 5. Say what you changed, and that `cmd-escape` returns to the shipped layout
    if the person dislikes it; deleting your copy brings the shipped one back.
 
+If they ask for something another person already made ("add the warm theme",
+"install the today panel"), look in the hub first: see the next section.
+
 ## What ships
 
 The window opens on the **Overseer** (`mods/overseer`): you tell it what you
@@ -122,6 +125,29 @@ and `keys.json.error` or `settings.json.error` for those. The window keeps the
 last good version on screen until the file is fixed, and the `.error` file goes
 away when it is. **cmd-escape** always returns the window to the shipped default
 layout; nothing can rebind it.
+
+## Mods other people made: the hub
+
+dispatch.foo/hub lists panels, themes and layouts other people made, each
+reviewed and pinned to one commit of a public GitHub repository. Install them
+with the same pipeline the window's Hub panel uses; none of these needs the
+window running:
+
+```text
+dispatch-app hub list            the listed mods, and which are installed here
+dispatch-app hub show <id>       every file of one and its code, at its pinned commit
+dispatch-app hub install <id>    install it: mods/<id>/, themes/<id>.json or layouts/<id>.json
+dispatch-app hub remove <id>     remove one the hub installed (never anything else)
+```
+
+A mod runs with the same access as the shipped panels. Before installing, run
+`hub show <id>` and read the code; if it does anything the person did not ask
+for (calls commands that change projects, opens addresses, starts agents), stop
+and tell them. After installing, `hub install` prints the command that puts it
+to use (`panel.show`, `settings.set` for a theme, `layout.use`); run it, check
+it with `dispatch-app status`, and tell the person what you installed and that
+`dispatch-app hub remove <id>` takes it out. `hub-installed.json` in this
+folder records what came from the hub and at which commit.
 
 ## Add a panel
 

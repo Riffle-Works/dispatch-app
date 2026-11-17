@@ -7,6 +7,7 @@ mod assets;
 mod cli;
 mod control;
 mod frame;
+mod hub;
 mod mods;
 mod shot;
 mod sound;

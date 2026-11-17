@@ -52,6 +52,11 @@ impl App {
                 folder.join("app").display().to_string(),
             ),
             ("DISPATCH_APP_SIZE".to_owned(), "1100x700".to_owned()),
+            // The hub list is a missing local file unless a test brings its own.
+            (
+                "DISPATCH_HUB_URL".to_owned(),
+                format!("file://{}", folder.join("no-hub.json").display()),
+            ),
             // Addresses a mod opens land in this file, never in a browser.
             (
                 "DISPATCH_APP_BROWSER_LOG".to_owned(),

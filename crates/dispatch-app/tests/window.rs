@@ -223,6 +223,11 @@ fn the_command_list_is_generated_and_matches_what_runs() {
         // No core here, so it says so instead of opening the folder chooser.
         ("app.addProject", json!({})),
         ("browser.open", json!({"url": "https://linear.app"})),
+        // The hub list here is a missing file, so these only say so.
+        ("hub.refresh", json!({})),
+        ("hub.preview", json!({"id": "nope"})),
+        ("hub.install", json!({"id": "nope"})),
+        ("hub.remove", json!({"id": "nope"})),
     ];
     for (name, args) in &samples {
         let out = app.cli(&["run", name, &args.to_string()]);
@@ -1867,6 +1872,76 @@ fn settings_signs_in_to_linear_from_the_window() {
 /// The commands the window has run, as one string.
 fn s_ran(app: &App) -> String {
     app.status()["ran"].to_string()
+}
+
+/// The Hub panel lists what dispatch.foo lists, shows a mod's code before
+/// anything is installed, and installs it pinned to its commit.
+#[test]
+#[ignore = "opens a window"]
+fn the_hub_shows_a_mods_code_then_installs_it() {
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let folder = App::folder();
+    let hub = folder.join("hub");
+    let tree = hub.join("src").join(format!("mods-{commit}"));
+    std::fs::create_dir_all(tree.join("hub/today")).unwrap();
+    std::fs::write(
+        tree.join("hub/today/main.js"),
+        "// Today: runs that landed today.\n",
+    )
+    .unwrap();
+    let codeload = hub.join("codeload/someone/mods/tar.gz");
+    std::fs::create_dir_all(&codeload).unwrap();
+    assert!(
+        std::process::Command::new("tar")
+            .arg("-czf")
+            .arg(codeload.join(commit))
+            .arg("-C")
+            .arg(hub.join("src"))
+            .arg(format!("mods-{commit}"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let index = json!({"version": 1, "mods": [{"id": "today", "name": "Today", "kind": "panel",
+        "summary": "Runs that landed today.", "author": "someone", "repo": "someone/mods",
+        "commit": commit, "path": "hub/today"}]});
+    std::fs::write(hub.join("index.json"), index.to_string()).unwrap();
+    let url = format!("file://{}", hub.join("index.json").display());
+    let load = format!("file://{}", hub.join("codeload").display());
+    let extra = [
+        ("DISPATCH_HUB_URL", url.as_str()),
+        ("DISPATCH_HUB_CODELOAD", load.as_str()),
+    ];
+    let app = App::open_with(&folder, None, &extra);
+    app.json(&["run", "panel.show", r#"{"mod":"hub"}"#]);
+    let list = wait_tree(&app, "hub", "the hub's list", |t| {
+        t.contains("Runs that landed today")
+    });
+    assert!(list.contains("read its code before you install"), "{list}");
+
+    app.json(&["click", "hub-preview-today"]);
+    let preview = wait_tree(&app, "hub", "the code", |t| {
+        t.contains("// Today: runs that landed today.")
+    });
+    assert!(preview.contains("Install Today"), "{preview}");
+    assert!(
+        preview.contains(commit) || preview.contains(&commit[..7]),
+        "{preview}"
+    );
+    assert!(
+        !app.home().join("mods/today").exists(),
+        "a preview installs nothing"
+    );
+    app.shot("hub-preview.png");
+
+    app.json(&["click", "hub-install"]);
+    wait_tree(&app, "hub", "the install", |t| {
+        t.contains("Installed Today") && t.contains("installed")
+    });
+    assert!(app.home().join("mods/today/main.js").is_file());
+    let ledger = app.read("hub-installed.json").unwrap_or_default();
+    assert!(ledger.contains(commit), "{ledger}");
+    app.shot("hub-installed.png");
 }
 
 /// The first start welcomes the person in the Overseer's column: what the

@@ -9,6 +9,10 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `app.addProject` |  | Choose a folder and add it to the core as a project. |
 | `app.customize` | `prompt`: string, `agent?`: string | Ask your coding agent to change this app: start it in a terminal in the app folder with your words, and show the terminal. |
 | `app.quit` |  | Close the window. The core keeps running. |
+| `hub.install` | `id`: string | Install a mod from the hub at the commit it is pinned to; the Hub panel shows its code first. |
+| `hub.preview` | `id`: string | Download a hub mod and show every file of it in the Hub panel, without installing it. |
+| `hub.refresh` |  | Read the hub's list of mods again. |
+| `hub.remove` | `id`: string | Remove a mod the hub installed. |
 | `browser.open` | `url`: string | Open an https address in the person's browser, such as a sign-in page. |
 | `clipboard.copy` | `text`: string | Put text on the clipboard. |
 | `core.retry` |  | Look for a core now instead of in a few seconds. |
