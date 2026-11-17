@@ -28,7 +28,8 @@ Usage: dispatch-app [command]
   quit                  Close the window.
   hub list              The mods dispatch.foo lists after review, and which are installed.
   hub show <id>         Every file of a mod and its code, at the commit it is pinned to.
-  hub install <id>      Install a mod at its pinned commit (read `hub show` first).
+  hub install <id> [commit]  Install a mod at its pinned commit (read `hub show` first;
+                        pass the commit it printed to refuse a list that has since changed).
   hub remove <id>       Remove a mod the hub installed.
 
 Add --json for JSON. The app folder is $DISPATCH_APP_HOME, else ~/.config/dispatch-app;
@@ -292,9 +293,14 @@ fn hub(home: &AppHome, args: &[&str], json_out: bool) -> i32 {
                 text.push_str(f.text.as_deref().unwrap_or("(not shown: binary or large)"));
                 text.push('\n');
             }
+            let _ = writeln!(
+                text,
+                "\nInstall it at this commit: dispatch-app hub install {} {}",
+                e.id, e.commit
+            );
             Ok((json!({ "entry": e, "files": files }), text))
         }),
-        ["install", id] => hub::find(id).and_then(|e| {
+        ["install", id, rest @ ..] if rest.len() <= 1 => hub::find_pinned(id, rest.first().copied()).and_then(|e| {
             let dest = hub::install(home, &e)?;
             let next = match e.kind {
                 hub::Kind::Panel => format!("dispatch-app run panel.show '{{\"mod\":\"{}\"}}'", e.id),
@@ -314,7 +320,7 @@ fn hub(home: &AppHome, args: &[&str], json_out: bool) -> i32 {
             (json!({ "removed": id, "path": dest }), format!("Removed {id} ({}).", dest.display()))
         }),
         _ => {
-            eprintln!("Usage: dispatch-app hub list | show <id> | install <id> | remove <id>");
+            eprintln!("Usage: dispatch-app hub list | show <id> | install <id> [commit] | remove <id>");
             return 64;
         }
     };
@@ -332,9 +338,5 @@ fn hub(home: &AppHome, args: &[&str], json_out: bool) -> i32 {
 }
 
 fn kind(k: crate::hub::Kind) -> &'static str {
-    match k {
-        crate::hub::Kind::Panel => "panel",
-        crate::hub::Kind::Theme => "theme",
-        crate::hub::Kind::Layout => "layout",
-    }
+    crate::hub::kind_word(k)
 }

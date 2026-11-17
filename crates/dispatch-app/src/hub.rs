@@ -24,6 +24,8 @@ const CODELOAD: &str = "https://codeload.github.com";
 /// Limits on what one mod may hold.
 const MOST_FILES: usize = 200;
 const MOST_BYTES: u64 = 2 * 1024 * 1024;
+/// The most a repository's tarball may unpack to, read or not.
+const MOST_ARCHIVE: u64 = 200 * 1024 * 1024;
 /// The largest file shown as text in a preview.
 const MOST_TEXT: u64 = 256 * 1024;
 /// File kinds a mod may carry.
@@ -176,69 +178,142 @@ pub fn fetch_entry(home: &AppHome, e: &Entry) -> Result<PathBuf, String> {
     if target.exists() {
         return Ok(target);
     }
-    let work = home.state().join("hub").join(format!(
-        "tmp-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos())
-    ));
-    let result = (|| {
-        fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-        let base = std::env::var("DISPATCH_HUB_CODELOAD").unwrap_or_else(|_| CODELOAD.into());
-        let tarball = work.join("mod.tar.gz");
-        let bytes = fetch(&format!("{base}/{}/tar.gz/{}", e.repo, e.commit))?;
-        fs::write(&tarball, bytes).map_err(|e| e.to_string())?;
-        let unpacked = work.join("x");
-        fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
-        let ok = Command::new("tar")
-            .arg("-xzf")
-            .arg(&tarball)
-            .arg("-C")
-            .arg(&unpacked)
-            .status()
-            .map_err(|e| format!("could not run tar: {e}"))?
-            .success();
-        if !ok {
-            return Err("the download is not a readable archive".to_owned());
-        }
-        // GitHub wraps the tree in one `<name>-<commit>/` folder.
-        let top = fs::read_dir(&unpacked)
-            .map_err(|e| e.to_string())?
-            .filter_map(Result::ok)
-            .map(|d| d.path())
-            .find(|p| p.is_dir())
-            .ok_or("the archive is empty")?;
-        let src = top.join(&e.path);
-        let meta = fs::symlink_metadata(&src)
-            .map_err(|_| format!("`{}` is not in {} at {}", e.path, e.repo, short(&e.commit)))?;
-        let staged = dir.join("payload.tmp");
+    let base = std::env::var("DISPATCH_HUB_CODELOAD").unwrap_or_else(|_| CODELOAD.into());
+    let bytes = fetch(&format!("{base}/{}/tar.gz/{}", e.repo, e.commit))?;
+    let staged = dir.join("payload.tmp");
+    let _ = fs::remove_dir_all(&staged);
+    fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
+    let result = unpack(&bytes, e, &staged).and_then(|()| {
+        let _ = fs::remove_dir_all(&payload);
+        fs::rename(&staged, &payload).map_err(|e| e.to_string())
+    });
+    if result.is_err() {
         let _ = fs::remove_dir_all(&staged);
-        fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
-        let mut budget = (0usize, 0u64);
-        if e.kind == Kind::Panel {
-            if !meta.is_dir() {
+    }
+    result.map(|()| target)
+}
+
+/// Reads the commit's tarball in memory and writes only the entry's own
+/// regular files into `to`. Nothing in the archive is followed: a link, or
+/// anything that is not a plain file or folder, inside the entry's path
+/// refuses the whole mod, and the limits apply while it is read, including
+/// to the whole archive's unpacked size.
+fn unpack(gz: &[u8], e: &Entry, to: &Path) -> Result<(), String> {
+    use std::io::Read as _;
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(gz));
+    let wanted = Path::new(&e.path);
+    let mut seen: u64 = 0;
+    let mut budget = (0usize, 0u64);
+    let mut found = false;
+    for item in archive
+        .entries()
+        .map_err(|_| "the download is not a readable archive")?
+    {
+        let mut item = item.map_err(|_| "the download is not a readable archive")?;
+        seen += item.header().size().unwrap_or(0);
+        if seen > MOST_ARCHIVE {
+            return Err(format!(
+                "{} is larger than {} MB unpacked; the hub reads small repositories",
+                e.repo,
+                MOST_ARCHIVE / (1024 * 1024)
+            ));
+        }
+        let path = item.path().map_err(|e| e.to_string())?.into_owned();
+        // GitHub wraps the tree in one `<name>-<commit>/` folder.
+        let rel: PathBuf = path.components().skip(1).collect();
+        let Ok(inner) = rel.strip_prefix(wanted) else {
+            continue;
+        };
+        if !inner
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+        {
+            return Err(format!("{} holds a path that leaves the mod", e.path));
+        }
+        let kind = item.header().entry_type();
+        if kind.is_dir() {
+            continue;
+        }
+        if !kind.is_file() {
+            return Err(format!(
+                "`{}` is a link or a special file; a mod holds plain files only",
+                rel.display()
+            ));
+        }
+        if inner
+            .components()
+            .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+        {
+            continue;
+        }
+        let dest = if e.kind == Kind::Panel {
+            if inner.as_os_str().is_empty() {
                 return Err(format!("`{}` is not a folder", e.path));
             }
-            copy_checked(&src, &staged, &mut budget)?;
-            if !staged.join("main.js").is_file() {
-                return Err(format!("`{}` has no main.js", e.path));
-            }
+            to.join(inner)
         } else {
-            if !meta.is_file() {
+            if !inner.as_os_str().is_empty() {
                 return Err(format!("`{}` is not a file", e.path));
             }
-            take_file(&src, &staged.join(file_name(e)), "", &mut budget)?;
-            let text = fs::read_to_string(staged.join(file_name(e))).map_err(|e| e.to_string())?;
-            serde_json::from_str::<Value>(&text)
-                .map_err(|err| format!("`{}` is not JSON: {err}", e.path))?;
+            to.join(file_name(e))
+        };
+        let shown = inner.display().to_string();
+        allowed(&dest, if shown.is_empty() { &e.path } else { &shown })?;
+        let size = item.header().size().unwrap_or(0);
+        budget.0 += 1;
+        budget.1 += size;
+        if budget.0 > MOST_FILES || budget.1 > MOST_BYTES {
+            return Err(format!(
+                "the mod is larger than {MOST_FILES} files or {} MB",
+                MOST_BYTES / (1024 * 1024)
+            ));
         }
-        let _ = fs::remove_dir_all(&payload);
-        fs::rename(&staged, &payload).map_err(|e| e.to_string())?;
+        let mut body = Vec::new();
+        item.by_ref()
+            .take(MOST_BYTES + 1)
+            .read_to_end(&mut body)
+            .map_err(|e| e.to_string())?;
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        fs::write(&dest, body).map_err(|e| e.to_string())?;
+        found = true;
+    }
+    if !found {
+        return Err(format!(
+            "`{}` is not in {} at {}",
+            e.path,
+            e.repo,
+            short(&e.commit)
+        ));
+    }
+    if e.kind == Kind::Panel {
+        if !to.join("main.js").is_file() {
+            return Err(format!("`{}` has no main.js", e.path));
+        }
+    } else {
+        let text = fs::read_to_string(to.join(file_name(e))).map_err(|e| e.to_string())?;
+        serde_json::from_str::<Value>(&text)
+            .map_err(|err| format!("`{}` is not JSON: {err}", e.path))?;
+    }
+    Ok(())
+}
+
+/// Refuses a file kind a mod may not hold.
+fn allowed(path: &Path, shown: &str) -> Result<(), String> {
+    let ext = path
+        .extension()
+        .and_then(|x| x.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if KINDS.contains(&ext.as_str()) {
         Ok(())
-    })();
-    let _ = fs::remove_dir_all(&work);
-    result.map(|()| target)
+    } else {
+        Err(format!(
+            "`{shown}` is not a kind of file a mod may hold ({})",
+            KINDS.join(", ")
+        ))
+    }
 }
 
 /// Copies a folder's files, refusing links, other kinds and anything over
@@ -270,22 +345,7 @@ fn copy_checked(from: &Path, to: &Path, budget: &mut (usize, u64)) -> Result<(),
 
 /// Copies one file after checking its kind and the limits.
 fn take_file(from: &Path, to: &Path, name: &str, budget: &mut (usize, u64)) -> Result<(), String> {
-    let ext = from
-        .extension()
-        .and_then(|x| x.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if !KINDS.contains(&ext.as_str()) {
-        let shown = if name.is_empty() {
-            from.display().to_string()
-        } else {
-            name.to_owned()
-        };
-        return Err(format!(
-            "`{shown}` is not a kind of file a mod may hold ({})",
-            KINDS.join(", ")
-        ));
-    }
+    allowed(from, name)?;
     let size = fs::metadata(from).map_err(|e| e.to_string())?.len();
     budget.0 += 1;
     budget.1 += size;
@@ -297,6 +357,28 @@ fn take_file(from: &Path, to: &Path, name: &str, budget: &mut (usize, u64)) -> R
     }
     fs::copy(from, to).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// A kind in words.
+pub fn kind_word(k: Kind) -> &'static str {
+    match k {
+        Kind::Panel => "panel",
+        Kind::Theme => "theme",
+        Kind::Layout => "layout",
+    }
+}
+
+/// The entry with `id`, refused when the list now pins another commit than
+/// the one the person read (`commit`, from a preview or `hub show`).
+pub fn find_pinned(id: &str, commit: Option<&str>) -> Result<Entry, String> {
+    let e = find(id)?;
+    match commit {
+        Some(c) if !c.eq_ignore_ascii_case(&e.commit) => Err(format!(
+            "the hub list changed since you read `{id}`: it is now pinned to {}; read it again",
+            short(&e.commit)
+        )),
+        _ => Ok(e),
+    }
 }
 
 /// The file name a theme or layout installs as.
@@ -369,15 +451,37 @@ pub fn place(home: &AppHome, e: &Entry) -> PathBuf {
 /// Installs an entry at its pinned commit. Something of the same name that
 /// the hub did not put there is never replaced.
 pub fn install(home: &AppHome, e: &Entry) -> Result<PathBuf, String> {
-    let source = fetch_entry(home, e)?;
-    let dest = place(home, e);
-    let mut ledger = installed(home);
-    if dest.exists() && !ledger.contains_key(&e.id) {
+    let shipped = match e.kind {
+        Kind::Panel => format!("mods/{}/main.js", e.id),
+        Kind::Theme => format!("themes/{}.json", e.id),
+        Kind::Layout => format!("layouts/{}.json", e.id),
+    };
+    if app_core::shipped::file(&shipped).is_some() {
         return Err(format!(
-            "{} already exists and is yours, not the hub's; rename or remove it first",
-            dest.display()
+            "`{}` is the name of a {} Dispatch ships; the hub never replaces one",
+            e.id,
+            kind_word(e.kind)
         ));
     }
+    let dest = place(home, e);
+    let mut ledger = installed(home);
+    match ledger.get(&e.id) {
+        Some(old) if place(home, old) != dest => {
+            return Err(format!(
+                "the hub installed a {} named `{}` here; remove it first",
+                kind_word(old.kind),
+                e.id
+            ));
+        }
+        None if dest.exists() => {
+            return Err(format!(
+                "{} already exists and is yours, not the hub's; rename or remove it first",
+                dest.display()
+            ));
+        }
+        _ => {}
+    }
+    let source = fetch_entry(home, e)?;
     let parent = dest.parent().ok_or("no folder to install into")?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let staged = parent.join(format!(".{}.installing", e.id));
@@ -434,7 +538,8 @@ pub fn listing(home: &AppHome, list: &[Entry]) -> Value {
 pub enum Job {
     Refresh,
     Preview(String),
-    Install(String),
+    /// An id, and the commit the person read, when they read it in a preview.
+    Install(String, Option<String>),
     Remove(String),
 }
 
@@ -444,7 +549,7 @@ impl Job {
         match self {
             Job::Refresh => "Reading the hub".into(),
             Job::Preview(id) => format!("Downloading {id}"),
-            Job::Install(id) => format!("Installing {id}"),
+            Job::Install(id, _) => format!("Installing {id}"),
             Job::Remove(id) => format!("Removing {id}"),
         }
     }
@@ -458,8 +563,8 @@ impl Job {
                 Ok(json!({ "preview": { "entry": e, "files": files(&target),
                     "place": place(home, &e).display().to_string() } }))
             }
-            Job::Install(id) => {
-                let e = find(&id)?;
+            Job::Install(id, commit) => {
+                let e = find_pinned(&id, commit.as_deref())?;
                 install(home, &e)?;
                 Ok(json!({ "preview": null, "list": listing(home, &index()?),
                     "done": format!("Installed {}", e.name) }))

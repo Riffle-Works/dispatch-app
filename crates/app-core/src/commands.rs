@@ -128,7 +128,14 @@ const APP: &[(&str, &str, &[Arg])] = &[
     (
         "hub.install",
         "Install a mod from the hub at the commit it is pinned to; the Hub panel shows its code first.",
-        &[req("id", Ty::String, "The mod's hub id.")],
+        &[
+            req("id", Ty::String, "The mod's hub id."),
+            opt(
+                "commit",
+                Ty::String,
+                "The commit the person read; refused when the list now pins another.",
+            ),
+        ],
     ),
     (
         "hub.preview",
@@ -259,6 +266,7 @@ pub enum AppCommand {
     Quit,
     HubInstall {
         id: String,
+        commit: Option<String>,
     },
     HubPreview {
         id: String,
@@ -449,7 +457,10 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
             }
         }
         "app.quit" => AppCommand::Quit,
-        "hub.install" => AppCommand::HubInstall { id: s("id") },
+        "hub.install" => AppCommand::HubInstall {
+            id: s("id"),
+            commit: maybe("commit"),
+        },
         "hub.preview" => AppCommand::HubPreview { id: s("id") },
         "hub.refresh" => AppCommand::HubRefresh,
         "hub.remove" => AppCommand::HubRemove { id: s("id") },

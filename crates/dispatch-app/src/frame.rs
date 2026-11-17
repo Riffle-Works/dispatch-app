@@ -585,10 +585,10 @@ impl Frame {
                 self.quit = true;
                 cx.quit();
             }
-            AppCommand::HubInstall { id } => self.hub_job(crate::hub::Job::Install(id), cx),
-            AppCommand::HubPreview { id } => self.hub_job(crate::hub::Job::Preview(id), cx),
-            AppCommand::HubRefresh => self.hub_job(crate::hub::Job::Refresh, cx),
-            AppCommand::HubRemove { id } => self.hub_job(crate::hub::Job::Remove(id), cx),
+            c @ (AppCommand::HubInstall { .. }
+            | AppCommand::HubPreview { .. }
+            | AppCommand::HubRefresh
+            | AppCommand::HubRemove { .. }) => self.hub_command(c, cx),
             AppCommand::BrowserOpen { url } => {
                 // Tests read the address from a file instead of a browser opening.
                 if let Some(log) = std::env::var_os("DISPATCH_APP_BROWSER_LOG") {
@@ -729,6 +729,18 @@ impl Frame {
             .ok();
         })
         .detach();
+    }
+
+    /// The hub's commands, each a job off the main thread.
+    fn hub_command(&mut self, c: AppCommand, cx: &mut Context<Self>) {
+        use crate::hub::Job;
+        let job = match c {
+            AppCommand::HubInstall { id, commit } => Job::Install(id, commit),
+            AppCommand::HubPreview { id } => Job::Preview(id),
+            AppCommand::HubRemove { id } => Job::Remove(id),
+            _ => Job::Refresh,
+        };
+        self.hub_job(job, cx);
     }
 
     /// Runs a hub job off the main thread; the Hub panel reads the result,

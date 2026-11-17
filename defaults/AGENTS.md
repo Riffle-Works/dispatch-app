@@ -136,7 +136,8 @@ window running:
 ```text
 dispatch-app hub list            the listed mods, and which are installed here
 dispatch-app hub show <id>       every file of one and its code, at its pinned commit
-dispatch-app hub install <id>    install it: mods/<id>/, themes/<id>.json or layouts/<id>.json
+dispatch-app hub install <id> <commit>   install it at the commit you read:
+                                 mods/<id>/, themes/<id>.json or layouts/<id>.json
 dispatch-app hub remove <id>     remove one the hub installed (never anything else)
 ```
 

@@ -140,7 +140,7 @@ export default class Hub extends View {
     out.child(
       h_flex()
         .gap(px(8))
-        .child(button("hub-install", `Install ${e.name}`, () => run("hub.install", { id: e.id }), { primary: true }))
+        .child(button("hub-install", `Install ${e.name}`, () => run("hub.install", { id: e.id, commit: e.commit }), { primary: true }))
         .child(link("hub-github", "View on GitHub", () => run("browser.open", { url: `https://github.com/${e.repo}/tree/${e.commit}/${e.path}` })))
         .child(link("hub-cancel", "Cancel", () => run("hub.refresh"))),
     );
