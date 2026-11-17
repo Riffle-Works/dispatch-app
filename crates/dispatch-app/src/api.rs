@@ -32,7 +32,9 @@ export interface Project { id: string; name: string; path: string; addedAtMs: nu
 export interface Session {
   id: string; address: string; kind: string; client: string | null; label: string | null;
   terminal: string | null; cwd: string | null; state: string | null; waitingOn: string | null;
-  status: Obj | null; startedAtMs: number; endedAtMs: number | null; [key: string]: Json;
+  status: Obj | null; startedAtMs: number; endedAtMs: number | null;
+  /** A teammate's session: whose it is, by their name on the team's signed device list. */
+  who?: string; [key: string]: Json;
 }
 /** A terminal the core holds. */
 export interface Terminal { id: string; name: string | null; argv: string[]; cwd: string; state: string; status: Obj | null; [key: string]: Json }

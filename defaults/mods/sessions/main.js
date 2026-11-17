@@ -85,7 +85,7 @@ export default class Sessions extends View {
         s.state !== "blocked"
           ? null
           : other
-            ? "them"
+            ? (s.who ?? "them")
             : /^m-/.test(s.waitingOn ?? "")
               ? s.status?.kind === "question"
                 ? "your answer"
@@ -94,7 +94,9 @@ export default class Sessions extends View {
       const meta = h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).min_w(0);
       meta.child(div().flex_none().text_color(tn.ink).child(s.state ?? "no status"));
       if (waiting) meta.child(div().min_w(0).truncate().child(`waiting on ${waiting}`));
-      if (other) meta.child(div().min_w(0).truncate().child(`on ${s.machine}`));
+      // A teammate's session goes by whose it is (their name on the team's
+      // signed device list), else by the machine it runs on.
+      if (other) meta.child(div().min_w(0).truncate().child(s.who ? `by ${s.who}` : `on ${s.machine}`));
       meta.child(div().flex_1());
       meta.child(div().flex_none().font_family(mono).child(s.client ?? s.kind ?? ""));
       // An agent run's session goes by its task's title, not the run's id.
