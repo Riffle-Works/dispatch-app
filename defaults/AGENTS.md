@@ -35,7 +35,7 @@ The window opens on the **Overseer** (`mods/overseer`): you tell it what you
 want, it plans, makes tasks and sends agents, and it flags you down when
 something needs you. On the left, the **sidebar** (`mods/sidebar`): the app
 and the project (the arrows move to the next one), a row per view with its
-count (Overseer, Issues, Needs you, My week, Timeline, Graph, Threads,
+count (Overseer, Issues, Needs you, My week, Timeline, Graph, Threads, Team,
 Landing, Docs, Runs), the projects, and at the foot Settings, the person and
 the theme. Over the middle, the **header** (`mods/topbar`): where you are,
 a setup line while the core is not there, and "Search or jump to…" (a
@@ -43,9 +43,9 @@ view's name, a task's id or title). The middle opens on three columns:
 
 - **Coming in** (`mods/comingin`): **Needs you**, each thing waiting on you
   (an agent's tool approval, a question, a run ready to merge or one that
-  failed, a teammate leaving) with a button per answer, then the Overseer's
-  flags as notifications. A new flag also rings `sounds.blocked` and shows
-  a toast.
+  failed, a teammate leaving, a teammate's agent waiting on you) with a
+  button per answer, then the Overseer's flags as notifications. A new
+  flag also rings `sounds.blocked` and shows a toast.
 - **The conversation** (`mods/overseer`), with Plans over it, a box that
   sends to it (Enter) and pickers for the model a new conversation opens
   with and the mode (Default asks before it acts; Auto grants it the
@@ -61,8 +61,10 @@ columns give way (a layout node with `"with": "overseer"` is drawn only
 while the Overseer is shown): a task (`mods/task`), a run (`mods/run`: what
 its agent said and did, its approvals and changes, and a box to talk to
 it), the board, the sessions, a terminal, **Threads** (`mods/threads`: your
-mail as conversations, with replies), **Docs** (`mods/docs`: the project's
-docs, searched and read) and **Settings** (`mods/settings`: theme, the
+mail as conversations, with replies), **Team** (`mods/team`: each coworker
+in the projects you share, whether they are around, and their agents'
+sessions, which you can follow, message or note on, never take over),
+**Docs** (`mods/docs`: the project's docs, searched and read) and **Settings** (`mods/settings`: theme, the
 Overseer's agent and model, projects, layouts and keys, and "Customize this
 app"). Expand fills the window (the `focus` layout, no sidebar) and Close
 returns to the Overseer. Other shipped layouts: `wide`, `classic` (the board

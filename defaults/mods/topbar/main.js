@@ -27,6 +27,7 @@ const NAMES = {
   allocation: "Allocation",
   projects: "Projects",
   threads: "Threads",
+  team: "Team",
   goingout: "Landing",
   docs: "Docs",
   sessions: "Runs",

@@ -5,13 +5,17 @@
 // flagged, newest first, with "Mark all read" (the core keeps no read mark
 // for flags, so what was read is kept here, in localStorage).
 //
+// Teammates' agents blocked waiting on you (their session's `waitingOn`
+// names you) follow, as "Teammates waiting on you": the Overseer's items
+// are this machine's only.
+//
 // Beside the Overseer it is a column; the sidebar's "Needs you" shows it in
 // the middle on its own.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { overseer, core, theme, px, run, call } from "dispatch";
-import { chip, head, icon, sentence, ago, needs, flagged } from "./ui.js";
+import { overseer, sessions, app, core, theme, px, run, call } from "dispatch";
+import { chip, head, icon, sentence, ago, needs, flagged, titleOf, teamOf, yourNames, waitsOnYou } from "./ui.js";
 
 // Which group each kind of waiting item sits in, and the word on its badge.
 const KINDS = {
@@ -85,8 +89,12 @@ export default class ComingIn extends View {
     const flags = o.lines.filter((l) => l.role === "report").reverse();
     const readUpTo = Number(localStorage.getItem("comingin.read") ?? 0);
     const unread = flags.filter((l) => l.n > readUpTo).length;
+    const theirs = sessions().filter((s) => s.remote === true);
+    // Ask who is on the team only once a teammate's agent is blocked.
+    const names = theirs.some((s) => s.state === "blocked") ? yourNames(teamOf(this), app()?.person) : [];
+    const waiting = theirs.filter((s) => waitsOnYou(s, names));
 
-    root.child(head("Coming in", items.length + unread));
+    root.child(head("Coming in", items.length + waiting.length + unread));
 
     // --- Needs you, grouped by what it is.
     const card = v_flex().id("needs-you").flex_none().rounded(px(t.radius.panel)).border_1().border_color(tok.hairline).overflow_hidden();
@@ -110,7 +118,7 @@ export default class ComingIn extends View {
         .child(div().min_w(0).truncate().text_size(px(size.small)).text_color(tok.muted).child("oldest first · this machine only")),
     );
     if (!this.folded) {
-      if (!items.length) {
+      if (!items.length && !waiting.length) {
         card.child(div().px(px(12)).pt(px(4)).pb(px(12)).text_size(px(size.small)).text_color(tok.muted).line_height(1.45).child("Nothing waits on you. Answers the agents need show up here."));
       }
       const groups = [...new Set(items.map((it) => (KINDS[it.kind] ?? ["Other"])[0]))];
@@ -129,6 +137,7 @@ export default class ComingIn extends View {
         );
         members.forEach((it, i) => card.child(this.item(it, t, i > 0)));
       }
+      if (waiting.length) card.child(this.teammates(waiting, t));
     }
     root.child(card);
 
@@ -181,6 +190,42 @@ export default class ComingIn extends View {
       );
     }
     return root;
+  }
+
+  // Teammates' agents blocked on you: whose, on what, and a way to answer
+  // (their core holds the agent, so the answer is a message to it).
+  teammates(waiting, t) {
+    const tok = t.tokens;
+    const size = t.text;
+    const out = v_flex().id("teammates-waiting");
+    out.child(
+      h_flex()
+        .px(px(12))
+        .pt(px(8))
+        .pb(px(2))
+        .gap(px(8))
+        .text_size(px(size.small))
+        .text_color(tok.textSoft)
+        .child(div().child("Teammates waiting on you"))
+        .child(div().text_color(tok.muted).child(String(waiting.length))),
+    );
+    waiting.forEach((s, i) => {
+      const el = v_flex().id(`waiting-${s.id}`).mx(px(12)).py(px(10)).gap(px(8));
+      if (i > 0) el.border_t_1().border_color(tok.hairline);
+      const on = titleOf(s.task) ?? s.label;
+      out.child(
+        el
+          .child(div().line_height(1.45).child(`${s.who ?? "A teammate"}'s agent is waiting on you${on ? ` on ${on}` : ""}`))
+          .child(h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).child(div().font_family(t.fonts.mono).child(s.client ?? "")).child(div().flex_1()).child(div().child(ago(s.startedAtMs))))
+          .child(
+            h_flex()
+              .gap(px(6))
+              .child(chip(`waiting-message-${s.id}`, "Message", () => run("panel.show", { mod: "team", args: { session: s.id } }), { small: true }))
+              .children(s.run ? [chip(`waiting-follow-${s.id}`, "Follow", () => run("run.open", { run: s.run }), { small: true })] : []),
+          ),
+      );
+    });
+    return out;
   }
 
   // One waiting item: its badge, what it asks, its task and age, and its

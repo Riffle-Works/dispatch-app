@@ -8,7 +8,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { projects, runs, overseer, core, app, args, theme, settings, px, run, call, Mark } from "dispatch";
+import { projects, runs, sessions, overseer, core, app, args, theme, settings, px, run, call, Mark } from "dispatch";
 import { icon, badge } from "./ui.js";
 
 // Each row: its id, words, icon and the mod it shows.
@@ -20,6 +20,7 @@ const ROWS = [
   ["timeline", "Timeline", "timeline", "timeline"],
   ["graph", "Graph", "graph", "graph"],
   ["threads", "Threads", "threads", "threads"],
+  ["team", "Team", "team", "team"],
   ["landing", "Landing", "landing", "goingout"],
   ["docs", "Docs", "docs", "docs"],
   ["runs", "Runs", "runs", "sessions"],
@@ -119,7 +120,9 @@ export default class Sidebar extends View {
     // --- A row per view.
     const rs = connected ? runs({}) : [];
     const landing = rs.filter((r) => ["pr-open", "ready", "checks-failed"].includes(r.state)).length;
-    const counts = { overseer: [items, "signal"], needs: [items, "signal"], threads: [this.unread, "accent"], landing: [landing, null] };
+    // Teammates' live sessions: what the Team view shows working.
+    const team = connected ? sessions().filter((x) => x.remote === true && x.state !== "ended").length : 0;
+    const counts = { overseer: [items, "signal"], needs: [items, "signal"], threads: [this.unread, "accent"], team: [team, null], landing: [landing, null] };
     const nav = v_flex().flex_none().px(px(8)).gap(px(0));
     for (const [id, label, glyph, mod] of ROWS) {
       const on = current === mod;

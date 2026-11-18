@@ -1555,7 +1555,7 @@ fn check_planning_views(
 }
 
 /// The sidebar's rows, top to bottom, as `nav-<id>` marks.
-const NAV: [&str; 10] = [
+const NAV: [&str; 11] = [
     "nav-overseer",
     "nav-issues",
     "nav-needs",
@@ -1563,6 +1563,7 @@ const NAV: [&str; 10] = [
     "nav-timeline",
     "nav-graph",
     "nav-threads",
+    "nav-team",
     "nav-landing",
     "nav-docs",
     "nav-runs",
@@ -2365,4 +2366,170 @@ fn drive_the_graph(app: &App, project: &str) -> std::path::PathBuf {
         !d.contains("graph-inspector\"")
     });
     shot
+}
+
+/// The Team view from the sidebar: with no teammates it says how to share
+/// a project, not a blank page, and the top bar names it.
+#[test]
+#[ignore = "opens a window"]
+fn the_team_view_says_how_to_share_a_project_when_there_is_no_team() {
+    let Some(core) = TestCore::start("team_empty") else {
+        return;
+    };
+    let app = App::open(Some(&core));
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    let side = wait_tree(&app, "sidebar", "the Team row", |t| t.contains("nav-team"));
+    assert!(
+        side.find("nav-threads") < side.find("nav-team")
+            && side.find("nav-team") < side.find("nav-landing"),
+        "Team sits between Threads and Landing:\n{side}"
+    );
+    app.json(&["click", "nav-team"]);
+    let s = app.wait_for("the Team view", 20, |s| App::shows(s) == "team");
+    assert_eq!(App::panel(&s, "team")["loadError"], Value::Null, "{s:#}");
+    let drawn = wait_tree(&app, "team", "the empty state", |t| {
+        t.contains("No teammates yet")
+    });
+    assert!(drawn.contains("project share"), "{drawn}");
+    assert!(drawn.contains("team-settings"), "{drawn}");
+    wait_tree(&app, "topbar", "the crumb", |t| t.contains("text \"Team\""));
+    app.shot("team-empty.png");
+    app.json(&["click", "team-settings"]);
+    app.wait_for("Settings", 20, |s| App::shows(s) == "settings");
+}
+
+/// Copies the shipped Team mod into the app folder with a `source.js` that
+/// gives it one coworker, Ada: a working session on `task` at `address`, a
+/// blocked one waiting on Grace Hopper at an address the core refuses, and
+/// one that ended half an hour ago.
+fn team_fixture(app: &App, task: &str, address: &str) {
+    let shipped = app.home().join("shipped/mods/team");
+    for file in ["main.js", "ui.js"] {
+        let text = std::fs::read_to_string(shipped.join(file)).unwrap();
+        app.write(&format!("mods/team/{file}"), &text);
+    }
+    let fixture = format!(
+        r#"import {{ call }} from "dispatch";
+const now = Date.now();
+const ada = {{ remote: true, who: "Ada Lovelace", device: "dev-ada", machine: "m-ada", client: "claude", endedAtMs: null, waitingOn: null, run: null, label: null }};
+export function teammates() {{
+  return [
+    {{ ...ada, id: "ada-1", task: "{task}", state: "working", startedAtMs: now - 12 * 60000, address: "{address}" }},
+    {{ ...ada, id: "ada-2", label: "Fix the flaky test", state: "blocked", waitingOn: "human:Grace Hopper", client: "codex", startedAtMs: now - 3 * 60000, address: "agent:nobody/gone" }},
+    {{ ...ada, id: "ada-0", label: "Earlier work", state: "ended", startedAtMs: now - 60 * 60000, endedAtMs: now - 30 * 60000 }},
+  ];
+}}
+export function members() {{
+  return Promise.resolve({{ teams: [{{ team: "tm-1", devices: [
+    {{ id: "dev-me", name: "Grace Hopper", me: true, presence: null }},
+    {{ id: "dev-ada", name: "Ada Lovelace", me: false, presence: {{ state: "online", sinceMs: now - 3600000 }} }},
+  ] }}] }});
+}}
+"#,
+    );
+    app.write("mods/team/source.js", &fixture);
+}
+
+/// The Team mod over a teammate's sessions: its `source.js` swapped (as a
+/// person's copy of the mod may) for one coworker, Ada, whose sessions are
+/// on this core's board. Her card shows her name, presence and sessions;
+/// Message sends to her session's address through the core and says so,
+/// a refused address says why, and Note on task comments on the task.
+#[test]
+#[ignore = "opens a window"]
+fn a_teammates_card_shows_their_sessions_and_messages_reach_the_core() {
+    let Some(core) = TestCore::start("team_card") else {
+        return;
+    };
+    let (project, ids) = board_fixture(&core);
+    // Ada's agent is stood in for by a session on this core, so a message
+    // to its address is one the core accepts.
+    let terminal = run_terminal(&core, "ada-agent", Some("state=working"));
+    let c = core.client();
+    let address = c.call("session.list", &json!({})).unwrap()["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["terminal"] == terminal.as_str())
+        .unwrap()["address"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let extra = [("DISPATCH_APP_PERSON", "Grace Hopper")];
+    let app = App::open_with(&App::folder(), Some(&core), &extra);
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+
+    team_fixture(&app, &ids[0], &address);
+    app.json(&["run", "panel.show", r#"{"mod":"team"}"#]);
+    let card = wait_tree(&app, "team", "Ada's card", |t| {
+        t.contains("Ada Lovelace") && t.contains("Checkout fails on a saved card")
+    });
+    for words in [
+        "AL",
+        "online",
+        "working",
+        "claude",
+        "Fix the flaky test",
+        "waiting on you",
+        "Earlier today",
+        "team-message-ada-1",
+        "team-note-ada-1",
+        "team-task-ada-1",
+        "you can follow and write, not take over",
+    ] {
+        assert!(card.contains(words), "{words}:\n{card}");
+    }
+    assert!(
+        !card.contains("Earlier work"),
+        "ended sessions fold:\n{card}"
+    );
+    assert_eq!(App::panel(&app.status(), "team")["loadError"], Value::Null);
+
+    // Message: the box opens under the session and Enter sends it.
+    app.json(&["click", "team-message-ada-1"]);
+    wait_tree(&app, "team", "the message box", |t| {
+        t.contains("team-box") && t.contains("Their core runs it")
+    });
+    app.json(&["click", "team-box"]);
+    app.json(&["type", "please rebase on main"]);
+    app.shot("team-message.png");
+    app.json(&["key", "enter"]);
+    wait_tree(&app, "team", "the core's yes", |t| {
+        t.contains("Sent to Ada Lovelace's agent.")
+    });
+
+    // A refused address says why, under the session and as a toast.
+    app.json(&["click", "team-message-ada-2"]);
+    app.json(&["click", "team-box"]);
+    app.json(&["type", "hello"]);
+    app.json(&["key", "enter"]);
+    wait_tree(&app, "team", "the core's refusal", |t| {
+        t.contains("Not sent:")
+    });
+    assert!(s_ran(&app).contains("toast"), "{}", s_ran(&app));
+
+    // Note on task: a comment on the task, through the core.
+    app.json(&["click", "team-note-ada-1"]);
+    app.json(&["click", "team-box"]);
+    app.json(&["type", "watch the webhook retries"]);
+    app.json(&["key", "enter"]);
+    wait_tree(&app, "team", "the note", |t| {
+        t.contains("Noted on the task")
+    });
+    let got = c
+        .call("task.get", &json!({"project": project, "id": ids[0]}))
+        .unwrap();
+    assert!(
+        got.to_string().contains("watch the webhook retries"),
+        "{got:#}"
+    );
+
+    app.json(&["click", "team-earlier-ada-lovelace"]);
+    wait_tree(&app, "team", "Earlier today unfolded", |t| {
+        t.contains("Earlier work")
+    });
+    app.shot("team-card.png");
+    app.json(&["run", "settings.set", r#"{"path":"theme","value":"light"}"#]);
+    app.wait_for("the light theme", 20, |s| s["layout"]["theme"] == "light");
+    app.shot("team-card-light.png");
 }

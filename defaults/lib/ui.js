@@ -7,7 +7,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { tasks, theme, settings, px, run, Mark } from "dispatch";
+import { tasks, theme, settings, px, run, call, Mark } from "dispatch";
 
 // A chip: an answer, a starting question, a filter. Square-ish corners and
 // a hairline edge, as the old window drew them; `primary` fills it with the
@@ -359,4 +359,60 @@ export function viewControls(prefix = "") {
     .gap(px(2))
     .child(link(`${prefix}expand`, expanded ? "Collapse" : "Expand", () => run("layout.use", { name: expanded ? "default" : "focus" })))
     .child(link(`${prefix}close`, "Close", () => run("panel.show", { mod: "overseer" })));
+}
+
+// Up to two letters for a person: "Ada Lovelace" is AL, "ada" is AD.
+export function initials(name) {
+  const words = String(name ?? "").split(/[^A-Za-z0-9]+/).filter(Boolean);
+  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
+  return (words[0] ?? "?").slice(0, 2).toUpperCase();
+}
+
+// How long something ran, in few words: `40s`, `12m`, `1h 5m`, `2d 3h`.
+export function lasted(fromMs, toMs) {
+  if (!fromMs) return "";
+  const s = Math.max(0, ((toMs ?? Date.now()) - fromMs) / 1000);
+  if (s < 60) return `${Math.floor(s)}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`;
+}
+
+// How often a view asks the core who is on the team, in milliseconds.
+const TEAM_EVERY = 15000;
+
+// The team as `team.members` lists it, asked again at most every few
+// seconds: `{teams}` once answered, `{missing}` (why) when the core cannot
+// say (an older core), `{}` before the first answer. Kept on `view`, whose
+// `cx` (from `init`) asks; `ask` stands in for the call.
+export function teamOf(view, ask = () => call("team.members", {})) {
+  if (!view.cx) return {};
+  if (Date.now() - (view.teamAsked ?? 0) > TEAM_EVERY) {
+    view.teamAsked = Date.now();
+    view.cx.spawn(async (cx) => {
+      try {
+        view.team = { teams: (await ask()).teams ?? [] };
+      } catch (e) {
+        view.team = { missing: String(e?.message ?? e) };
+      }
+      cx.notify();
+    });
+  }
+  return view.team ?? {};
+}
+
+// The names that mean you: who is at the window, and your devices' names
+// on each team.
+export function yourNames(team, person) {
+  const names = [person];
+  for (const tm of team?.teams ?? []) for (const d of tm.devices ?? []) if (d.me) names.push(d.name);
+  return names.filter(Boolean).map((n) => String(n).toLowerCase());
+}
+
+// Whether a teammate's session is blocked waiting on you: its `waitingOn`
+// names you (`human:<name>` or the name alone).
+export function waitsOnYou(s, names) {
+  if (s.remote !== true || s.state !== "blocked" || !s.waitingOn) return false;
+  const w = String(s.waitingOn).replace(/^human:/, "").trim().toLowerCase();
+  return names.includes(w);
 }
