@@ -8,7 +8,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { list, core, args, theme, px, call, Mark } from "dispatch";
-import { chip, icon, ago, sentence, viewControls } from "./ui.js";
+import { chip, icon, ago, sentence, viewControls, TeamMail, teamOf } from "./ui.js";
+import { inbox, teammates, members } from "./source.js";
 
 // How often the inbox is read again, in milliseconds.
 const EVERY = 4000;
@@ -22,6 +23,7 @@ export default class Threads extends View {
     this.messages = null;
     this.error = null;
     this.folded = new Set();
+    this.mail = new TeamMail(cx, inbox); // what you sent teammates that failed
     this.box = InputState.new({ placeholder: "Reply" });
     this.box.on("submit", (_, cx) => this.reply(this.box.value(), null, cx));
   }
@@ -32,7 +34,7 @@ export default class Threads extends View {
     this.at = Date.now();
     this.cx.spawn(async (cx) => {
       try {
-        this.inbox = (await call("message.inbox", { limit: 200, markRead: false })).items ?? [];
+        this.inbox = (await inbox({ limit: 200, markRead: false })).items ?? [];
         if (this.thread) this.messages = (await call("message.thread", { message: this.thread })).messages ?? [];
         this.error = null;
       } catch (e) {
@@ -90,11 +92,23 @@ export default class Threads extends View {
       if ((message.kind === "question" || message.kind === "handoff") && delivery.state !== "answered") th.waiting = true;
       byThread.set(message.thread, th);
     }
+    // What you sent teammates that their core refused: its own group, and
+    // the reason under the message in its thread.
+    const team = teamOf(this, members);
+    const to = teammates()
+      .map((x) => x.address)
+      .concat((team.teams ?? []).flatMap((tm) => (tm.devices ?? []).filter((d) => !d.me).map((d) => `human:${d.id}`)));
+    const lost = this.mail.failed(to);
+    const failedWhy = new Map(lost.map((x) => [x.message.id, x.delivery.reason ?? "their core refused it"]));
     const all = [...byThread.values()].sort((x, y) => y.latest.createdAtMs - x.latest.createdAtMs);
+    for (const x of lost) {
+      if (!byThread.has(x.message.thread)) all.push({ id: x.message.thread, latest: x.message, unread: 0, via: "direct", waiting: false, lost: true });
+    }
     const groups = [
+      ["Not delivered", all.filter((x) => x.lost)],
       ["Needs you", all.filter((x) => x.waiting)],
       ["Channels", all.filter((x) => !x.waiting && x.via === "channel")],
-      ["Direct", all.filter((x) => !x.waiting && x.via !== "channel")],
+      ["Direct", all.filter((x) => !x.waiting && !x.lost && x.via !== "channel")],
     ];
 
     root.child(
@@ -188,6 +202,7 @@ export default class Threads extends View {
             .gap(px(4))
             .child(h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).child(div().font_weight(500).text_color(tok.textSoft).child(sender(m))).child(div().child(m.kind === "message" ? "" : m.kind)).child(div().flex_1()).child(div().child(ago(m.createdAtMs))))
             .child(div().line_height(1.55).child(m.body))
+            .children(failedWhy.has(m.id) ? [div().text_size(px(size.small)).text_color(t.tones.failure.ink).child(`Not delivered: ${failedWhy.get(m.id)}`)] : [])
             .children(m.choice ? [div().text_size(px(size.small)).text_color(tok.accentInk).child(`Chose ${sentence(m.choice)}`)] : []),
         );
       }

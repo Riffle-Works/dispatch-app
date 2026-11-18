@@ -10,8 +10,8 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { tasks, runLog, args, core, theme, px, run, call, Mark } from "dispatch";
-import { button, link, status, dot, badge, ago, lasted, initials, teamOf, TeamMail, viewControls } from "./ui.js";
-import { teammates, members, inbox } from "./source.js";
+import { button, link, status, dot, badge, ago, lasted, initials, teamOf, TeamMail, undelivered, refusal, viewControls } from "./ui.js";
+import { teammates, members, inbox, send } from "./source.js";
 
 // Presence words, and the tone each is drawn in (offline is a hollow dot).
 const PRESENCE = { online: "done", away: "idle", offline: "none" };
@@ -61,15 +61,16 @@ export default class Team extends View {
           await call("task.comment", { project: t.project, id: t.id, text });
           this.said[s.id] = { ok: true, text: `Noted on the task. It reaches ${s.who ?? "them"} through the shared board.` };
         } else {
-          await call("message.send", { to: [s.address], body: text });
+          await send({ to: [s.address], body: text });
           this.said[s.id] = { ok: true, text: `Sent to ${who === "their" ? "their" : `${who}'s`} agent.` };
         }
         this.open = null;
         box.set_value("");
       } catch (e) {
-        const why = String(e?.message ?? e).replace(/^`dispatch\.call`:\s*/, "");
-        this.said[s.id] = { ok: false, text: `Not sent: ${why}` };
-        run("toast", { title: at.kind === "note" ? "The note was not added" : "The message was not sent", body: why, level: "error" });
+        const why = refusal(e);
+        const behind = /needs to update Dispatch/.test(why);
+        this.said[s.id] = { ok: false, text: behind ? why : `Not sent: ${why}` };
+        run("toast", { title: behind ? why.split(".")[0] : at.kind === "note" ? "The note was not added" : "The message was not sent", body: why, level: "error" });
       }
       cx.notify();
     });
@@ -85,6 +86,9 @@ export default class Team extends View {
     const team = core().state === "connected" ? teamOf(this, members) : {};
     const mail = core().state === "connected" ? this.mail.list() : [];
     const people = gather(theirs, team, mail);
+    // What you sent them that their core refused, by person and session.
+    const lost = core().state === "connected" ? this.mail.failed(people.flatMap((p) => p.addresses)) : [];
+    for (const p of people) p.lost = lost.filter((x) => p.addresses.includes(x.delivery.recipient));
     const live = theirs.filter((s) => s.state !== "ended").length;
 
     // Opened from Coming in with a session: its message box.
@@ -185,6 +189,9 @@ export default class Team extends View {
         .child(div().flex_1())
         .child(badge(p.live.length, null)),
     );
+    for (const x of p.lost.filter((x) => ![...p.live, ...p.today].some((s) => s.address === x.delivery.recipient))) {
+      card.child(div().px(px(12)).py(px(6)).border_t_1().border_color(tok.hairline).child(undelivered(x, t)));
+    }
     for (const m of p.mail) card.child(div().px(px(12)).border_t_1().border_color(tok.hairline).child(this.mail.view(m, t)));
     if (!p.live.length) card.child(div().px(px(12)).pb(px(10)).text_size(px(size.small)).text_color(tok.muted).child("No agents working right now."));
     for (const s of p.live) card.child(this.session(s, p, t));
@@ -247,6 +254,7 @@ export default class Team extends View {
     if (task) acts.child(link(`team-note-${s.id}`, "Note on task", (_, cx) => this.toggle(s, "note", cx), { accent: this.open?.id === s.id && this.open.kind === "note" }));
     row.child(acts);
     if (this.open?.id === s.id) row.child(this.inline(s, t));
+    for (const x of p.lost.filter((x) => x.delivery.recipient === s.address)) row.child(undelivered(x, t));
     const r = this.said[s.id];
     if (r) row.child(div().text_size(px(size.small)).text_color(r.ok ? t.tones.done.ink : t.tones.failure.ink).child(r.text));
     return row;
@@ -315,7 +323,7 @@ function gather(theirs, team, mail) {
   const people = new Map();
   const byDevice = new Map();
   const person = (key, name) => {
-    if (!people.has(key)) people.set(key, { key: slug(key), name, presence: null, live: [], today: [], mail: [], seenMs: 0 });
+    if (!people.has(key)) people.set(key, { key: slug(key), name, presence: null, live: [], today: [], mail: [], lost: [], addresses: [], seenMs: 0 });
     return people.get(key);
   };
   for (const tm of team.teams ?? []) {
@@ -324,6 +332,7 @@ function gather(theirs, team, mail) {
       const name = d.name || d.id;
       const p = person(name, name);
       byDevice.set(d.id, p);
+      p.addresses.push(`human:${d.id}`);
       if (d.presence && rank(d.presence.state) > rank(p.presence?.state)) p.presence = d.presence;
     }
   }
@@ -331,6 +340,7 @@ function gather(theirs, team, mail) {
   for (const s of theirs) {
     const name = s.who || (s.machine ? `on ${s.machine}` : "A teammate");
     const p = byDevice.get(s.device) ?? person(name, name);
+    if (s.address) p.addresses.push(s.address);
     p.seenMs = Math.max(p.seenMs, s.endedAtMs ?? Date.now(), s.startedAtMs ?? 0);
     if (s.state !== "ended") p.live.push(s);
     else if ((s.endedAtMs ?? s.startedAtMs ?? 0) >= midnight) p.today.push(s);

@@ -2400,12 +2400,14 @@ fn the_team_view_says_how_to_share_a_project_when_there_is_no_team() {
 
 /// Copies the shipped Team mod (and Coming in) into the app folder with a
 /// `source.js` that gives them two coworkers. Ada has a working session on
-/// `task` at `address`, a blocked one at an address the core refuses, and
-/// one that ended half an hour ago; Linus has none. Mail in the inbox from
-/// `seeder` reads as Ada's agent's, from `address`, as the core stamps a
-/// teammate's (`who`); a test core cannot be on a team.
+/// `task` at `address`, a blocked one on a core that needs an update (its
+/// mail is refused, as the core refuses it), and one that ended half an
+/// hour ago; Linus has none. Mail in the inbox from `seeder` reads as Ada's
+/// agent's, from `address`, as the core stamps a teammate's (`who`), and
+/// one message you sent to `address` failed; a test core cannot be on a
+/// team. Threads reads the same inbox.
 fn team_fixture(app: &App, task: &str, address: &str, seeder: &str) {
-    for m in ["team", "comingin"] {
+    for m in ["team", "comingin", "threads"] {
         let shipped = app.home().join(format!("shipped/mods/{m}"));
         for file in ["main.js", "ui.js"] {
             let text = std::fs::read_to_string(shipped.join(file)).unwrap();
@@ -2413,8 +2415,14 @@ fn team_fixture(app: &App, task: &str, address: &str, seeder: &str) {
         }
     }
     let inbox = format!(
-        r#"export function inbox() {{
-  return call("message.inbox", {{ limit: 100 }}).then((r) => ({{
+        r#"const lost = {{
+  delivery: {{ id: "d-lost", message: "m-lost", recipient: "{address}", via: "direct", state: "failed", reason: "Ada Lovelace's session has ended", updatedAtMs: Date.now() }},
+  message: {{ id: "m-lost", thread: "m-lost", from: "human:me", to: ["{address}"], kind: "message", body: "Are you still on the checkout bug?", createdAtMs: Date.now() - 60000 }},
+}};
+export function inbox(params) {{
+  if ((params.state ?? []).includes("failed")) return Promise.resolve({{ items: params.recipient === "{address}" ? [lost] : [] }});
+  return call("message.inbox", params).then((r) => ({{
+    ...r,
     items: (r.items ?? []).map((x) => (x.message.from === "{seeder}" ? {{ ...x, message: {{ ...x.message, who: "Ada Lovelace", from: "{address}" }} }} : x)),
   }}));
 }}
@@ -2427,7 +2435,7 @@ const ada = {{ remote: true, who: "Ada Lovelace", device: "dev-ada", machine: "m
 export function teammates() {{
   return [
     {{ ...ada, id: "ada-1", task: "{task}", state: "working", startedAtMs: now - 12 * 60000, address: "{address}" }},
-    {{ ...ada, id: "ada-2", label: "Fix the flaky test", state: "blocked", client: "codex", startedAtMs: now - 3 * 60000, address: "agent:nobody/gone" }},
+    {{ ...ada, id: "ada-2", label: "Fix the flaky test", state: "blocked", client: "codex", startedAtMs: now - 3 * 60000, address: "agent:dev-ada/old" }},
     {{ ...ada, id: "ada-0", label: "Earlier work", state: "ended", startedAtMs: now - 60 * 60000, endedAtMs: now - 30 * 60000 }},
   ];
 }}
@@ -2438,9 +2446,14 @@ export function members() {{
     {{ id: "dev-linus", name: "Linus Torvalds", me: false, presence: {{ state: "offline", sinceMs: now - 7200000 }} }},
   ] }}] }});
 }}
+export function send(params) {{
+  if (params.to[0] === "agent:dev-ada/old") return Promise.reject(new Error("conflict: Ada Lovelace needs to update Dispatch to get messages"));
+  return call("message.send", params);
+}}
 {inbox}"#,
     );
     app.write("mods/team/source.js", &fixture);
+    app.write("mods/threads/source.js", &fixture);
     app.write(
         "mods/comingin/source.js",
         &format!("import {{ call }} from \"dispatch\";\n{inbox}"),
@@ -2531,15 +2544,26 @@ fn a_teammates_card_shows_their_sessions_and_messages_reach_the_core() {
         t.contains("Sent to Ada Lovelace's agent.")
     });
 
-    // A refused address says why, under the session and as a toast.
+    // A teammate whose core needs an update: the core's refusal, said as
+    // what to do, under the session and as a toast.
     app.json(&["click", "team-message-ada-2"]);
     app.json(&["click", "team-box"]);
     app.json(&["type", "hello"]);
     app.json(&["key", "enter"]);
     wait_tree(&app, "team", "the core's refusal", |t| {
-        t.contains("Not sent:")
+        t.contains(
+            "text \"Ada Lovelace needs to update Dispatch to get messages. Ask them to update",
+        )
     });
     assert!(s_ran(&app).contains("toast"), "{}", s_ran(&app));
+    // What you sent that failed shows under the session it was for.
+    let lost = wait_tree(&app, "team", "the failed message", |t| {
+        t.contains("Not delivered: Ada Lovelace's session has ended")
+    });
+    assert!(
+        lost.contains("Are you still on the checkout bug?"),
+        "{lost}"
+    );
 
     // Note on task: a comment on the task, through the core.
     app.json(&["click", "team-note-ada-1"]);
@@ -2562,6 +2586,12 @@ fn a_teammates_card_shows_their_sessions_and_messages_reach_the_core() {
         t.contains("Earlier work")
     });
     app.shot("team-card.png");
+    app.json(&["run", "panel.show", r#"{"mod":"threads"}"#]);
+    wait_tree(&app, "threads", "the failed message in Threads", |t| {
+        t.contains("Not delivered") && t.contains("Are you still on the checkout bug?")
+    });
+    app.shot("team-threads.png");
+    app.json(&["run", "panel.show", r#"{"mod":"team"}"#]);
     app.json(&["run", "settings.set", r#"{"path":"theme","value":"light"}"#]);
     app.wait_for("the light theme", 20, |s| s["layout"]["theme"] == "light");
     app.shot("team-card-light.png");
@@ -2587,7 +2617,7 @@ fn a_teammates_message_waits_on_you_until_you_reply() {
         .unwrap()
         .to_owned();
     let script = format!(
-        "{bin} message send --to {operator} --kind '\"question\"' --choices '[\"yes\",\"no\"]' --body 'Can I take the checkout bug?' && {bin} message send --to {operator} --body 'I pushed the retry fix; have a look when you can.'; sleep 600"
+        "{bin} message send --to {operator} --kind '\"question\"' --choices '[\"yes\",\"no\"]' --body 'Can I take the checkout bug?' && {bin} message send --to {operator} --body 'I pushed the retry fix; have a look when you can.' && {bin} message send --to {operator} --body 'FYI: CI is red on main.'; sleep 600"
     );
     let terminal = c
         .call(
@@ -2604,7 +2634,7 @@ fn a_teammates_message_waits_on_you_until_you_reply() {
             .as_array()
             .cloned()
             .unwrap_or_default();
-        if mail.len() == 2 {
+        if mail.len() == 3 {
             break;
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -2619,6 +2649,9 @@ fn a_teammates_message_waits_on_you_until_you_reply() {
     };
     let question = id_of("Can I take the checkout bug?");
     let note = id_of("I pushed the retry fix; have a look when you can.");
+    let fyi = id_of("FYI: CI is red on main.");
+    // What the core still has unread for the person.
+    let unread = || c.call("message.inbox", &json!({})).unwrap()["items"].to_string();
     let address = mail[0]["message"]["from"].as_str().unwrap().to_owned();
     assert!(address.ends_with(&format!("/{terminal}")), "{address}");
     let extra = [("DISPATCH_APP_PERSON", "Grace Hopper")];
@@ -2649,6 +2682,7 @@ fn a_teammates_message_waits_on_you_until_you_reply() {
         thread.to_string().contains("\"choice\":\"yes\""),
         "{thread:#}"
     );
+    assert!(!unread().contains(&question), "answering read it");
 
     // Team: the other waits on Ada's card and her session; Reply answers it.
     app.json(&["run", "panel.show", r#"{"mod":"team"}"#]);
@@ -2670,4 +2704,12 @@ fn a_teammates_message_waits_on_you_until_you_reply() {
         thread.to_string().contains("Looks good, merging"),
         "{thread:#}"
     );
+    assert!(!unread().contains(&note), "replying read it");
+
+    // Mark handled reads it without an answer.
+    app.json(&["click", &format!("mail-handled-{fyi}")]);
+    wait_tree(&app, "team", "the message handled", |t| {
+        t.contains("Marked handled.") && !t.contains("CI is red on main")
+    });
+    assert!(!unread().contains(&fyi), "{}", unread());
 }

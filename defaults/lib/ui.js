@@ -403,37 +403,64 @@ export function teamOf(view, ask = () => call("team.members", {})) {
 
 // What teammates wrote to you that nobody has answered: unread messages in
 // your inbox that carry `who` (the core sets it on mail from a teammate's
-// device). Each shows who, their words (quoted, as theirs), its choices and
-// a Reply box; replying is `message.reply`, and marks it handled here (the
-// core marks only a question's answer). `read` stands in for the inbox call.
+// device). Each shows who, their words (quoted, as theirs), its choices,
+// Reply (`message.reply`, which also marks it read) and Mark handled
+// (`message.markRead`); the core's read state decides what is shown.
+// It also finds what you sent teammates that never arrived (`failed`
+// deliveries, with the core's reason). `read` stands in for `message.inbox`.
 export class TeamMail {
-  constructor(cx, read = () => call("message.inbox", { limit: 100 })) {
+  constructor(cx, read = (params) => call("message.inbox", params)) {
     this.cx = cx;
     this.read = read;
     this.items = null;
+    this.lost = []; // failed deliveries of what you sent, as inbox items
+    this.to = []; // the addresses asked about for those
     this.at = 0;
+    this.gone = new Set(); // answered or marked here, until the inbox says so
     this.open = null; // the message id whose Reply box is shown
     this.said = null; // {id, ok, text}: how the last reply went
     this.box = InputState.new({ placeholder: "Your reply, then Enter" });
     this.box.on("submit", (_, cx) => this.open && this.reply(this.open, this.box.value(), null, cx));
   }
 
-  // The unanswered messages from teammates, newest first, read again every
-  // few seconds; [] while the core cannot say.
+  // Reads the inbox (and, for `to`, failed deliveries) again every few seconds.
+  refresh(force = false) {
+    if (!force && Date.now() - this.at < MAIL_EVERY) return;
+    this.at = Date.now();
+    const to = this.to;
+    this.cx.spawn(async (cx) => {
+      try {
+        this.items = (await this.read({ limit: 100 })).items ?? [];
+        this.gone = new Set([...this.gone].filter((id) => this.items.some((x) => x.message.id === id)));
+        const lost = [];
+        for (const recipient of to) lost.push(...((await this.read({ recipient, state: ["failed"], limit: 20 })).items ?? []));
+        this.lost = lost;
+      } catch (_) {
+        this.items = this.items ?? [];
+      }
+      cx.notify();
+    });
+  }
+
+  // The unanswered messages from teammates, newest first; [] while the core
+  // cannot say.
   list() {
-    if (Date.now() - this.at > MAIL_EVERY) {
-      this.at = Date.now();
-      this.cx.spawn(async (cx) => {
-        try {
-          this.items = (await this.read()).items ?? [];
-        } catch (_) {
-          this.items = [];
-        }
-        cx.notify();
-      });
+    this.refresh();
+    return (this.items ?? [])
+      .filter(({ delivery, message }) => message?.who && ["notified", "held"].includes(delivery?.state) && !this.gone.has(message.id))
+      .map((x) => x.message);
+  }
+
+  // What you sent to `addresses` that their core refused: `{message,
+  // delivery}` with `delivery.reason`. Asked about on the next read.
+  failed(addresses) {
+    const want = [...new Set(addresses.filter(Boolean))].slice(0, 24);
+    if (want.join() !== this.to.join()) {
+      this.to = want;
+      this.at = 0;
     }
-    const done = handled();
-    return (this.items ?? []).filter(({ delivery, message }) => message?.who && ["notified", "held"].includes(delivery?.state) && !done.has(message.id)).map((x) => x.message);
+    this.refresh();
+    return this.lost.filter((x) => want.includes(x.delivery?.recipient));
   }
 
   // Replies to message `id` (with a choice when one is given).
@@ -441,29 +468,35 @@ export class TeamMail {
     const body = String(text ?? "").trim() || (choice ? sentence(choice) : "");
     const m = (this.items ?? []).find((x) => x.message.id === id)?.message;
     if (!body || !m) return;
-    this.cx.spawn(async (cx) => {
-      try {
-        await call("message.reply", choice ? { message: id, body, choice } : { message: id, body });
-        const done = handled();
-        done.add(id);
-        try {
-          localStorage.setItem("teammail.handled", JSON.stringify([...done].slice(-200)));
-        } catch (_) {
-          // Kept for this run only.
-        }
-        this.open = null;
-        this.box.set_value("");
-        this.said = { id, ok: true, text: `Replied to ${m.who}.` };
-        this.at = 0;
-      } catch (e) {
-        this.said = { id, ok: false, text: `Not sent: ${String(e?.message ?? e).replace(/^`dispatch\.call`:\s*/, "")}` };
-      }
-      cx.notify();
-    });
+    this.step(id, `Replied to ${m.who}.`, () => call("message.reply", choice ? { message: id, body, choice } : { message: id, body }));
     cx.notify();
   }
 
-  // One message: who wrote and when, their words, its choices, and Reply.
+  // Marks message `id` read without answering it.
+  handled(id, cx) {
+    this.step(id, "Marked handled.", () => call("message.markRead", { message: id }));
+    cx.notify();
+  }
+
+  // Runs one core call about message `id`; on success it leaves the list.
+  step(id, words, fn) {
+    this.cx.spawn(async (cx) => {
+      try {
+        await fn();
+        this.gone.add(id);
+        this.open = null;
+        this.box.set_value("");
+        this.said = { id, ok: true, text: words };
+        this.refresh(true);
+      } catch (e) {
+        this.said = { id, ok: false, text: `Not sent: ${refusal(e)}` };
+      }
+      cx.notify();
+    });
+  }
+
+  // One message: who wrote and when, their words, its choices, Reply and
+  // Mark handled.
   view(m, t) {
     const tok = t.tokens;
     const size = t.text;
@@ -490,6 +523,7 @@ export class TeamMail {
         cx.notify();
       }, { accent: this.open === key }),
     );
+    row.child(link(`mail-handled-${key}`, "Mark handled", (_, cx) => this.handled(key, cx)));
     out.child(row);
     if (this.open === key) {
       out.child(
@@ -526,14 +560,24 @@ export class TeamMail {
   }
 }
 
+// A message you sent that never arrived: its words and the core's reason.
+export function undelivered(x, t) {
+  return v_flex()
+    .id(`undelivered-${x.message.id}`)
+    .gap(px(2))
+    .text_size(px(t.text.small))
+    .child(div().text_color(t.tones.failure.ink).child(`Not delivered: ${x.delivery.reason ?? "their core refused it"}`))
+    .child(div().min_w(0).truncate().text_color(t.tokens.muted).child(`“${x.message.body}”`));
+}
+
+// A core's refusal in plain words: the call's name dropped, and the
+// "<name> needs to update Dispatch" refusal said as what to do.
+export function refusal(e) {
+  const why = String(e?.message ?? e).replace(/^`dispatch\.call`:\s*/, "");
+  const behind = /([^:\s][^:]*?) needs to update Dispatch to get messages/.exec(why);
+  if (behind) return `${behind[1]} needs to update Dispatch to get messages. Ask them to update; nothing was sent.`;
+  return why;
+}
+
 // How often teammates' mail is read again, in milliseconds.
 const MAIL_EVERY = 4000;
-
-// Teammates' messages already replied to from this window.
-function handled() {
-  try {
-    return new Set(JSON.parse(localStorage.getItem("teammail.handled") ?? "[]"));
-  } catch (_) {
-    return new Set();
-  }
-}
