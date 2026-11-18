@@ -10,7 +10,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { tasks, runLog, args, core, theme, px, run, call, Mark } from "dispatch";
-import { button, link, status, dot, badge, ago, lasted, initials, teamOf, TeamMail, undelivered, refusal, viewControls } from "./ui.js";
+import { button, link, status, dot, badge, ago, lasted, initials, teamOf, TeamMail, undelivered, refusal, plain, viewControls } from "./ui.js";
 import { teammates, members, inbox, send } from "./source.js";
 
 // Presence words, and the tone each is drawn in (offline is a hollow dot).
@@ -238,14 +238,14 @@ export default class Team extends View {
     const meta = h_flex().gap(px(10)).items_center().text_size(px(size.small)).text_color(tok.muted);
     meta.child(status(s.state ?? "idle", { label: s.state ?? "no status" }));
     if (p.mail.some((m) => m.from === s.address)) meta.child(div().text_color(t.tones.signal.ink).child("waiting on you"));
-    else if (s.state === "blocked" && s.waitingOn) meta.child(div().min_w(0).truncate().child(`waiting on ${String(s.waitingOn).replace(/^human:/, "")}`));
+    else if (s.state === "blocked") meta.child(div().min_w(0).truncate().child(`waiting on ${waitingOn(s)}`));
     meta.child(div().flex_1());
     if (s.client) meta.child(div().flex_none().font_family(t.fonts.mono).child(s.client));
     meta.child(div().flex_none().child(ended ? `ran ${lasted(s.startedAtMs, s.endedAtMs)}` : `${lasted(s.startedAtMs)}`));
     const row = v_flex().id(`team-session-${s.id}`).px(px(12)).py(px(8)).gap(px(4)).border_t_1().border_color(tok.hairline);
     row.child(h_flex().gap(px(8)).items_center().child(div().flex_1().min_w(0).truncate().font_weight(500).child(title)));
     row.child(meta);
-    const said = s.run && !ended ? latest(s.run) : null;
+    const said = s.run && !ended ? latest(s.run, s.who) : null;
     if (said) row.child(div().min_w(0).truncate().text_size(px(size.small)).text_color(tok.textSoft).child(said));
     const acts = h_flex().gap(px(2)).items_center().ml(px(-6));
     if (s.run) acts.child(link(`team-follow-${s.id}`, "Follow", () => run("run.open", { run: s.run })));
@@ -304,11 +304,19 @@ function taskOf(s) {
   return s.task ? (tasks().find((x) => x.id === s.task) ?? null) : null;
 }
 
+// Whom a blocked teammate's session waits on, in words: a name, never an
+// id (the core may say a message's id when it asked a question).
+function waitingOn(s) {
+  const w = String(s.waitingOn ?? "").replace(/^human:/, "");
+  if (!w || /^(?:m|g|d)-[0-9a-f]{6,}$/.test(w) || /^agent:/.test(w)) return `${s.who ?? "their person"}'s answer`;
+  return w;
+}
+
 // The latest thing a run did, as one line: its log's last entry with words.
-function latest(id) {
+function latest(id, who) {
   const entries = runLog(id)?.entries ?? [];
   for (let i = entries.length - 1; i >= 0; i--) {
-    const text = String(entries[i].text ?? "").replace(/\s+/g, " ").trim();
+    const text = plain(entries[i].text, who);
     if (text) return text.length > LATEST ? `${text.slice(0, LATEST - 1)}…` : text;
   }
   return null;

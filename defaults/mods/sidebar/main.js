@@ -44,7 +44,10 @@ export default class Sidebar extends View {
 
   // Asks the core how much mail waits for the person, at most every few seconds.
   askUnread() {
-    if (Date.now() - this.asked < UNREAD_EVERY) return;
+    // Mail moved (the core said so through the feed): ask now.
+    const moved = core().mail ?? 0;
+    if (moved === this.moved && Date.now() - this.asked < UNREAD_EVERY) return;
+    this.moved = moved;
     this.asked = Date.now();
     this.cx.spawn(async (cx) => {
       try {

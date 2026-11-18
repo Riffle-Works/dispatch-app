@@ -7,7 +7,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
-import { tasks, theme, settings, px, run, call, Mark } from "dispatch";
+import { tasks, theme, settings, core, px, run, call, Mark } from "dispatch";
 
 // A chip: an answer, a starting question, a filter. Square-ish corners and
 // a hairline edge, as the old window drew them; `primary` fills it with the
@@ -425,6 +425,12 @@ export class TeamMail {
 
   // Reads the inbox (and, for `to`, failed deliveries) again every few seconds.
   refresh(force = false) {
+    // Mail moved (the core said so through the feed): read it now.
+    const moved = core().mail ?? 0;
+    if (moved !== this.moved) {
+      this.moved = moved;
+      force = true;
+    }
     if (!force && Date.now() - this.at < MAIL_EVERY) return;
     this.at = Date.now();
     const to = this.to;
@@ -568,6 +574,24 @@ export function undelivered(x, t) {
     .text_size(px(t.text.small))
     .child(div().text_color(t.tones.failure.ink).child(`Not delivered: ${x.delivery.reason ?? "their core refused it"}`))
     .child(div().min_w(0).truncate().text_color(t.tokens.muted).child(`“${x.message.body}”`));
+}
+
+// A teammate's run-log line in words, never ids: the core writes an
+// approval as `asked a person (m-…): The agent asks to use Bash: …`; that
+// person is the teammate (`who`), so it reads "Waiting on Ada's approval
+// to run …".
+export function plain(text, who) {
+  const name = who ?? "their person";
+  const s = String(text ?? "")
+    .replace(/\s*\((?:m|g|d|r)-[0-9a-f]{6,}\)/g, "")
+    .replace(/\b(?:m|g|d)-[0-9a-f]{12,}\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  let m;
+  if ((m = /^asked a person: The agent asks to use Bash: (.*)$/s.exec(s))) return `Waiting on ${name}'s approval to run ${m[1]}`;
+  if ((m = /^asked a person: The agent asks to use (\S+?):? (.*)$/s.exec(s))) return `Waiting on ${name}'s approval to use ${m[1]}: ${m[2]}`;
+  if ((m = /^asked a person:? (.*)$/s.exec(s))) return `Asked ${name}: ${m[1]}`;
+  return s;
 }
 
 // A core's refusal in plain words: the call's name dropped, and the

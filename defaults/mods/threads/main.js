@@ -30,11 +30,20 @@ export default class Threads extends View {
 
   // Reads the inbox again when it is older than a few seconds.
   refresh(force) {
+    // Mail moved (the core said so through the feed): read it now.
+    const moved = core().mail ?? 0;
+    if (moved !== this.moved) {
+      this.moved = moved;
+      force = true;
+    }
     if (!force && Date.now() - this.at < EVERY) return;
     this.at = Date.now();
     this.cx.spawn(async (cx) => {
       try {
-        this.inbox = (await inbox({ limit: 200, markRead: false })).items ?? [];
+        // Every thread, read ones too: replying or marking read keeps it here.
+        const got = await inbox({ limit: 200, markRead: false, state: ["held", "notified", "read", "answered"] });
+        this.inbox = got.items ?? [];
+        this.me = got.recipient ?? this.me;
         if (this.thread) this.messages = (await call("message.thread", { message: this.thread })).messages ?? [];
         this.error = null;
       } catch (e) {
@@ -200,7 +209,7 @@ export default class Threads extends View {
         body.child(
           v_flex()
             .gap(px(4))
-            .child(h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).child(div().font_weight(500).text_color(tok.textSoft).child(sender(m))).child(div().child(m.kind === "message" ? "" : m.kind)).child(div().flex_1()).child(div().child(ago(m.createdAtMs))))
+            .child(h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).child(div().font_weight(500).text_color(tok.textSoft).child(m.from === this.me ? "You" : sender(m))).children(m.kind === "message" ? [] : [div().child(m.kind)]).child(div().flex_1()).child(div().child(ago(m.createdAtMs))))
             .child(div().line_height(1.55).child(m.body))
             .children(failedWhy.has(m.id) ? [div().text_size(px(size.small)).text_color(t.tones.failure.ink).child(`Not delivered: ${failedWhy.get(m.id)}`)] : [])
             .children(m.choice ? [div().text_size(px(size.small)).text_color(tok.accentInk).child(`Chose ${sentence(m.choice)}`)] : []),

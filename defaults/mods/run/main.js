@@ -11,8 +11,9 @@
 
 import { View, div, list } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { runs, task, overseer, runLog, core, args, theme, px, run, call, Mark } from "dispatch";
-import { button, note, needs, sentence, clock, viewControls } from "./ui.js";
+import { task, tasks, overseer, runLog, core, args, theme, px, run, call, Mark } from "dispatch";
+import { button, note, needs, sentence, clock, viewControls, refusal } from "./ui.js";
+import { localRuns, teammates } from "./source.js";
 
 // States after which the run takes no more messages (the core refuses them).
 const ENDED = ["landed", "merged", "closed", "failed", "stopped", "canceled", "dropped"];
@@ -44,6 +45,10 @@ export default class RunView extends View {
       cx.notify();
     });
     this.replyTo = null;
+    this.toThem = false; // the box to a teammate's agent is open
+    this.themSaid = null;
+    this.them = InputState.new({ placeholder: "Write to their agent, then Enter" });
+    this.them.on("submit", (_, cx) => this.sendThem(cx));
     this.reply = InputState.new({ placeholder: "Your answer, then Enter" });
     this.reply.on("submit", (_, cx) => {
       const body = this.reply.value().trim();
@@ -120,8 +125,12 @@ export default class RunView extends View {
     const at = args("run");
     if (!at.run) return root.child(note("Open a run from a session or a task to follow its agent here."));
     if (core().state !== "connected") return root.child(note("The run appears once a core is connected."));
-    const r = runs({}).find((x) => x.id === at.run);
-    if (!r) return root.child(note(`No run ${at.run} on this core. It may belong to a teammate.`));
+    const r = localRuns().find((x) => x.id === at.run);
+    if (!r) {
+      const s = teammates().find((x) => x.run === at.run);
+      if (s) return this.theirs(s, root, t);
+      return root.child(note("This run is not on this core, and no teammate's session holds it."));
+    }
     const log = runLog(r.id).entries;
     const live = LIVE.includes(r.state);
     this.readDiff(r.id, r.state);
@@ -214,6 +223,117 @@ export default class RunView extends View {
     // --- The box: talk to the run's agent.
     root.child(this.composer(r, t));
     return root;
+  }
+
+  // A teammate's run, read-only: their core runs it, so there is no merge,
+  // approval or stopping here. Its log comes through the shared project
+  // (`runLog`); its state, client and owner from their session. Message
+  // writes to their agent (`message.send` to the session's address).
+  theirs(s, root, t) {
+    const tok = t.tokens;
+    const size = t.text;
+    const who = s.who ?? "A teammate";
+    const title = tasks().find((x) => x.id === s.task)?.fields?.title ?? s.label ?? s.run;
+    const tone = t.tones[t.status[s.state ?? "idle"] ?? "idle"];
+    const live = !["ended", "done"].includes(s.state);
+    root.child(
+      v_flex()
+        .flex_none()
+        .gap(px(4))
+        .px(px(16))
+        .py(px(12))
+        .border_b_1()
+        .border_color(tok.hairline)
+        .child(
+          h_flex()
+            .gap(px(12))
+            .items_center()
+            .child(div().id("run-back").flex_none().cursor_pointer().text_size(px(size.small)).text_color(tok.accentInk).hover((el) => el.text_color(tok.text)).on_click(() => run("panel.back")).child("Back"))
+            .child(div().flex_1().min_w(0).truncate().text_size(px(size.title)).font_weight(600).child(title))
+            .child(
+              h_flex()
+                .flex_none()
+                .gap(px(6))
+                .items_center()
+                .child(div().size(px(8)).rounded(px(4)).bg(tone.tone))
+                .child(div().text_size(px(size.small)).text_color(tone.ink).child(s.state ?? "no status")),
+            )
+            .child(viewControls("run-")),
+        )
+        .child(
+          h_flex()
+            .gap(px(12))
+            .text_size(px(size.small))
+            .text_color(tok.muted)
+            .child(div().font_weight(500).text_color(tok.textSoft).child(`${who}'s run`))
+            .children(s.client ? [div().font_family(t.fonts.mono).child(s.client)] : [])
+            .children(s.startedAtMs ? [div().child(`${duration((s.endedAtMs ?? Date.now()) - s.startedAtMs)} ${live ? "running" : "in all"}`)] : []),
+        ),
+    );
+    const log = runLog(s.run).entries;
+    const rows = log === null ? [] : this.rows(log, { id: s.run, state: live ? "working" : "done" });
+    const body = v_flex().flex_1().min_h(0).relative();
+    if (log === null) body.child(note(`Reading ${who}'s log…`));
+    else if (!rows.length) body.child(note("Nothing in the log yet. Their agent's words and steps appear here as it works."));
+    else {
+      body.child(
+        list("run-log", rows.length, (i) => rows[i].key, (i) => this.row(rows[i], t))
+          .size_full()
+          .with_follow_mode("tail")
+          .accessibility_label(rows.map(spoken).filter(Boolean).join("\n"))
+          .on_item_click((key, cx) => {
+            const row = rows.find((x) => x.key === key);
+            if (row && row.opens) this.toggle(row.opens, cx);
+          }),
+      );
+    }
+    root.child(body);
+    const foot = v_flex().flex_none().gap(px(8)).px(px(16)).pt(px(8)).pb(px(12)).border_t_1().border_color(tok.hairline);
+    foot.child(
+      h_flex()
+        .gap(px(12))
+        .items_center()
+        .child(div().flex_1().text_size(px(size.small)).text_color(tok.muted).child(`${who}'s core runs this agent: you can read along and write to it, not approve, merge or stop it.`))
+        .children(live && s.address ? [button("run-their-message", this.toThem ? "Cancel" : "Message", (_, cx) => ((this.toThem = !this.toThem), cx.notify()), { small: true })] : []),
+    );
+    if (this.toThem && live && s.address) {
+      this.theirAddress = s.address;
+      this.theirName = who;
+      foot.child(
+        div()
+          .id("run-box")
+          .relative()
+          .px(px(12))
+          .py(px(10))
+          .rounded(px(8))
+          .border_1()
+          .border_color(tok.hairlineStrong)
+          .bg(tok.raised)
+          .child(Input.new(this.them))
+          .child(Mark.new("run-box")),
+      );
+    }
+    if (this.themSaid) foot.child(div().text_size(px(size.small)).text_color(this.themSaid.ok ? t.tones.done.ink : t.tones.failure.ink).child(this.themSaid.text));
+    return root.child(foot);
+  }
+
+  // Sends what the teammate box holds to their agent.
+  sendThem(cx) {
+    const text = this.them.value().trim();
+    const to = this.theirAddress;
+    if (!text || !to) return;
+    this.cx.spawn(async (cx) => {
+      try {
+        await call("message.send", { to: [to], body: text });
+        this.them.set_value("");
+        this.toThem = false;
+        this.themSaid = { ok: true, text: `Sent to ${this.theirName}'s agent.` };
+      } catch (e) {
+        this.themSaid = { ok: false, text: `Not sent: ${refusal(e)}` };
+      }
+      cx.notify();
+    });
+    cx.notify();
   }
 
   // The message box, in the Overseer's style. An ended run offers a new

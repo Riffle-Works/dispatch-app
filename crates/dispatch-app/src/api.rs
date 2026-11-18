@@ -61,8 +61,10 @@ export interface Overseer {
   conversation: Obj | null; lines: OverseerLine[]; items: NeedsYou[];
   willing: boolean | null; leads: Obj[]; machine: string | null;
 }
-/** Where the app stands with its core: state is looking, starting, connected, missing or down. */
-export interface Core { state: string; seq: number; [key: string]: Json }
+/** Where the app stands with its core: state is looking, starting, connected, missing or down.
+ * `mail` changes whenever mail moves (a message sent or delivered, a delivery read or failed):
+ * read the inbox again when it does. */
+export interface Core { state: string; seq: number; mail?: number; [key: string]: Json }
 /** The theme: colours by role (tokens), each tone's colours, the tone of
  * every status word, the type scale in points (`small`, `body`, `title`,
  * `heading`), radii (`control`, `panel`), the spacing grid, the fonts in use,

@@ -25,6 +25,9 @@ pub const LISTS: &[&str] = &[
     "memory",
 ];
 
+/// The name mail moving goes by in `Change::lists` (see `Op::Mail`).
+pub const MAIL: &str = "mail";
+
 /// The name a change to the Overseer goes by in `Change::lists`.
 pub const OVERSEER: &str = "overseer";
 
@@ -75,6 +78,9 @@ pub enum Op {
     OverseerLine,
     /// `overseer.flagged`: something new waits on the person.
     OverseerFlagged,
+    /// `message.sent`, `delivery.changed`: mail moved. Not in the snapshot;
+    /// `mail` counts it so mods that read the inbox read it again at once.
+    Mail,
     /// The snapshot does not change; mods may still react to the event.
     Nothing,
 }
@@ -116,7 +122,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         event: "delivery.changed",
-        op: Op::Nothing,
+        op: Op::Mail,
     },
     Rule {
         event: "doc.changed",
@@ -156,7 +162,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         event: "message.sent",
-        op: Op::Nothing,
+        op: Op::Mail,
     },
     Rule {
         event: "overseer.action",
@@ -353,6 +359,8 @@ pub struct Mirror {
     pub recent: VecDeque<Value>,
     /// Events of types this build does not know: counted, never fatal.
     pub unknown: u64,
+    /// Mail events applied (`Op::Mail`): a change says the inbox moved.
+    pub mail: u64,
     /// The Overseer's conversation and what waits on the person; not in the
     /// snapshot (see `overseer`).
     pub overseer: Overseer,
@@ -499,6 +507,10 @@ impl Mirror {
             Op::OverseerFlagged => {
                 change.lists.insert(OVERSEER);
                 change.newly_flagged.extend(self.overseer.flagged(event));
+            }
+            Op::Mail => {
+                self.mail += 1;
+                change.lists.insert(MAIL);
             }
             Op::Nothing => {}
         }
@@ -831,5 +843,19 @@ mod tests {
             m.recent.back().unwrap()["seq"],
             json!(5 + RECENT as u64 + 9)
         );
+    }
+
+    #[test]
+    fn mail_events_count_and_say_the_inbox_moved() {
+        let mut m = Mirror::from_snapshot(&json!({"seq": 1}));
+        let c = m
+            .apply(2, "message.sent", &json!({"message": {"id": "m-1"}}))
+            .unwrap();
+        assert!(c.lists.contains(MAIL));
+        let c = m
+            .apply(3, "delivery.changed", &json!({"delivery": {"id": "d-1"}}))
+            .unwrap();
+        assert!(c.lists.contains(MAIL));
+        assert_eq!(m.mail, 2);
     }
 }

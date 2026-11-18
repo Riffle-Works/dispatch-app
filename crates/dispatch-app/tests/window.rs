@@ -2712,4 +2712,212 @@ fn a_teammates_message_waits_on_you_until_you_reply() {
         t.contains("Marked handled.") && !t.contains("CI is red on main")
     });
     assert!(!unread().contains(&fyi), "{}", unread());
+
+    threads_keep_mail(&app, &core, &operator, &question, &note);
+}
+
+/// Threads after the person answered Ada: every thread is still listed, the
+/// open one names the person "You" and draws no empty text, and new mail
+/// shows within two seconds of reaching the core.
+fn threads_keep_mail(app: &App, core: &TestCore, operator: &str, question: &str, note: &str) {
+    let c = core.client();
+    let bin = core.bin.display().to_string();
+    // Threads keeps every thread, read and answered ones too.
+    app.json(&["run", "panel.show", r#"{"mod":"threads"}"#]);
+    wait_tree(app, "threads", "every thread", |t| {
+        t.contains("Looks good, merging") || t.contains("I pushed the retry fix")
+    });
+    wait_tree(app, "threads", "the read threads", |t| {
+        t.contains("FYI: CI is red on main.") && t.contains(&format!("thread-{question}"))
+    });
+    // The open thread names the sender and draws no empty text beside it.
+    app.json(&["click", &format!("thread-{note}")]);
+    let open = wait_tree(app, "threads", "the open thread", |t| {
+        t.contains("Looks good, merging") && t.contains("text \"You\"")
+    });
+    assert!(!open.contains("text \"\""), "an empty text:\n{open}");
+    app.shot("team-threads-read.png");
+
+    // New mail shows soon after it reaches the core: the feed says mail
+    // moved, and the view reads the inbox at once.
+    let ping = "Ping: are you around?";
+    c.call(
+        "terminal.run",
+        &json!({"argv": ["sh", "-c", format!("{bin} message send --to {operator} --body '{ping}'; sleep 600")], "name": "pinger"}),
+    )
+    .unwrap();
+    for _ in 0..100 {
+        if c.call("message.inbox", &json!({}))
+            .unwrap()
+            .to_string()
+            .contains(ping)
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let arrived = std::time::Instant::now();
+    wait_tree(app, "threads", "the new mail", |t| t.contains(ping));
+    let took = arrived.elapsed();
+    assert!(
+        took < Duration::from_secs(2),
+        "new mail took {took:?} to show"
+    );
+}
+
+/// Copies the shipped `name` mod into the app folder with `source` as its
+/// `source.js`, so the test decides where it reads teammates from.
+fn mod_with_source(app: &App, name: &str, source: &str) {
+    let shipped = app.home().join(format!("shipped/mods/{name}"));
+    for file in ["main.js", "ui.js"] {
+        let text = std::fs::read_to_string(shipped.join(file)).unwrap();
+        app.write(&format!("mods/{name}/{file}"), &text);
+    }
+    app.write(&format!("mods/{name}/source.js"), source);
+}
+
+/// A run on this core of "Retry the webhooks" that says a word, then asks
+/// to run `cargo test` and waits: its task, its id and its session's address.
+fn blocked_run(core: &TestCore, fake: &std::path::Path) -> (String, String, String) {
+    let repo = git_repo(core);
+    let c = core.client();
+    c.call("project.add", &json!({"path": repo, "name": "p"}))
+        .unwrap();
+    let task = c
+        .call(
+            "task.create",
+            &json!({"project": "p", "title": "Retry the webhooks", "status": "ready"}),
+        )
+        .unwrap()["task"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let script = core.folder("scripts").join("run.json");
+    std::fs::write(
+        &script,
+        json!({"work": [
+            {"say": "Adding the retry loop."},
+            {"tool": "Bash", "input": {"command": "cargo test"}, "ask": true},
+            {"say": "Done."},
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let run = c
+        .call(
+            "run.start",
+            &json!({"project": "p", "task": task, "agent": "claude", "program": fake,
+                    "env": {"DISPATCH_FAKE_SCRIPT": script}}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // Wait for the approval, and read the run's session address.
+    let mut address = String::new();
+    for _ in 0..150 {
+        let log = c.call("run.log", &json!({"run": run})).unwrap().to_string();
+        let r = c.call("run.get", &json!({"run": run})).unwrap();
+        if let Some(sid) = r["session"].as_str()
+            && log.contains("asked a person")
+        {
+            let list = c.call("session.list", &json!({})).unwrap();
+            address = list["sessions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["id"] == sid)
+                .map(|s| s["address"].as_str().unwrap_or_default().to_owned())
+                .unwrap_or_default();
+            if !address.is_empty() {
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(!address.is_empty(), "the run never asked");
+    (task, run, address)
+}
+
+/// A teammate's run, followed from the Team view: the run view reads it
+/// (its log, live, through `runLog`), names whose it is and says their core
+/// runs it, offers no merge or approval, and Message writes to the agent.
+/// Neither view shows the core's ids: an approval the run asked for reads
+/// as "Waiting on Ada Lovelace's approval to run …". The run is this core's
+/// own, offered to both mods as Ada's (a test core cannot be on a team).
+#[test]
+#[ignore = "opens a window"]
+fn a_teammates_run_reads_along_without_ids_or_controls() {
+    let Some(core) = TestCore::start("team_run") else {
+        return;
+    };
+    let Some(fake) = fake_agent(&core, "team_run") else {
+        return;
+    };
+    let (task, run, address) = blocked_run(&core, &fake);
+
+    let app = App::open_with(
+        &App::folder(),
+        Some(&core),
+        &[("DISPATCH_APP_PERSON", "Grace Hopper")],
+    );
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    let ada = format!(
+        r#"{{ id: "ada-r", remote: true, who: "Ada Lovelace", device: "dev-ada", machine: "m-ada", client: "claude", task: "{task}", run: "{run}", state: "blocked", waitingOn: "m-0123456789abcdef", label: null, startedAtMs: Date.now() - 5 * 60000, endedAtMs: null, address: "{address}" }}"#
+    );
+    mod_with_source(
+        &app,
+        "team",
+        &format!(
+            r#"import {{ call }} from "dispatch";
+export function teammates() {{ return [{ada}]; }}
+export function members() {{ return Promise.resolve({{ teams: [] }}); }}
+export function inbox(params) {{ return call("message.inbox", params); }}
+export function send(params) {{ return call("message.send", params); }}
+"#
+        ),
+    );
+    mod_with_source(
+        &app,
+        "run",
+        &format!(
+            "export function localRuns() {{ return []; }}\nexport function teammates() {{ return [{ada}]; }}\n"
+        ),
+    );
+
+    app.json(&["run", "panel.show", r#"{"mod":"team"}"#]);
+    let card = wait_tree(&app, "team", "the approval in words", |t| {
+        t.contains("Waiting on Ada Lovelace's approval to run cargo test")
+    });
+    assert!(card.contains("waiting on Ada Lovelace's answer"), "{card}");
+    for id in ["m-0123456789abcdef", "(m-", "(g-", "asked a person"] {
+        assert!(!card.contains(id), "{id}:\n{card}");
+    }
+
+    app.json(&["click", "team-follow-ada-r"]);
+    let s = app.wait_for("the run view", 20, |s| App::shows(s) == "run");
+    assert_eq!(App::panel(&s, "run")["loadError"], Value::Null);
+    let view = wait_tree(&app, "run", "Ada's run, read-only", |t| {
+        t.contains("Adding the retry loop.") && t.contains("Ada Lovelace's run")
+    });
+    for words in [
+        "Retry the webhooks",
+        "blocked",
+        "Ada Lovelace's core runs this agent",
+        "run-their-message",
+    ] {
+        assert!(view.contains(words), "{words}:\n{view}");
+    }
+    // No merge, approval or new-run controls, and no box until Message.
+    for control in ["Merge", "Start a new run", "Approve", "No run ", "run-box"] {
+        assert!(!view.contains(control), "{control}:\n{view}");
+    }
+    app.json(&["click", "run-their-message"]);
+    app.json(&["click", "run-box"]);
+    app.json(&["type", "Approve it yourself when CI passes"]);
+    app.shot("team-run.png");
+    app.json(&["key", "enter"]);
+    wait_tree(&app, "run", "the message sent", |t| {
+        t.contains("Sent to Ada Lovelace's agent.")
+    });
 }

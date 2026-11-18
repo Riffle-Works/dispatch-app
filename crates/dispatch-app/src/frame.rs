@@ -477,6 +477,8 @@ impl Frame {
     pub fn publish(&self) {
         let mut core = serde_json::to_value(&self.core).unwrap_or(Value::Null);
         core["seq"] = json!(self.mirror.seq);
+        // Mail moved: mods that read the inbox read it again when this changes.
+        core["mail"] = json!(self.mirror.mail);
         let mut theme = self.theme.to_json();
         let (ui, mono) = self.fonts();
         theme["fonts"] = json!({"ui": ui, "mono": mono});
