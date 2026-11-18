@@ -2491,8 +2491,9 @@ fn a_teammates_card_shows_their_sessions_and_messages_reach_the_core() {
 
     team_fixture(&app, &ids[0], &address, &me);
     app.json(&["run", "panel.show", r#"{"mod":"team"}"#]);
-    let card = wait_tree(&app, "team", "Ada's card", |t| {
-        t.contains("Ada Lovelace") && t.contains("Checkout fails on a saved card")
+    // The team list arrives a moment after the sessions.
+    let card = wait_tree(&app, "team", "both cards", |t| {
+        t.contains("Checkout fails on a saved card") && t.contains("Linus Torvalds")
     });
     for words in [
         "AL",
