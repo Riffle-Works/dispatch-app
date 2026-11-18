@@ -9,9 +9,9 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { tasks, runLog, app, args, core, theme, px, run, call, Mark } from "dispatch";
-import { button, link, status, dot, badge, ago, lasted, initials, teamOf, yourNames, waitsOnYou, viewControls } from "./ui.js";
-import { teammates, members } from "./source.js";
+import { tasks, runLog, args, core, theme, px, run, call, Mark } from "dispatch";
+import { button, link, status, dot, badge, ago, lasted, initials, teamOf, TeamMail, viewControls } from "./ui.js";
+import { teammates, members, inbox } from "./source.js";
 
 // Presence words, and the tone each is drawn in (offline is a hollow dot).
 const PRESENCE = { online: "done", away: "idle", offline: "none" };
@@ -26,6 +26,7 @@ export default class Team extends View {
     this.said = {}; // session id -> {ok, text}: what the last send came to
     this.earlier = new Set(); // cards whose "Earlier today" is unfolded
     this.handled = null; // the session id last opened with
+    this.mail = new TeamMail(cx, inbox); // what teammates wrote to you
     // One box per kind, shown under one session at a time.
     this.boxes = {
       message: InputState.new({ placeholder: "Write to their agent, then Enter" }),
@@ -82,7 +83,8 @@ export default class Team extends View {
     const root = v_flex().size_full().bg(tok.panel).text_color(tok.text).text_size(px(size.body));
     const theirs = core().state === "connected" ? teammates() : [];
     const team = core().state === "connected" ? teamOf(this, members) : {};
-    const people = gather(theirs, team);
+    const mail = core().state === "connected" ? this.mail.list() : [];
+    const people = gather(theirs, team, mail);
     const live = theirs.filter((s) => s.state !== "ended").length;
 
     // Opened from Coming in with a session: its message box.
@@ -120,9 +122,9 @@ export default class Team extends View {
         .text_color(tok.muted)
         .child("Messages go to a teammate's agent and notes onto the shared board. Their core runs their agents: you can follow and write, not take over."),
     );
+    if (this.mail.said?.ok) page.child(this.mail.feedback(t));
     if (team.missing) page.child(div().text_size(px(size.small)).text_color(tok.muted).child("Who is online shows once your core can list the team."));
-    const names = yourNames(team, app()?.person);
-    for (const p of people) page.child(this.card(p, names, t));
+    for (const p of people) page.child(this.card(p, t));
     return root.child(page);
   }
 
@@ -145,7 +147,7 @@ export default class Team extends View {
 
   // One coworker: avatar, name and presence, their live sessions, and the
   // ones that ended today folded under "Earlier today".
-  card(p, names, t) {
+  card(p, t) {
     const tok = t.tokens;
     const size = t.text;
     const card = v_flex().id(`team-card-${p.key}`).max_w(px(860)).rounded(px(t.radius.panel)).border_1().border_color(tok.hairline).overflow_hidden();
@@ -183,8 +185,9 @@ export default class Team extends View {
         .child(div().flex_1())
         .child(badge(p.live.length, null)),
     );
+    for (const m of p.mail) card.child(div().px(px(12)).border_t_1().border_color(tok.hairline).child(this.mail.view(m, t)));
     if (!p.live.length) card.child(div().px(px(12)).pb(px(10)).text_size(px(size.small)).text_color(tok.muted).child("No agents working right now."));
-    for (const s of p.live) card.child(this.session(s, names, t));
+    for (const s of p.live) card.child(this.session(s, p, t));
     if (p.today.length) {
       const unfolded = this.earlier.has(p.key);
       card.child(
@@ -212,14 +215,14 @@ export default class Team extends View {
           .child(div().text_color(tok.accentInk).child(unfolded ? "Hide" : "Show"))
           .child(Mark.new(`team-earlier-${p.key}`)),
       );
-      if (unfolded) for (const s of p.today) card.child(this.session(s, names, t));
+      if (unfolded) for (const s of p.today) card.child(this.session(s, p, t));
     }
     return card;
   }
 
   // One session: its task, state, client and age, the latest thing it did,
   // what you can do with it, and the inline box when one is open.
-  session(s, names, t) {
+  session(s, p, t) {
     const tok = t.tokens;
     const size = t.text;
     const task = taskOf(s);
@@ -227,7 +230,7 @@ export default class Team extends View {
     const title = task?.fields?.title ?? s.label ?? s.client ?? s.id;
     const meta = h_flex().gap(px(10)).items_center().text_size(px(size.small)).text_color(tok.muted);
     meta.child(status(s.state ?? "idle", { label: s.state ?? "no status" }));
-    if (waitsOnYou(s, names)) meta.child(div().text_color(t.tones.signal.ink).child("waiting on you"));
+    if (p.mail.some((m) => m.from === s.address)) meta.child(div().text_color(t.tones.signal.ink).child("waiting on you"));
     else if (s.state === "blocked" && s.waitingOn) meta.child(div().min_w(0).truncate().child(`waiting on ${String(s.waitingOn).replace(/^human:/, "")}`));
     meta.child(div().flex_1());
     if (s.client) meta.child(div().flex_none().font_family(t.fonts.mono).child(s.client));
@@ -303,15 +306,16 @@ function latest(id) {
   return null;
 }
 
-// Coworkers with their sessions. From the team list when the core has one
-// (every device not yours, a person's devices together by name), else from
-// the sessions by who runs them. Ended sessions older than today are left
+// Coworkers with their sessions and what they wrote to you. From the team
+// list when the core has one (every device not yours, a person's devices
+// together by name, each with a card), else from the sessions and mail by
+// who sent them. Ended sessions older than today are left
 // out. Those with live sessions come first, then by name.
-function gather(theirs, team) {
+function gather(theirs, team, mail) {
   const people = new Map();
   const byDevice = new Map();
   const person = (key, name) => {
-    if (!people.has(key)) people.set(key, { key: slug(key), name, presence: null, live: [], today: [], seenMs: 0 });
+    if (!people.has(key)) people.set(key, { key: slug(key), name, presence: null, live: [], today: [], mail: [], seenMs: 0 });
     return people.get(key);
   };
   for (const tm of team.teams ?? []) {
@@ -331,11 +335,16 @@ function gather(theirs, team) {
     if (s.state !== "ended") p.live.push(s);
     else if ((s.endedAtMs ?? s.startedAtMs ?? 0) >= midnight) p.today.push(s);
   }
+  for (const m of mail) {
+    const device = String(m.from).replace(/^(agent|human):/, "").split("/")[0];
+    (byDevice.get(device) ?? person(m.who, m.who)).mail.push(m);
+  }
   for (const p of people.values()) {
     p.live.sort((a, b) => (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0));
     p.today.sort((a, b) => (b.endedAtMs ?? 0) - (a.endedAtMs ?? 0));
   }
-  return [...people.values()].sort((a, b) => (b.live.length > 0) - (a.live.length > 0) || a.name.localeCompare(b.name));
+  const busy = (p) => (p.mail.length > 0) * 2 + (p.live.length > 0);
+  return [...people.values()].sort((a, b) => busy(b) - busy(a) || a.name.localeCompare(b.name));
 }
 
 // How present a presence state is, for picking a person's best device.

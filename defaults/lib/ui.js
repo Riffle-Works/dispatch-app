@@ -6,7 +6,7 @@
 // own, copy `shipped/lib/ui.js` into its folder.
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { tasks, theme, settings, px, run, call, Mark } from "dispatch";
 
 // A chip: an answer, a starting question, a filter. Square-ish corners and
@@ -401,18 +401,139 @@ export function teamOf(view, ask = () => call("team.members", {})) {
   return view.team ?? {};
 }
 
-// The names that mean you: who is at the window, and your devices' names
-// on each team.
-export function yourNames(team, person) {
-  const names = [person];
-  for (const tm of team?.teams ?? []) for (const d of tm.devices ?? []) if (d.me) names.push(d.name);
-  return names.filter(Boolean).map((n) => String(n).toLowerCase());
+// What teammates wrote to you that nobody has answered: unread messages in
+// your inbox that carry `who` (the core sets it on mail from a teammate's
+// device). Each shows who, their words (quoted, as theirs), its choices and
+// a Reply box; replying is `message.reply`, and marks it handled here (the
+// core marks only a question's answer). `read` stands in for the inbox call.
+export class TeamMail {
+  constructor(cx, read = () => call("message.inbox", { limit: 100 })) {
+    this.cx = cx;
+    this.read = read;
+    this.items = null;
+    this.at = 0;
+    this.open = null; // the message id whose Reply box is shown
+    this.said = null; // {id, ok, text}: how the last reply went
+    this.box = InputState.new({ placeholder: "Your reply, then Enter" });
+    this.box.on("submit", (_, cx) => this.open && this.reply(this.open, this.box.value(), null, cx));
+  }
+
+  // The unanswered messages from teammates, newest first, read again every
+  // few seconds; [] while the core cannot say.
+  list() {
+    if (Date.now() - this.at > MAIL_EVERY) {
+      this.at = Date.now();
+      this.cx.spawn(async (cx) => {
+        try {
+          this.items = (await this.read()).items ?? [];
+        } catch (_) {
+          this.items = [];
+        }
+        cx.notify();
+      });
+    }
+    const done = handled();
+    return (this.items ?? []).filter(({ delivery, message }) => message?.who && ["notified", "held"].includes(delivery?.state) && !done.has(message.id)).map((x) => x.message);
+  }
+
+  // Replies to message `id` (with a choice when one is given).
+  reply(id, text, choice, cx) {
+    const body = String(text ?? "").trim() || (choice ? sentence(choice) : "");
+    const m = (this.items ?? []).find((x) => x.message.id === id)?.message;
+    if (!body || !m) return;
+    this.cx.spawn(async (cx) => {
+      try {
+        await call("message.reply", choice ? { message: id, body, choice } : { message: id, body });
+        const done = handled();
+        done.add(id);
+        try {
+          localStorage.setItem("teammail.handled", JSON.stringify([...done].slice(-200)));
+        } catch (_) {
+          // Kept for this run only.
+        }
+        this.open = null;
+        this.box.set_value("");
+        this.said = { id, ok: true, text: `Replied to ${m.who}.` };
+        this.at = 0;
+      } catch (e) {
+        this.said = { id, ok: false, text: `Not sent: ${String(e?.message ?? e).replace(/^`dispatch\.call`:\s*/, "")}` };
+      }
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  // One message: who wrote and when, their words, its choices, and Reply.
+  view(m, t) {
+    const tok = t.tokens;
+    const size = t.text;
+    const key = m.id;
+    const out = v_flex().id(`mail-${key}`).gap(px(6)).py(px(8));
+    out.child(
+      h_flex()
+        .gap(px(8))
+        .items_center()
+        .text_size(px(size.small))
+        .child(dot("signal", 6))
+        .child(div().font_weight(600).text_color(tok.text).child(m.from.startsWith("human:") ? m.who : `${m.who}'s agent`))
+        .child(div().text_color(tok.muted).child("wrote to you"))
+        .child(div().flex_1())
+        .child(div().text_color(tok.muted).child(ago(m.createdAtMs))),
+    );
+    out.child(div().pl(px(10)).border_l_2().border_color(tok.hairlineStrong).line_height(1.45).text_color(tok.textSoft).child(m.body));
+    const row = h_flex().gap(px(6)).flex_wrap().items_center();
+    (m.choices ?? []).forEach((c, i) => row.child(chip(`mail-choice-${key}-${i}`, sentence(c), (_, cx) => this.reply(key, "", c, cx), { small: true })));
+    row.child(
+      link(`mail-reply-${key}`, "Reply", (_, cx) => {
+        this.open = this.open === key ? null : key;
+        this.box.set_value("");
+        cx.notify();
+      }, { accent: this.open === key }),
+    );
+    out.child(row);
+    if (this.open === key) {
+      out.child(
+        h_flex()
+          .gap(px(6))
+          .items_center()
+          .child(
+            div()
+              .id("mail-box")
+              .relative()
+              .flex_1()
+              .min_w(0)
+              .px(px(10))
+              .py(px(4))
+              .rounded(px(t.radius.control))
+              .border_1()
+              .border_color(tok.control ?? tok.hairlineStrong)
+              .bg(tok.base)
+              .child(Input.new(this.box))
+              .child(Mark.new("mail-box")),
+          )
+          .child(button("mail-send", "Send", (_, cx) => this.reply(key, this.box.value(), null, cx), { small: true, primary: true })),
+      );
+    }
+    if (this.said?.id === key) out.child(this.feedback(t));
+    return out;
+  }
+
+  // How the last reply went, or nothing; a sent one leaves the list, so
+  // the view shows this where the list was.
+  feedback(t) {
+    if (!this.said) return div();
+    return div().text_size(px(t.text.small)).text_color(this.said.ok ? t.tones.done.ink : t.tones.failure.ink).child(this.said.text);
+  }
 }
 
-// Whether a teammate's session is blocked waiting on you: its `waitingOn`
-// names you (`human:<name>` or the name alone).
-export function waitsOnYou(s, names) {
-  if (s.remote !== true || s.state !== "blocked" || !s.waitingOn) return false;
-  const w = String(s.waitingOn).replace(/^human:/, "").trim().toLowerCase();
-  return names.includes(w);
+// How often teammates' mail is read again, in milliseconds.
+const MAIL_EVERY = 4000;
+
+// Teammates' messages already replied to from this window.
+function handled() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem("teammail.handled") ?? "[]"));
+  } catch (_) {
+    return new Set();
+  }
 }

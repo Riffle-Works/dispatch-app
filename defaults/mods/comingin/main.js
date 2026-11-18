@@ -5,17 +5,18 @@
 // flagged, newest first, with "Mark all read" (the core keeps no read mark
 // for flags, so what was read is kept here, in localStorage).
 //
-// Teammates' agents blocked waiting on you (their session's `waitingOn`
-// names you) follow, as "Teammates waiting on you": the Overseer's items
-// are this machine's only.
+// What teammates (or their agents) wrote to you and nobody answered
+// follows, as "Teammates waiting on you", with their choices and Reply:
+// the Overseer's items are this machine's only.
 //
 // Beside the Overseer it is a column; the sidebar's "Needs you" shows it in
 // the middle on its own.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { overseer, sessions, app, core, theme, px, run, call } from "dispatch";
-import { chip, head, icon, sentence, ago, needs, flagged, titleOf, teamOf, yourNames, waitsOnYou } from "./ui.js";
+import { overseer, core, theme, px, run, call } from "dispatch";
+import { chip, head, icon, sentence, ago, needs, flagged, TeamMail } from "./ui.js";
+import { inbox } from "./source.js";
 
 // Which group each kind of waiting item sits in, and the word on its badge.
 const KINDS = {
@@ -36,6 +37,7 @@ export default class ComingIn extends View {
     this.seen = null; // items already shown, so only a new one pulses
     this.lit = new Set();
     this.offered = new Map(); // a question's own choices, by its message id
+    this.mail = new TeamMail(cx, inbox);
   }
 
   // A question's choices are on its message, not on the waiting item: read
@@ -89,10 +91,7 @@ export default class ComingIn extends View {
     const flags = o.lines.filter((l) => l.role === "report").reverse();
     const readUpTo = Number(localStorage.getItem("comingin.read") ?? 0);
     const unread = flags.filter((l) => l.n > readUpTo).length;
-    const theirs = sessions().filter((s) => s.remote === true);
-    // Ask who is on the team only once a teammate's agent is blocked.
-    const names = theirs.some((s) => s.state === "blocked") ? yourNames(teamOf(this), app()?.person) : [];
-    const waiting = theirs.filter((s) => waitsOnYou(s, names));
+    const waiting = this.mail.list();
 
     root.child(head("Coming in", items.length + waiting.length + unread));
 
@@ -138,6 +137,7 @@ export default class ComingIn extends View {
         members.forEach((it, i) => card.child(this.item(it, t, i > 0)));
       }
       if (waiting.length) card.child(this.teammates(waiting, t));
+      if (this.mail.said?.ok) card.child(div().px(px(12)).pb(px(8)).child(this.mail.feedback(t)));
     }
     root.child(card);
 
@@ -192,11 +192,9 @@ export default class ComingIn extends View {
     return root;
   }
 
-  // Teammates' agents blocked on you: whose, on what, and a way to answer
-  // (their core holds the agent, so the answer is a message to it).
+  // What teammates wrote to you that nobody answered, each with Reply.
   teammates(waiting, t) {
     const tok = t.tokens;
-    const size = t.text;
     const out = v_flex().id("teammates-waiting");
     out.child(
       h_flex()
@@ -204,26 +202,15 @@ export default class ComingIn extends View {
         .pt(px(8))
         .pb(px(2))
         .gap(px(8))
-        .text_size(px(size.small))
+        .text_size(px(t.text.small))
         .text_color(tok.textSoft)
         .child(div().child("Teammates waiting on you"))
         .child(div().text_color(tok.muted).child(String(waiting.length))),
     );
-    waiting.forEach((s, i) => {
-      const el = v_flex().id(`waiting-${s.id}`).mx(px(12)).py(px(10)).gap(px(8));
+    waiting.forEach((m, i) => {
+      const el = div().mx(px(12));
       if (i > 0) el.border_t_1().border_color(tok.hairline);
-      const on = titleOf(s.task) ?? s.label;
-      out.child(
-        el
-          .child(div().line_height(1.45).child(`${s.who ?? "A teammate"}'s agent is waiting on you${on ? ` on ${on}` : ""}`))
-          .child(h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).child(div().font_family(t.fonts.mono).child(s.client ?? "")).child(div().flex_1()).child(div().child(ago(s.startedAtMs))))
-          .child(
-            h_flex()
-              .gap(px(6))
-              .child(chip(`waiting-message-${s.id}`, "Message", () => run("panel.show", { mod: "team", args: { session: s.id } }), { small: true }))
-              .children(s.run ? [chip(`waiting-follow-${s.id}`, "Follow", () => run("run.open", { run: s.run }), { small: true })] : []),
-          ),
-      );
+      out.child(el.child(this.mail.view(m, t)));
     });
     return out;
   }

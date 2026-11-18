@@ -152,6 +152,7 @@ export default class Threads extends View {
             .bg(this.thread === th.id ? tok.raisedHover : tok.panel)
             .hover((el) => el.bg(tok.raised))
             .on_click(() => this.open(th.id))
+            .children(th.latest.who ? [div().flex_none().text_color(tok.textSoft).child(sender(th.latest))] : [])
             .child(div().flex_1().min_w(0).truncate().font_weight(th.unread ? 500 : 400).child(th.latest.body))
             .children(th.unread ? [div().flex_none().px(px(5)).h(px(16)).flex().items_center().rounded(px(4)).bg(tok.accent).text_color(tok.onAccent).text_size(px(11)).child(String(th.unread))] : [])
             .child(div().flex_none().text_size(px(size.small)).text_color(tok.muted).child(ago(th.latest.createdAtMs)))
@@ -185,7 +186,7 @@ export default class Threads extends View {
         body.child(
           v_flex()
             .gap(px(4))
-            .child(h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).child(div().font_weight(500).text_color(tok.textSoft).child(m.from)).child(div().child(m.kind === "message" ? "" : m.kind)).child(div().flex_1()).child(div().child(ago(m.createdAtMs))))
+            .child(h_flex().gap(px(8)).text_size(px(size.small)).text_color(tok.muted).child(div().font_weight(500).text_color(tok.textSoft).child(sender(m))).child(div().child(m.kind === "message" ? "" : m.kind)).child(div().flex_1()).child(div().child(ago(m.createdAtMs))))
             .child(div().line_height(1.55).child(m.body))
             .children(m.choice ? [div().text_size(px(size.small)).text_color(tok.accentInk).child(`Chose ${sentence(m.choice)}`)] : []),
         );
@@ -208,6 +209,13 @@ export default class Threads extends View {
     }
     return root.child(h_flex().flex_1().min_h(0).child(side).child(pane));
   }
+}
+
+// Who sent a message: a teammate by their name (`who`, from the team's
+// signed list), with "'s agent" when their agent wrote; else its address.
+function sender(m) {
+  if (!m.who) return m.from;
+  return String(m.from).startsWith("agent:") ? `${m.who}'s agent` : m.who;
 }
 
 function quiet(text, t) {

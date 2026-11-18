@@ -2398,16 +2398,28 @@ fn the_team_view_says_how_to_share_a_project_when_there_is_no_team() {
     app.wait_for("Settings", 20, |s| App::shows(s) == "settings");
 }
 
-/// Copies the shipped Team mod into the app folder with a `source.js` that
-/// gives it one coworker, Ada: a working session on `task` at `address`, a
-/// blocked one waiting on Grace Hopper at an address the core refuses, and
-/// one that ended half an hour ago.
-fn team_fixture(app: &App, task: &str, address: &str) {
-    let shipped = app.home().join("shipped/mods/team");
-    for file in ["main.js", "ui.js"] {
-        let text = std::fs::read_to_string(shipped.join(file)).unwrap();
-        app.write(&format!("mods/team/{file}"), &text);
+/// Copies the shipped Team mod (and Coming in) into the app folder with a
+/// `source.js` that gives them two coworkers. Ada has a working session on
+/// `task` at `address`, a blocked one at an address the core refuses, and
+/// one that ended half an hour ago; Linus has none. Mail in the inbox from
+/// `seeder` reads as Ada's agent's, from `address`, as the core stamps a
+/// teammate's (`who`); a test core cannot be on a team.
+fn team_fixture(app: &App, task: &str, address: &str, seeder: &str) {
+    for m in ["team", "comingin"] {
+        let shipped = app.home().join(format!("shipped/mods/{m}"));
+        for file in ["main.js", "ui.js"] {
+            let text = std::fs::read_to_string(shipped.join(file)).unwrap();
+            app.write(&format!("mods/{m}/{file}"), &text);
+        }
     }
+    let inbox = format!(
+        r#"export function inbox() {{
+  return call("message.inbox", {{ limit: 100 }}).then((r) => ({{
+    items: (r.items ?? []).map((x) => (x.message.from === "{seeder}" ? {{ ...x, message: {{ ...x.message, who: "Ada Lovelace", from: "{address}" }} }} : x)),
+  }}));
+}}
+"#
+    );
     let fixture = format!(
         r#"import {{ call }} from "dispatch";
 const now = Date.now();
@@ -2415,7 +2427,7 @@ const ada = {{ remote: true, who: "Ada Lovelace", device: "dev-ada", machine: "m
 export function teammates() {{
   return [
     {{ ...ada, id: "ada-1", task: "{task}", state: "working", startedAtMs: now - 12 * 60000, address: "{address}" }},
-    {{ ...ada, id: "ada-2", label: "Fix the flaky test", state: "blocked", waitingOn: "human:Grace Hopper", client: "codex", startedAtMs: now - 3 * 60000, address: "agent:nobody/gone" }},
+    {{ ...ada, id: "ada-2", label: "Fix the flaky test", state: "blocked", client: "codex", startedAtMs: now - 3 * 60000, address: "agent:nobody/gone" }},
     {{ ...ada, id: "ada-0", label: "Earlier work", state: "ended", startedAtMs: now - 60 * 60000, endedAtMs: now - 30 * 60000 }},
   ];
 }}
@@ -2423,11 +2435,38 @@ export function members() {{
   return Promise.resolve({{ teams: [{{ team: "tm-1", devices: [
     {{ id: "dev-me", name: "Grace Hopper", me: true, presence: null }},
     {{ id: "dev-ada", name: "Ada Lovelace", me: false, presence: {{ state: "online", sinceMs: now - 3600000 }} }},
+    {{ id: "dev-linus", name: "Linus Torvalds", me: false, presence: {{ state: "offline", sinceMs: now - 7200000 }} }},
   ] }}] }});
 }}
-"#,
+{inbox}"#,
     );
     app.write("mods/team/source.js", &fixture);
+    app.write(
+        "mods/comingin/source.js",
+        &format!("import {{ call }} from \"dispatch\";\n{inbox}"),
+    );
+}
+
+/// This core's operator, as `human:<operator>`, and the address of a
+/// session it runs in a new terminal, standing in for Ada's agent.
+fn team_addresses(core: &TestCore) -> (String, String) {
+    let terminal = run_terminal(core, "ada-agent", Some("state=working"));
+    let address = core.client().call("session.list", &json!({})).unwrap()["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["terminal"] == terminal.as_str())
+        .unwrap()["address"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let operator = address
+        .trim_start_matches("agent:")
+        .split('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    (format!("human:{operator}"), address)
 }
 
 /// The Team mod over a teammate's sessions: its `source.js` swapped (as a
@@ -2444,22 +2483,13 @@ fn a_teammates_card_shows_their_sessions_and_messages_reach_the_core() {
     let (project, ids) = board_fixture(&core);
     // Ada's agent is stood in for by a session on this core, so a message
     // to its address is one the core accepts.
-    let terminal = run_terminal(&core, "ada-agent", Some("state=working"));
+    let (me, address) = team_addresses(&core);
     let c = core.client();
-    let address = c.call("session.list", &json!({})).unwrap()["sessions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["terminal"] == terminal.as_str())
-        .unwrap()["address"]
-        .as_str()
-        .unwrap()
-        .to_owned();
     let extra = [("DISPATCH_APP_PERSON", "Grace Hopper")];
     let app = App::open_with(&App::folder(), Some(&core), &extra);
     app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
 
-    team_fixture(&app, &ids[0], &address);
+    team_fixture(&app, &ids[0], &address, &me);
     app.json(&["run", "panel.show", r#"{"mod":"team"}"#]);
     let card = wait_tree(&app, "team", "Ada's card", |t| {
         t.contains("Ada Lovelace") && t.contains("Checkout fails on a saved card")
@@ -2470,8 +2500,10 @@ fn a_teammates_card_shows_their_sessions_and_messages_reach_the_core() {
         "working",
         "claude",
         "Fix the flaky test",
-        "waiting on you",
         "Earlier today",
+        "Linus Torvalds",
+        "offline",
+        "No agents working right now.",
         "team-message-ada-1",
         "team-note-ada-1",
         "team-task-ada-1",
@@ -2532,4 +2564,109 @@ fn a_teammates_card_shows_their_sessions_and_messages_reach_the_core() {
     app.json(&["run", "settings.set", r#"{"path":"theme","value":"light"}"#]);
     app.wait_for("the light theme", 20, |s| s["layout"]["theme"] == "light");
     app.shot("team-card-light.png");
+}
+
+/// What a teammate wrote to you and nobody answered waits in Coming in and
+/// on their Team card: who, their words, its choices and Reply. A choice
+/// answers the question; a typed reply goes back through `message.reply`,
+/// and either leaves the list.
+#[test]
+#[ignore = "opens a window"]
+fn a_teammates_message_waits_on_you_until_you_reply() {
+    let Some(core) = TestCore::start("team_mail") else {
+        return;
+    };
+    let (_, ids) = board_fixture(&core);
+    // Ada's agent, stood in for by a session on this core, writes to this
+    // core's person: a question with choices, then a plain message.
+    let bin = core.bin.display().to_string();
+    let c = core.client();
+    let operator = c.call("message.inbox", &json!({})).unwrap()["recipient"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let script = format!(
+        "{bin} message send --to {operator} --kind '\"question\"' --choices '[\"yes\",\"no\"]' --body 'Can I take the checkout bug?' && {bin} message send --to {operator} --body 'I pushed the retry fix; have a look when you can.'; sleep 600"
+    );
+    let terminal = c
+        .call(
+            "terminal.run",
+            &json!({"argv": ["sh", "-c", script], "name": "ada-agent"}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut mail = Vec::new();
+    for _ in 0..100 {
+        mail = c.call("message.inbox", &json!({"limit": 10})).unwrap()["items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        if mail.len() == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let id_of = |body: &str| {
+        mail.iter()
+            .find(|x| x["message"]["body"] == body)
+            .unwrap_or_else(|| panic!("{body} not in the inbox: {mail:?}"))["message"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let question = id_of("Can I take the checkout bug?");
+    let note = id_of("I pushed the retry fix; have a look when you can.");
+    let address = mail[0]["message"]["from"].as_str().unwrap().to_owned();
+    assert!(address.ends_with(&format!("/{terminal}")), "{address}");
+    let extra = [("DISPATCH_APP_PERSON", "Grace Hopper")];
+    let app = App::open_with(&App::folder(), Some(&core), &extra);
+    app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
+    team_fixture(&app, &ids[0], &address, &address);
+
+    // Coming in: both wait on you; a choice answers the question.
+    let drawn = wait_tree(&app, "comingin", "the teammates' mail", |t| {
+        t.contains("Teammates waiting on you") && t.contains("Can I take the checkout bug?")
+    });
+    for words in [
+        "Ada Lovelace's agent",
+        "wrote to you",
+        "I pushed the retry fix",
+    ] {
+        assert!(drawn.contains(words), "{words}:\n{drawn}");
+    }
+    app.shot("team-comingin.png");
+    app.json(&["click", &format!("mail-choice-{question}-0")]);
+    wait_tree(&app, "comingin", "the answer", |t| {
+        t.contains("Replied to Ada Lovelace.") && !t.contains("Can I take the checkout bug?")
+    });
+    let thread = c
+        .call("message.thread", &json!({"message": question}))
+        .unwrap();
+    assert!(
+        thread.to_string().contains("\"choice\":\"yes\""),
+        "{thread:#}"
+    );
+
+    // Team: the other waits on Ada's card and her session; Reply answers it.
+    app.json(&["run", "panel.show", r#"{"mod":"team"}"#]);
+    let card = wait_tree(&app, "team", "the mail on Ada's card", |t| {
+        t.contains("I pushed the retry fix")
+    });
+    assert!(card.contains("waiting on you"), "{card}");
+    assert!(!card.contains("Can I take the checkout bug?"), "{card}");
+    app.json(&["click", &format!("mail-reply-{note}")]);
+    app.json(&["click", "mail-box"]);
+    app.json(&["type", "Looks good, merging"]);
+    app.shot("team-mail.png");
+    app.json(&["key", "enter"]);
+    wait_tree(&app, "team", "the reply", |t| {
+        t.contains("Replied to Ada Lovelace.") && !t.contains("I pushed the retry fix")
+    });
+    let thread = c.call("message.thread", &json!({"message": note})).unwrap();
+    assert!(
+        thread.to_string().contains("Looks good, merging"),
+        "{thread:#}"
+    );
 }

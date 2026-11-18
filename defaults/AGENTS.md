@@ -43,7 +43,7 @@ view's name, a task's id or title). The middle opens on three columns:
 
 - **Coming in** (`mods/comingin`): **Needs you**, each thing waiting on you
   (an agent's tool approval, a question, a run ready to merge or one that
-  failed, a teammate leaving, a teammate's agent waiting on you) with a
+  failed, a teammate leaving, a teammate's message nobody answered) with a
   button per answer, then the Overseer's flags as notifications. A new
   flag also rings `sounds.blocked` and shows a toast.
 - **The conversation** (`mods/overseer`), with Plans over it, a box that
