@@ -68,6 +68,24 @@ The app (`foo.dispatch.Dispatch`) carries its core in
 `Dispatch.app/Contents/MacOS/dispatch-core` and finds it there wherever the
 bundle is, also when started through a link.
 
+## Updates
+
+The app updates itself (`crates/dispatch-app/src/update.rs`). Soon after it
+opens, and every six hours, it reads the same releases list as `install.sh`
+and takes the newest non-draft, non-prerelease `app-v*` release. When that is
+newer than itself a card at the foot of the sidebar says so. On **Update and restart**
+(`update.install`) it downloads `Dispatch_<ver>_universal.dmg`, checks that
+the app inside is `foo.dispatch.Dispatch` signed by team `6G9AQYBJ47` and has
+the release's version, and puts it where the running bundle is. Then it
+restarts the core on the new version, if the core it uses is the bundle's
+own, and reopens the window.
+
+Running agents keep running. Each runs in a terminal whose holder outlives
+the core, and the new core reattaches to them, as `dispatch-core update` does.
+A window built from source never looks. `DISPATCH_UPDATE_API` points it at
+another list: a `file://` or local `http://` one, whose downloads may then be
+local too.
+
 ## Release
 
 ```sh

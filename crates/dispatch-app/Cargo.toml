@@ -26,6 +26,8 @@ tar.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 base64.workspace = true
+# The folder an update downloads into.
+tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Finding the app's own window for `dispatch-app shot`, through safe wrappers.
@@ -34,7 +36,6 @@ core-foundation = "0.10"
 
 [dev-dependencies]
 test-core.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

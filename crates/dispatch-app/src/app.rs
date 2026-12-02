@@ -26,6 +26,9 @@ use crate::sound;
 
 /// How often the app folder's files are looked at.
 const POLL: Duration = Duration::from_millis(300);
+/// When the app first looks for a newer Dispatch, and how often after.
+const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(5);
+const UPDATE_CHECKS: Duration = Duration::from_hours(6);
 
 /// Runs the window until it closes.
 pub fn run() -> anyhow::Result<()> {
@@ -139,6 +142,7 @@ fn start(
 
     follow_feed(frame.clone(), feed_rx, cx);
     watch_files(frame.clone(), window, cx);
+    check_for_updates(frame.clone(), window, cx);
     serve_control(frame, requests, window, cx);
     Ok(())
 }
@@ -189,6 +193,28 @@ fn watch_files(f: Entity<Frame>, window: AnyWindowHandle, cx: &mut App) {
                         cx.notify();
                     }
                 });
+            });
+            if alive.is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
+}
+
+/// A newer Dispatch: looked for soon after the window opens, then every few
+/// hours. A window built from source never looks (`update::enabled`).
+fn check_for_updates(f: Entity<Frame>, window: AnyWindowHandle, cx: &mut App) {
+    if !crate::update::enabled() {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        let mut wait = FIRST_UPDATE_CHECK;
+        loop {
+            cx.background_executor().timer(wait).await;
+            wait = UPDATE_CHECKS;
+            let alive = cx.update_window(window, |_, _, cx| {
+                f.update(cx, |f, cx| f.check_update(false, cx));
             });
             if alive.is_err() {
                 return;

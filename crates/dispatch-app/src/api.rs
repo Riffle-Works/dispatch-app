@@ -119,6 +119,13 @@ export function runLog(run: string): { run: string; entries: Obj[] | null };
  * \`hub.refresh\` has read it), \`preview\` (\`{entry, files, place}\` after
  * \`hub.preview\`), \`busy\`, \`error\` and \`done\` (words for the last step). */
 export function hub(): { list?: Obj[] | null; preview?: Obj | null; busy?: string | null; error?: string | null; done?: string | null };
+/** Updating the app: \`current\` (this version), \`enabled\` (false when the
+ * window was built from source), \`latest\` (\`{version, tag, dmg, page}\`
+ * when a newer Dispatch is out, else null), \`busy\` (words for the step
+ * under way), \`error\`, \`checkedAtMs\`, and \`note\`: what happens to
+ * running agents. \`update.check\` looks again; \`update.install\` installs
+ * \`latest\` and reopens the window. */
+export function update(): { current: string; enabled: boolean; latest: { version: string; tag: string; dmg: string; page: string | null } | null; busy: string | null; error: string | null; checkedAtMs: number | null; note: string };
 /** What a mod was asked to show, by `panel.show` or a command such as `task.open`. */
 export function args(mod: string): Obj;
 /** The theme in force: colours by role, tones, the status map, the type
@@ -156,6 +163,8 @@ pub struct Published {
     pub run_logs: Map<String, Value>,
     /// The Hub panel's state: the list, a preview, what is under way.
     pub hub: Value,
+    /// Whether a newer Dispatch is out, and installing it.
+    pub update: Value,
     pub core: Value,
     pub args: Map<String, Value>,
     pub theme: Value,
@@ -366,6 +375,8 @@ fn app_reads(m: HostModule, shared: &Rc<Shared>) -> HostModule {
     });
     let s = shared.clone();
     let m = m.function("hub", move |_| Ok(to_host(&s.published.borrow().hub)));
+    let s = shared.clone();
+    let m = m.function("update", move |_| Ok(to_host(&s.published.borrow().update)));
     let s = shared.clone();
     let m = m.function("core", move |_| Ok(to_host(&s.published.borrow().core)));
     let s = shared.clone();
