@@ -1,0 +1,44 @@
+{
+  "about": "Dispatch's dark theme: warm charcoal surfaces, soft low-contrast lines, one purple accent (never a status) and amber as the one signal for what needs you. Copy this file to themes/dark.json in your app folder and keep only the keys you change; yours is laid over this one key by key.",
+  "tokens": {
+    "base": "#1a1a19",
+    "panel": "#20201f",
+    "raised": "#272726",
+    "raisedHover": "#2e2e2c",
+    "hairline": "#2f2e2c",
+    "hairlineStrong": "#3d3c39",
+    "control": "#7c7974",
+    "overlay": "#00000080",
+    "text": "#eceae5",
+    "textSoft": "#b5b2ab",
+    "muted": "#9e9a93",
+    "onAccent": "#ffffff",
+    "accent": "#9747ff",
+    "accentInk": "#b385ff",
+    "focus": "#b385ff",
+    "signal": "#d8a443",
+    "signalInk": "#d8a443",
+    "working": "#72a5ea",
+    "workingInk": "#72a5ea",
+    "done": "#5cba86",
+    "doneInk": "#5cba86",
+    "failure": "#e57d70",
+    "failureInk": "#e57d70",
+    "idle": "#8f8b84",
+    "terminalBg": "#1a1a19",
+    "terminalFg": "#eceae5",
+    "terminalCursor": "#b385ff"
+  },
+  "text": {
+    "small": 12,
+    "body": 13.5,
+    "title": 14.5,
+    "heading": 19
+  },
+  "radius": {
+    "control": 6,
+    "chip": 5,
+    "panel": 10
+  },
+  "space": 4
+}

@@ -1,0 +1,18 @@
+# Question 1, variant B: an empty window on `gpui-pre`, the weekly snapshots of
+# Zed's GPUI on crates.io. 0.3.12 is the exact pin gpui-shell 0.9.1 carries.
+[package]
+name = "window-gpui-pre"
+version = "0.0.0"
+edition = "2024"
+license = "FSL-1.1-ALv2"
+publish = false
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.12" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit", "runtime_shaders"] }
+
+[workspace]
+
+[profile.release]
+strip = true
+lto = "thin"

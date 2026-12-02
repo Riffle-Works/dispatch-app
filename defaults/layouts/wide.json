@@ -1,0 +1,19 @@
+{
+  "about": "The board and a task side by side, a terminal under them, and the sessions on the right.",
+  "root": {
+    "column": [
+      {
+        "row": [
+          {
+            "column": [
+              { "row": [{ "mod": "board", "grow": 3 }, { "mod": "task", "grow": 2 }], "grow": 2 },
+              { "mod": "terminal" }
+            ]
+          },
+          { "mod": "sessions", "width": 300 }
+        ]
+      },
+      { "mod": "statusbar", "height": 28 }
+    ]
+  }
+}

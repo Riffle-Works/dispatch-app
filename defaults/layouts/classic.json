@@ -1,0 +1,14 @@
+{
+  "about": "The board first: sessions on the left; the board, a task or a terminal beside them; the core's state along the bottom.",
+  "root": {
+    "column": [
+      {
+        "row": [
+          { "mod": "sessions", "width": 320 },
+          { "stack": ["board", "task", "terminal"] }
+        ]
+      },
+      { "mod": "statusbar", "height": 28 }
+    ]
+  }
+}

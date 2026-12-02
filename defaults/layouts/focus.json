@@ -1,0 +1,26 @@
+{
+  "about": "One view across the whole window, with no sidebar: what Expand on a view and the sidebar's hide button show. The header's sidebar button returns to the default layout.",
+  "root": {
+    "column": [
+      { "mod": "topbar", "height": 46 },
+      {
+        "stack": [
+          "overseer",
+          "task",
+          "run",
+          "board",
+          "sessions",
+          "terminal",
+          "week",
+          "allocation",
+          "projects",
+          "timeline",
+          "graph",
+          "threads",
+          "docs",
+          "settings"
+        ]
+      }
+    ]
+  }
+}

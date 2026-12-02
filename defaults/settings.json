@@ -1,0 +1,23 @@
+{
+  "layout": "default",
+  "theme": "dark",
+  "zoom": 1,
+  "font": {
+    "ui": "Geist",
+    "mono": "Geist Mono",
+    "size": 13
+  },
+  "sounds": {
+    "on": true,
+    "blocked": "Glass"
+  },
+  "window": {
+    "title": "Dispatch"
+  },
+  "motion": {
+    "reduce": "system"
+  },
+  "core": {
+    "bin": null
+  }
+}

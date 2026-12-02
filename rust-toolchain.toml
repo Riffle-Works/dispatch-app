@@ -1,0 +1,6 @@
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
+# Both Mac architectures, so `just package` can build a universal app.
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+profile = "minimal"

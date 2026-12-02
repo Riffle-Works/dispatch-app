@@ -1,0 +1,14 @@
+# Question 1, variant A: an empty window on Zed's own published `gpui` crate.
+[package]
+name = "window-gpui"
+version = "0.0.0"
+edition = "2024"
+license = "FSL-1.1-ALv2"
+publish = false
+
+[dependencies]
+# `runtime_shaders`: Xcode 26 ships without the offline Metal toolchain
+# ("xcodebuild -downloadComponent MetalToolchain"); compile shaders at start instead.
+gpui = { version = "=0.2.2", features = ["runtime_shaders"] }
+
+[workspace]
