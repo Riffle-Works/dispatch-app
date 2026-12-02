@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { offerKind } from '../src/macs';
 import { readPairingText, urlFromParams } from '../src/pairing';
-import { type PairingOffer, toBase64Url } from '../src/relay';
+import { fingerprintOf, type PairingOffer, toBase64Url } from '../src/relay';
 import { useRemote } from '../src/remote';
 import { font, radius, useColours } from '../src/theme';
 import { Body, Button, Card, Row, Title } from '../src/ui';
@@ -84,10 +84,10 @@ export default function PairScreen() {
             Only pair with a Mac you own. This phone will be able to answer
             agents, cancel runs and merge work there.
           </Body>
-          <Body mono>{`Mac id ${offer.daemonId.slice(0, 8)}`}</Body>
+          <Body mono>{`Key ${fingerprintOf(offer.daemonKey)}`}</Body>
           <Body muted>
-            Check it matches the id `dispatch-core phone pair` printed on your
-            Mac.
+            Check your Mac shows the same key under the code. If it does not, do
+            not pair.
           </Body>
           {kind === 'key-changed' ? (
             <Card tone="red">

@@ -5,7 +5,12 @@
 export { fromBase64Url, toBase64Url } from './bytes';
 export { generateKeyPair, publicKeyOf } from './handshake';
 export type { KeyPair, RandomBytes } from './handshake';
-export { isAllowedRelay, pairingUrl, parsePairingUrl } from './pairing';
+export {
+  fingerprintOf,
+  isAllowedRelay,
+  pairingUrl,
+  parsePairingUrl,
+} from './pairing';
 export type { PairingOffer } from './pairing';
 export { RemoteConnection } from './phone';
 export type { RelaySocket, RemoteStatus } from './phone';

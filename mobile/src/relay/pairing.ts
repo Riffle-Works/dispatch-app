@@ -1,4 +1,12 @@
-import { fromBase64Url, toBase64Url } from './bytes';
+import { sha256 } from '@noble/hashes/sha2.js';
+
+import {
+  concatBytes,
+  fromBase64Url,
+  toBase64Url,
+  toHex,
+  utf8Encode,
+} from './bytes';
 import { isDaemonId } from './wire';
 
 // What a pairing QR code carries, as the URL the phone's camera opens. All of
@@ -98,4 +106,16 @@ export function isAllowedRelay(url: string): boolean {
       parsed.hostname === 'localhost' ||
       parsed.hostname === '[::1]')
   );
+}
+
+/** What a person compares on the Mac (`dispatch-core phone pair`) and the
+ *  phone before pairing: 64 bits of a hash of the core's public key, in four
+ *  groups. dispatch-core's `wire::fingerprint` computes the same. */
+export function fingerprintOf(coreKey: Uint8Array): string {
+  const hex = toHex(
+    sha256(
+      concatBytes(utf8Encode('dispatch-remote/fingerprint\u0000'), coreKey)
+    )
+  ).slice(0, 16);
+  return [0, 4, 8, 12].map((i) => hex.slice(i, i + 4)).join(' ');
 }

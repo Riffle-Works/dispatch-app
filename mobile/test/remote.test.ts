@@ -13,8 +13,13 @@ import {
   parseHello,
   PhoneHandshake,
   SessionCipher,
+  publicKeyOf,
 } from '../src/relay/handshake';
-import { pairingUrl, parsePairingUrl } from '../src/relay/pairing';
+import {
+  fingerprintOf,
+  pairingUrl,
+  parsePairingUrl,
+} from '../src/relay/pairing';
 import { daemonIdFor, isDaemonId } from '../src/relay/wire';
 
 function sessionPair(
@@ -200,5 +205,14 @@ describe('pairing URL', () => {
   test('daemon ids are 32 hex characters', () => {
     expect(isDaemonId(offer.daemonId)).toBe(true);
     expect(isDaemonId('nope')).toBe(false);
+  });
+});
+
+describe('the key fingerprint', () => {
+  test('is the one dispatch-core prints for the same key', () => {
+    const key = publicKeyOf(new Uint8Array(32).fill(2));
+    expect(fingerprintOf(key)).toMatch(/^[0-9a-f]{4}( [0-9a-f]{4}){3}$/);
+    // dispatch-core's wire::tests use this value for the same key.
+    expect(fingerprintOf(key)).toBe('b998 e2bb cd44 85a3');
   });
 });
