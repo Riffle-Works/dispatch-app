@@ -84,6 +84,11 @@ export default function PairScreen() {
             Only pair with a Mac you own. This phone will be able to answer
             agents, cancel runs and merge work there.
           </Body>
+          <Body mono>{`Mac id ${offer.daemonId.slice(0, 8)}`}</Body>
+          <Body muted>
+            Check it matches the id `dispatch-core phone pair` printed on your
+            Mac.
+          </Body>
           {kind === 'key-changed' ? (
             <Card tone="red">
               <Title>This Mac's keys have changed</Title>

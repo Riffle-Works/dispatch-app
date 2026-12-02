@@ -84,9 +84,7 @@ function Line({
             }
             right={null}
           />
-          <Body mono={item.tool !== null} lines={6}>
-            {asked}
-          </Body>
+          <Body mono={item.tool !== null}>{asked}</Body>
           <Row>
             {item.item.choices.map((choice) => (
               <Button

@@ -67,11 +67,7 @@ function Decision({
     <Card tone="amber">
       <TitleRow title={card.title} right={<Meta>{agoMs(item.atMs)}</Meta>} />
       {card.body === '' ? null : <Body>{card.body}</Body>}
-      {card.code === null ? null : (
-        <Body mono lines={8}>
-          {card.code}
-        </Body>
-      )}
+      {card.code === null ? null : <Body mono>{card.code}</Body>}
       {card.actions.length === 0 ? null : (
         <Row>
           {card.actions.map((action) => (
