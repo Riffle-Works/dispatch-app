@@ -1,0 +1,289 @@
+import * as Haptics from 'expo-haptics';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, RefreshControl, ScrollView } from 'react-native';
+
+import type { Diff, LogEntry } from '../../src/core';
+import { useLive } from '../../src/live';
+import { useRemote } from '../../src/remote';
+import type { CoreClient } from '../../src/rpc';
+import {
+  awaitsReview,
+  canMerge,
+  canStop,
+  runStatus,
+  stateText,
+} from '../../src/runs';
+import { type TitledRun, withTitles } from '../../src/titles';
+import {
+  Body,
+  Button,
+  Card,
+  Chip,
+  ConnectionNotice,
+  Row,
+  Title,
+  TitleRow,
+} from '../../src/ui';
+
+// One run: where it stands, its log as it happens, and the actions a phone
+// can take on it: stop while live; merge, send back or ask for a review once
+// it is done working.
+
+const LOG_LINES = 80;
+const DIFF_CHARS = 20_000;
+
+interface RunData {
+  run: TitledRun;
+  diff: Diff | null;
+}
+
+/** One log line, as the run's activity reads at a glance. */
+function line(entry: LogEntry): string | null {
+  const text = entry.text.trim();
+  if (text === '') return null;
+  switch (entry.kind) {
+    case 'assistant':
+    case 'text':
+      return text;
+    case 'tool':
+      return `› ${text.slice(0, 160)}`;
+    case 'error':
+      return `  failed: ${text.slice(0, 200)}`;
+    default:
+      return `· ${text}`;
+  }
+}
+
+/** A diff as the text a phone shows: each file's hunks, cut short. */
+function patchText(diff: Diff): string {
+  const text = diff.files
+    .flatMap((f) => [
+      `--- ${f.oldPath ?? f.path}`,
+      `+++ ${f.path}`,
+      ...f.hunks.flatMap((h) => [h.header, ...h.lines]),
+    ])
+    .join('\n');
+  return text.length > DIFF_CHARS || diff.truncated
+    ? `${text.slice(0, DIFF_CHARS)}\n… the rest is on your Mac`
+    : text;
+}
+
+/** The run's log: what it said so far, then each entry the core sends. */
+function useRunLog(id: string): string[] {
+  const { client, status, subscribe } = useRemote();
+  const [entries, setEntries] = useState<LogEntry[]>([]);
+  const ready = status.kind === 'ready';
+  useEffect(() => {
+    if (client === null || !ready) return;
+    let live = true;
+    void client
+      .call('run.log', { run: id })
+      .then((r) => {
+        if (live) setEntries(r.entries);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [client, ready, id]);
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.type !== 'run.entry' || event.run !== (id as unknown)) return;
+        const entry = event.entry as LogEntry | undefined;
+        if (entry === undefined) return;
+        setEntries((now) =>
+          entry.n !== undefined && now.some((e) => e.n === entry.n)
+            ? now
+            : [...now, entry]
+        );
+      }),
+    [subscribe, id]
+  );
+  return entries
+    .map(line)
+    .filter((l): l is string => l !== null)
+    .slice(-LOG_LINES);
+}
+
+export default function RunScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { client } = useRemote();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async (c: CoreClient): Promise<RunData> => {
+    const [run] = await withTitles(c, [await c.call('run.get', { run: id })]);
+    if (run === undefined) throw new Error('No such run.');
+    const diff =
+      awaitsReview(run) || run.state === 'landed'
+        ? await c.call('run.diff', { run: id }).catch(() => null)
+        : null;
+    return { run, diff };
+  };
+  const live = useLive(
+    load,
+    ['run.changed'],
+    id,
+    (event) => event.run?.id === id
+  );
+  const log = useRunLog(id);
+
+  const act = async (what: (c: CoreClient) => Promise<unknown>) => {
+    if (client === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await what(client);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await live.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = (title: string, verb: string, run: () => void) =>
+    Alert.alert(title, undefined, [
+      { text: 'Not now', style: 'cancel' },
+      { text: verb, style: 'destructive', onPress: run },
+    ]);
+
+  const sendBack = (runId: string) =>
+    Alert.prompt(
+      'Send it back',
+      'What should the agent fix?',
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Send back',
+          onPress: (why?: string) => {
+            const reason = why?.trim() ?? '';
+            if (reason !== '')
+              void act((c) =>
+                c.call('run.sendBack', { run: runId, why: reason })
+              );
+          },
+        },
+      ],
+      'plain-text'
+    );
+
+  const run = live.data?.run;
+  const diff = live.data?.diff ?? null;
+
+  return (
+    <ScrollView
+      refreshControl={
+        <RefreshControl
+          refreshing={live.loading}
+          onRefresh={() => void live.refresh()}
+        />
+      }
+      contentContainerStyle={{ paddingBottom: 32 }}
+    >
+      <Stack.Screen options={{ title: run?.title ?? 'Run' }} />
+      <ConnectionNotice />
+      {run === undefined ? (
+        live.error === null ? null : (
+          <Card>
+            <Body>{live.error}</Body>
+          </Card>
+        )
+      ) : (
+        <>
+          <Card>
+            <TitleRow
+              title={stateText(run)}
+              right={<Chip {...runStatus(run)} />}
+            />
+            <Body muted>
+              {`${run.project} · ${run.task} · ${run.agent} · $${run.costUsd.toFixed(2)}`}
+            </Body>
+            {run.pr === undefined || run.pr === null ? null : (
+              <Body muted>{run.pr.url}</Body>
+            )}
+            {(run.checks ?? [])
+              .filter((check) => !check.ok)
+              .map((check) => (
+                <Body key={check.name}>{`Failed: ${check.name}`}</Body>
+              ))}
+            {error === null ? null : <Body>{error}</Body>}
+            <Row>
+              {canStop(run) ? (
+                <Button
+                  label="Stop run"
+                  tone="danger"
+                  disabled={busy}
+                  onPress={() =>
+                    confirm(
+                      'Stop this run?',
+                      'Stop run',
+                      () => void act((c) => c.call('run.stop', { run: run.id }))
+                    )
+                  }
+                />
+              ) : null}
+              {canMerge(run) ? (
+                <Button
+                  label="Merge"
+                  tone="primary"
+                  disabled={busy}
+                  onPress={() =>
+                    confirm(
+                      'Merge this run?',
+                      'Merge',
+                      () =>
+                        void act((c) => c.call('run.merge', { run: run.id }))
+                    )
+                  }
+                />
+              ) : null}
+              {awaitsReview(run) ? (
+                <Button
+                  label="Send back"
+                  disabled={busy}
+                  onPress={() => sendBack(run.id)}
+                />
+              ) : null}
+              {canMerge(run) ? (
+                <Button
+                  label="Review"
+                  disabled={busy}
+                  onPress={() =>
+                    void act((c) => c.call('run.review', { run: run.id }))
+                  }
+                />
+              ) : null}
+            </Row>
+          </Card>
+          {diff === null ? null : (
+            <Card>
+              <Title>
+                {diff.files.length} {diff.files.length === 1 ? 'file' : 'files'}{' '}
+                changed
+              </Title>
+              <Body mono>
+                {diff.files
+                  .map(
+                    (f) =>
+                      `${f.status} ${f.path} +${f.additions} -${f.deletions}`
+                  )
+                  .join('\n')}
+              </Body>
+              <Body mono>{patchText(diff)}</Body>
+            </Card>
+          )}
+          <Card>
+            <Title>Log</Title>
+            <Body mono>
+              {log.length === 0 ? 'Nothing logged yet.' : log.join('\n')}
+            </Body>
+          </Card>
+        </>
+      )}
+    </ScrollView>
+  );
+}

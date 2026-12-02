@@ -32,3 +32,7 @@ generate:
 # Build, sign (and, given notary credentials, notarize) dist/Dispatch_<version>_universal.dmg.
 package:
     scripts/package-macos.sh
+
+# The iPhone app (mobile/): its typecheck and tests. Needs Bun, not Xcode.
+check-mobile:
+    cd mobile && bun install --frozen-lockfile && bun run typecheck && bun test

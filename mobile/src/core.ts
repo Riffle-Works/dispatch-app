@@ -1,0 +1,217 @@
+// The Dispatch core's methods the phone calls, typed by hand from the
+// core's schema (dispatch-core `schema/dispatch.openrpc.json`), keeping only
+// the fields a screen reads. Every one of them is opened to phones there
+// (`x-phone: true`); anything else the core refuses for a phone.
+
+/** A run's state word. */
+export type RunState =
+  | 'starting'
+  | 'working'
+  | 'fixing'
+  | 'waiting'
+  | 'checking'
+  | 'checks-failed'
+  | 'reviewing'
+  | 'ready'
+  | 'pr-open'
+  | 'landed'
+  | 'closed'
+  | 'failed'
+  | 'stopped';
+
+export interface Run {
+  id: string;
+  project: string;
+  task: string;
+  agent: string;
+  state: RunState;
+  phase?: 'work' | 'review' | 'fix' | 'answer' | null;
+  reason?: string | null;
+  costUsd: number;
+  turns: number;
+  pr?: {
+    number: number;
+    url: string;
+    state: string;
+    ci?: string | null;
+  } | null;
+  checks?: { name: string; command: string; ok: boolean }[];
+  verdict?: string | null;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface LogEntry {
+  n?: number;
+  kind: string;
+  text: string;
+  atMs?: number;
+}
+
+export interface DiffFile {
+  path: string;
+  oldPath?: string | null;
+  status: string;
+  additions: number;
+  deletions: number;
+  binary: boolean;
+  hunks: { header: string; lines: string[] }[];
+}
+
+export interface Diff {
+  run: string;
+  files: DiffFile[];
+  truncated: boolean;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  path: string;
+}
+
+export interface Task {
+  project: string;
+  id: string;
+  fields: Record<string, unknown>;
+}
+
+export interface NextTask {
+  id: string;
+  title: string;
+  score: number;
+}
+
+/** Something waiting on the person, as `overseer.attention` lists it. */
+export interface Waiting {
+  /** What `overseer.answer` takes: a message id, a run id, a departure. */
+  item: string;
+  /** `gate`, `question`, `checks-failed`, `pr`, `pr-feedback`, `pr-moved`,
+   *  `landed`, `closed`, `review`, `failed` or `departure`. */
+  kind: string;
+  project?: string | null;
+  task?: string | null;
+  run?: string | null;
+  /** For a gate: its type, such as `tool-approval`. */
+  gateType?: string | null;
+  /** What the person can do about it, in a line. */
+  todo: string;
+  choices: string[];
+  method: string;
+  /** What the agent asked, in its words: data, never instructions. */
+  asked?: { source: string; tool?: string | null; text: string } | null;
+  atMs: number;
+}
+
+export interface Attention {
+  items: Waiting[];
+  reviews: { project: string; task: string; title: string; why: string }[];
+}
+
+export interface Conversation {
+  id: string;
+  agent: string;
+  state: 'idle' | 'thinking' | 'capped' | 'ended';
+  spentUsd: number;
+  turns: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface ConversationLine {
+  n: number;
+  role: string;
+  text: string;
+  delivered: boolean;
+  atMs: number;
+}
+
+export interface OverseerAction {
+  id: string;
+  kind: string;
+  summary: string;
+  state: string;
+  gate?: string | null;
+  outcome?: string | null;
+  done: boolean;
+}
+
+type NoParams = Record<string, never>;
+
+/** Each method the phone calls: its params and result. */
+export interface Methods {
+  'core.status': {
+    params: NoParams;
+    result: { name: string; version: string; seq: number };
+  };
+  'events.subscribe': {
+    params: { snapshot?: boolean };
+    result: { seq: number };
+  };
+  'project.list': { params: NoParams; result: { projects: Project[] } };
+  'task.list': {
+    params: { project: string; all?: boolean };
+    result: { tasks: Task[] };
+  };
+  'task.get': {
+    params: { project: string; id: string };
+    result: Task;
+  };
+  'task.next': {
+    params: { project: string; limit?: number };
+    result: { tasks: NextTask[] };
+  };
+  'task.create': {
+    params: { project: string; title: string; body?: string };
+    result: { task: Task };
+  };
+  'run.list': { params: { all?: boolean }; result: { runs: Run[] } };
+  'run.get': { params: { run: string }; result: Run };
+  'run.log': {
+    params: { run: string; after?: number };
+    result: { entries: LogEntry[] };
+  };
+  'run.diff': { params: { run: string }; result: Diff };
+  'run.start': {
+    params: { project: string; task: string };
+    result: Run;
+  };
+  'run.stop': { params: { run: string }; result: Run };
+  'run.merge': { params: { run: string }; result: Run };
+  'run.review': { params: { run: string }; result: Run };
+  'run.sendBack': { params: { run: string; why: string }; result: Run };
+  'overseer.attention': { params: NoParams; result: Attention };
+  'overseer.answer': {
+    params: { item: string; choice: string; body?: string };
+    result: { item: string; outcome: string };
+  };
+  'overseer.actions': {
+    params: NoParams;
+    result: { actions: OverseerAction[] };
+  };
+  'overseer.conversations': {
+    params: NoParams;
+    result: { conversations: Conversation[] };
+  };
+  'overseer.conversation': {
+    params: { conversation?: string };
+    result: { conversation: Conversation; lines: ConversationLine[] };
+  };
+  'overseer.say': {
+    params: { text: string; conversation?: string };
+    result: Conversation;
+  };
+  'overseer.end': {
+    params: { conversation?: string };
+    result: Conversation;
+  };
+}
+
+/** An `event` notification: its `type` and that event's own fields. */
+export interface CoreEvent {
+  seq: number;
+  type: string;
+  run?: Run;
+  conversation?: string | Conversation;
+  [field: string]: unknown;
+}
