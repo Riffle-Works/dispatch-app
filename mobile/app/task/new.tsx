@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -61,7 +61,11 @@ export default function NewTask() {
     else router.replace('/runs');
   };
 
+  // A second tap before the busy state renders must not save twice.
+  const saving = useRef(false);
+
   const save = async (andStart: boolean) => {
+    if (saving.current) return;
     const task = taskFromText(text);
     if (!task.ok) {
       setError(task.error);
@@ -72,6 +76,7 @@ export default function NewTask() {
       setError('Add a project on your Mac first.');
       return;
     }
+    saving.current = true;
     setBusy(andStart ? 'start' : 'save');
     setError(null);
     try {
@@ -105,6 +110,7 @@ export default function NewTask() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      saving.current = false;
       setBusy(null);
     }
   };
