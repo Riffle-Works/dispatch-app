@@ -78,6 +78,8 @@ export default function NewTask() {
       const { task: made } = await client.call('task.create', {
         project,
         title: task.input.title,
+        // Ready to start, as the board's own word for it.
+        status: 'ready',
         ...(task.input.description === undefined
           ? {}
           : { body: task.input.description }),

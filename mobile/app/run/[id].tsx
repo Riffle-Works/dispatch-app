@@ -55,13 +55,19 @@ function line(entry: LogEntry): string | null {
   }
 }
 
+/** One diff line as a patch writes it. */
+function diffLine(line: { kind: string; text: string }): string {
+  const mark = line.kind === 'add' ? '+' : line.kind === 'remove' ? '-' : ' ';
+  return `${mark}${line.text}`;
+}
+
 /** A diff as the text a phone shows: each file's hunks, cut short. */
 function patchText(diff: Diff): string {
   const text = diff.files
     .flatMap((f) => [
       `--- ${f.oldPath ?? f.path}`,
       `+++ ${f.path}`,
-      ...f.hunks.flatMap((h) => [h.header, ...h.lines]),
+      ...f.hunks.flatMap((h) => [h.header, ...h.lines.map(diffLine)]),
     ])
     .join('\n');
   return text.length > DIFF_CHARS || diff.truncated

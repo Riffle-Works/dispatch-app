@@ -55,7 +55,11 @@ export interface DiffFile {
   additions: number;
   deletions: number;
   binary: boolean;
-  hunks: { header: string; lines: string[] }[];
+  hunks: {
+    header: string;
+    /** `kind` is `context`, `add` or `remove`. */
+    lines: { kind: string; text: string }[];
+  }[];
 }
 
 export interface Diff {
@@ -162,7 +166,12 @@ export interface Methods {
     result: { tasks: NextTask[] };
   };
   'task.create': {
-    params: { project: string; title: string; body?: string };
+    params: {
+      project: string;
+      title: string;
+      body?: string;
+      status?: string;
+    };
     result: { task: Task };
   };
   'run.list': { params: { all?: boolean }; result: { runs: Run[] } };

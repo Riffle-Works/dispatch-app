@@ -134,7 +134,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
     const offEvents = client.onEvent((event) => {
       for (const listener of listeners.current) listener(event);
     });
-    const offStatus = connection.onStatus((next) => {
+    const onStatus = (next: RemoteStatus) => {
       setStatus(next);
       if (next.kind === 'ready')
         void client.call('events.subscribe', { snapshot: false }).catch(() => {
@@ -142,8 +142,11 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
           // to refresh still works.
         });
       else client.fail(new Error('The connection to your Mac was lost.'));
-    });
-    setStatus(connection.current());
+    };
+    const offStatus = connection.onStatus(onStatus);
+    // A connection pairing just handed over is ready already, so it never
+    // says so again: subscribe for it now.
+    onStatus(connection.current());
     connection.start();
     return () => {
       offStatus();
