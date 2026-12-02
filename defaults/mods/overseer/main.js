@@ -9,9 +9,9 @@
 // the projects and their milestones.
 //
 // On the first start it says what it is and that this app is files you can
-// have an agent change: a chip puts an example into the box addressed to
-// your coding agent, which then runs in a terminal in the app folder
-// (`app.customize`). Settings › Customize this app shows it again.
+// have an agent change, with a way into Customize (`app.area`), where the
+// agent, the examples and everything else about changing the app live.
+// Settings › Customize this app shows it again.
 //
 // The conversation reads as a log: who spoke and when in a narrow gutter,
 // the words beside it, one column of readable width. What the Overseer did
@@ -28,9 +28,6 @@ const SPEAKERS = { user: "You", assistant: "Overseer", report: "Flag" };
 
 // Questions to start from, sent as they are.
 const STARTERS = ["What needs me?", "Plan a milestone", "What blocks the release?", "What landed today?"];
-
-// What the welcome offers to change, put in the box for the coding agent.
-const CUSTOMIZE = ["Move Going out to the left", "Add a panel that shows my open pull requests", "Make the dark theme warmer"];
 
 // The models a new conversation can open with; `null` is the agent's own
 // default (Claude Code's configured model).
@@ -52,7 +49,6 @@ export default class Overseer extends View {
   init(_props, cx) {
     this.cx = cx;
     this.replyTo = null; // a question being answered from the box
-    this.toAgent = false; // the box is addressed to the coding agent, to change the app
     this.history = false; // the whole conversation, scrolled, instead of its end
     this.open = new Set(); // steps and flags shown raw
     this.error = null;
@@ -114,12 +110,6 @@ export default class Overseer extends View {
     text = String(text).trim();
     if (!text) return;
     this.box.set_value("");
-    if (this.toAgent) {
-      this.toAgent = false;
-      run("app.customize", { prompt: text, agent: agentName() });
-      cx.notify();
-      return;
-    }
     const reply = this.replyTo;
     this.replyTo = null;
     if (reply) {
@@ -152,10 +142,7 @@ export default class Overseer extends View {
     const key = JSON.stringify(a);
     if (key === this.applied) return;
     this.applied = key;
-    if (a.reply) {
-      this.replyTo = a.reply;
-      this.toAgent = false;
-    }
+    if (a.reply) this.replyTo = a.reply;
     if (a.welcome) localStorage.removeItem(WELCOME);
   }
 
@@ -295,49 +282,30 @@ export default class Overseer extends View {
         div()
           .line_height(1.5)
           .text_color(tok.textSoft)
-          .child(`Every panel in this window is a small JavaScript file, and every theme a JSON file, in ${home}. Ask Claude or Codex to change any of it; the window reloads as they save.`),
+          .child(`Every panel and theme here is a file in ${home}, which Claude or Codex can change for you.`),
       )
       .child(
         h_flex()
-          .mt(px(4))
-          .gap(px(6))
-          .flex_wrap()
-          .children(
-            CUSTOMIZE.map((s, i) =>
-              chip(
-                `customize-${i}`,
-                s,
-                (_, cx) => {
-                  this.box.set_value(s);
-                  this.toAgent = true;
-                  this.replyTo = null;
-                  cx.notify();
-                },
-                { small: true },
-              ),
-            ),
-          ),
+          .gap(px(8))
+          .items_center()
+          .child(chip("welcome-customize", "Open Customize", () => run("app.area", { area: "customize" }), { small: true, primary: true }))
+          .child(div().text_size(px(size.small)).text_color(tok.muted).child("cmd-shift-c")),
       );
   }
 
-  // The box: who it is addressed to when that is not the Overseer, the
-  // model and mode pickers, and send.
+  // The box: the question it answers, when it answers one, the model and
+  // mode pickers, and send.
   composer(t, lines) {
     const tok = t.tokens;
     const size = t.text;
     const foot = v_flex().flex_none().gap(px(6)).pb(px(16));
-    if (this.replyTo || this.toAgent || lines.length) {
+    if (this.replyTo || lines.length) {
       const bar = h_flex().h(px(24)).gap(px(8)).items_center().text_size(px(size.small)).text_color(tok.muted);
       const cancel = link("reply-cancel", "Cancel", (_, cx) => {
         this.replyTo = null;
-        this.toAgent = false;
         cx.notify();
       });
-      if (this.toAgent) {
-        bar.child(icon("sparkle", 13, tok.accentInk));
-        bar.child(div().min_w(0).text_color(tok.text).truncate().child(`To ${agentName() === "codex" ? "Codex" : "Claude"}, in a terminal in the app folder`));
-        bar.child(cancel);
-      } else if (this.replyTo) {
+      if (this.replyTo) {
         bar.child(div().flex_none().size(px(8)).rounded(px(4)).bg(t.tones.signal.tone));
         bar.child(div().min_w(0).text_color(tok.text).truncate().child(`Replying to: ${needs(this.replyTo).says}`));
         bar.child(cancel);

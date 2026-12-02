@@ -9,9 +9,12 @@ dispatch-app writes this guide on every start. Do not edit it; it is replaced.
 
 ## When someone asks you to change the app
 
-You are probably here because a person asked you (from the window's welcome,
-or in their own words) to change Dispatch's window: move a panel, add one,
-restyle it. Everything you need is in this folder:
+You are probably here because a person asked you (from the window's
+Customize area, or in their own words) to change Dispatch's window: move a
+panel, add one, restyle it. While you work, the person watches Customize:
+your conversation in the middle and, beside it, each file you save as it
+lands, whether it loaded, and an Undo for it. Everything you need is in this
+folder:
 
 1. Read this guide, then `dispatch-app ls` to see the mods and layouts.
 2. Never edit under `shipped/`. Copy what you change out first, under the same
@@ -50,9 +53,8 @@ view's name, a task's id or title). The middle opens on three columns:
   sends to it (Enter) and pickers for the model a new conversation opens
   with and the mode (Default asks before it acts; Auto grants it the
   everyday actions for an hour). On the first start a welcome says what the
-  Overseer is and that this folder can be changed by an agent; its examples
-  fill the box addressed to the person's coding agent, and sending starts
-  that agent in a terminal here (`app.customize`).
+  Overseer is and that this folder can be changed by an agent, with a way
+  into Customize.
 - **Going out** (`mods/goingout`): runs ready to land, with "Merge all
   ready", and the agents still working.
 
@@ -70,6 +72,19 @@ app"). Expand fills the window (the `focus` layout, no sidebar) and Close
 returns to the Overseer. Other shipped layouts: `wide`, `classic` (the board
 first, sessions on the left, a session opening as its terminal) and
 `planning`.
+
+**Customize** is a separate area for changing the app itself, drawn
+with its own layout (`layouts/customize.json`) instead of the work layout:
+the sidebar's Customize row, the header's Customize button, `cmd-shift-c`
+or `g c` go in (`app.area`), and Back to work or `cmd-shift-c` come back to
+the work layout as it was. Its mods: `customize-nav` (the rail),
+`customize` (Change it with an agent: the box and examples that start
+`app.customize`, then that agent's terminal), `customize-files` (What you
+can change: every mod, theme, layout, the keys and settings, shipped or
+yours, with their errors), `customize-look` (themes and layouts picked by
+sight), `customize-live` (what changed in this folder, whether it loaded,
+Undo and Back to shipped) and `hub` (Get more). `files()` and `changes()`
+in `dispatch` are what they read.
 
 The **planning view** is five mods, each drawn from the core's `planning.*`
 methods and opened like the board (`panel.show`, or the keys `g w`, `g a`,

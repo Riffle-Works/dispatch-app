@@ -392,7 +392,9 @@ fn check(
     let runtime = frame.read(cx).mods.runtime.clone();
     match crate::mods::load(&runtime, &dir, window, cx) {
         Err(e) => {
-            reply.send(json!({"ok": true, "result": {"mod": name, "dir": dir, "loaded": false, "error": e}})).ok();
+            let result = json!({"mod": name, "dir": dir, "loaded": false, "error": e});
+            note_check(frame, &dir, &result, cx);
+            reply.send(json!({"ok": true, "result": result})).ok();
         }
         Ok(view) => {
             frame.update(cx, |f, cx| {
@@ -409,15 +411,35 @@ fn check(
                         cx.notify();
                     });
                     let ok = error.is_none() && drew;
-                    reply
-                        .send(json!({"ok": true, "result": {"mod": dir.file_name().map(|n| n.to_string_lossy().into_owned()), "dir": dir, "loaded": true, "drew": ok, "error": error}}))
-                        .ok();
+                    let result = json!({"mod": dir.file_name().map(|n| n.to_string_lossy().into_owned()), "dir": dir, "loaded": true, "drew": ok, "error": error});
+                    note_check(&f, &dir, &result, cx);
+                    reply.send(json!({"ok": true, "result": result})).ok();
                 });
                 window.refresh();
             });
             window.refresh();
         }
     }
+}
+
+/// Keeps what a check said of a mod in the app folder, for Customize, with
+/// the time it was checked.
+fn note_check(frame: &Entity<Frame>, dir: &std::path::Path, result: &Value, cx: &mut App) {
+    let Some(name) = dir.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+        return;
+    };
+    let mut result = result.clone();
+    result["atMs"] = json!(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0))
+    );
+    frame.update(cx, |f, cx| {
+        f.note_check(&name, result);
+        f.publish();
+        f.mods.refresh_all(cx);
+        cx.notify();
+    });
 }
 
 /// Writes the mod API's types: gpui-shell's (which include `dispatch`) and ours alone.

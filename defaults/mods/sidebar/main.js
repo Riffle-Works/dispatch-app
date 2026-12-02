@@ -1,6 +1,7 @@
 // The sidebar: the app and the project at the top (click it for the Projects
 // menu, as in 0.56), then a row per view, each with its count, the projects,
-// and at the foot Settings, who you are and the theme.
+// and at the foot Customize (the area for changing this app), Settings, who
+// you are and the theme.
 //
 // A row shows its view in the middle of the window (`panel.show`); the row
 // of the view on screen is lit. Overseer is the default screen: the
@@ -198,8 +199,26 @@ export default class Sidebar extends View {
     }
     root.child(list);
 
-    // --- Settings, the person, the theme.
+    // --- Customize (its own area: the window changes to it), Settings, the
+    // person, the theme.
     const foot = v_flex().flex_none().border_t_1().border_color(tok.hairline).px(px(8)).py(px(8)).gap(px(2));
+    foot.child(
+      h_flex()
+        .id("nav-customize")
+        .relative()
+        .h(px(30))
+        .px(px(8))
+        .gap(px(10))
+        .items_center()
+        .rounded(px(t.radius.control))
+        .cursor_pointer()
+        .text_color(tok.textSoft)
+        .hover((el) => el.bg(tok.raised))
+        .on_click(() => run("app.area", { area: "customize" }))
+        .child(icon("sparkle", 16, tok.accentInk))
+        .child(div().flex_1().child("Customize"))
+        .child(Mark.new("nav-customize")),
+    );
     const onSettings = current === undefined && shown.includes("settings");
     foot.child(
       h_flex()

@@ -108,6 +108,11 @@ const fn opt(name: &'static str, ty: Ty, doc: &'static str) -> Arg {
 /// The app's own commands: name, summary, arguments.
 const APP: &[(&str, &str, &[Arg])] = &[
     (
+        "app.area",
+        "Go into Customize, the area for changing this app, or back to work. Without `area`, switch between the two.",
+        &[opt("area", Ty::String, "`customize` or `work`.")],
+    ),
+    (
         "app.addProject",
         "Choose a folder and add it to the core as a project.",
         &[],
@@ -125,6 +130,31 @@ const APP: &[(&str, &str, &[Arg])] = &[
         ],
     ),
     ("app.quit", "Close the window. The core keeps running.", &[]),
+    (
+        "app.revert",
+        "Put the shipped file back: move your copy of a mod, theme, layout, keys.json or settings.json aside (kept under state/reverted/; `app.undo` brings it back).",
+        &[
+            req(
+                "kind",
+                Ty::String,
+                "`mod`, `theme`, `layout`, `keys` or `settings`.",
+            ),
+            opt(
+                "name",
+                Ty::String,
+                "The mod's, theme's or layout's name; not for keys or settings.",
+            ),
+        ],
+    ),
+    (
+        "app.undo",
+        "Undo a change Customize saw in the app folder: put each file back as it was before.",
+        &[req(
+            "change",
+            Ty::Integer,
+            "The change's number, from `changes()`.",
+        )],
+    ),
     (
         "hub.install",
         "Install a mod from the hub at the commit it is pinned to; the Hub panel shows its code first.",
@@ -232,7 +262,14 @@ const APP: &[(&str, &str, &[Arg])] = &[
     (
         "terminal.open",
         "Show a terminal in the terminal pane and attach to it.",
-        &[req("terminal", Ty::String, "The terminal's id.")],
+        &[
+            req("terminal", Ty::String, "The terminal's id."),
+            opt(
+                "mod",
+                Ty::String,
+                "A mod that draws terminals to show it in instead, such as `customize`.",
+            ),
+        ],
     ),
     (
         "toast",
@@ -252,6 +289,9 @@ const APP: &[(&str, &str, &[Arg])] = &[
     ("zoom.reset", "Go back to the shipped zoom.", &[]),
 ];
 
+/// The areas `app.area` switches between.
+pub const AREAS: &[&str] = &["customize", "work"];
+
 /// The coding agents `app.customize` may start: a mod names one, never a program.
 pub const CUSTOMIZERS: &[&str] = &["claude", "codex"];
 
@@ -259,11 +299,22 @@ pub const CUSTOMIZERS: &[&str] = &["claude", "codex"];
 #[derive(Debug, Clone, PartialEq)]
 pub enum AppCommand {
     AddProject,
+    /// `None` switches between the two.
+    Area {
+        area: Option<String>,
+    },
     Customize {
         prompt: String,
         agent: Option<String>,
     },
     Quit,
+    Revert {
+        kind: String,
+        name: String,
+    },
+    Undo {
+        change: u64,
+    },
     HubInstall {
         id: String,
         commit: Option<String>,
@@ -310,6 +361,8 @@ pub enum AppCommand {
     },
     TerminalOpen {
         terminal: String,
+        /// The mod to show it in; the terminal pane when none.
+        name: Option<String>,
     },
     Toast {
         title: String,
@@ -441,6 +494,7 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
     let maybe = |k: &str| args.get(k).and_then(Value::as_str).map(str::to_owned);
     let app = match name {
         "app.addProject" => AppCommand::AddProject,
+        "app.area" | "app.revert" | "app.undo" => area_command(name, args)?,
         "app.customize" => {
             let agent = maybe("agent");
             if let Some(a) = agent.as_deref().filter(|a| !CUSTOMIZERS.contains(a)) {
@@ -501,6 +555,7 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
         },
         "terminal.open" => AppCommand::TerminalOpen {
             terminal: s("terminal"),
+            name: maybe("mod"),
         },
         "toast" => AppCommand::Toast {
             title: s("title"),
@@ -513,6 +568,36 @@ pub fn parse(name: &str, args: &Value) -> Result<Invocation, String> {
         other => return Err(format!("`{other}` is listed but not handled")),
     };
     Ok(Invocation::App(app))
+}
+
+/// Customize's commands: going in and out, undo, and back to shipped.
+fn area_command(name: &str, args: &Value) -> Result<AppCommand, String> {
+    let maybe = |k: &str| args.get(k).and_then(Value::as_str).map(str::to_owned);
+    Ok(match name {
+        "app.area" => {
+            let area = maybe("area");
+            if let Some(a) = area.as_deref().filter(|a| !AREAS.contains(a)) {
+                return Err(format!("`app.area` is `customize` or `work`, not `{a}`"));
+            }
+            AppCommand::Area { area }
+        }
+        "app.revert" => {
+            let kind = maybe("kind").unwrap_or_default();
+            if !["mod", "theme", "layout", "keys", "settings"].contains(&kind.as_str()) {
+                return Err(format!(
+                    "`app.revert`'s kind is mod, theme, layout, keys or settings, not `{kind}`"
+                ));
+            }
+            let name = maybe("name").unwrap_or_else(|| kind.clone());
+            if !crate::layout::valid_name(&name) {
+                return Err(format!("`{name}` is not a name"));
+            }
+            AppCommand::Revert { kind, name }
+        }
+        _ => AppCommand::Undo {
+            change: args["change"].as_u64().unwrap_or_default(),
+        },
+    })
 }
 
 /// The command reference as Markdown, the content of `docs/commands.md`.
@@ -559,6 +644,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn customize_s_commands_read_their_arguments() {
+        assert_eq!(
+            parse("app.area", &json!({})),
+            Ok(Invocation::App(AppCommand::Area { area: None }))
+        );
+        assert!(parse("app.area", &json!({"area": "customize"})).is_ok());
+        assert!(parse("app.area", &json!({"area": "play"})).is_err());
+        assert_eq!(
+            parse("app.undo", &json!({"change": 4})),
+            Ok(Invocation::App(AppCommand::Undo { change: 4 }))
+        );
+        assert!(parse("app.undo", &json!({})).is_err());
+        assert_eq!(
+            parse("app.revert", &json!({"kind": "keys"})),
+            Ok(Invocation::App(AppCommand::Revert {
+                kind: "keys".into(),
+                name: "keys".into()
+            }))
+        );
+        assert!(parse("app.revert", &json!({"kind": "mod", "name": "../x"})).is_err());
+        assert!(parse("app.revert", &json!({"kind": "folder", "name": "x"})).is_err());
+        assert_eq!(
+            parse(
+                "terminal.open",
+                &json!({"terminal": "t1", "mod": "customize"})
+            ),
+            Ok(Invocation::App(AppCommand::TerminalOpen {
+                terminal: "t1".into(),
+                name: Some("customize".into())
+            }))
+        );
+    }
+
+    #[test]
     fn every_listed_app_command_parses_into_its_own_variant() {
         for c in list().iter().filter(|c| c.source == Source::App) {
             let mut args = Map::new();
@@ -566,6 +685,7 @@ mod tests {
                 let v = match a.ty {
                     Ty::String if a.name == "path" => json!("zoom"),
                     Ty::String if a.name == "url" => json!("https://linear.app"),
+                    Ty::String if a.name == "kind" => json!("mod"),
                     Ty::String => json!("x"),
                     Ty::Object => json!({}),
                     Ty::Integer | Ty::Number => json!(1),

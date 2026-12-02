@@ -16,8 +16,10 @@ from the core, layout files, commands, keys and the mod API.
   settings, layouts, themes (`dark`, `light`), fonts (Geist and Geist Mono,
   OFL), the mods' shared `lib/` (`ui.js` and `icons/`) and the mods (sidebar,
   topbar, comingin, overseer, goingout, run, task, board, sessions, terminal,
-  threads, docs, settings, statusbar, and the planning view: week,
-  allocation, projects, timeline, graph). The default layout puts the
+  threads, docs, settings, statusbar, hub, the Customize area (customize-nav,
+  customize, customize-files, customize-look, customize-live) and the
+  planning view: week, allocation, projects, timeline, graph). The default
+  layout puts the
   sidebar on the left and opens on the Overseer between what is coming in
   and what is going out.
 - `docs/commands.md` (generated), `docs/mod-api.md`, `docs/core-changes.md`.
@@ -30,11 +32,15 @@ The window is files in the app folder (`$DISPATCH_APP_HOME`, else
 each theme a JSON file under `themes/`, the arrangement under `layouts/`, and
 `AGENTS.md` there explaining all of it to whoever edits. So a person can ask
 Claude or Codex to change anything, and the window reloads as the agent
-saves. The first start's welcome (Settings › Customize this app shows it
-again) offers examples; sending one runs `app.customize`, which starts the
-person's coding agent in a core-held terminal whose folder is the app
-folder. An agent checks its work with `dispatch-app check <mod>`,
-`dispatch-app status` and `dispatch-app shot out.png`.
+saves. **Customize** (the sidebar's row, the header's button, or
+`cmd-shift-c`) is the area for it, a layout of its own the window switches
+into and back out of: the agent's conversation in the middle (`app.customize`
+starts the person's coding agent in a core-held terminal whose folder is the
+app folder), what there is to change, mods, themes, layouts and keys, shipped
+or yours, with their errors, the look, the hub, and beside it all what just
+changed, whether it loaded, and Undo. An agent checks its work with
+`dispatch-app check <mod>`, `dispatch-app status` and `dispatch-app shot
+out.png`.
 
 ## Run it
 
