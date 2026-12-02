@@ -32,7 +32,7 @@ Usage: dispatch-app [command]
                         pass the commit it printed to refuse a list that has since changed).
   hub remove <id>       Remove a mod the hub installed.
 
-Add --json for JSON. The app folder is $DISPATCH_APP_HOME, else ~/.config/dispatch-app;
+Add --json for JSON. The app folder is $DISPATCH_APP_HOME, else ~/.local/share/dispatch/app;
 its AGENTS.md says how to write a mod.";
 
 /// Runs a subcommand; returns the process's exit code.

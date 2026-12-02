@@ -26,7 +26,7 @@ from the core, layout files, commands, keys and the mod API.
 ## Change it with an agent
 
 The window is files in the app folder (`$DISPATCH_APP_HOME`, else
-`~/.config/dispatch-app`): each panel a small JavaScript file under `mods/`,
+`~/.local/share/dispatch/app`; `~/.config/dispatch-app` through 1.0.1): each panel a small JavaScript file under `mods/`,
 each theme a JSON file under `themes/`, the arrangement under `layouts/`, and
 `AGENTS.md` there explaining all of it to whoever edits. So a person can ask
 Claude or Codex to change anything, and the window reloads as the agent

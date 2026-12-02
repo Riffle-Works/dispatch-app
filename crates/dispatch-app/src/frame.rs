@@ -30,6 +30,8 @@ use crate::mods::Mods;
 const SEQUENCE_WAIT: Duration = Duration::from_millis(1200);
 /// How long an app toast stays.
 const TOAST_FOR: Duration = Duration::from_secs(6);
+/// How long a notice from the start (data left at an old default) stays.
+const START_NOTICE_FOR: Duration = Duration::from_secs(60);
 
 /// A file the frame reads and watches: when it last changed, and whether it exists.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -52,6 +54,7 @@ struct Toast {
     body: Option<String>,
     level: String,
     at: Instant,
+    lasts: Duration,
 }
 
 /// Which layout is in force and where it came from.
@@ -420,7 +423,7 @@ impl Frame {
             }
         }
         changed |= self.mods.poll(window, cx);
-        self.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
+        self.toasts.retain(|t| t.at.elapsed() < t.lasts);
         if !self.pending_keys.is_empty() && self.pending_at.elapsed() > SEQUENCE_WAIT {
             self.pending_keys.clear();
         }
@@ -927,11 +930,27 @@ impl Frame {
     }
 
     fn toast(&mut self, title: &str, body: Option<String>, level: &str) {
+        self.push_toast(title, body, level, TOAST_FOR);
+    }
+
+    /// A notice found as the app started, such as data left at an old
+    /// default folder: it stays long enough to be read after launch.
+    pub fn notice_at_start(&mut self, body: String) {
+        self.push_toast(
+            "Earlier data not loaded",
+            Some(body),
+            "warning",
+            START_NOTICE_FOR,
+        );
+    }
+
+    fn push_toast(&mut self, title: &str, body: Option<String>, level: &str, lasts: Duration) {
         self.toasts.push(Toast {
             title: title.to_owned(),
             body,
             level: level.to_owned(),
             at: Instant::now(),
+            lasts,
         });
         if self.toasts.len() > 4 {
             self.toasts.remove(0);

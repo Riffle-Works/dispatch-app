@@ -30,6 +30,14 @@ const POLL: Duration = Duration::from_millis(300);
 /// Runs the window until it closes.
 pub fn run() -> anyhow::Result<()> {
     let home = AppHome::from_env();
+    // Asked before anything is created at the new defaults.
+    let notices: Vec<String> = [home.moved_notice(), CorePaths::from_env().moved_notice()]
+        .into_iter()
+        .flatten()
+        .collect();
+    for line in &notices {
+        eprintln!("dispatch-app: {line}");
+    }
     std::fs::create_dir_all(&home.root)?;
     if control::reachable(&home.socket()) {
         anyhow::bail!(
@@ -47,7 +55,7 @@ pub fn run() -> anyhow::Result<()> {
     gpui_platform::application()
         .with_assets(crate::assets::Assets::new(&home))
         .run(move |cx: &mut App| {
-            if let Err(e) = start(&home, requests_rx, cx) {
+            if let Err(e) = start(&home, requests_rx, notices, cx) {
                 eprintln!("dispatch-app: {e:#}");
                 cx.quit();
             }
@@ -59,6 +67,7 @@ pub fn run() -> anyhow::Result<()> {
 fn start(
     home: &AppHome,
     requests: futures::channel::mpsc::UnboundedReceiver<Request>,
+    notices: Vec<String>,
     cx: &mut App,
 ) -> anyhow::Result<()> {
     gpui_shell::init(cx);
@@ -95,6 +104,11 @@ fn start(
         mounted: std::collections::BTreeMap::default(),
     };
     let frame = cx.new(|cx| Frame::new(home.clone(), shared.clone(), mods, feed, cx));
+    frame.update(cx, |f, _| {
+        for notice in notices {
+            f.notice_at_start(notice);
+        }
+    });
     let title = frame.read(cx).title();
     let (w, h) = window_size();
     let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
