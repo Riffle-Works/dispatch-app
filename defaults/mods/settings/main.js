@@ -77,13 +77,21 @@ export default class Settings extends View {
       section("Customize this app", [
         row(
           "It is files",
-          `Every panel is a small JavaScript file in ${home}/mods, every theme a JSON file in ${home}/themes, and AGENTS.md there explains it all. Ask Claude or Codex to change anything; the window reloads as they save.`,
-          [chip("customize-again", "Show the welcome", () => run("panel.show", { mod: "overseer", args: { welcome: true } }), { small: true })],
+          `Every panel is a small JavaScript file in ${home}/mods, every theme a JSON file in ${home}/themes, and AGENTS.md there explains it all. Customize is where you change them: ask Claude or Codex, see what changed and undo it, pick the look. cmd-shift-c goes there from anywhere.`,
+          [
+            chip("customize-again", "Show the welcome", () => run("panel.show", { mod: "overseer", args: { welcome: true } }), { small: true }),
+            button("settings-customize", "Open Customize", () => run("app.area", { area: "customize" }), { primary: true }),
+          ],
         ),
         row(
           "The hub",
-          "Panels, themes and layouts other people made, reviewed before they are listed. Read a mod's code, then install it pinned to that exact version.",
-          [button("settings-hub", "Browse the hub", () => run("panel.show", { mod: "hub" }))],
+          "Panels, themes and layouts other people made, reviewed before they are listed. It is in Customize, under Get more.",
+          [
+            button("settings-hub", "Browse the hub", () => {
+              run("app.area", { area: "customize" });
+              run("panel.show", { mod: "hub" });
+            }),
+          ],
         ),
       ]),
     );

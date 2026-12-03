@@ -6,6 +6,7 @@ mod app;
 mod assets;
 mod cli;
 mod control;
+mod customize;
 mod frame;
 mod hub;
 mod mods;

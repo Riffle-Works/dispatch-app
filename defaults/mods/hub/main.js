@@ -1,12 +1,12 @@
-// The Hub: panels, themes and layouts other people made, as dispatch.foo
-// lists them after review. Preview downloads a mod at the exact commit it is
-// pinned to and shows every file's code; only then does Install put it in
-// the app folder. `dispatch-app hub` does the same from a terminal, for a
+// The Hub (Get more, in Customize): panels, themes and layouts other people
+// made, as dispatch.foo lists them after review. Preview downloads a mod at
+// the exact commit it is pinned to and shows every file's code; only then
+// does Install put it in the app folder. `dispatch-app hub` does the same from a terminal, for a
 // person or an agent. Everything here is `hub()` and the `hub.*` commands.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { hub, theme, px, run } from "dispatch";
+import { hub, app, theme, px, run } from "dispatch";
 import { button, chip, link, viewControls } from "./ui.js";
 
 // The kinds, in the order the filter offers them.
@@ -50,7 +50,7 @@ export default class Hub extends View {
         .items_center()
         .border_b_1()
         .border_color(tok.hairline)
-        .child(div().flex_1().font_weight(600).child("Hub"))
+        .child(div().flex_1().font_weight(600).child(app().area === "customize" ? "Get more from the hub" : "Hub"))
         .child(link("hub-refresh", "Refresh", () => run("hub.refresh")))
         .child(viewControls("hub-")),
     );

@@ -6,9 +6,12 @@ Generated from the app's command table and the core's schema by `just generate`.
 
 | Command | Arguments | Does |
 | --- | --- | --- |
+| `app.area` | `area?`: string | Go into Customize, the area for changing this app, or back to work. Without `area`, switch between the two. |
 | `app.addProject` |  | Choose a folder and add it to the core as a project. |
 | `app.customize` | `prompt`: string, `agent?`: string | Ask your coding agent to change this app: start it in a terminal in the app folder with your words, and show the terminal. |
 | `app.quit` |  | Close the window. The core keeps running. |
+| `app.revert` | `kind`: string, `name?`: string | Put the shipped file back: move your copy of a mod, theme, layout, keys.json or settings.json aside (kept under state/reverted/; `app.undo` brings it back). |
+| `app.undo` | `change`: integer | Undo a change Customize saw in the app folder: put each file back as it was before. |
 | `hub.install` | `id`: string, `commit?`: string | Install a mod from the hub at the commit it is pinned to; the Hub panel shows its code first. |
 | `hub.preview` | `id`: string | Download a hub mod and show every file of it in the Hub panel, without installing it. |
 | `hub.refresh` |  | Read the hub's list of mods again. |
@@ -25,7 +28,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `session.open` | `id`: string | Open a session: its run's view when an agent run holds it and the layout has the run view, else its terminal. |
 | `settings.set` | `path`: string, `value?`: any | Change one setting in your settings.json: layout, theme, zoom, font.*, sounds.*, window.title or motion.reduce, never core.*. |
 | `task.open` | `project`: string, `id`: string | Open a task's page. |
-| `terminal.open` | `terminal`: string | Show a terminal in the terminal pane and attach to it. |
+| `terminal.open` | `terminal`: string, `mod?`: string | Show a terminal in the terminal pane and attach to it. |
 | `toast` | `title`: string, `body?`: string, `level?`: string | Show a short notice in the corner of the window. |
 | `zoom.in` |  | Make everything bigger. |
 | `zoom.out` |  | Make everything smaller. |

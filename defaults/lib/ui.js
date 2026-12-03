@@ -7,7 +7,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
-import { tasks, theme, settings, core, px, run, call, Mark } from "dispatch";
+import { tasks, theme, settings, core, app, px, run, call, Mark } from "dispatch";
 
 // A chip: an answer, a starting question, a filter. Square-ish corners and
 // a hairline edge, as the old window drew them; `primary` fills it with the
@@ -351,8 +351,9 @@ export function raw(text) {
 // for a view that opens in the middle. `prefix` keeps the ids apart.
 export function viewControls(prefix = "") {
   const layout = settings().layout;
-  // In a layout of the person's own the view may have a place of its own.
-  if (layout !== "default" && layout !== "focus") return div();
+  // In a layout of the person's own the view may have a place of its own,
+  // and in Customize the view has its place in that area.
+  if ((layout !== "default" && layout !== "focus") || app().area === "customize") return div();
   const expanded = layout === "focus";
   return h_flex()
     .flex_none()
@@ -605,3 +606,26 @@ export function refusal(e) {
 
 // How often teammates' mail is read again, in milliseconds.
 const MAIL_EVERY = 4000;
+
+// Whose a mod, theme or layout of the app folder is (an entry of `files()`),
+// as a small mark: "shipped", "yours", or "yours, over shipped" when yours
+// is laid over a shipped one of the same name.
+export function whose(e) {
+  const t = theme();
+  const tok = t.tokens;
+  const mine = e.origin === "personal";
+  const words = mine ? (e.overrides ? "yours, over shipped" : "yours") : "shipped";
+  return div()
+    .flex_none()
+    .px(px(6))
+    .h(px(18))
+    .flex()
+    .items_center()
+    .rounded(px(t.radius.chip ?? 4))
+    .border_1()
+    .border_color(mine ? t.tones.accent.line : tok.hairlineStrong)
+    .bg(mine ? t.tones.accent.soft : tok.panel)
+    .text_size(px(11))
+    .text_color(mine ? tok.accentInk : tok.muted)
+    .child(words);
+}

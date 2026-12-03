@@ -107,8 +107,33 @@ export function core(): Core;
 /** The app itself: `home` is the app folder (where `mods/`, `themes/` and
  * `AGENTS.md` are), `layout` the layout in use, `shown` every mod on screen
  * now (a sidebar marks the view it shows), `person` who is at the window
- * (their login name, or empty). */
-export function app(): { home: string; layout: string; shown: string[]; person: string };
+ * (their login name, or empty). `area` is `work`, or `customize` while the
+ * Customize area is shown (`app.area`), and `workLayout` the layout work
+ * goes back to. */
+export function app(): { home: string; layout: string; shown: string[]; person: string; area: string; workLayout: string };
+/** One mod, theme or layout of the app folder. `origin` is `personal` (yours)
+ * or `shipped`; `overrides` says yours is laid over a shipped one of the same
+ * name; `error` is why it does not load (from the mod host, or the
+ * `.error` file beside it), else null; `path` is relative to the app folder. */
+export interface AppFile { name: string; origin: string; overrides: boolean; path: string; error: string | null; [key: string]: Json }
+/** What the app folder holds, for the Customize area: every mod (with
+ * `loaded`, `loads` and `check`, the last `dispatch-app check` of it), layout
+ * (with its `about` and `root`), theme (with `appearance` and a `swatch` of
+ * its colours), and the keys (`bindings`) and settings, each with `mine`
+ * (you have the file) and `error`. Read again whenever the folder changes. */
+export function files(): {
+  home: string; mods: AppFile[]; layouts: AppFile[]; themes: AppFile[];
+  keys: { mine: boolean; error: string | null; bindings: { keys: string; command: string; args: Json }[] };
+  settings: { mine: boolean; error: string | null };
+} | null;
+/** What changed in the app folder while the window is open, newest first:
+ * each change to one mod, theme, layout, `keys.json` or `settings.json`,
+ * numbered (`n`), with its `files` (`{path, how}`: added, changed, removed),
+ * `by` (set when the app made it: an undo, "Back to shipped"), whether it
+ * is `undoable` or `undone` (`app.undo {change: n}`), and `status`:
+ * `{state, error}`, state `loaded`, `failed`, `saved` (not on screen, so not
+ * loaded) or `gone`. */
+export function changes(): { n: number; atMs: number; kind: string; name: string; files: { path: string; how: string }[]; by: string | null; undone: boolean; undoable: boolean; status: { state: string; error: string | null } }[];
 /** A run's log, live: `entries` (each `{n, kind, text, phase, atMs}`; kinds
  * `system`, `assistant`, `tool`, `result`, `approval`, `usage`, `error`,
  * `review`, `verify`, `merge`), or null until it has been read. Asking
@@ -156,6 +181,10 @@ pub struct Published {
     pub run_logs: Map<String, Value>,
     /// The Hub panel's state: the list, a preview, what is under way.
     pub hub: Value,
+    /// What the app folder holds, for Customize.
+    pub files: Value,
+    /// What changed in it while the window is open.
+    pub changes: Value,
     pub core: Value,
     pub args: Map<String, Value>,
     pub theme: Value,
@@ -366,6 +395,17 @@ fn app_reads(m: HostModule, shared: &Rc<Shared>) -> HostModule {
     });
     let s = shared.clone();
     let m = m.function("hub", move |_| Ok(to_host(&s.published.borrow().hub)));
+    let s = shared.clone();
+    let m = m.function("files", move |_| Ok(to_host(&s.published.borrow().files)));
+    let s = shared.clone();
+    let m = m.function("changes", move |_| {
+        let p = s.published.borrow();
+        Ok(if p.changes.is_array() {
+            to_host(&p.changes)
+        } else {
+            HostValue::Array(vec![])
+        })
+    });
     let s = shared.clone();
     let m = m.function("core", move |_| Ok(to_host(&s.published.borrow().core)));
     let s = shared.clone();

@@ -189,3 +189,65 @@ Still missing: a read mark for the Overseer's flags (Coming in keeps one in
 `localStorage`), notes ("Noted" in 0.56), a way for a mod to move the
 keyboard into a text box (so `cmd-k` cannot focus the header's search), and
 underlined text.
+
+## Customize, an area of its own (2026-12-01)
+
+Changing the window was scattered: example chips on the Overseer's welcome,
+"Show the welcome" in Settings, the Hub as one more panel among the work
+views. It is now one place, **Customize**, that the window switches into as
+it would into another window: its own layout (`layouts/customize.json`),
+drawn instead of the work layout, never in it. The sidebar's Customize row,
+the header's Customize button, `cmd-shift-c` (both ways) and `g c` go in;
+"Back to work", `cmd-shift-c` again, or any work view shown (`g o`) come
+back out, to the work layout as it was. It is five mods and the hub:
+
+- `customize-nav`: the rail, a row per part, what does not load counted,
+  the app folder, and Back to work.
+- `customize`: **Change it with an agent**. The box and the examples the
+  welcome had, grouped by what they change; sending runs `app.customize`,
+  whose terminal is then drawn here (`Terminal.new`) and typed into, with a
+  box under it that sends more words (`terminal.send`), New conversation,
+  Stop (`terminal.kill`), Claude or Codex, and earlier conversations.
+- `customize-files`: **What you can change**. Every mod, theme, layout and
+  the keys and settings, marked shipped, yours, or yours over shipped, with
+  why it does not load where it is listed, Ask the agent and Back to shipped.
+- `customize-look`: **Look**. Themes as cards in their own colours, layouts
+  drawn small from their own trees, zoom.
+- `customize-live`: **Live**, always beside the rest. What changed in the app
+  folder since the window opened, whether it loads now, Undo and Back to
+  shipped.
+- `hub`: **Get more**, unchanged but for its title; `panel.show {mod: "hub"}`
+  from work goes into Customize to show it.
+
+What they needed from the host:
+
+- **`app.area {area?}`**: `customize` or `work`, or without `area` the other
+  one. The `layout` setting is not touched: it stays the work layout, and a
+  `layout.use` run while in Customize only changes it, for the way back.
+  `app()` says which area is shown (`area`) and the work layout
+  (`workLayout`). `cmd-escape` still returns to the shipped default, area and
+  all. `panel.show` of a mod only Customize places goes into it; of a mod
+  only work places, back out.
+- **`files()`**: the app folder as `dispatch-app ls` sees it, with what only
+  the window knows: whether each mod is loaded, its error from the mod host
+  (load or draw) or its `.error` file, and the last `dispatch-app check`
+  of it (`check`, with `atMs`); each layout's `about` and `root`; each theme's
+  `appearance`, a `swatch` of its colours and why it does not build (for a
+  theme not in use too, which no `.error` file covers); `keys.bindings`.
+  Read again when the folder changes, not on every draw.
+- **`changes()`** and **`app.undo {change}`**: the window watches the
+  person's files (never `shipped/`) and keeps each one's text, so a save is
+  logged as a change to one mod, theme, layout, `keys.json` or
+  `settings.json` with the files it touched, and undo writes them back (an
+  added file is removed). The log lives as long as the window, the last 60
+  changes, files up to 512 KB. The app's own writes (a theme picked) are
+  changes too, and can be undone the same way.
+- **`app.revert {kind, name?}`**: moves the person's copy aside, under
+  `state/reverted/`, so the shipped one is used again (or none, for a mod of
+  their own); it is logged, so Undo puts it back.
+- **`terminal.open {terminal, mod?}`**: shows a terminal in a mod other than
+  the terminal pane; `app.customize` uses it to put the agent in Customize.
+
+Still missing: a mod cannot run `dispatch-app check` itself (it needs the
+control socket's reply), so a check is shown when an agent or a person runs
+it; and the log is not kept across restarts.

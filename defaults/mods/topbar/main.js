@@ -1,5 +1,6 @@
 // The header over the middle of the window: where you are (the project, then
-// the view), a line about setup when the core is not there, and "Search or
+// the view), a line about setup when the core is not there, a way into
+// Customize (the area for changing this app), and "Search or
 // jump to…": type a view's name, a task's id or words from its title, and
 // press Enter to open it. In a layout without the sidebar it offers the
 // default layout, sidebar and all, back.
@@ -35,6 +36,7 @@ const NAMES = {
   terminal: "Terminal",
   settings: "Settings",
   hub: "Hub",
+  customize: "Customize",
 };
 
 // Panels around the view rather than the view itself.
@@ -125,6 +127,26 @@ export default class TopBar extends View {
       );
     }
     bar.child(div().flex_1());
+
+    // --- Customize: the area for changing this app, a window of its own.
+    bar.child(
+      div()
+        .id("topbar-customize")
+        .relative()
+        .h(px(28))
+        .px(px(8))
+        .gap(px(6))
+        .flex()
+        .items_center()
+        .rounded(px(t.radius.control))
+        .cursor_pointer()
+        .text_color(tok.textSoft)
+        .hover((el) => el.bg(tok.raised).text_color(tok.text))
+        .on_click(() => run("app.area", { area: "customize" }))
+        .child(icon("sparkle", 14, tok.accentInk))
+        .child("Customize")
+        .child(Mark.new("topbar-customize")),
+    );
 
     // --- Search or jump to.
     bar.child(

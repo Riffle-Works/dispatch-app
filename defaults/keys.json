@@ -20,5 +20,7 @@
   "g m": { "command": "panel.show", "args": { "mod": "threads" } },
   "g f": { "command": "panel.show", "args": { "mod": "docs" } },
   "g r": { "command": "panel.show", "args": { "mod": "sessions" } },
-  "cmd-,": { "command": "panel.show", "args": { "mod": "settings" } }
+  "cmd-,": { "command": "panel.show", "args": { "mod": "settings" } },
+  "cmd-shift-c": "app.area",
+  "g c": { "command": "app.area", "args": { "area": "customize" } }
 }

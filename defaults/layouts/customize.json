@@ -1,0 +1,14 @@
+{
+  "about": "Customize: the area for changing the app itself, apart from work. On the left what it holds and the way back to work; in the middle the agent that changes the app, what there is to change, the look, or the hub; on the right what just changed, live. `app.area` (cmd-shift-c) goes in and back out; the work layout is left as it was.",
+  "root": {
+    "row": [
+      { "mod": "customize-nav", "width": 236 },
+      {
+        "row": [
+          { "grow": 1, "stack": ["customize", "customize-files", "customize-look", "hub"] },
+          { "mod": "customize-live", "width": 300 }
+        ]
+      }
+    ]
+  }
+}

@@ -220,6 +220,10 @@ fn the_command_list_is_generated_and_matches_what_runs() {
             "app.customize",
             json!({"prompt": "Make the dark theme warmer"}),
         ),
+        ("app.area", json!({"area": "customize"})),
+        ("app.undo", json!({"change": 999})),
+        ("app.revert", json!({"kind": "theme", "name": "nope"})),
+        ("app.area", json!({})),
         // No core here, so it says so instead of opening the folder chooser.
         ("app.addProject", json!({})),
         ("browser.open", json!({"url": "https://linear.app"})),
@@ -1959,13 +1963,17 @@ fn the_hub_shows_a_mods_code_then_installs_it() {
 /// it stays dismissed across a restart; Settings shows it again.
 #[test]
 #[ignore = "opens a window"]
-fn the_first_start_welcomes_and_an_example_reaches_the_coding_agent() {
+fn the_first_start_welcomes_and_customize_reaches_the_coding_agent() {
     let Some(core) = TestCore::start("welcome") else {
         return;
     };
     let folder = App::folder();
     let agent = stand_in_agent(&folder);
-    let extra = [("DISPATCH_APP_AGENT_BIN", agent.to_str().unwrap())];
+    // Customize's three columns and the welcome card want room.
+    let extra = [
+        ("DISPATCH_APP_AGENT_BIN", agent.to_str().unwrap()),
+        ("DISPATCH_APP_SIZE", "1440x900"),
+    ];
     let app = App::open_with(&folder, Some(&core), &extra);
     app.wait_for("the core", 30, |s| s["core"]["state"] == "connected");
     let home = app.home().display().to_string();
@@ -1974,23 +1982,30 @@ fn the_first_start_welcomes_and_an_example_reaches_the_coding_agent() {
     });
     assert!(drawn.contains("This is your Overseer"), "{drawn}");
     assert!(drawn.contains(&home), "the real folder, {home}:\n{drawn}");
-    for words in [
-        "Move Going out to the left",
-        "Add a panel that shows my open pull requests",
-        "Make the dark theme warmer",
-    ] {
-        assert!(drawn.contains(words), "{words}:\n{drawn}");
-    }
+    assert!(drawn.contains("Open Customize"), "{drawn}");
     app.shot("welcome.png");
 
-    // A chip fills the box, addressed to the agent; send starts it there.
-    app.json(&["click", "customize-2"]);
-    wait_tree(&app, "overseer", "the box addressed to the agent", |t| {
-        t.contains("To Claude, in a terminal in the app folder")
+    // The welcome leads into Customize, a layout of its own; the work
+    // layout setting is left as it was.
+    app.json(&["click", "welcome-customize"]);
+    let s = app.wait_for("Customize", 20, |s| s["layout"]["name"] == "customize");
+    assert!(
+        s["settings"]["layout"] == "default" || s["settings"]["layout"].is_null(),
+        "{s:#}"
+    );
+    let drawn = wait_tree(&app, "customize", "the examples", |t| {
+        t.contains("Make the dark theme warmer")
     });
-    app.json(&["click", "send"]);
-    let s = app.wait_for("the agent's terminal", 30, |s| App::shows(s) == "terminal");
+    assert!(drawn.contains("Move Going out to the left"), "{drawn}");
+
+    // An example fills the box; Ask Claude starts the agent, drawn here.
+    app.json(&["click", "customize-example-5"]);
+    app.json(&["click", "customize-send"]);
+    let s = app.wait_for("the agent's terminal in Customize", 30, |s| {
+        s["args"]["customize"]["terminal"].is_string()
+    });
     assert!(s["ran"].to_string().contains("app.customize"), "{s:#}");
+    assert_eq!(s["layout"]["name"], "customize", "{s:#}");
     let mut asked = None;
     for _ in 0..100 {
         asked = app.read("asked.txt");
@@ -2006,13 +2021,38 @@ fn the_first_start_welcomes_and_an_example_reaches_the_coding_agent() {
         terminal.to_string().contains(folder_name),
         "it ran in the app folder: {terminal}"
     );
-    // What it saved changed the window: the sidebar draws the warmer base.
-    wait_tree(&app, "sidebar", "the warmer theme", |t| {
+    // What it saved changed the window, and Live says so, with undo.
+    wait_tree(&app, "customize-nav", "the warmer theme", |t| {
         t.contains("#241a12")
     });
     assert!(app.status()["themeError"].is_null());
+    wait_tree(&app, "customize-live", "the change", |t| {
+        t.contains("The dark theme") && t.contains("Loaded") && t.contains("Undo")
+    });
+    app.shot("customize-after-edit.png");
+
+    // Undo puts the shipped colours back.
+    let first = wait_tree(&app, "customize-live", "an undo", |t| {
+        t.contains("live-undo-")
+    });
+    let mark = first
+        .split('"')
+        .find(|w| w.starts_with("live-undo-"))
+        .unwrap()
+        .to_owned();
+    app.json(&["click", &mark]);
+    wait_tree(&app, "customize-nav", "the shipped base again", |t| {
+        !t.contains("#241a12")
+    });
+
+    // Back to work: the default layout, as it was.
+    app.json(&["click", "area-back"]);
+    app.wait_for("work", 20, |s| s["layout"]["name"] == "default");
     app.json(&["click", "nav-overseer"]);
-    app.shot("welcome-after-edit.png");
+    app.wait_for("the Overseer", 20, |s| App::shows(s) == "overseer");
+    // A click is hit-tested against the last painted frame: let work's paint.
+    std::thread::sleep(Duration::from_millis(600));
+    app.shot("customize-back-to-work.png");
 
     // Dismissed, it stays dismissed after a restart.
     app.json(&["click", "welcome-dismiss"]);

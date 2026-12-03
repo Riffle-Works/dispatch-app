@@ -110,7 +110,20 @@ pub struct Frame {
     pub quit: bool,
     /// A mod `dispatch-app check` is drawing out of sight.
     pub probe: Option<gpui::Entity<gpui_shell::ScriptView>>,
+    /// While Customize is shown, the work layout to go back to.
+    area_work: Option<String>,
+    /// What changed in the app folder while the window is open.
+    live: crate::customize::Live,
+    /// What `files()` hands mods, read again when the folder changes.
+    files: Value,
+    /// The last `dispatch-app check` of each mod.
+    checks: BTreeMap<String, Value>,
+    /// The newest change whose mod's check was let go.
+    live_seen: u64,
 }
+
+/// The layout Customize is drawn with.
+pub const CUSTOMIZE_LAYOUT: &str = "customize";
 
 impl std::fmt::Debug for Frame {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -180,6 +193,11 @@ impl Frame {
             frames: 0,
             quit: false,
             probe: None,
+            area_work: None,
+            live: crate::customize::Live::default(),
+            files: Value::Null,
+            checks: BTreeMap::new(),
+            live_seen: 0,
         };
         frame.read_settings(true);
         frame.read_keys(true);
@@ -405,7 +423,12 @@ impl Frame {
     /// anything on screen may have.
     pub fn poll_files(&mut self, window: &mut Window, cx: &mut App) -> bool {
         let mut changed = self.read_settings(false);
-        if changed && self.settings.layout != self.source.name && self.source.path.is_some() {
+        // In Customize the setting names the work layout, used on the way back.
+        if changed
+            && self.area_work.is_none()
+            && self.settings.layout != self.source.name
+            && self.source.path.is_some()
+        {
             let name = self.settings.layout.clone();
             self.use_layout(&name, window, cx);
         }
@@ -420,6 +443,19 @@ impl Frame {
             }
         }
         changed |= self.mods.poll(window, cx);
+        // Customize's view of the folder: what changed, and what is there.
+        let found = self.live.scan(&self.home);
+        if self.live.latest() > self.live_seen {
+            // A check said how a mod's files stood; once they change it no longer holds.
+            for name in self.live.mods_changed_since(self.live_seen) {
+                self.checks.remove(&name);
+            }
+            self.live_seen = self.live.latest();
+        }
+        if found || changed || self.files.is_null() {
+            self.read_files();
+            changed = true;
+        }
         self.toasts.retain(|t| t.at.elapsed() < TOAST_FOR);
         if !self.pending_keys.is_empty() && self.pending_at.elapsed() > SEQUENCE_WAIT {
             self.pending_keys.clear();
@@ -503,6 +539,8 @@ impl Frame {
         let app = json!({
             "home": self.home.root.display().to_string(),
             "layout": self.source.name,
+            "area": if self.area_work.is_some() { "customize" } else { "work" },
+            "workLayout": self.area_work.as_ref().map_or(&self.source.name, |_| &self.settings.layout),
             "shown": shown,
             "person": std::env::var("DISPATCH_APP_PERSON")
                 .or_else(|_| std::env::var("USER"))
@@ -515,6 +553,8 @@ impl Frame {
             overseer: self.mirror.overseer.to_json(),
             run_logs: self.mirror.run_logs.to_json(),
             hub: self.hub.clone(),
+            files: self.files.clone(),
+            changes: self.changes_json(),
             core,
             args: self.args.clone(),
             theme,
@@ -582,6 +622,13 @@ impl Frame {
     fn app_command(&mut self, c: AppCommand, window: &mut Window, cx: &mut Context<Self>) {
         match c {
             AppCommand::AddProject => self.add_project(cx),
+            c @ (AppCommand::Area { .. }
+            | AppCommand::Revert { .. }
+            | AppCommand::Undo { .. }
+            | AppCommand::LayoutReset
+            | AppCommand::LayoutUse { .. }) => {
+                self.area_command(c, window, cx);
+            }
             AppCommand::Customize { prompt, agent } => self.customize(&prompt, agent, cx),
             AppCommand::Quit => {
                 self.quit = true;
@@ -610,16 +657,6 @@ impl Frame {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
             }
             AppCommand::CoreRetry => self.feed.look_now(),
-            AppCommand::LayoutReset => {
-                self.reset_layout(window, cx);
-                self.write_setting("layout", Value::Null);
-            }
-            AppCommand::LayoutUse { name } => {
-                self.use_layout(&name, window, cx);
-                if self.layout_error.is_none() {
-                    self.write_setting("layout", json!(name));
-                }
-            }
             AppCommand::ModReload { name } => self.mods.reload(&name, window, cx),
             AppCommand::PanelBack => {
                 if let Some((stack, name)) = self.history.pop() {
@@ -660,8 +697,9 @@ impl Frame {
             AppCommand::TaskOpen { project, id } => {
                 self.show("task", json!({"project": project, "id": id}), window, cx);
             }
-            AppCommand::TerminalOpen { terminal } => {
-                self.show("terminal", json!({"terminal": terminal}), window, cx);
+            AppCommand::TerminalOpen { terminal, name } => {
+                let name = name.unwrap_or_else(|| "terminal".into());
+                self.show(&name, json!({"terminal": terminal}), window, cx);
                 self.focus_terminal(terminal, window);
             }
             AppCommand::Toast { title, body, level } => {
@@ -713,9 +751,20 @@ impl Frame {
                 match result {
                     Ok(t) => {
                         let id = t["id"].as_str().unwrap_or_default().to_owned();
-                        f.shared.queue.borrow_mut().push(crate::api::Queued {
-                            invocation: Invocation::App(AppCommand::TerminalOpen { terminal: id }),
+                        // The agent's conversation is the middle of Customize.
+                        let mut queue = f.shared.queue.borrow_mut();
+                        queue.push(crate::api::Queued {
+                            invocation: Invocation::App(AppCommand::Area {
+                                area: Some("customize".into()),
+                            }),
                         });
+                        queue.push(crate::api::Queued {
+                            invocation: Invocation::App(AppCommand::TerminalOpen {
+                                terminal: id,
+                                name: Some("customize".into()),
+                            }),
+                        });
+                        drop(queue);
                         if let Some(drain) = f.shared.drain.borrow().clone() {
                             cx.defer(move |cx| drain(cx));
                         }
@@ -731,6 +780,202 @@ impl Frame {
             .ok();
         })
         .detach();
+    }
+
+    /// Customize's commands (going in and out, undo, back to shipped) and
+    /// the layout's, which in Customize change only the way back.
+    fn area_command(&mut self, c: AppCommand, window: &mut Window, cx: &mut App) {
+        match c {
+            AppCommand::Area { area } => {
+                let into = area.map_or(self.area_work.is_none(), |a| a == "customize");
+                if into {
+                    self.enter_customize(window, cx);
+                } else {
+                    self.leave_customize(window, cx);
+                }
+            }
+            AppCommand::Revert { kind, name } => {
+                let kind =
+                    crate::customize::Kind::parse(&kind).unwrap_or(crate::customize::Kind::Mod);
+                let done = self.live.revert(&self.home, kind, &name);
+                self.after_customize_write(done, window, cx);
+            }
+            AppCommand::Undo { change } => {
+                let done = self.live.undo(&self.home, change);
+                self.after_customize_write(done, window, cx);
+            }
+            AppCommand::LayoutReset => {
+                self.area_work = None;
+                self.reset_layout(window, cx);
+                self.write_setting("layout", Value::Null);
+            }
+            AppCommand::LayoutUse { name } if name == CUSTOMIZE_LAYOUT => {
+                self.enter_customize(window, cx);
+            }
+            // In Customize a layout picked is the one work goes back to.
+            AppCommand::LayoutUse { name } if self.area_work.is_some() => {
+                if self.home.layout_file(&name).is_some() {
+                    self.write_setting("layout", json!(name));
+                } else {
+                    self.toast("No such layout", Some(format!("`{name}`")), "error");
+                }
+            }
+            AppCommand::LayoutUse { name } => {
+                self.use_layout(&name, window, cx);
+                if self.layout_error.is_none() {
+                    self.write_setting("layout", json!(name));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Goes into Customize: its layout, without changing the `layout`
+    /// setting, which stays the work layout to go back to.
+    fn enter_customize(&mut self, window: &mut Window, cx: &mut App) {
+        if self.area_work.is_some() {
+            return;
+        }
+        let work = self.source.name.clone();
+        self.use_layout(CUSTOMIZE_LAYOUT, window, cx);
+        if self.source.name == CUSTOMIZE_LAYOUT && self.layout_error.is_none() {
+            self.area_work = Some(work);
+            self.read_files();
+        } else {
+            let why = self.layout_error.take();
+            self.use_layout(&work, window, cx);
+            self.toast("Customize did not open", why, "error");
+        }
+    }
+
+    /// Back to work: the layout the `layout` setting names, which a layout
+    /// picked in Customize changed.
+    fn leave_customize(&mut self, window: &mut Window, cx: &mut App) {
+        if self.area_work.take().is_some() {
+            let name = self.settings.layout.clone();
+            self.use_layout(&name, window, cx);
+            if self.layout_error.is_some() {
+                self.reset_layout(window, cx);
+            }
+        }
+    }
+
+    /// After an undo or a revert: a toast saying what happened, and the
+    /// window following the files at once.
+    fn after_customize_write(
+        &mut self,
+        done: Result<String, String>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        match done {
+            Ok(words) => self.toast(&words, None, "success"),
+            Err(e) => self.toast("Nothing was changed", Some(e), "error"),
+        }
+        self.poll_files(window, cx);
+        self.read_files();
+    }
+
+    /// How each mod stands in the window now, for `files()` and `changes()`.
+    fn mod_state(&self, name: &str) -> Option<crate::customize::ModState> {
+        self.mods
+            .mounted
+            .get(name)
+            .map(|m| crate::customize::ModState {
+                loaded: m.view.is_some(),
+                loads: m.loads,
+                error: m.load_error.clone().or_else(|| m.render_error.clone()),
+            })
+    }
+
+    /// Reads the app folder again for `files()`.
+    fn read_files(&mut self) {
+        self.files = crate::customize::files(
+            &self.home,
+            &|name| self.mod_state(name),
+            &self.checks,
+            &self.keymap.list(),
+            (self.keys_error.as_deref(), self.settings_error.as_deref()),
+        );
+    }
+
+    /// Notes what `dispatch-app check` said of a mod, for Customize.
+    pub fn note_check(&mut self, name: &str, result: Value) {
+        self.checks.insert(name.to_owned(), result);
+        self.read_files();
+    }
+
+    /// The change log as `changes()` hands it: each change with whether
+    /// what it touched loads now.
+    fn changes_json(&self) -> Value {
+        use crate::customize::Kind;
+        let error_of = |path: Option<std::path::PathBuf>| {
+            path.and_then(|p| std::fs::read_to_string(AppHome::error_file(&p)).ok())
+        };
+        self.live.to_json(&|kind, name| {
+            let (state, error) = match kind {
+                Kind::Mod => match self.mod_state(name) {
+                    Some(m) if m.error.is_some() => ("failed", m.error),
+                    Some(m) if m.loaded => ("loaded", None),
+                    _ => match self.home.mod_dir(name) {
+                        None => ("gone", None),
+                        Some((dir, _)) => {
+                            // Not on screen: the `.error` beside it, else
+                            // what a check of it said.
+                            let check = self
+                                .checks
+                                .get(name)
+                                .filter(|c| c["loaded"] == false || c["drew"] == false);
+                            match (error_of(Some(dir)), check) {
+                                (Some(e), _) => ("failed", Some(e)),
+                                (None, Some(c)) => (
+                                    "failed",
+                                    Some(
+                                        c["error"]
+                                            .as_str()
+                                            .unwrap_or("It did not draw.")
+                                            .to_owned(),
+                                    ),
+                                ),
+                                (None, None) => ("saved", None),
+                            }
+                        }
+                    },
+                },
+                Kind::Layout => {
+                    let file = self.home.layout_file(name).map(|(p, _)| p);
+                    let in_use = name == self.source.name
+                        || self.area_work.is_some() && name == self.settings.layout;
+                    match (file.is_some(), error_of(file)) {
+                        (false, _) => ("gone", None),
+                        (_, Some(e)) => ("failed", Some(e)),
+                        _ if in_use => ("loaded", None),
+                        _ => ("saved", None),
+                    }
+                }
+                Kind::Theme => {
+                    let in_use = name == self.theme.name;
+                    let error = self.files["themes"]
+                        .as_array()
+                        .and_then(|ts| ts.iter().find(|t| t["name"] == name))
+                        .and_then(|t| t["error"].as_str().map(str::to_owned));
+                    match error {
+                        Some(e) => ("failed", Some(e)),
+                        None if in_use => ("loaded", None),
+                        None => ("saved", None),
+                    }
+                }
+                Kind::Keys => match &self.keys_error {
+                    Some(e) => ("failed", Some(e.clone())),
+                    None => ("loaded", None),
+                },
+                Kind::Settings => match &self.settings_error {
+                    Some(e) => ("failed", Some(e.clone())),
+                    None => ("loaded", None),
+                },
+            };
+            json!({"state": state, "error": error})
+        })
     }
 
     /// The hub's commands, each a job off the main thread.
@@ -848,6 +1093,22 @@ impl Frame {
                 "error",
             );
             return;
+        }
+        // Customize's mods (the hub among them) are shown in Customize, and
+        // a work view shown from Customize goes back to work for it.
+        let placed = self.layout.mods().iter().any(|m| m == name);
+        if !placed {
+            let in_area = self
+                .home
+                .layout_file(CUSTOMIZE_LAYOUT)
+                .and_then(|(p, _)| std::fs::read_to_string(p).ok())
+                .and_then(|t| Layout::parse(&t).ok())
+                .is_some_and(|l| l.mods().iter().any(|m| m == name));
+            if in_area {
+                self.enter_customize(window, cx);
+            } else if self.area_work.is_some() {
+                self.leave_customize(window, cx);
+            }
         }
         self.args.insert(name.to_owned(), args);
         let stack = self
@@ -1457,6 +1718,9 @@ fn tree_json(node: &Node, frame: &Frame) -> Value {
 fn command_name(c: &AppCommand) -> &'static str {
     match c {
         AppCommand::AddProject => "app.addProject",
+        AppCommand::Area { .. } => "app.area",
+        AppCommand::Revert { .. } => "app.revert",
+        AppCommand::Undo { .. } => "app.undo",
         AppCommand::Customize { .. } => "app.customize",
         AppCommand::Quit => "app.quit",
         AppCommand::HubInstall { .. } => "hub.install",
