@@ -17,6 +17,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+pub mod home;
+
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 
 /// One method of the core, as the generated `METHODS` table lists it.
@@ -124,19 +126,22 @@ pub struct CorePaths {
 
 impl CorePaths {
     /// `$DISPATCH_CORE_HOME/$DISPATCH_SESSION/`, defaulting to
-    /// `~/.dispatch/core/default/`, as the core itself reads them.
+    /// `~/.local/share/dispatch/core/default/`, as the core itself reads them.
     pub fn from_env() -> CorePaths {
-        let home = std::env::var_os("DISPATCH_CORE_HOME").map_or_else(
-            || {
-                std::env::home_dir()
-                    .unwrap_or_default()
-                    .join(".dispatch")
-                    .join("core")
-            },
-            PathBuf::from,
-        );
+        let home = home::core_home(std::env::var_os("DISPATCH_CORE_HOME"), &home::data_root());
         let session = std::env::var("DISPATCH_SESSION").unwrap_or_else(|_| "default".into());
         CorePaths::new(&home, &session)
+    }
+
+    /// One line when this session's core state is still at the old default
+    /// home and a core started now would start empty. `None` when
+    /// `DISPATCH_CORE_HOME` is set: then the person chose the place.
+    pub fn moved_notice(&self) -> Option<String> {
+        if std::env::var_os("DISPATCH_CORE_HOME").is_some() {
+            return None;
+        }
+        let old = home::old_core_home(&std::env::home_dir()?);
+        home::core_notice(&old, self.dir.parent()?, &self.session)
     }
 
     pub fn new(home: &Path, session: &str) -> CorePaths {
