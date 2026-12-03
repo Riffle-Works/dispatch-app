@@ -206,7 +206,7 @@ export default function RunScreen() {
               right={<Chip {...runStatus(run)} />}
             />
             <Body muted>
-              {`${run.project} · ${run.task} · ${run.agent} · $${run.costUsd.toFixed(2)}`}
+              {`${run.projectName} · ${run.task} · ${run.agent} · $${run.costUsd.toFixed(2)}`}
             </Body>
             {run.pr === undefined || run.pr === null ? null : (
               <Body muted>{run.pr.url}</Body>
