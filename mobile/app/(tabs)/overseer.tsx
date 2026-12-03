@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useNavigation } from 'expo-router';
+import { ArrowUp } from 'lucide-react-native';
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -250,7 +251,7 @@ export default function Overseer() {
               },
             ]}
           >
-            <Text style={[s.sendGlyph, { color: c.onAccent }]}>↑</Text>
+            <ArrowUp color={c.onAccent} size={18} strokeWidth={2.25} />
           </Pressable>
         }
       </View>
@@ -322,5 +323,4 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendGlyph: { fontFamily: font.semibold, fontSize: 18 },
 });
