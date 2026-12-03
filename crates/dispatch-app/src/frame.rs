@@ -104,6 +104,9 @@ pub struct Frame {
     pub ran: Vec<String>,
     /// The Hub panel's state, which `hub()` hands mods.
     pub hub: Value,
+    /// Whether a newer Dispatch is out and how installing it goes, which
+    /// `update()` hands mods.
+    pub update: Value,
     toasts: Vec<Toast>,
     focus: FocusHandle,
     pub frames: u64,
@@ -188,6 +191,7 @@ impl Frame {
             pending_at: Instant::now(),
             ran: Vec::new(),
             hub: json!({}),
+            update: crate::update::initial_state(),
             toasts: Vec::new(),
             focus: cx.focus_handle(),
             frames: 0,
@@ -555,6 +559,7 @@ impl Frame {
             hub: self.hub.clone(),
             files: self.files.clone(),
             changes: self.changes_json(),
+            update: self.update.clone(),
             core,
             args: self.args.clone(),
             theme,
@@ -638,6 +643,7 @@ impl Frame {
             | AppCommand::HubPreview { .. }
             | AppCommand::HubRefresh
             | AppCommand::HubRemove { .. }) => self.hub_command(c, cx),
+            c @ (AppCommand::UpdateCheck | AppCommand::UpdateInstall) => self.updates(&c, cx),
             AppCommand::BrowserOpen { url } => {
                 // Tests read the address from a file instead of a browser opening.
                 if let Some(log) = std::env::var_os("DISPATCH_APP_BROWSER_LOG") {
@@ -1022,6 +1028,148 @@ impl Frame {
         .detach();
     }
 
+    /// `update.check` (said either way, since a person asked) or `update.install`.
+    fn updates(&mut self, c: &AppCommand, cx: &mut Context<Self>) {
+        if matches!(c, AppCommand::UpdateInstall) {
+            self.install_update(cx);
+        } else {
+            self.check_update(true, cx);
+        }
+    }
+
+    /// Looks for a newer Dispatch off the main thread. A newer one found for
+    /// the first time is also said in a toast; `asked` says so when there is
+    /// none, too.
+    pub fn check_update(&mut self, asked: bool, cx: &mut Context<Self>) {
+        if !self.update["busy"].is_null() {
+            return;
+        }
+        if !crate::update::enabled() {
+            self.update["error"] = json!(crate::update::NOT_A_BUNDLE);
+            return;
+        }
+        self.update["busy"] = json!("Looking for a newer Dispatch");
+        self.update["error"] = Value::Null;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async { crate::update::check() })
+                .await;
+            this.update(cx, |f, cx| {
+                f.update["busy"] = Value::Null;
+                f.update["checkedAtMs"] = json!(now_ms());
+                match result {
+                    Ok(found) => {
+                        let before = f.update["latest"]["version"].clone();
+                        let latest = serde_json::to_value(&found).unwrap_or(Value::Null);
+                        f.update["latest"] = latest;
+                        match found {
+                            Some(r) if before != json!(r.version) => f.toast(
+                                &format!("Dispatch {} is ready", r.version),
+                                Some(format!(
+                                    "Install it from the sidebar. {}",
+                                    crate::update::AGENTS_KEEP_RUNNING
+                                )),
+                                "info",
+                            ),
+                            None if asked => f.toast(
+                                &format!("Dispatch {} is the newest", crate::update::CURRENT),
+                                None,
+                                "info",
+                            ),
+                            _ => {}
+                        }
+                    }
+                    Err(e) => f.update["error"] = json!(e),
+                }
+                f.publish();
+                f.mods.refresh_all(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Installs the newer Dispatch found by `check_update`, off the main
+    /// thread, then starts it and closes this window. The core restarts on
+    /// the new version while it works; agents keep running in their holders.
+    fn install_update(&mut self, cx: &mut Context<Self>) {
+        if !self.update["busy"].is_null() {
+            return;
+        }
+        let release: Option<crate::update::Release> =
+            serde_json::from_value(self.update["latest"].clone()).ok();
+        let Some(release) = release else {
+            self.update["error"] =
+                json!("No newer Dispatch is known; `update.check` looks for one.");
+            return;
+        };
+        let Some(bundle) = crate::update::this_bundle() else {
+            self.update["error"] = json!(crate::update::NOT_A_BUNDLE);
+            return;
+        };
+        let setting = self.settings.core.bin.clone().map(PathBuf::from);
+        let core_bin =
+            model::find::installed(&model::find::candidates_from_env(setting.as_deref()));
+        let paths = core_client::CorePaths::from_env();
+        self.update["error"] = Value::Null;
+        self.update["busy"] = json!(crate::update::Step::Downloading.words(&release.version));
+        let (steps_tx, mut steps_rx) = futures::channel::mpsc::unbounded::<String>();
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            while let Some(words) = steps_rx.next().await {
+                let alive = this.update(cx, |f, cx| {
+                    f.update["busy"] = json!(words);
+                    f.publish();
+                    f.mods.refresh_all(cx);
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let version = release.version.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let step = |s: crate::update::Step| {
+                        steps_tx.unbounded_send(s.words(&release.version)).ok();
+                    };
+                    crate::update::install(&release, &bundle, core_bin.as_deref(), &paths, &step)
+                })
+                .await;
+            this.update(cx, |f, cx| {
+                let reopened = result.and_then(|done| {
+                    if let Some(note) = &done.core_note {
+                        eprintln!("dispatch-app: updated to {version}; {note}");
+                    }
+                    crate::update::reopen_after(std::process::id(), &done.program)
+                });
+                match reopened {
+                    Ok(()) => {
+                        f.update["busy"] = json!(format!("Reopening Dispatch {version}"));
+                        f.quit = true;
+                        cx.quit();
+                    }
+                    Err(e) => {
+                        f.update["busy"] = Value::Null;
+                        f.update["error"] = json!(e);
+                        f.toast("Dispatch did not update", Some(e), "error");
+                    }
+                }
+                f.publish();
+                f.mods.refresh_all(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Asks for a folder and adds it to the core as a project, then shows its
     /// board. `DISPATCH_APP_PICK_FOLDER` stands in for the chooser in tests.
     fn add_project(&mut self, cx: &mut Context<Self>) {
@@ -1286,6 +1434,7 @@ impl Frame {
                 st
             }).collect::<Vec<_>>(),
             "focused": focused,
+            "update": self.update,
         })
     }
 
@@ -1715,6 +1864,12 @@ fn tree_json(node: &Node, frame: &Frame) -> Value {
     }
 }
 
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
 fn command_name(c: &AppCommand) -> &'static str {
     match c {
         AppCommand::AddProject => "app.addProject",
@@ -1741,6 +1896,8 @@ fn command_name(c: &AppCommand) -> &'static str {
         AppCommand::TaskOpen { .. } => "task.open",
         AppCommand::TerminalOpen { .. } => "terminal.open",
         AppCommand::Toast { .. } => "toast",
+        AppCommand::UpdateCheck => "update.check",
+        AppCommand::UpdateInstall => "update.install",
         AppCommand::ZoomIn => "zoom.in",
         AppCommand::ZoomOut => "zoom.out",
         AppCommand::ZoomReset => "zoom.reset",

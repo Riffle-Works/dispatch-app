@@ -30,6 +30,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `task.open` | `project`: string, `id`: string | Open a task's page. |
 | `terminal.open` | `terminal`: string, `mod?`: string | Show a terminal in the terminal pane and attach to it. |
 | `toast` | `title`: string, `body?`: string, `level?`: string | Show a short notice in the corner of the window. |
+| `update.check` |  | Look for a newer Dispatch now; the app also looks when it opens and every few hours. |
+| `update.install` |  | Download the newer Dispatch, check that Dispatch signed it, replace this app with it, restart the core on it and reopen the window. Running agents keep running. |
 | `zoom.in` |  | Make everything bigger. |
 | `zoom.out` |  | Make everything smaller. |
 | `zoom.reset` |  | Go back to the shipped zoom. |

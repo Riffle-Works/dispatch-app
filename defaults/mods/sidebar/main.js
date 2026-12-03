@@ -1,7 +1,8 @@
 // The sidebar: the app and the project at the top (click it for the Projects
 // menu, as in 0.56), then a row per view, each with its count, the projects,
 // and at the foot Customize (the area for changing this app), Settings, who
-// you are and the theme.
+// you are and the theme. When a newer Dispatch is out, a card above Settings
+// offers it.
 //
 // A row shows its view in the middle of the window (`panel.show`); the row
 // of the view on screen is lit. Overseer is the default screen: the
@@ -9,8 +10,8 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { projects, runs, sessions, overseer, core, app, args, theme, settings, px, run, call, Mark } from "dispatch";
-import { icon, badge } from "./ui.js";
+import { projects, runs, sessions, overseer, core, app, args, theme, settings, update, px, run, call, Mark } from "dispatch";
+import { icon, badge, button } from "./ui.js";
 
 // Each row: its id, words, icon and the mod it shows.
 const ROWS = [
@@ -220,6 +221,33 @@ export default class Sidebar extends View {
         .child(Mark.new("nav-customize")),
     );
     const onSettings = current === undefined && shown.includes("settings");
+    // A newer Dispatch: say what happens to running agents, then install it.
+    // A failed look (say, offline) stays quiet; a failed install says why.
+    const u = update();
+    if (u.latest) {
+      const failed = !!u.error && !u.busy;
+      const words = failed ? `Dispatch ${u.latest.version} did not install` : `Dispatch ${u.latest.version} is ready`;
+      const card = v_flex()
+        .mb(px(6))
+        .p(px(10))
+        .gap(px(6))
+        .rounded(px(t.radius.control))
+        .border_1()
+        .border_color(tok.hairlineStrong)
+        .bg(tok.raised)
+        .child(
+          h_flex()
+            .gap(px(8))
+            .items_center()
+            .child(icon(failed ? "warning" : "sparkle", 14, failed ? t.tones.failure.ink : tok.accent))
+            .child(div().min_w(0).truncate().font_weight(600).text_color(tok.text).child(words)),
+        )
+        .child(div().text_size(px(t.text.small)).text_color(tok.muted).child(u.busy || u.error || "Running agents keep running: the core restarts under them."));
+      if (!u.busy) {
+        card.child(button("update-install", failed ? "Try again" : "Update and restart", () => run("update.install"), { small: true, primary: true }));
+      }
+      foot.child(card);
+    }
     foot.child(
       h_flex()
         .id("nav-settings")
