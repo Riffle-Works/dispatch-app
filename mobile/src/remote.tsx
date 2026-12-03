@@ -167,7 +167,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
     async (offer: PairingOffer, deviceName: string): Promise<void> => {
       if (offer.version !== 2)
         throw new Error(
-          'That code is from an older Dispatch. Update Dispatch on your Mac and show a new code with `dispatch-core phone pair`.'
+          'That code is from an older Dispatch. Update Dispatch on your Mac and show a new code in Dispatch › Settings › iPhone.'
         );
       const next: Paired = {
         relay: offer.relay,
@@ -283,7 +283,7 @@ export function useRemote(): RemoteValue {
 function refusalText(reason: string): string {
   switch (reason) {
     case 'pairing-expired':
-      return 'That code has expired or was already used. Show a new one on your Mac with `dispatch-core phone pair`.';
+      return 'That code has expired or was already used. Show a new one on your Mac in Dispatch › Settings › iPhone.';
     case 'unknown-device':
       return 'Your Mac no longer knows this phone. Pair it again.';
     case 'wrong-daemon':

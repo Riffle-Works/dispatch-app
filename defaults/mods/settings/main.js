@@ -1,5 +1,6 @@
 // Settings, in order: how to change this app itself (it is files an agent
-// can change), Linear (`linear.js`) and the projects, how the window looks
+// can change), Linear (`linear.js`), pairing an iPhone (`phones.js`) and the
+// projects, how the window looks
 // (theme, zoom, motion), what the Overseer runs on (the agent and the model a
 // new conversation opens with, and whether it is on), then layouts and keys.
 // Theme, zoom and motion are `settings.set`; the agent and model are kept
@@ -10,6 +11,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { projects, overseer, core, app, theme, settings, px, run } from "dispatch";
 import { chip, link, button, viewControls } from "./ui.js";
 import { Linear } from "./linear.js";
+import { Phones } from "./phones.js";
 
 // The models a new Overseer conversation can open with, as the Overseer lists them.
 const MODELS = ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "Agent's default"];
@@ -36,6 +38,7 @@ const KEYS = [
 export default class Settings extends View {
   init(_props, cx) {
     this.linear = new Linear(cx);
+    this.phones = new Phones(cx);
   }
 
   render(cx) {
@@ -100,6 +103,10 @@ export default class Settings extends View {
     if (all.length || core().state === "connected") {
       this.linear.refresh(all);
       page.child(v_flex().id("settings-linear").child(section("Linear", this.linear.rows(all, row))));
+    }
+    if (core().state === "connected") {
+      this.phones.refresh();
+      page.child(v_flex().id("settings-phones").child(section("iPhone", this.phones.rows(row))));
     }
     page.child(
       section("Projects", [

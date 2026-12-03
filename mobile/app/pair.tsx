@@ -11,7 +11,8 @@ import { useRemote } from '../src/remote';
 import { font, radius, useColours } from '../src/theme';
 import { Body, Button, Card, Row, Title } from '../src/ui';
 
-// Pairing: the Mac shows a QR code (`dispatch-core phone pair`), the phone
+// Pairing: the Mac shows a QR code (Settings › iPhone, or `dispatch-core
+// phone pair`), the phone
 // reads it, and nothing is trusted until the person taps Pair. A link opened from
 // the system camera lands here too, with the same confirm step, so a link
 // sent by someone else can never pair this phone on its own.
@@ -145,8 +146,9 @@ export default function PairScreen() {
       <Card>
         <Title>Scan the code on your Mac</Title>
         <Body muted>
-          On your Mac, run `dispatch-core phone pair` in a terminal, then point
-          the camera at the code it shows (or paste its link below).
+          On your Mac, open Dispatch › Settings › iPhone and choose Show pairing
+          code (or run `dispatch-core phone pair`), then point the camera at the
+          code (or paste its link below).
         </Body>
         {permission?.granted === true ? (
           <View style={styles.camera}>
