@@ -17,12 +17,12 @@ import {
   useColours,
 } from './theme';
 
-// The app's building blocks, drawn with the desktop's tokens (src/theme.ts):
-// warm neutral surfaces, soft hairlines, the purple accent for actions only,
-// and status tones for what a thing is waiting on.
+// The app's building blocks, drawn with the Mac app's tokens (src/theme.ts):
+// neutral surfaces and hairlines, the indigo accent for actions only, and
+// status tones kept to a stripe, a dot or a badge, as the Mac does.
 
-/** A card. A tone tints it, the way desktop marks something waiting on you
- *  in amber; untoned cards sit on the plain surface. */
+/** A card on the plain surface. A tone marks it with a thin stripe on its
+ *  leading edge (amber: waiting on you), never a tinted fill. */
 export function Card({ children, tone }: { children: ReactNode; tone?: Tone }) {
   const c = useColours();
   const t = tone === undefined ? null : toneColours(c, tone);
@@ -30,16 +30,13 @@ export function Card({ children, tone }: { children: ReactNode; tone?: Tone }) {
     <View
       style={[
         styles.card,
-        {
-          backgroundColor: c.surface,
-          borderColor: t?.line ?? c.border,
-        },
+        { backgroundColor: c.surface, borderColor: c.border },
       ]}
     >
       {t === null ? null : (
         <View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: t.soft }]}
+          style={[styles.stripe, { backgroundColor: t.ink }]}
         />
       )}
       {children}
@@ -70,7 +67,7 @@ export function Body({
       style={[
         mono ? styles.mono : styles.body,
         { color: muted ? c.text3 : mono ? c.text2 : c.text },
-        mono ? { backgroundColor: c.surface2 } : null,
+        mono ? { backgroundColor: c.sunken, borderColor: c.divider } : null,
       ]}
     >
       {children}
@@ -84,14 +81,19 @@ export function Meta({ children }: { children: ReactNode }) {
   return <Text style={[styles.meta, { color: c.text3 }]}>{children}</Text>;
 }
 
-/** A status pill: a dot and a word, tinted by tone. */
+/** A status badge: a dot in the tone and a word, outlined like the Mac's. */
 export function Chip({ label, tone }: { label: string; tone: Tone }) {
   const c = useColours();
   const t = toneColours(c, tone);
   return (
-    <View style={[styles.chip, { backgroundColor: t.soft }]}>
+    <View
+      style={[
+        styles.chip,
+        { backgroundColor: c.surface, borderColor: c.controlBorder },
+      ]}
+    >
       <View style={[styles.dot, { backgroundColor: t.ink }]} />
-      <Text style={[styles.chipText, { color: t.ink }]}>{label}</Text>
+      <Text style={[styles.chipText, { color: c.text2 }]}>{label}</Text>
     </View>
   );
 }
@@ -113,6 +115,8 @@ export function Button({
   const fill = tone === 'primary' ? c.accent : c.surface;
   const color =
     tone === 'primary' ? c.onAccent : tone === 'danger' ? c.red : c.text;
+  const edge =
+    tone === 'primary' ? c.accent : tone === 'danger' ? c.redLine : c.border;
   return (
     <Pressable
       accessibilityRole="button"
@@ -123,7 +127,7 @@ export function Button({
         styles.button,
         {
           backgroundColor: fill,
-          borderColor: tone === 'primary' ? c.accent : c.borderStrong,
+          borderColor: edge,
           opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
         },
       ]}
@@ -169,12 +173,17 @@ export function ConnectionNotice() {
   const t = toneColours(c, status.kind === 'connecting' ? 'blue' : 'amber');
   return (
     <View
-      style={[styles.notice, { backgroundColor: t.soft, borderColor: t.line }]}
+      style={[
+        styles.notice,
+        { backgroundColor: c.surface, borderColor: c.border },
+      ]}
     >
       {status.kind === 'connecting' ? (
         <ActivityIndicator color={t.ink} />
-      ) : null}
-      <Text style={[styles.body, { color: t.ink, flex: 1 }]}>
+      ) : (
+        <View style={[styles.dot, { backgroundColor: t.ink }]} />
+      )}
+      <Text style={[styles.body, { color: c.text2, flex: 1 }]}>
         {statusText(status)}
       </Text>
       {status.kind === 'connecting' ? null : (
@@ -215,10 +224,15 @@ export const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
     marginHorizontal: 16,
-    marginTop: 12,
+    marginTop: 10,
     gap: 8,
     overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
   },
+  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
   title: {
     fontFamily: font.semibold,
     fontSize: size.heading - 1,
@@ -230,35 +244,37 @@ export const styles = StyleSheet.create({
     fontFamily: font.mono,
     fontSize: size.mono,
     lineHeight: 18,
-    borderRadius: radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     overflow: 'hidden',
   },
   section: {
     fontFamily: font.medium,
-    fontSize: size.caption,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+    fontSize: size.small,
     marginHorizontal: 18,
-    marginTop: 20,
+    marginTop: 22,
+    marginBottom: 2,
   },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   button: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 36,
+    justifyContent: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 9,
   },
-  buttonText: { fontFamily: font.medium, fontSize: size.body },
+  buttonText: { fontFamily: font.medium, fontSize: size.body - 1 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 6,
-    borderRadius: 999,
-    paddingHorizontal: 8,
+    borderRadius: radius.chip,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 7,
     paddingVertical: 2,
   },
   dot: { width: 6, height: 6, borderRadius: 3 },

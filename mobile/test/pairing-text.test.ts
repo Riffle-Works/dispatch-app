@@ -35,18 +35,18 @@ describe('reading what was pasted into the pairing box', () => {
       'dispatch://pair?url=http%3A%2F%2F127.0.0.1%3A4771&code=ABCD-EFGH'
     );
     expect(read.ok).toBe(false);
-    if (!read.ok) expect(read.error).toContain('dispatch-core phone pair');
+    if (!read.ok) expect(read.error).toContain('Show pairing code');
   });
 
   test('says the same for a bare device pairing code', () => {
     const read = readPairingText('ABCD-EFGH');
     expect(read.ok).toBe(false);
-    if (!read.ok) expect(read.error).toContain('dispatch-core phone pair');
+    if (!read.ok) expect(read.error).toContain('Show pairing code');
   });
 
   test('still refuses anything else, saying where the right code is', () => {
     const read = readPairingText('hello');
     expect(read.ok).toBe(false);
-    if (!read.ok) expect(read.error).toContain('dispatch-core phone pair');
+    if (!read.ok) expect(read.error).toContain('Show pairing code');
   });
 });

@@ -9,6 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "foo.dispatch.mobile",
+      "appleTeamId": "6G9AQYBJ47",
       "supportsTablet": false,
       "config": {
         "usesNonExemptEncryption": false

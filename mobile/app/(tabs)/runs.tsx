@@ -38,7 +38,7 @@ import {
 const READY_SHOWN = 5;
 
 /** A task ready to start, with the project it is in. */
-type ReadyTask = NextTask & { project: string };
+type ReadyTask = NextTask & { project: string; projectName: string };
 
 const loadRuns = async (client: CoreClient) => {
   const { runs } = await client.call('run.list', { all: true });
@@ -52,7 +52,9 @@ const loadReady = async (client: CoreClient): Promise<ReadyTask[]> => {
     projects.map((p) =>
       client
         .call('task.next', { project: p.id, limit: READY_SHOWN + 1 })
-        .then((r) => r.tasks.map((t) => ({ ...t, project: p.id })))
+        .then((r) =>
+          r.tasks.map((t) => ({ ...t, project: p.id, projectName: p.name }))
+        )
         .catch(() => [] as ReadyTask[])
     )
   );
@@ -93,13 +95,12 @@ function ReadyRow({
         right={
           <Button
             label={starting ? 'Starting…' : 'Start'}
-            tone="primary"
             disabled={starting}
             onPress={onStart}
           />
         }
       />
-      <Meta>{`${task.project} · ${task.id}`}</Meta>
+      <Meta>{`${task.projectName} · ${task.id}`}</Meta>
     </Card>
   );
 }

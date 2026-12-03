@@ -31,11 +31,13 @@ pairing links, the connection), moved here from the old monorepo's
 colours in `src/theme.gen.ts` were generated from the old desktop's tokens and
 are now a plain file.
 
-Then pair: on the Mac run `dispatch-core phone pair` and scan the code it
-prints from the app (or paste its link). A phone can pair with several Macs and
+Then pair: on the Mac open Dispatch › Settings › iPhone and choose **Show
+pairing code** (or run `dispatch-core phone pair`), and scan it from the app (or
+paste its link). A phone can pair with several Macs and
 switch between them in the Mac tab. `dispatch-core phone list` shows paired
-phones and `dispatch-core phone revoke <id>` unpairs one. Until the hosted relay
-is up, run one locally and point the core at it:
+phones and `dispatch-core phone revoke <id>` unpairs one; Settings shows and
+unpairs them too. To try a relay of your own, run one locally and point the core
+at it:
 
 ```sh
 bun run apps/remote-relay/src/main.ts   # in the dispatch monorepo; :8080
@@ -44,6 +46,54 @@ DISPATCH_REMOTE_RELAY=ws://127.0.0.1:8080 dispatch-core core restart
 
 A phone accepts `ws://` only for a relay on the same machine (the Simulator);
 a real phone needs the hosted `wss://` relay.
+
+## On your own iPhone
+
+The app reaches your Mac through the hosted relay, `wss://remote.dispatch.foo`,
+which every core uses unless `DISPATCH_REMOTE_RELAY` says otherwise. Nothing on
+the network needs setting up. `app.json` already names the signing team
+(`6G9AQYBJ47`), and this Mac has an Apple Development certificate for it.
+
+The shortest path is a Release build straight onto the phone over a cable (it
+carries its JavaScript, so it runs without Metro):
+
+1. Plug the iPhone into the Mac, unlock it and tap **Trust**.
+2. On the iPhone, turn on **Settings › Privacy & Security › Developer Mode**
+   (it restarts once). It only appears after step 1.
+3. In Xcode, open **Settings › Accounts** and check the Apple ID for team
+   `6G9AQYBJ47` is signed in.
+4. Build and install:
+
+   ```sh
+   cd mobile
+   bun install
+   bunx expo run:ios --device --configuration Release
+   ```
+
+   Pick the iPhone when asked. The first build registers the app id
+   `foo.dispatch.mobile` and the phone with your team, and makes the
+   development profile. If it stops on signing, open
+   `ios/Dispatch.xcworkspace`, choose the Dispatch target, then **Signing &
+   Capabilities**, tick **Automatically manage signing** with team
+   `6G9AQYBJ47`, and run again.
+5. On the iPhone, the first launch may say the developer is untrusted. Go to
+   **Settings › General › VPN & Device Management**, tap your developer
+   certificate, then **Trust**.
+6. On the Mac, open **Dispatch › Settings › iPhone › Show pairing code** (or
+   run `dispatch-core phone pair`). In the app, choose **Use the camera**, scan
+   the code, check the key it shows matches the Mac's, and tap **Pair**.
+
+A development build keeps working for a year. To install without a cable, and
+to update from the phone, use TestFlight instead of steps 4 and 5:
+
+1. In App Store Connect, create an app with bundle id `foo.dispatch.mobile`.
+2. Run `bunx expo prebuild --platform ios`, then open
+   `ios/Dispatch.xcworkspace` and choose **Any iOS Device**.
+3. Choose **Product › Archive**, then in the Organizer choose **Distribute
+   App › TestFlight & App Store** and upload. Export compliance is already
+   answered in `app.json`.
+4. In App Store Connect › TestFlight, add yourself as an internal tester, then
+   install the TestFlight app on the iPhone and accept the invite.
 
 ## What it does
 

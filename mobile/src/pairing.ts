@@ -20,10 +20,10 @@ export function urlFromParams(
 }
 
 const WRONG_CODE =
-  'That is the code for pairing another Dispatch app, not this iPhone. On your Mac, run `dispatch-core phone pair` and scan the code it shows.';
+  'That is the code for pairing another Dispatch app, not this iPhone. On your Mac, open Dispatch › Settings › iPhone › Show pairing code (or run `dispatch-core phone pair`) and scan that code.';
 
 const NOT_A_CODE =
-  'That is not a Dispatch pairing link. On your Mac, run `dispatch-core phone pair`, then scan the code or paste its link.';
+  'That is not a Dispatch pairing link. On your Mac, open Dispatch › Settings › iPhone › Show pairing code (or run `dispatch-core phone pair`), then scan the code or paste its link.';
 
 /**
  * A pairing offer out of whatever was pasted or scanned, or a reason a

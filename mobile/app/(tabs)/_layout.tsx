@@ -1,9 +1,25 @@
 import { Tabs } from 'expo-router';
+import {
+  CirclePlay,
+  GitPullRequest,
+  Inbox,
+  Laptop,
+  type LucideIcon,
+  Sparkles,
+} from 'lucide-react-native';
+import type { ColorValue } from 'react-native';
 
 import { ATTENTION_EVENTS } from '../../src/decisions';
 import { useLive } from '../../src/live';
 import type { CoreClient } from '../../src/rpc';
 import { font, size, useColours } from '../../src/theme';
+
+/** A tab's Lucide icon, the Mac app's icon set, at the tab bar's tint. */
+const icon =
+  (Glyph: LucideIcon) =>
+  ({ color }: { color: ColorValue }) => (
+    <Glyph color={String(color)} size={22} strokeWidth={1.75} />
+  );
 
 const countOpen = (client: CoreClient) =>
   client.call('overseer.attention', {}).then((r) => r.items.length);
@@ -25,7 +41,7 @@ export default function TabsLayout() {
           fontFamily: font.semibold,
           fontSize: size.title,
         },
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border },
+        tabBarStyle: { backgroundColor: c.bgSide, borderTopColor: c.border },
         tabBarActiveTintColor: c.accentInk,
         tabBarInactiveTintColor: c.text3,
         tabBarLabelStyle: { fontFamily: font.medium },
@@ -35,6 +51,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Needs you',
+          tabBarIcon: icon(Inbox),
           ...(badge === undefined ? {} : { tabBarBadge: badge }),
           tabBarBadgeStyle: {
             backgroundColor: c.amber,
@@ -43,10 +60,22 @@ export default function TabsLayout() {
           },
         }}
       />
-      <Tabs.Screen name="runs" options={{ title: 'Runs' }} />
-      <Tabs.Screen name="overseer" options={{ title: 'Overseer' }} />
-      <Tabs.Screen name="review" options={{ title: 'Review' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Mac' }} />
+      <Tabs.Screen
+        name="runs"
+        options={{ title: 'Runs', tabBarIcon: icon(CirclePlay) }}
+      />
+      <Tabs.Screen
+        name="overseer"
+        options={{ title: 'Overseer', tabBarIcon: icon(Sparkles) }}
+      />
+      <Tabs.Screen
+        name="review"
+        options={{ title: 'Review', tabBarIcon: icon(GitPullRequest) }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{ title: 'Mac', tabBarIcon: icon(Laptop) }}
+      />
     </Tabs>
   );
 }
