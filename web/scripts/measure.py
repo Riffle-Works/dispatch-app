@@ -43,6 +43,8 @@ for i in range(runs + 1):  # the first run is a warm-up: it writes the app folde
         if time.perf_counter() - t0 > 30:
             break
     window_ms = (time.perf_counter() - t0) * 1000
+    # A window behind others gets no frames (macOS occlusion): raise it, as a click would.
+    subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of (first process whose unix id is {p.pid}) to true'], capture_output=True)
     time.sleep(15 if i == runs else 4)
     mine = [p.pid]
     if kind == "web":
@@ -50,10 +52,11 @@ for i in range(runs + 1):  # the first run is a warm-up: it writes the app folde
     mem = footprint(mine) if i == runs else None
     p.terminate()
     try:
-        _, err = p.communicate(timeout=10)
+        out, err = p.communicate(timeout=10)
     except subprocess.TimeoutExpired:
         p.kill()
-        _, err = p.communicate()
+        out, err = p.communicate()
+    err = (out or "") + (err or "")
     m = re.search(r"first frame with the core data at (\d+) ms", err or "")
     if i == 0:
         print(f"warm-up: window {window_ms:.0f} ms")

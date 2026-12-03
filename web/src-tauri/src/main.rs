@@ -135,7 +135,7 @@ async fn call(core: State<'_, Core>, method: String, params: Value) -> Result<Va
 #[tauri::command]
 fn ready(what: String) -> u128 {
     let ms = STARTED.get().map_or(0, |s| s.elapsed().as_millis());
-    eprintln!("dispatch-web: {what} at {ms} ms after process start");
+    println!("dispatch-web: {what} at {ms} ms after process start");
     ms
 }
 

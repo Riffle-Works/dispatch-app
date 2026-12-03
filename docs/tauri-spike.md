@@ -12,7 +12,37 @@ app is untouched. Every number was measured on one machine: the Intel Mac
 
 ## Recommendation
 
-<!-- RECOMMENDATION -->
+**Switch.** The Tauri window looks like the app Wyat wants on day one,
+because it reuses the old desktop app's shadcn and `ui/ai` components as
+they were. It keeps every Rust crate with logic in it (feed, mirror, core
+client, settings, commands, keys, Hub, and the 1.0.2 updater, unchanged), and
+mods get simpler: a panel becomes a typed React file the agent edits, with
+hot reload.
+
+What it costs:
+
+- **Time: 6–8 person-weeks**, about 3 calendar weeks with agents porting
+  mods in parallel after one week of host work (table below).
+- **Memory: the same to 1.6× at idle.** Tauri measured 229–323 MB across
+  the app and its WebKit processes; GPUI measured 201–240 MB. Both had the
+  window on screen and the same 1,014 tasks loaded.
+- **Slower start and scroll on this Mac.** The window shows about a second
+  later (2.9 s against 1.8 s, measured under load). The 1,000-task board
+  scrolled at 37–57 fps rather than 60. Both need a quiet re-run before
+  they are trusted.
+- **A WebKit dependency.** The page renders in the system's WebKit, so we
+  can't patch its bugs, and other platforms would render with
+  WebKitGTK/WebView2.
+
+What it gains besides the look: a window 5× smaller (7 MB against 38 MB per
+architecture), UI edits that show instantly with no Rust build (a Rust change
+costs 2–4 min here), and a virtualized board. GPUI's board renders every
+row: with 1,000 tasks it took 4 s to open, and while 1,000 tasks were being
+created the window stopped answering for over 35 s.
+
+Do it as one release: no mixed GPUI/Tauri period, and no mod compatibility
+layer. The 26 mods are rewritten as `panel.tsx` files, and the shipped
+`defaults/mods` move with them.
 
 ## What was built
 
@@ -49,11 +79,56 @@ app is untouched. Every number was measured on one machine: the Intel Mac
 Same core, same data, same moment. GPUI on the left, Tauri on the right. All
 16 are in `docs/shots/tauri-spike/` on this branch.
 
-<!-- SHOTS -->
+| View | Dark | Light |
+| --- | --- | --- |
+| Overseer | ![](shots/tauri-spike/pairs/overseer-dark.png) | ![](shots/tauri-spike/pairs/overseer-light.png) |
+| Board, list | ![](shots/tauri-spike/pairs/board-list-dark.png) | ![](shots/tauri-spike/pairs/board-list-light.png) |
+| Board, columns | ![](shots/tauri-spike/pairs/board-columns-dark.png) | ![](shots/tauri-spike/pairs/board-columns-light.png) |
+
+What the pairs show besides taste: GPUI prints the Overseer's Markdown raw
+(`**Needs you**`), the Tauri one renders it; GPUI's composer is a plain box,
+the Tauri one is the `PromptBar` with its model picker. The GPUI frame has
+more in it (Coming in / Going out columns, more nav, Customize) because it is
+the whole app; the spike frame only has what the two views need.
 
 ## Numbers
 
-<!-- NUMBERS -->
+**Read the timings with care.** Other sessions were building the iOS app on
+this Mac the whole afternoon (30 clang processes and a Simulator). The load
+average ran from 8 to 500, and no run was on a quiet machine. Sizes and
+memory don't depend on load. Start and scroll times do, and each comes with
+the load it ran at. `web/scripts/measure.py` and `DISPATCH_WEB_BENCH` re-run
+everything in about five minutes.
+
+| | GPUI 1.0.2 | Tauri spike |
+| --- | --- | --- |
+| Window binary, x86_64 slice | 38.4 MB | **7.1 MB** (frontend embedded) |
+| Window binary, universal | 73.7 MB (measured) | ~14 MB (estimated, ×2) |
+| `Dispatch.app`, universal, with the core (38.6 MB) | 107 MB (measured) | ~53 MB (estimated) |
+| Idle footprint, window on screen, 1,014 tasks, 15 s idle | 201 / 209 / 240 MB (one process, three runs) | 229 / 323 MB (app 86 + WebContent 207 + GPU 26 + Networking 4, two runs) |
+| Cold start: process start to window on screen, median of 5 (load 8→18) | **1.79 s** (1.59–2.10) | 2.90 s (1.82–3.09) |
+| Cold start: to first frame with the core's data | ≈ window on screen | 4.05 s (2.73–4.72) |
+| Opening the 1,000-task board | 4.2 s until the window answered again (not virtualized: every row is drawn) | renders the visible rows only |
+| 1,000 tasks created in 7 s (~140 events/s) | window stopped answering for over 35 s | not measured |
+| Scrolling the 1,000-task board, 60 px a frame, 600 frames | not measured (see Gaps) | list 37–50 fps (load ~50), 30–39 fps (load ~70); columns 45–57 fps (load ~50), 34–38 fps (load 200–500) |
+
+What the numbers say:
+
+- **Size**: Tauri's window is a fifth of GPUI's, because the renderer is the
+  system's WebKit rather than linked in.
+- **Memory**: about the same to 1.6× more. WebKit's content process holds the
+  page and a second copy of the state (the Rust mirror keeps the first). Keeping
+  state in one place (the webview only, or Rust only with per-view queries)
+  would cut it.
+- **Start**: GPUI shows its window sooner; Tauri spends about a second
+  starting WebKit and another getting data on screen. Under this load neither
+  number is the true one. The old decision doc measured GPUI's window at
+  0.3–0.4 s on a quiet machine.
+- **Scroll**: the Tauri board missed 60 fps on this loaded Intel Mac,
+  painting a 3,400-pixel-wide Retina window. The full-width list is slower
+  than the narrow columns, so the limit is paint area, not JavaScript. Worth
+  re-running quiet, and on Apple Silicon, before deciding on this number
+  alone.
 
 ## How mods work in web form
 
