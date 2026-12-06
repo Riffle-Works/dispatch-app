@@ -1,0 +1,145 @@
+// The webview's copy of the core's state. Rust owns the mirror (the `model`
+// crate, the same one the GPUI window used) and pushes the lists an event
+// changed; this file stores them and lets React read them. Nothing here
+// refetches: data streams in, so a panel reads local state and never spins.
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+
+import type { CoreMethod, CoreMethods } from './methods.gen';
+
+export type CoreState =
+  | { state: 'looking' }
+  | { state: 'starting'; bin: string }
+  | { state: 'connected'; session: string; version: string; socket: string }
+  | { state: 'missing'; looked: string[]; install: string }
+  | { state: 'down'; error: string };
+
+export type Task = CoreMethods['task.list']['result']['tasks'][number];
+export type Run = CoreMethods['run.list']['result']['runs'][number];
+export type Project = { id: string; name?: string; path?: string; [k: string]: unknown };
+export type Line = CoreMethods['overseer.conversation']['result']['lines'][number];
+export type Conversation = CoreMethods['overseer.conversation']['result']['conversation'];
+export type Item = CoreMethods['overseer.attention']['result']['items'][number];
+
+export interface Overseer {
+  conversation: Conversation | null;
+  lines: Line[];
+  items: Item[];
+  willing: boolean | null;
+  leads: unknown[];
+  machine: string | null;
+}
+
+/** The snapshot's lists, by name (`model::mirror::LISTS`, plus `teammates`). */
+export type ListName =
+  | 'projects'
+  | 'terminals'
+  | 'sessions'
+  | 'channels'
+  | 'tasks'
+  | 'claims'
+  | 'runs'
+  | 'docs'
+  | 'memory'
+  | 'teammates';
+
+export interface Snapshot {
+  core: CoreState;
+  seq: number;
+  lists: Partial<Record<ListName, unknown[]>>;
+  overseer: Overseer;
+}
+
+const empty: Snapshot = {
+  core: { state: 'looking' },
+  seq: 0,
+  lists: {},
+  overseer: { conversation: null, lines: [], items: [], willing: null, leads: [], machine: null },
+};
+
+let snap: Snapshot = empty;
+let loaded = false;
+const subs = new Set<() => void>();
+const set = (next: Partial<Snapshot>) => {
+  snap = { ...snap, ...next };
+  subs.forEach((f) => f());
+};
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => void subs.delete(f);
+};
+
+export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+type EventMsg = { seq: number; kind: string; params: Record<string, unknown> };
+const eventSubs = new Set<(e: EventMsg) => void>();
+const runLogSubs = new Set<(run: string) => void>();
+
+/** Starts listening, then reads what Rust already has. Call once, before render. */
+export async function connect() {
+  if (!inTauri) return;
+  await Promise.all([
+    listen<CoreState>('core://state', (e) => set({ core: e.payload })),
+    listen<{ seq: number; lists: Snapshot['lists']; whole?: boolean }>('core://lists', (e) =>
+      set({
+        seq: e.payload.seq,
+        lists: e.payload.whole ? e.payload.lists : { ...snap.lists, ...e.payload.lists },
+      })
+    ),
+    listen<Overseer>('core://overseer', (e) => set({ overseer: e.payload })),
+    listen<EventMsg>('core://event', (e) => eventSubs.forEach((f) => f(e.payload))),
+    listen<{ run: string }>('core://runlog', (e) => runLogSubs.forEach((f) => f(e.payload.run))),
+  ]);
+  set(await invoke<Snapshot>('snapshot'));
+  loaded = true;
+}
+
+/** Whether the first snapshot has arrived from Rust. */
+export const isLoaded = () => loaded;
+
+/** Reads a slice of the core's state; re-renders only when it changes. */
+export function useCore<T>(pick: (s: Snapshot) => T): T {
+  return useSyncExternalStore(subscribe, () => pick(snap));
+}
+
+const none: unknown[] = [];
+/** One of the snapshot's lists, kept current by events. */
+export function useList<T = unknown>(name: ListName): T[] {
+  return useCore((s) => (s.lists[name] ?? none) as T[]);
+}
+
+export const useProjects = () => useList<Project>('projects');
+export const useTasks = () => useList<Task>('tasks');
+export const useRuns = () => useList<Run>('runs');
+export const useOverseer = () => useCore((s) => s.overseer);
+export const useCoreState = () => useCore((s) => s.core);
+
+/** A core method by name, typed from the core's schema. */
+export function call<M extends CoreMethod>(
+  method: M,
+  params: CoreMethods[M]['params']
+): Promise<CoreMethods[M]['result']> {
+  return invoke('call', { method, params });
+}
+
+/** Runs `f` for every core event whose kind starts with one of `kinds`. */
+export function useCoreEvent(kinds: string[], f: (e: EventMsg) => void) {
+  const ref = useRef(f);
+  ref.current = f;
+  const key = kinds.join(',');
+  useEffect(() => {
+    const on = (e: EventMsg) => {
+      if (kinds.some((k) => e.kind.startsWith(k))) ref.current(e);
+    };
+    eventSubs.add(on);
+    return () => void eventSubs.delete(on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+}
+
+/** Calls `run_log` once and again whenever the run's log grows. */
+export function onRunLog(f: (run: string) => void) {
+  runLogSubs.add(f);
+  return () => void runLogSubs.delete(f);
+}

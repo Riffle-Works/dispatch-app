@@ -1,0 +1,210 @@
+// The frame: the sidebar on the window's surface, then the view in a panel
+// inset into it, with the `left`/`right` columns beside views that ask for
+// them. Every column resizes by its edge and collapses; widths and states are
+// kept per viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] the side columns, ⌘1… the views.
+import { invoke } from '@tauri-apps/api/core';
+import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+
+import { inTauri, isLoaded, useCore, useCoreState } from '@/core/store';
+import { cn } from '@/lib/utils';
+import { runBench } from '@/shell/bench';
+import { ResizeEdge, useFlag, useWidth } from '@/shell/layout';
+import { usePanelFiles } from '@/shell/panel-files';
+import { mainPanels, panel, panels, sidePanel } from '@/shell/registry';
+import { Sidebar } from '@/shell/Sidebar';
+import { type Frame, FrameContext } from '@/shell/frame';
+import { forceTheme } from '@/shell/theme';
+import { show, useView } from '@/shell/nav';
+
+const FilePanel = lazy(() => import('@/shell/file-panels'));
+const Palette = lazy(() => import('@/shell/Palette'));
+
+export { useFrame } from '@/shell/frame';
+
+/** Tells Rust the first view with data is ready (the window shows then). */
+function Interactive() {
+  const core = useCoreState();
+  const hasLists = useCore((s) => s.lists.projects !== undefined);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current || !inTauri) return;
+    const settled =
+      core.state === 'connected' ? isLoaded() && hasLists : core.state === 'missing' || core.state === 'down';
+    if (!settled) return;
+    sent.current = true;
+    // Committed and laid out; the hidden window gets no animation frames
+    // (WebKit pauses them), so say so now and let showing it paint.
+    void document.body.offsetHeight;
+    void invoke('ready', { what: 'interactive' });
+    // Every other panel's chunk, once the first one is on screen: switching is then instant.
+    setTimeout(() => panels.forEach((p) => void p.preload()), 300);
+  }, [core.state, hasLists]);
+  return null;
+}
+
+function Column({
+  place,
+  width,
+  setWidth,
+  reset,
+  children,
+}: {
+  place: 'left' | 'right';
+  width: number;
+  setWidth: (w: number) => void;
+  reset: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <aside className="relative h-full min-h-0 shrink-0" style={{ width }}>
+      {children}
+      <ResizeEdge
+        side={place === 'left' ? 'right' : 'left'}
+        width={width}
+        onWidth={setWidth}
+        onReset={reset}
+      />
+    </aside>
+  );
+}
+
+export function Shell() {
+  const view = useView();
+  const files = usePanelFiles();
+  const [hidden, setHidden] = useFlag('frame.sidebar.hidden');
+  const [sideW, setSideW, resetSideW] = useWidth('frame.sidebar.width', 200, 168, 320);
+  const [leftOff, setLeftOff] = useFlag('frame.left.collapsed');
+  const [rightOff, setRightOff] = useFlag('frame.right.collapsed');
+  const [leftW, setLeftW, resetLeftW] = useWidth('frame.left.width', 288, 220, 440);
+  const [rightW, setRightW, resetRightW] = useWidth('frame.right.width', 256, 200, 420);
+  // ⌘K; the palette's chunk loads the first time it opens.
+  const [palette, setPalette] = useState<boolean | null>(null);
+
+  const fileName = view.startsWith('file:') ? view.slice(5) : view;
+  const file = files.find((f) => f.name === fileName);
+  const shown = panel(view) ?? (file ? undefined : panel('overseer'));
+  const sides = shown?.sides === true;
+  const Left = sidePanel('left');
+  const Right = sidePanel('right');
+  const leftFile = Left && files.find((f) => f.name === Left.name);
+  const rightFile = Right && files.find((f) => f.name === Right.name);
+
+  // Launch options: screenshots and benches pick the view, theme and board.
+  useEffect(() => {
+    if (!inTauri) return;
+    void invoke<{ bench: string | null; view: string | null; theme: string | null; board: string | null }>(
+      'launch_options'
+    ).then((o) => {
+      if (o.theme === 'light' || o.theme === 'dark') forceTheme(o.theme);
+      if (o.board) {
+        const [project, mode] = o.board.split(':');
+        show('board', { project, mode });
+      } else if (o.view) show(o.view);
+      if (o.bench === 'scroll-list' || o.bench === 'scroll-columns') {
+        show('board', {
+          project: 'perf',
+          mode: o.bench === 'scroll-columns' ? 'columns' : 'list',
+          words: '',
+        });
+      }
+      if (o.bench) void runBench(o.bench);
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.altKey || e.ctrlKey) return;
+      if (e.key === 'k') setPalette((o) => !o);
+      else if (e.key === '\\') setHidden((h) => !h);
+      else if (e.key === '[') setLeftOff((c) => !c);
+      else if (e.key === ']') setRightOff((c) => !c);
+      else if (/^[1-9]$/.test(e.key)) {
+        const p = mainPanels.filter((x) => x.nav)[Number(e.key) - 1];
+        if (p) show(p.name);
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setHidden, setLeftOff, setRightOff]);
+
+  const frame: Frame = useMemo(
+    () => ({
+      sidebarHidden: hidden,
+      toggleSidebar: () => setHidden((h) => !h),
+      left: { collapsed: leftOff, toggle: () => setLeftOff((c) => !c), present: sides && !!Left },
+      right: { collapsed: rightOff, toggle: () => setRightOff((c) => !c), present: sides && !!Right },
+    }),
+    [hidden, leftOff, rightOff, sides, Left, Right, setHidden, setLeftOff, setRightOff]
+  );
+
+  // Views stay mounted once shown (React's <Activity>: hidden ones keep their
+  // state and defer their updates), so switching back only shows them.
+  const current = file ? `file:${file.name}` : (shown?.name ?? '');
+  const visited = useRef(new Set<string>());
+  visited.current.add(current);
+  const sidesSeen = useRef(false);
+  sidesSeen.current ||= sides;
+  const render = (key: string) => {
+    if (key.startsWith('file:')) {
+      const f = files.find((x) => `file:${x.name}` === key);
+      return f ? <FilePanel file={f} /> : null;
+    }
+    const p = panel(key);
+    const override = files.find((x) => x.name === key);
+    return override ? <FilePanel file={override} /> : p ? <p.Component /> : null;
+  };
+
+  return (
+    <FrameContext.Provider value={frame}>
+      <div className="bg-frame flex h-full">
+        <Activity mode={hidden ? 'hidden' : 'visible'}>
+          <div className="relative h-full shrink-0" style={{ width: sideW }}>
+            <Sidebar
+              view={view}
+              onView={(v) => show(v)}
+              onProject={(id) => show('board', { project: id })}
+              files={files}
+              onHide={() => setHidden(true)}
+            />
+            <ResizeEdge side="right" width={sideW} onWidth={setSideW} onReset={resetSideW} />
+          </div>
+        </Activity>
+        <main
+          className={cn(
+            'bg-background border-border-panel shadow-panel relative my-1.5 mr-1.5 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px] border-[0.5px]',
+            hidden && 'ml-1.5'
+          )}
+        >
+          <Suspense fallback={null}>
+            {sidesSeen.current && Left && (
+              <Activity mode={sides && !leftOff ? 'visible' : 'hidden'}>
+                <Column place="left" width={leftW} setWidth={setLeftW} reset={resetLeftW}>
+                  {leftFile ? <FilePanel file={leftFile} /> : <Left.Component />}
+                </Column>
+              </Activity>
+            )}
+            {[...visited.current].map((key) => (
+              <Activity key={key} mode={key === current ? 'visible' : 'hidden'}>
+                <section className="min-h-0 min-w-0 flex-1">{render(key)}</section>
+              </Activity>
+            ))}
+            {sidesSeen.current && Right && (
+              <Activity mode={sides && !rightOff ? 'visible' : 'hidden'}>
+                <Column place="right" width={rightW} setWidth={setRightW} reset={resetRightW}>
+                  {rightFile ? <FilePanel file={rightFile} /> : <Right.Component />}
+                </Column>
+              </Activity>
+            )}
+            <Interactive />
+          </Suspense>
+        </main>
+      </div>
+      {palette !== null && (
+        <Suspense fallback={null}>
+          <Palette open={palette} onOpenChange={setPalette} />
+        </Suspense>
+      )}
+    </FrameContext.Provider>
+  );
+}

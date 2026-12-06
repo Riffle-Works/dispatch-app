@@ -1,0 +1,34 @@
+[package]
+name = "dispatch-app"
+description = "Dispatch's window: Tauri v2 + React, a client of the core whose every panel is a file."
+# Kept equal to [workspace.package] version in ../../Cargo.toml (scripts/package-macos.sh checks).
+version = "1.0.2"
+edition = "2024"
+license = "FSL-1.1-ALv2"
+publish = false
+
+# Its own workspace, like `spikes/`: Tauri's tree stays out of the app's lock file.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.5", features = [] }
+
+[dependencies]
+# The app's non-drawing crates, unchanged.
+core-client = { path = "../../crates/core-client" }
+model = { path = "../../crates/model" }
+app-core = { path = "../../crates/app-core" }
+tauri = { version = "=2.12.6", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+# The updater (crates/dispatch-app/src/update.rs) downloads into a temp folder.
+tempfile = "3"
+
+[[bin]]
+name = "dispatch-app"
+path = "src/main.rs"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
