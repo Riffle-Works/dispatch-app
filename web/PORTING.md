@@ -35,13 +35,38 @@ export const meta: PanelMeta = {
   icon: CalendarIcon,
   place: 'main',                        // 'left' / 'right' are the Overseer's side columns
   nav: { section: 'main', order: 30 },  // leave out to keep it off the sidebar
+  // Optional: a count beside it in the sidebar, from the core's state (a pure,
+  // cheap selector), and the attention dot when it means "waits on you".
+  count: (s) => s.lists.tasks?.length,
+  attention: false,
 };
 ```
+
+Sections: `main` is the unlabeled top group; `workspace`, `views`, `team`
+and `more` are labeled and ordered (`SECTIONS` in `src/shell/registry.ts`);
+any other name makes a new labeled section after them. A panel without `nav`
+still opens from ⌘K and from `show(name)`.
+
+**New kinds of panel.** Dispatch is replacing Linear, so expect panels the
+GPUI app never had: Inbox, My issues, Cycles, Views, Triage, Roadmap. Each
+is the same folder, with nothing changed in the shell, for example:
+
+| Panel | `nav` | `count` |
+| --- | --- | --- |
+| `inbox` | `{ section: 'main', order: 5 }` | unread, `attention: true` |
+| `my-issues` | `{ section: 'main', order: 15 }` | |
+| `triage` | `{ section: 'team', order: 10 }` | waiting, `attention: true` |
+| `cycles` | `{ section: 'team', order: 20 }` | |
+| `views` | `{ section: 'workspace', order: 20 }` | |
+
+A detail page (an issue, a cycle, a view) isn't a separate route: it's the
+panel opened with arguments, `show('task', { project, id })`, read with
+`usePanelArgs`. Panels link to each other the same way.
 
 ```tsx
 // Panel.tsx
 import { PanelHeader } from '@/shell/layout';
-import { useFrame } from '@/shell/Shell';
+import { useFrame } from '@/shell/frame';
 
 export default function Week() {
   const frame = useFrame();
@@ -96,6 +121,38 @@ Use the kit, never a hand-rolled control. Everything is re-exported from
 
 If the kit lacks something, add a shadcn component to `src/ui/` (its own
 commit). Base UI primitives only, no new UI libraries.
+
+## Design references
+
+Dispatch replaces Linear for Wyat's team, so the bar is Linear's density and
+polish. Before drawing a panel, look at the reference screens below and copy
+their structure (what's on screen, how dense, where actions live), using our
+kit and tokens.
+
+These come from **Mobbin**. Its connector (`search_screens`,
+`search_flows`) wasn't available in the session that wrote this guide, so
+the `mobbin_url` column is still empty. A lane whose session has the
+connector: run the search, put the URLs of the screens you used in this table
+in your PR, and cite them in the PR description.
+
+| Panel | Look at (Mobbin search) | `mobbin_url` |
+| --- | --- | --- |
+| Shell: sidebar | Linear web: sidebar, workspace switcher | |
+| ⌘K palette | Linear web: command menu | |
+| `board` (list) | Linear web: issue list, grouped by status, display options | |
+| `board` (columns) | Linear web: board view | |
+| `task` | Linear web: issue detail, sub-issues, activity, properties | |
+| `inbox`, `comingin` | Linear web: inbox; Height, Superhuman: triage lists | |
+| `overseer` | Linear web: Linear Agent / Ask Linear chat; Claude, ChatGPT: chat with tool calls | |
+| `goingout`, `run` | Linear web: issue with linked PR; Vercel, GitHub: deployments, checks | |
+| `cycles`, `week`, `allocation` | Linear web: cycles, cycle graph; Height: workload | |
+| `projects`, `timeline` | Linear web: projects list, project page, roadmap timeline | |
+| `views` | Linear web: custom views, filters | |
+| `settings`, `customize*` | Linear web: settings, preferences, appearance | |
+| `threads`, `team` | Linear web: project updates, comments; Slack: threads | |
+| `docs` | Linear web: documents; Notion: page | |
+| `graph` | Linear web: project dependencies | |
+| `sessions`, `terminal` | Warp, Vercel: logs and terminal screens | |
 
 ## Spacing scale (dense, Linear-style)
 

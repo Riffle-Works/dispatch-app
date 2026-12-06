@@ -6,11 +6,11 @@ import { listen } from '@tauri-apps/api/event';
 import { ArrowUpCircleIcon, BlocksIcon, MonitorIcon, MoonIcon, PanelLeftIcon, SunIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { inTauri, useCoreState, useOverseer, useProjects, useTasks } from '@/core/store';
+import { inTauri, useCore, useCoreState, useProjects, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { labelColor } from '@/components/colors';
 import type { PanelFile } from '@/shell/panel-files';
-import { mainPanels, panel } from '@/shell/registry';
+import { mainPanels, panel, type PanelEntry, SECTIONS } from '@/shell/registry';
 import { type Appearance, setAppearance, useAppearance } from '@/shell/theme';
 import { IconButton } from '@/ui/ai/icon-button';
 import { SidebarNav, type SidebarNavItem } from '@/ui/ai/sidebar-nav';
@@ -107,6 +107,8 @@ function Footer() {
   );
 }
 
+const navPanels = mainPanels.filter((p) => p.nav);
+
 export function Sidebar({
   view,
   onView,
@@ -120,7 +122,6 @@ export function Sidebar({
   files: PanelFile[];
   onHide: () => void;
 }) {
-  const overseer = useOverseer();
   const projects = useProjects();
   const tasks = useTasks();
   const open = useMemo(() => {
@@ -133,15 +134,24 @@ export function Sidebar({
     return n;
   }, [tasks]);
 
-  const items: SidebarNavItem[] = mainPanels
-    .filter((p) => p.nav?.section === 'main')
-    .map((p) => ({
+  const counts = useCore((st) => navPanels.map((p) => p.count?.(st)).join(','));
+  const countOf = useMemo(() => {
+    const c = counts.split(',');
+    return new Map(navPanels.map((p, i) => [p.name, c[i] ? Number(c[i]) : undefined]));
+  }, [counts]);
+  const item = (p: PanelEntry): SidebarNavItem => {
+    const n = countOf.get(p.name);
+    return {
       id: p.name,
       label: p.title,
       icon: <p.icon />,
-      count: p.name === 'overseer' && overseer.items.length > 0 ? overseer.items.length : undefined,
-      state: p.name === 'overseer' && overseer.items.length > 0 ? 'attention' : 'default',
-    }));
+      count: n || undefined,
+      state: p.attention && n ? 'attention' : 'default',
+    };
+  };
+  const sections = [...new Set(navPanels.map((p) => p.nav!.section))]
+    .filter((sec) => sec !== 'main')
+    .sort((a, b) => (SECTIONS[a]?.order ?? 50) - (SECTIONS[b]?.order ?? 50) || a.localeCompare(b));
   const extra = files.filter((f) => !panel(f.name));
 
   return (
@@ -156,7 +166,12 @@ export function Sidebar({
         activeId={view}
         onSelect={(id) => (id.startsWith('project:') ? onProject(id.slice(8)) : onView(id))}
         sections={[
-          { id: 'main', items },
+          { id: 'main', items: navPanels.filter((p) => p.nav!.section === 'main').map(item) },
+          ...sections.map((sec) => ({
+            id: `section:${sec}`,
+            label: SECTIONS[sec]?.label ?? sec[0].toUpperCase() + sec.slice(1),
+            items: navPanels.filter((p) => p.nav!.section === sec).map(item),
+          })),
           ...(projects.length > 0
             ? [
                 {

@@ -9,5 +9,8 @@ export const meta: PanelMeta = {
   place: 'main',
   nav: { section: 'main', order: 10 },
   sides: true,
+  // What waits on the person, with the attention dot.
+  count: (s) => s.overseer.items.length,
+  attention: true,
   key: 'mod+1',
 };
