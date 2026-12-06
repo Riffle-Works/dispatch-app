@@ -8,8 +8,13 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 dev = os.path.join(root, "tools", "dev.sh")
 base = os.environ.get("DEV_BASE", "/tmp/dispatch-app-dev")
 
+# SEED_CORE_BIN: call the core's own CLI (`dispatch-core call`) with the caller's
+# DISPATCH_CORE_HOME / DISPATCH_SESSION, for machines without a GPUI build (Linux, the cloud).
+core_bin = os.environ.get("SEED_CORE_BIN")
+
 def run(method, args):
-    out = subprocess.run([dev, "run", method, json.dumps(args), "--json"], capture_output=True, text=True)
+    argv = [core_bin, "call", method, json.dumps(args)] if core_bin else [dev, "run", method, json.dumps(args), "--json"]
+    out = subprocess.run(argv, capture_output=True, text=True)
     if out.returncode != 0:
         print(method, out.stdout, out.stderr, file=sys.stderr)
         return None

@@ -1,0 +1,16 @@
+[package]
+name = "dispatch-dev-bridge"
+description = "Dev only: the Tauri host's commands and events over HTTP, so web/ runs in a plain browser (vite dev + Playwright) with no webview."
+version = "0.0.0"
+edition = "2024"
+license = "FSL-1.1-ALv2"
+publish = false
+
+# Its own workspace, like src-tauri: no Tauri, no WebKit, builds in about a minute.
+[workspace]
+
+[dependencies]
+core-client = { path = "../../crates/core-client" }
+model = { path = "../../crates/model" }
+app-core = { path = "../../crates/app-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
