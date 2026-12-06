@@ -1,0 +1,187 @@
+//! The core, as the window sees it: `model::follow` finds or starts a core and
+//! streams its snapshot and events; `model::Mirror` keeps the state; the
+//! webview is told what changed. The webview never applies events itself, so
+//! there is one set of rules (the schema's `x-events`, in `model::mirror`).
+
+use std::sync::{Arc, Mutex, OnceLock};
+
+use core_client::CorePaths;
+use model::{CoreState, FeedHandle, FeedMsg, Mirror};
+use serde_json::{Map, Value, json};
+use tauri::{AppHandle, Emitter, State};
+
+pub struct Model {
+    pub state: CoreState,
+    pub mirror: Mirror,
+}
+
+pub struct Core {
+    pub feed: FeedHandle,
+    pub model: Arc<Mutex<Model>>,
+}
+
+impl Core {
+    /// Starts following the core; `bin` is the person's `core.bin` setting.
+    pub fn start(app: &AppHandle, bin: Option<&std::path::Path>) -> Core {
+        let model = Arc::new(Mutex::new(Model {
+            state: CoreState::Looking,
+            mirror: Mirror::default(),
+        }));
+        let slot: Arc<OnceLock<FeedHandle>> = Arc::default();
+        let (handle, m, s) = (app.clone(), model.clone(), slot.clone());
+        let (feed, _thread) = model::follow(
+            CorePaths::from_env(),
+            model::find::candidates_from_env(bin),
+            move |msg| {
+                // The handle is set right after `follow` returns; the first
+                // messages wait the few microseconds until then.
+                let feed = loop {
+                    if let Some(f) = s.get() {
+                        break f;
+                    }
+                    std::thread::yield_now();
+                };
+                apply(&handle, &m, feed, msg);
+                true
+            },
+        );
+        slot.set(feed.clone()).ok();
+        Core { feed, model }
+    }
+}
+
+fn lists_json(mirror: &Mirror, names: &[&'static str]) -> Value {
+    let mut out = Map::new();
+    for name in names {
+        if let Some(list) = mirror.lists.get(*name) {
+            out.insert((*name).to_owned(), list.clone());
+        }
+    }
+    Value::Object(out)
+}
+
+/// Applies one feed message to the model and tells the webview what changed.
+fn apply(app: &AppHandle, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg) {
+    let mut m = model.lock().expect("lock");
+    match msg {
+        FeedMsg::State(s) => {
+            if s != m.state {
+                m.state = s.clone();
+                app.emit("core://state", &s).ok();
+            }
+        }
+        FeedMsg::Snapshot(s) => {
+            let overseer = std::mem::take(&mut m.mirror.overseer);
+            let run_logs = std::mem::take(&mut m.mirror.run_logs);
+            m.mirror = Mirror::from_snapshot(&s);
+            m.mirror.overseer = overseer;
+            m.mirror.run_logs = run_logs;
+            let lists = Value::Object(m.mirror.lists.clone());
+            app.emit(
+                "core://lists",
+                json!({"seq": m.mirror.seq, "lists": lists, "whole": true}),
+            )
+            .ok();
+        }
+        FeedMsg::Overseer(read) => {
+            m.mirror.overseer.replace(&read);
+            app.emit("core://overseer", m.mirror.overseer.to_json())
+                .ok();
+        }
+        FeedMsg::RunLog { run, log } => {
+            m.mirror.run_logs.replace(&run, &log);
+            app.emit("core://runlog", json!({"run": run})).ok();
+        }
+        FeedMsg::RunEntry(params) => {
+            if m.mirror.run_logs.push(&params) {
+                app.emit("core://runlog", json!({"run": params["run"]}))
+                    .ok();
+            }
+        }
+        FeedMsg::Event { seq, kind, params } => match m.mirror.apply(seq, &kind, &params) {
+            Ok(change) => {
+                let names: Vec<&'static str> = change
+                    .lists
+                    .iter()
+                    .copied()
+                    .filter(|n| m.mirror.lists.contains_key(*n))
+                    .collect();
+                if !names.is_empty() {
+                    app.emit(
+                        "core://lists",
+                        json!({"seq": seq, "lists": lists_json(&m.mirror, &names)}),
+                    )
+                    .ok();
+                }
+                if change.lists.contains(model::mirror::OVERSEER) {
+                    app.emit("core://overseer", m.mirror.overseer.to_json())
+                        .ok();
+                }
+                for item in change.newly_flagged {
+                    app.emit("core://flagged", item).ok();
+                }
+                // Every event, for panels that react to kinds (`useCoreEvent`).
+                app.emit(
+                    "core://event",
+                    json!({"seq": seq, "kind": kind, "params": params}),
+                )
+                .ok();
+            }
+            Err(_) => feed.resubscribe(),
+        },
+    }
+}
+
+/// Everything the webview needs on load: it may start after the first messages.
+#[tauri::command]
+pub fn snapshot(core: State<'_, Core>) -> Value {
+    let m = core.model.lock().expect("lock");
+    json!({
+        "core": m.state,
+        "seq": m.mirror.seq,
+        "lists": Value::Object(m.mirror.lists.clone()),
+        "overseer": m.mirror.overseer.to_json(),
+    })
+}
+
+/// Any core method, by name. Unknown names are refused here, before the core.
+#[tauri::command]
+pub async fn call(core: State<'_, Core>, method: String, params: Value) -> Result<Value, String> {
+    if core_client::method(&method).is_none() {
+        return Err(format!("the core has no method `{method}`"));
+    }
+    let Some(client) = core.feed.client() else {
+        return Err("no core is connected".into());
+    };
+    let feed = core.feed.clone();
+    let reread = method.starts_with("overseer.");
+    let params = if params.is_null() { json!({}) } else { params };
+    let out = tauri::async_runtime::spawn_blocking(move || client.call(&method, &params))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string());
+    // Not every answer sends an event; the Overseer is read again soon.
+    if reread {
+        feed.reread_overseer();
+    }
+    out
+}
+
+/// A run's log, followed from now on: read now, then streamed (`core://runlog`).
+#[tauri::command]
+pub fn run_log(core: State<'_, Core>, run: String) -> Value {
+    core.feed.follow_run(&run);
+    let m = core.model.lock().expect("lock");
+    m.mirror
+        .run_logs
+        .to_json()
+        .get(&run)
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+/// Looks for a core now instead of at the next retry.
+#[tauri::command]
+pub fn look_now(core: State<'_, Core>) {
+    core.feed.look_now();
+}

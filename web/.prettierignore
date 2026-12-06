@@ -1,0 +1,4 @@
+src/core/methods.gen.ts
+src/ui/
+dist/
+src-tauri/
