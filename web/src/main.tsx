@@ -1,3 +1,5 @@
+// First: in a plain browser it stands in for Tauri (dev only, see the file).
+import './dev/bridge';
 import '@fontsource-variable/inter';
 import '@fontsource/jetbrains-mono/400.css';
 import './styles/tailwind.css';
