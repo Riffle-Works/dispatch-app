@@ -7,10 +7,10 @@
 //!   GET  /events             Server-Sent Events, one `{event, payload}` per message
 //!
 //! The commands and events mirror `src-tauri/src/main.rs` (snapshot, call,
-//! launch_options, mods_list, mod_source, ready, bench_report, terminal_attach,
-//! terminal_call, terminal_detach; core://state, core://lists, core://overseer,
-//! core://flagged, core://event, mods://changed, terminal://output,
-//! terminal://closed).
+//! launch_options, panel_files, panel_source, settings_get, settings_set,
+//! ready, bench_report, terminal_attach, terminal_call, terminal_detach;
+//! core://state, core://lists, core://overseer, core://flagged, core://event,
+//! panels://changed, settings://changed, terminal://output, terminal://closed).
 //! Keep the two in step. The webview side is `web/src/dev/bridge.ts`, which
 //! installs Tauri's own `mockIPC` when `VITE_DISPATCH_BRIDGE` is set.
 //!
@@ -168,7 +168,49 @@ fn on_feed(hub: &Hub, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg) {
 }
 
 fn mods_dir(home: &AppHome) -> PathBuf {
-    home.root.join("web-mods")
+    home.root.join("panels")
+}
+
+/// `settings_get`/`settings_set`, as `src-tauri/src/settings.rs`.
+fn shipped_settings() -> Value {
+    app_core::shipped::file("settings.json")
+        .and_then(|b| serde_json::from_slice(b).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn read_json(p: &Path) -> Value {
+    std::fs::read_to_string(p)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn settings_resolved(personal: &Path) -> (Value, Option<String>) {
+    let mine = read_json(personal);
+    let merged = app_core::settings::merge(&shipped_settings(), &mine);
+    let error = app_core::settings::Settings::resolve(&shipped_settings(), &mine).err();
+    (merged, error)
+}
+
+fn settings_set(b: &Bridge, path: &str, value: Value) -> Result<Value, String> {
+    if path == "appearance" {
+        if !matches!(value.as_str(), Some("system" | "light" | "dark")) {
+            return Err("appearance is system, light or dark".into());
+        }
+    } else {
+        app_core::settings::check_settable(path)?;
+    }
+    let personal = b.home.layered("settings.json").1;
+    let mut mine = read_json(&personal);
+    app_core::settings::set_path(&mut mine, path, value)?;
+    if let Some(dir) = personal.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(&mine).map_err(|e| e.to_string())?;
+    std::fs::write(&personal, text + "\n").map_err(|e| e.to_string())?;
+    let (settings, _) = settings_resolved(&personal);
+    b.hub.emit("settings://changed", settings.clone());
+    Ok(settings)
 }
 
 fn mod_file(dir: &Path, name: &str) -> Option<PathBuf> {
@@ -238,28 +280,33 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
                 "board": var("DISPATCH_WEB_BOARD"),
             }))
         }
-        "mods_list" => {
+        "panel_files" => {
             let dir = mods_dir(&b.home);
-            Ok(json!(
-                stamps(&dir)
-                    .into_iter()
-                    .map(|(name, at)| {
-                        let path = mod_file(&dir, &name).map(|p| p.display().to_string());
-                        json!({"name": name, "stamp": at.to_string(), "path": path})
-                    })
-                    .collect::<Vec<_>>()
-            ))
+            let files: Vec<Value> = stamps(&dir)
+                .into_iter()
+                .map(|(name, at)| {
+                    let path = mod_file(&dir, &name).map(|p| p.display().to_string());
+                    json!({"name": name, "stamp": at.to_string(), "path": path})
+                })
+                .collect();
+            Ok(json!({"dir": dir.display().to_string(), "files": files}))
         }
-        "mod_source" => {
+        "panel_source" => {
             let name = arg("name").as_str().unwrap_or_default().to_owned();
             if !app_core::layout::valid_name(&name) {
-                return Err(format!("`{name}` is not a mod name"));
+                return Err(format!("`{name}` is not a panel name"));
             }
-            let file = mod_file(&mods_dir(&b.home), &name).ok_or(format!("no mod `{name}`"))?;
+            let file = mod_file(&mods_dir(&b.home), &name).ok_or(format!("no panel file `{name}`"))?;
             std::fs::read_to_string(file)
                 .map(Value::String)
                 .map_err(|e| e.to_string())
         }
+        "settings_get" => {
+            let personal = b.home.layered("settings.json").1;
+            let (settings, error) = settings_resolved(&personal);
+            Ok(json!({"settings": settings, "error": error, "file": personal.display().to_string()}))
+        }
+        "settings_set" => settings_set(b, arg("path").as_str().unwrap_or_default(), arg("value")),
         "terminal_attach" => terminal_attach(b, &arg("params")),
         "terminal_call" => {
             let method = arg("method").as_str().unwrap_or_default().to_owned();
@@ -401,7 +448,7 @@ fn main() {
     };
     slot.set(feed.clone()).ok();
 
-    // The mod watcher, as in src-tauri.
+    // The panel-file watcher, as in src-tauri.
     {
         let (hub, dir) = (hub.clone(), mods_dir(&home));
         std::thread::spawn(move || {
@@ -411,11 +458,11 @@ fn main() {
                 let now = stamps(&dir);
                 if now != last {
                     let changed: Vec<&String> = now
-                        .iter()
-                        .filter(|(k, v)| last.get(*k) != Some(*v))
-                        .map(|(k, _)| k)
+                        .keys()
+                        .chain(last.keys())
+                        .filter(|k| now.get(*k) != last.get(*k))
                         .collect();
-                    hub.emit("mods://changed", json!({"changed": changed}));
+                    hub.emit("panels://changed", json!({"changed": changed}));
                     last = now;
                 }
             }
