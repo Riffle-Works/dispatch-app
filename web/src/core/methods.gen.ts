@@ -33,6 +33,28 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** List the live items of one collection in a project. */
+  "collection.list": {
+    params: {
+      project: string;
+      kind: string;
+    };
+    result: {
+      items: Array<{
+        project: string;
+        kind: string;
+        id: string;
+        item: {
+          value: unknown;
+          rev: number;
+          actor: string;
+          createdMs: number;
+          updatedMs: number;
+          removed?: boolean;
+        };
+      }>;
+    };
+  };
   /** Act as the operator from now on, on this connection. */
   "core.auth": {
     params: {
@@ -59,6 +81,48 @@ export interface CoreMethods {
     params: Record<string, never>;
     result: {
       stopping: boolean;
+    };
+  };
+  /** Stop the built-in Discord gateway and forget its token and settings. */
+  "discord.disconnect": {
+    params: Record<string, never>;
+    result: {
+      configured: boolean;
+      channel?: string | null;
+      people: Array<{
+        address: string;
+        discordId: string;
+      }>;
+      gateway?: unknown;
+      next?: string | null;
+    };
+  };
+  /** Start the built-in Discord gateway again from its settings. */
+  "discord.reload": {
+    params: Record<string, never>;
+    result: {
+      configured: boolean;
+      channel?: string | null;
+      people: Array<{
+        address: string;
+        discordId: string;
+      }>;
+      gateway?: unknown;
+      next?: string | null;
+    };
+  };
+  /** Where the built-in Discord gateway stands. */
+  "discord.status": {
+    params: Record<string, never>;
+    result: {
+      configured: boolean;
+      channel?: string | null;
+      people: Array<{
+        address: string;
+        discordId: string;
+      }>;
+      gateway?: unknown;
+      next?: string | null;
     };
   };
   /** Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`. */
@@ -666,7 +730,9 @@ export interface CoreMethods {
   };
   /** Follow every change: a snapshot now, then each event in order. */
   "events.subscribe": {
-    params: Record<string, never>;
+    params: {
+      snapshot?: boolean | null;
+    };
     result: {
       seq: number;
       projects: Array<{
@@ -723,8 +789,11 @@ export interface CoreMethods {
         waitingOn?: string | null;
         machine?: string | null;
         device?: string | null;
+        who?: string | null;
         task?: string | null;
         run?: string | null;
+        purpose?: string | null;
+        tags?: Array<string>;
       }>;
       channels: Array<{
         name: string;
@@ -769,6 +838,12 @@ export interface CoreMethods {
           branch: string;
           base: string;
           baseSha: string;
+          upstream?: {
+            name: string;
+            behind: number;
+            ahead: number;
+            fetchError?: string | null;
+          } | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
         phase?: "work" | "review" | "fix" | "answer" | null;
@@ -840,6 +915,11 @@ export interface CoreMethods {
             turns: number;
             tokens: number;
           };
+          worked?: {
+            costUsd: number;
+            turns: number;
+            tokens: number;
+          };
           reviews: {
             costUsd: number;
             turns: number;
@@ -904,6 +984,19 @@ export interface CoreMethods {
           updatedMs: number;
         };
       }>;
+      collections: Array<{
+        project: string;
+        kind: string;
+        id: string;
+        item: {
+          value: unknown;
+          rev: number;
+          actor: string;
+          createdMs: number;
+          updatedMs: number;
+          removed?: boolean;
+        };
+      }>;
     };
   };
   /** Read a text file on this machine. */
@@ -949,15 +1042,20 @@ export interface CoreMethods {
         choices?: Array<string> | null;
         choice?: string | null;
         createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
       };
       deliveries: Array<{
         id: string;
         message: string;
         recipient: string;
         via: "direct" | "channel";
-        state: "held" | "notified" | "read" | "answered";
+        state: "held" | "notified" | "read" | "answered" | "failed" | "expired";
         updatedAtMs: number;
+        reason?: string | null;
       }>;
+      urgentRefused?: boolean;
     };
   };
   /** Ask a person to decide something you cannot go on without. */
@@ -984,15 +1082,20 @@ export interface CoreMethods {
         choices?: Array<string> | null;
         choice?: string | null;
         createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
       };
       deliveries: Array<{
         id: string;
         message: string;
         recipient: string;
         via: "direct" | "channel";
-        state: "held" | "notified" | "read" | "answered";
+        state: "held" | "notified" | "read" | "answered" | "failed" | "expired";
         updatedAtMs: number;
+        reason?: string | null;
       }>;
+      urgentRefused?: boolean;
     };
   };
   /** Show a gate and its answer, once there is one. */
@@ -1015,6 +1118,9 @@ export interface CoreMethods {
         choices?: Array<string> | null;
         choice?: string | null;
         createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
       };
       answer?: {
         id: string;
@@ -1030,6 +1136,133 @@ export interface CoreMethods {
         choices?: Array<string> | null;
         choice?: string | null;
         createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
+      } | null;
+    };
+  };
+  /** Give a gateway's name to one session. */
+  "gateway.grant": {
+    params: {
+      gateway: string;
+      session: string;
+    };
+    result: {
+      name: string;
+      session: string;
+      names: Array<{
+        address: string;
+        name: string;
+        label?: string | null;
+      }>;
+      health: "ok" | "waiting" | "connecting" | "trouble" | "quiet" | "away";
+      holderState?: "working" | "blocked" | "done" | "idle" | "error" | "stalled" | "ended" | null;
+      lastReadMs?: number | null;
+      report?: {
+        state: "connected" | "connecting" | "trouble";
+        detail?: string | null;
+        atMs: number;
+      } | null;
+    };
+  };
+  /** List the gateways here and everyone each speaks for. */
+  "gateway.list": {
+    params: Record<string, never>;
+    result: {
+      gateways: Array<{
+        name: string;
+        session: string;
+        names: Array<{
+          address: string;
+          name: string;
+          label?: string | null;
+        }>;
+        health: "ok" | "waiting" | "connecting" | "trouble" | "quiet" | "away";
+        holderState?: "working" | "blocked" | "done" | "idle" | "error" | "stalled" | "ended" | null;
+        lastReadMs?: number | null;
+        report?: {
+          state: "connected" | "connecting" | "trouble";
+          detail?: string | null;
+          atMs: number;
+        } | null;
+      }>;
+    };
+  };
+  /** Say who the calling session's gateway speaks for. */
+  "gateway.register": {
+    params: {
+      gateway: string;
+      names: Array<{
+        name: string;
+        label?: string | null;
+      }>;
+    };
+    result: {
+      name: string;
+      session: string;
+      names: Array<{
+        address: string;
+        name: string;
+        label?: string | null;
+      }>;
+      health: "ok" | "waiting" | "connecting" | "trouble" | "quiet" | "away";
+      holderState?: "working" | "blocked" | "done" | "idle" | "error" | "stalled" | "ended" | null;
+      lastReadMs?: number | null;
+      report?: {
+        state: "connected" | "connecting" | "trouble";
+        detail?: string | null;
+        atMs: number;
+      } | null;
+    };
+  };
+  /** Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again. */
+  "gateway.remove": {
+    params: {
+      gateway: string;
+    };
+    result: {
+      gateways: Array<{
+        name: string;
+        session: string;
+        names: Array<{
+          address: string;
+          name: string;
+          label?: string | null;
+        }>;
+        health: "ok" | "waiting" | "connecting" | "trouble" | "quiet" | "away";
+        holderState?: "working" | "blocked" | "done" | "idle" | "error" | "stalled" | "ended" | null;
+        lastReadMs?: number | null;
+        report?: {
+          state: "connected" | "connecting" | "trouble";
+          detail?: string | null;
+          atMs: number;
+        } | null;
+      }>;
+    };
+  };
+  /** Say how a gateway you hold stands with the far side it connects to. */
+  "gateway.report": {
+    params: {
+      gateway: string;
+      state: "connected" | "connecting" | "trouble";
+      detail?: string | null;
+    };
+    result: {
+      name: string;
+      session: string;
+      names: Array<{
+        address: string;
+        name: string;
+        label?: string | null;
+      }>;
+      health: "ok" | "waiting" | "connecting" | "trouble" | "quiet" | "away";
+      holderState?: "working" | "blocked" | "done" | "idle" | "error" | "stalled" | "ended" | null;
+      lastReadMs?: number | null;
+      report?: {
+        state: "connected" | "connecting" | "trouble";
+        detail?: string | null;
+        atMs: number;
       } | null;
     };
   };
@@ -1038,7 +1271,7 @@ export interface CoreMethods {
     params: {
       project: string;
       provider: "linear" | "github";
-      token: string;
+      token?: string | null;
       team?: string | null;
       repo?: string | null;
       statuses?: {
@@ -1074,6 +1307,7 @@ export interface CoreMethods {
         };
         intervalSec: number;
         reviewPulls?: boolean;
+        signIn?: boolean;
       };
       last?: {
         baseline: boolean;
@@ -1122,6 +1356,7 @@ export interface CoreMethods {
         kept: string;
         atMs: number;
       }>;
+      problem?: string | null;
       notice: string;
     };
   };
@@ -1153,6 +1388,7 @@ export interface CoreMethods {
           };
           intervalSec: number;
           reviewPulls?: boolean;
+          signIn?: boolean;
         };
         last?: {
           baseline: boolean;
@@ -1201,11 +1437,12 @@ export interface CoreMethods {
           kept: string;
           atMs: number;
         }>;
+        problem?: string | null;
         notice: string;
       }>;
     };
   };
-  /** How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped. */
+  /** How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in). */
   "integrate.status": {
     params: {
       project: string;
@@ -1231,6 +1468,7 @@ export interface CoreMethods {
           };
           intervalSec: number;
           reviewPulls?: boolean;
+          signIn?: boolean;
         };
         last?: {
           baseline: boolean;
@@ -1279,6 +1517,7 @@ export interface CoreMethods {
           kept: string;
           atMs: number;
         }>;
+        problem?: string | null;
         notice: string;
       }>;
     };
@@ -1551,7 +1790,7 @@ export interface CoreMethods {
       untrusted: boolean;
     };
   };
-  /** Sign in to Linear as yourself, so your board edits show in Linear as yours. */
+  /** Sign in to Linear as yourself: no API key needed. */
   "linear.signIn": {
     params: {
       key?: string | null;
@@ -1570,10 +1809,13 @@ export interface CoreMethods {
       actor?: string | null;
       expiresAtMs?: number | null;
       authorizeUrl?: string | null;
+      waiting?: boolean;
+      failure?: string | null;
+      next?: string | null;
       notice: string;
     };
   };
-  /** Finish a Linear OAuth sign-in with the address the browser landed on. */
+  /** Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself. */
   "linear.signInFinish": {
     params: {
       url: string;
@@ -1590,6 +1832,9 @@ export interface CoreMethods {
       actor?: string | null;
       expiresAtMs?: number | null;
       authorizeUrl?: string | null;
+      waiting?: boolean;
+      failure?: string | null;
+      next?: string | null;
       notice: string;
     };
   };
@@ -1608,6 +1853,9 @@ export interface CoreMethods {
       actor?: string | null;
       expiresAtMs?: number | null;
       authorizeUrl?: string | null;
+      waiting?: boolean;
+      failure?: string | null;
+      next?: string | null;
       notice: string;
     };
   };
@@ -1629,6 +1877,17 @@ export interface CoreMethods {
       archived: boolean;
     };
   };
+  /** The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id). */
+  "linear.teams": {
+    params: Record<string, never>;
+    result: {
+      teams: Array<{
+        id: string;
+        key: string;
+        name: string;
+      }>;
+    };
+  };
   /** Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop. */
   "linear.watch": {
     params: {
@@ -1640,7 +1899,7 @@ export interface CoreMethods {
       done: boolean;
     };
   };
-  /** Who you are signed in to Linear as, if anyone. Never shows the token. */
+  /** Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token. */
   "linear.whoami": {
     params: Record<string, never>;
     result: {
@@ -1655,6 +1914,9 @@ export interface CoreMethods {
       actor?: string | null;
       expiresAtMs?: number | null;
       authorizeUrl?: string | null;
+      waiting?: boolean;
+      failure?: string | null;
+      next?: string | null;
       notice: string;
     };
   };
@@ -2104,13 +2366,14 @@ export interface CoreMethods {
       }>;
     };
   };
-  /** Read an inbox, newest first. */
+  /** Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling. */
   "message.inbox": {
     params: {
       recipient?: string | null;
-      state?: Array<"held" | "notified" | "read" | "answered"> | null;
+      state?: Array<"held" | "notified" | "read" | "answered" | "failed" | "expired"> | null;
       limit?: number | null;
       markRead?: boolean;
+      waitMs?: number | null;
     };
     result: {
       recipient: string;
@@ -2120,8 +2383,9 @@ export interface CoreMethods {
           message: string;
           recipient: string;
           via: "direct" | "channel";
-          state: "held" | "notified" | "read" | "answered";
+          state: "held" | "notified" | "read" | "answered" | "failed" | "expired";
           updatedAtMs: number;
+          reason?: string | null;
         };
         message: {
           id: string;
@@ -2137,17 +2401,52 @@ export interface CoreMethods {
           choices?: Array<string> | null;
           choice?: string | null;
           createdAtMs: number;
+          who?: string | null;
+          expiresAtMs?: number | null;
+          origin?: "team" | "gateway" | null;
         };
       }>;
     };
   };
-  /** Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. */
+  /** Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is. */
+  "message.markRead": {
+    params: {
+      message: string;
+    };
+    result: {
+      deliveries: Array<{
+        id: string;
+        message: string;
+        recipient: string;
+        via: "direct" | "channel";
+        state: "held" | "notified" | "read" | "answered" | "failed" | "expired";
+        updatedAtMs: number;
+        reason?: string | null;
+      }>;
+    };
+  };
+  /** Say who may wake this core's sessions, or read the list. */
+  "message.policy": {
+    params: {
+      sender?: string | null;
+      may?: "wake" | "mail" | null;
+      remove?: boolean;
+    };
+    result: {
+      senders: Array<{
+        sender: string;
+        may: "wake" | "mail";
+      }>;
+    };
+  };
+  /** Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read. */
   "message.reply": {
     params: {
       message: string;
       body: string;
       choice?: string | null;
       data?: unknown;
+      as?: string | null;
     };
     result: {
       message: {
@@ -2164,15 +2463,20 @@ export interface CoreMethods {
         choices?: Array<string> | null;
         choice?: string | null;
         createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
       };
       deliveries: Array<{
         id: string;
         message: string;
         recipient: string;
         via: "direct" | "channel";
-        state: "held" | "notified" | "read" | "answered";
+        state: "held" | "notified" | "read" | "answered" | "failed" | "expired";
         updatedAtMs: number;
+        reason?: string | null;
       }>;
+      urgentRefused?: boolean;
     };
   };
   /** Send a message to sessions, people or channels. */
@@ -2187,6 +2491,9 @@ export interface CoreMethods {
       blocking?: boolean;
       choices?: Array<string> | null;
       choice?: string | null;
+      expiresAtMs?: number | null;
+      key?: string | null;
+      as?: string | null;
     };
     result: {
       message: {
@@ -2203,15 +2510,20 @@ export interface CoreMethods {
         choices?: Array<string> | null;
         choice?: string | null;
         createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
       };
       deliveries: Array<{
         id: string;
         message: string;
         recipient: string;
         via: "direct" | "channel";
-        state: "held" | "notified" | "read" | "answered";
+        state: "held" | "notified" | "read" | "answered" | "failed" | "expired";
         updatedAtMs: number;
+        reason?: string | null;
       }>;
+      urgentRefused?: boolean;
     };
   };
   /** Read a whole thread, oldest first. Only its participants may. */
@@ -2235,6 +2547,9 @@ export interface CoreMethods {
         choices?: Array<string> | null;
         choice?: string | null;
         createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
       }>;
     };
   };
@@ -2248,6 +2563,73 @@ export interface CoreMethods {
       count: number;
       direct: number;
       from: Array<string>;
+      blocking: number;
+    };
+  };
+  /** Wait for the answer to a question or handoff you sent. */
+  "message.wait": {
+    params: {
+      message: string;
+      timeoutMs?: number | null;
+    };
+    result: {
+      state: "answered" | "expired" | "failed" | "waiting";
+      message: {
+        id: string;
+        thread: string;
+        replyTo?: string | null;
+        from: string;
+        to: Array<string>;
+        kind: "message" | "question" | "answer" | "handoff" | "notice";
+        body: string;
+        data?: unknown;
+        urgent: boolean;
+        blocking: boolean;
+        choices?: Array<string> | null;
+        choice?: string | null;
+        createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
+      };
+      answer?: {
+        id: string;
+        thread: string;
+        replyTo?: string | null;
+        from: string;
+        to: Array<string>;
+        kind: "message" | "question" | "answer" | "handoff" | "notice";
+        body: string;
+        data?: unknown;
+        urgent: boolean;
+        blocking: boolean;
+        choices?: Array<string> | null;
+        choice?: string | null;
+        createdAtMs: number;
+        who?: string | null;
+        expiresAtMs?: number | null;
+        origin?: "team" | "gateway" | null;
+      } | null;
+      deliveries: Array<{
+        id: string;
+        message: string;
+        recipient: string;
+        via: "direct" | "channel";
+        state: "held" | "notified" | "read" | "answered" | "failed" | "expired";
+        updatedAtMs: number;
+        reason?: string | null;
+      }>;
+    };
+  };
+  /** Say what may start a turn of a session's agent, or read the setting. */
+  "message.wake": {
+    params: {
+      wake?: "never" | "direct" | "blocking" | null;
+      address?: string | null;
+    };
+    result: {
+      address: string;
+      wake?: "never" | "direct" | "blocking" | null;
     };
   };
   /** Land a finished milestone: open its one pull request from its branch into the default branch. */
@@ -2298,6 +2680,7 @@ export interface CoreMethods {
         labels?: Array<string> | null;
         parent?: string | null;
         writes?: Array<string> | null;
+        blockedBy?: Array<string> | null;
       } | null;
       plan?: {
         milestone?: {
@@ -2385,6 +2768,49 @@ export interface CoreMethods {
       consent: string;
     };
   };
+  /** Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread. */
+  "overseer.answerRequest": {
+    params: {
+      request: string;
+      outcome: string;
+      task?: string | null;
+      why?: string | null;
+      title?: string | null;
+      body?: string | null;
+      priority?: string | null;
+      labels?: Array<string> | null;
+      parent?: string | null;
+      blockedBy?: Array<string> | null;
+      writes?: Array<string> | null;
+      dispatch?: {
+        agent?: string | null;
+        model?: string | null;
+        tasks?: Array<number> | null;
+      } | null;
+    };
+    result: {
+      id: string;
+      project: string;
+      from: string;
+      message: string;
+      source: string;
+      wanted: {
+        title: string;
+        body: string;
+        why?: string | null;
+        parent?: string | null;
+        priority?: string | null;
+        labels?: Array<string> | null;
+        blockedBy?: Array<string> | null;
+      };
+      state: string;
+      task?: string | null;
+      action?: string | null;
+      outcome?: string | null;
+      atMs: number;
+      updatedAtMs: number;
+    };
+  };
   /** What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. */
   "overseer.attention": {
     params: Record<string, never>;
@@ -2466,10 +2892,11 @@ export interface CoreMethods {
       conversation: {
         id: string;
         agent: string;
-        state: "idle" | "thinking" | "capped" | "ended";
+        state: "idle" | "thinking" | "waiting" | "capped" | "ended";
         generation: number;
         agentSession?: string | null;
         session?: string | null;
+        waitingOn?: string | null;
         contextTokens: number;
         spentUsd: number;
         turnUsd: number;
@@ -2494,10 +2921,11 @@ export interface CoreMethods {
       conversations: Array<{
         id: string;
         agent: string;
-        state: "idle" | "thinking" | "capped" | "ended";
+        state: "idle" | "thinking" | "waiting" | "capped" | "ended";
         generation: number;
         agentSession?: string | null;
         session?: string | null;
+        waitingOn?: string | null;
         contextTokens: number;
         spentUsd: number;
         turnUsd: number;
@@ -2569,6 +2997,7 @@ export interface CoreMethods {
       labels?: Array<string> | null;
       parent?: string | null;
       writes?: Array<string> | null;
+      blockedBy?: Array<string> | null;
       dispatch?: {
         agent?: string | null;
         model?: string | null;
@@ -2670,10 +3099,11 @@ export interface CoreMethods {
     result: {
       id: string;
       agent: string;
-      state: "idle" | "thinking" | "capped" | "ended";
+      state: "idle" | "thinking" | "waiting" | "capped" | "ended";
       generation: number;
       agentSession?: string | null;
       session?: string | null;
+      waitingOn?: string | null;
       contextTokens: number;
       spentUsd: number;
       turnUsd: number;
@@ -2704,10 +3134,11 @@ export interface CoreMethods {
     result: {
       id: string;
       agent: string;
-      state: "idle" | "thinking" | "capped" | "ended";
+      state: "idle" | "thinking" | "waiting" | "capped" | "ended";
       generation: number;
       agentSession?: string | null;
       session?: string | null;
+      waitingOn?: string | null;
       contextTokens: number;
       spentUsd: number;
       turnUsd: number;
@@ -2746,10 +3177,11 @@ export interface CoreMethods {
       conversation: {
         id: string;
         agent: string;
-        state: "idle" | "thinking" | "capped" | "ended";
+        state: "idle" | "thinking" | "waiting" | "capped" | "ended";
         generation: number;
         agentSession?: string | null;
         session?: string | null;
+        waitingOn?: string | null;
         contextTokens: number;
         spentUsd: number;
         turnUsd: number;
@@ -2841,10 +3273,11 @@ export interface CoreMethods {
     result: {
       id: string;
       agent: string;
-      state: "idle" | "thinking" | "capped" | "ended";
+      state: "idle" | "thinking" | "waiting" | "capped" | "ended";
       generation: number;
       agentSession?: string | null;
       session?: string | null;
+      waitingOn?: string | null;
       contextTokens: number;
       spentUsd: number;
       turnUsd: number;
@@ -2902,6 +3335,71 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why. */
+  "overseer.requestTask": {
+    params: {
+      project: string;
+      title: string;
+      body: string;
+      why?: string | null;
+      parent?: string | null;
+      priority?: string | null;
+      labels?: Array<string> | null;
+      blockedBy?: Array<string> | null;
+    };
+    result: {
+      id: string;
+      project: string;
+      from: string;
+      message: string;
+      source: string;
+      wanted: {
+        title: string;
+        body: string;
+        why?: string | null;
+        parent?: string | null;
+        priority?: string | null;
+        labels?: Array<string> | null;
+        blockedBy?: Array<string> | null;
+      };
+      state: string;
+      task?: string | null;
+      action?: string | null;
+      outcome?: string | null;
+      atMs: number;
+      updatedAtMs: number;
+    };
+  };
+  /** The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data. */
+  "overseer.requests": {
+    params: {
+      state?: string | null;
+    };
+    result: {
+      requests: Array<{
+        id: string;
+        project: string;
+        from: string;
+        message: string;
+        source: string;
+        wanted: {
+          title: string;
+          body: string;
+          why?: string | null;
+          parent?: string | null;
+          priority?: string | null;
+          labels?: Array<string> | null;
+          blockedBy?: Array<string> | null;
+        };
+        state: string;
+        task?: string | null;
+        action?: string | null;
+        outcome?: string | null;
+        atMs: number;
+        updatedAtMs: number;
+      }>;
+    };
+  };
   /** Withdraw a grant: that action asks again. */
   "overseer.revoke": {
     params: {
@@ -2918,14 +3416,17 @@ export interface CoreMethods {
     params: {
       text: string;
       conversation?: string | null;
+      wait?: boolean | null;
+      timeoutMs?: number | null;
     };
     result: {
       id: string;
       agent: string;
-      state: "idle" | "thinking" | "capped" | "ended";
+      state: "idle" | "thinking" | "waiting" | "capped" | "ended";
       generation: number;
       agentSession?: string | null;
       session?: string | null;
+      waitingOn?: string | null;
       contextTokens: number;
       spentUsd: number;
       turnUsd: number;
@@ -2933,6 +3434,8 @@ export interface CoreMethods {
       model?: string | null;
       createdAtMs: number;
       updatedAtMs: number;
+      reply?: string | null;
+      gate?: unknown;
     };
   };
   /** Send mail or a channel message as its person. */
@@ -3004,6 +3507,49 @@ export interface CoreMethods {
     };
     result: {
       willing: boolean;
+    };
+  };
+  /** List paired phones and the link to the relay. */
+  "phone.list": {
+    params: Record<string, never>;
+    result: {
+      phones: Array<{
+        id: string;
+        name: string;
+        pairedAtMs: number;
+        seenAtMs?: number | null;
+        connected: boolean;
+      }>;
+      relay: string;
+      link: {
+        state: string;
+        relayId?: string | null;
+        error?: string | null;
+      };
+    };
+  };
+  /** Pair a phone: a QR code for the Dispatch app, good for ten minutes. */
+  "phone.pair": {
+    params: {
+      name?: string | null;
+    };
+    result: {
+      url: string;
+      relay: string;
+      relayId: string;
+      fingerprint: string;
+      expiresAtMs: number;
+      name: string;
+      qr: Array<string>;
+    };
+  };
+  /** Unpair a phone. Its open sessions end at once; it must pair again. */
+  "phone.revoke": {
+    params: {
+      phone: string;
+    };
+    result: {
+      revoked: string;
     };
   };
   /** Create a plan's milestone and tasks. */
@@ -3670,6 +4216,7 @@ export interface CoreMethods {
         machine: string;
         project: string;
       } | null;
+      notice?: string | null;
     };
   };
   /** Show which machine a project's home is on, or move it here with --here. */
@@ -3827,6 +4374,12 @@ export interface CoreMethods {
         branch: string;
         base: string;
         baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+        } | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -3894,6 +4447,11 @@ export interface CoreMethods {
       verdict?: string | null;
       usage: {
         work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
           costUsd: number;
           turns: number;
           tokens: number;
@@ -3931,6 +4489,12 @@ export interface CoreMethods {
         branch: string;
         base: string;
         baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+        } | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -4002,6 +4566,11 @@ export interface CoreMethods {
           turns: number;
           tokens: number;
         };
+        worked?: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
         reviews: {
           costUsd: number;
           turns: number;
@@ -4018,7 +4587,7 @@ export interface CoreMethods {
       updatedAtMs: number;
     };
   };
-  /** What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered. */
+  /** What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered. */
   "run.heard": {
     params: Record<string, never>;
     result: {
@@ -4041,6 +4610,12 @@ export interface CoreMethods {
           branch: string;
           base: string;
           baseSha: string;
+          upstream?: {
+            name: string;
+            behind: number;
+            ahead: number;
+            fetchError?: string | null;
+          } | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
         phase?: "work" | "review" | "fix" | "answer" | null;
@@ -4108,6 +4683,11 @@ export interface CoreMethods {
         verdict?: string | null;
         usage: {
           work: {
+            costUsd: number;
+            turns: number;
+            tokens: number;
+          };
+          worked?: {
             costUsd: number;
             turns: number;
             tokens: number;
@@ -4143,10 +4723,11 @@ export interface CoreMethods {
       };
     };
   };
-  /** List runs: live ones unless --all. */
+  /** List runs: live ones unless --all, of every project unless --project. */
   "run.list": {
     params: {
       all?: boolean;
+      project?: string | null;
     };
     result: {
       runs: Array<{
@@ -4161,6 +4742,12 @@ export interface CoreMethods {
           branch: string;
           base: string;
           baseSha: string;
+          upstream?: {
+            name: string;
+            behind: number;
+            ahead: number;
+            fetchError?: string | null;
+          } | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
         phase?: "work" | "review" | "fix" | "answer" | null;
@@ -4228,6 +4815,11 @@ export interface CoreMethods {
         verdict?: string | null;
         usage: {
           work: {
+            costUsd: number;
+            turns: number;
+            tokens: number;
+          };
+          worked?: {
             costUsd: number;
             turns: number;
             tokens: number;
@@ -4282,6 +4874,12 @@ export interface CoreMethods {
         branch: string;
         base: string;
         baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+        } | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -4349,6 +4947,11 @@ export interface CoreMethods {
       verdict?: string | null;
       usage: {
         work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
           costUsd: number;
           turns: number;
           tokens: number;
@@ -4424,6 +5027,12 @@ export interface CoreMethods {
         branch: string;
         base: string;
         baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+        } | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -4491,6 +5100,11 @@ export interface CoreMethods {
       verdict?: string | null;
       usage: {
         work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
           costUsd: number;
           turns: number;
           tokens: number;
@@ -4529,6 +5143,12 @@ export interface CoreMethods {
         branch: string;
         base: string;
         baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+        } | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -4596,6 +5216,11 @@ export interface CoreMethods {
       verdict?: string | null;
       usage: {
         work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
           costUsd: number;
           turns: number;
           tokens: number;
@@ -4643,6 +5268,12 @@ export interface CoreMethods {
         branch: string;
         base: string;
         baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+        } | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -4714,6 +5345,11 @@ export interface CoreMethods {
           turns: number;
           tokens: number;
         };
+        worked?: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
         reviews: {
           costUsd: number;
           turns: number;
@@ -4728,6 +5364,7 @@ export interface CoreMethods {
       model?: string | null;
       createdAtMs: number;
       updatedAtMs: number;
+      notice?: string | null;
     };
   };
   /** Stop a run: end its agent and free its task. Its worktree stays. */
@@ -4747,6 +5384,12 @@ export interface CoreMethods {
         branch: string;
         base: string;
         baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+        } | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -4814,6 +5457,11 @@ export interface CoreMethods {
       verdict?: string | null;
       usage: {
         work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
           costUsd: number;
           turns: number;
           tokens: number;
@@ -4909,8 +5557,11 @@ export interface CoreMethods {
       waitingOn?: string | null;
       machine?: string | null;
       device?: string | null;
+      who?: string | null;
       task?: string | null;
       run?: string | null;
+      purpose?: string | null;
+      tags?: Array<string>;
     };
   };
   /** Show one session. */
@@ -4940,8 +5591,11 @@ export interface CoreMethods {
       waitingOn?: string | null;
       machine?: string | null;
       device?: string | null;
+      who?: string | null;
       task?: string | null;
       run?: string | null;
+      purpose?: string | null;
+      tags?: Array<string>;
     };
   };
   /** Join as an agent session; answers with its token. */
@@ -4974,8 +5628,11 @@ export interface CoreMethods {
         waitingOn?: string | null;
         machine?: string | null;
         device?: string | null;
+        who?: string | null;
         task?: string | null;
         run?: string | null;
+        purpose?: string | null;
+        tags?: Array<string>;
       };
       token: string;
     };
@@ -5008,8 +5665,11 @@ export interface CoreMethods {
       waitingOn?: string | null;
       machine?: string | null;
       device?: string | null;
+      who?: string | null;
       task?: string | null;
       run?: string | null;
+      purpose?: string | null;
+      tags?: Array<string>;
     };
   };
   /** End the calling session: the agent is done. */
@@ -5037,8 +5697,11 @@ export interface CoreMethods {
       waitingOn?: string | null;
       machine?: string | null;
       device?: string | null;
+      who?: string | null;
       task?: string | null;
       run?: string | null;
+      purpose?: string | null;
+      tags?: Array<string>;
     };
   };
   /** List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it). */
@@ -5069,9 +5732,48 @@ export interface CoreMethods {
         waitingOn?: string | null;
         machine?: string | null;
         device?: string | null;
+        who?: string | null;
         task?: string | null;
         run?: string | null;
+        purpose?: string | null;
+        tags?: Array<string>;
       }>;
+    };
+  };
+  /** Say what a session is for. */
+  "session.purpose": {
+    params: {
+      session?: string | null;
+      purpose: string;
+      tags?: Array<string>;
+    };
+    result: {
+      id: string;
+      address: string;
+      kind: "terminal" | "agent";
+      client?: string | null;
+      label?: string | null;
+      terminal?: string | null;
+      cwd?: string | null;
+      state?: "working" | "blocked" | "done" | "idle" | "error" | "stalled" | "ended" | null;
+      status?: {
+        state: "working" | "blocked" | "done" | "idle" | "error";
+        kind?: "permission" | "question" | "auth" | null;
+        progress?: number | null;
+        message?: string | null;
+        app?: string | null;
+      } | null;
+      observed?: "stalled" | "ended" | null;
+      startedAtMs: number;
+      endedAtMs?: number | null;
+      waitingOn?: string | null;
+      machine?: string | null;
+      device?: string | null;
+      who?: string | null;
+      task?: string | null;
+      run?: string | null;
+      purpose?: string | null;
+      tags?: Array<string>;
     };
   };
   /** Show the calling session. */
@@ -5099,8 +5801,11 @@ export interface CoreMethods {
       waitingOn?: string | null;
       machine?: string | null;
       device?: string | null;
+      who?: string | null;
       task?: string | null;
       run?: string | null;
+      purpose?: string | null;
+      tags?: Array<string>;
     };
   };
   /** Stop this core syncing the project. */
@@ -5527,6 +6232,24 @@ export interface CoreMethods {
           state: string;
           sinceMs: number;
         } | null;
+      }>;
+    };
+  };
+  /** The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes. */
+  "team.members": {
+    params: Record<string, never>;
+    result: {
+      teams: Array<{
+        team: string;
+        devices: Array<{
+          id: string;
+          name?: string | null;
+          me: boolean;
+          presence?: {
+            state: string;
+            sinceMs: number;
+          } | null;
+        }>;
       }>;
     };
   };
