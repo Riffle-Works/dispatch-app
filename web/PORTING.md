@@ -148,7 +148,7 @@ in your PR, and cite them in the PR description.
 | `cycles`, `week`, `allocation` | Linear web: cycles, cycle graph; Height: workload | |
 | `projects`, `timeline` | Linear web: projects list, project page, roadmap timeline | |
 | `views` | Linear web: custom views, filters | |
-| `settings`, `customize*` | Linear web: settings, preferences, appearance | |
+| `settings`, `customize*` | Linear web: settings, preferences, appearance | [general](https://mobbin.com/screens/fea37c46-ab06-4d46-86c7-333ffb0db455), [notifications](https://mobbin.com/screens/fbb07294-5214-4769-97e0-f2bd9f8cb36a), [pulse](https://mobbin.com/screens/f5906fed-ff32-4d80-b48d-063c19d2b844) (settings is its own area, with "Back to app") |
 | `threads`, `team` | Linear web: project updates, comments; Slack: threads | |
 | `docs` | Linear web: documents; Notion: page | |
 | `graph` | Linear web: project dependencies | |
