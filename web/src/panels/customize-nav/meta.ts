@@ -1,0 +1,12 @@
+import { SlidersHorizontalIcon } from 'lucide-react';
+
+import type { PanelMeta } from '@/shell/registry';
+
+/** Customize's front page: the area for changing the app itself. */
+export const meta: PanelMeta = {
+  name: 'customize-nav',
+  title: 'Customize',
+  icon: SlidersHorizontalIcon,
+  place: 'main',
+  nav: { section: 'customize', order: 10 },
+};
