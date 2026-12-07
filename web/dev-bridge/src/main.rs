@@ -7,14 +7,16 @@
 //!   GET  /events             Server-Sent Events, one `{event, payload}` per message
 //!
 //! The commands and events mirror `src-tauri/src/main.rs` (snapshot, call,
-//! launch_options, mods_list, mod_source, ready, bench_report; core://state,
-//! core://lists, core://overseer, core://flagged, core://event, mods://changed).
+//! launch_options, mods_list, mod_source, ready, bench_report, terminal_attach,
+//! terminal_call, terminal_detach; core://state, core://lists, core://overseer,
+//! core://flagged, core://event, mods://changed, terminal://output,
+//! terminal://closed).
 //! Keep the two in step. The webview side is `web/src/dev/bridge.ts`, which
 //! installs Tauri's own `mockIPC` when `VITE_DISPATCH_BRIDGE` is set.
 //!
 //! Binds 127.0.0.1 only. Port: `DISPATCH_BRIDGE_PORT` (default 5180).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -23,14 +25,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use app_core::home::AppHome;
-use core_client::CorePaths;
+use core_client::{Client, CorePaths, Notification};
 use model::{CoreState, FeedHandle, FeedMsg, Mirror};
 use serde_json::{Map, Value, json};
 
 /// The shipped web mods, written into the app folder as src-tauri does.
 const SHIPPED_MODS: &[(&str, &str)] = &[(
     "review-queue",
-    include_str!("../../mods/review-queue/panel.tsx"),
+    include_str!("../../examples/review-queue/panel.tsx"),
 )];
 
 struct Model {
@@ -57,6 +59,46 @@ struct Bridge {
     model: Arc<Mutex<Model>>,
     home: AppHome,
     hub: Hub,
+    /// Terminal attachments, each on a core connection of its own (as in
+    /// `src-tauri/src/terminals.rs`).
+    terminals: Mutex<HashMap<String, Arc<Client>>>,
+}
+
+/// `terminal_attach`: attach on a new connection and forward its output.
+fn terminal_attach(b: &Bridge, params: &Value) -> Result<Value, String> {
+    let client = Client::connect(&CorePaths::from_env()).map_err(|e| e.to_string())?;
+    let answer = client
+        .call("terminal.attach", params)
+        .map_err(|e| e.to_string())?;
+    let attach = answer["attach"].as_str().unwrap_or_default().to_owned();
+    let notes = client
+        .take_notifications()
+        .ok_or("no notification stream")?;
+    b.terminals
+        .lock()
+        .expect("lock")
+        .insert(attach.clone(), Arc::new(client));
+    let hub = b.hub.clone();
+    std::thread::spawn(move || {
+        for note in notes {
+            let Notification::Other { method, params } = note else {
+                continue;
+            };
+            if params["attach"] != attach.as_str() {
+                continue;
+            }
+            match method.as_str() {
+                "terminal.output" => hub.emit("terminal://output", params),
+                "terminal.closed" => return hub.emit("terminal://closed", params),
+                _ => {}
+            }
+        }
+        hub.emit(
+            "terminal://closed",
+            json!({"attach": attach, "reason": "disconnected"}),
+        );
+    });
+    Ok(answer)
 }
 
 fn lists_json(mirror: &Mirror, names: impl IntoIterator<Item = &'static str>) -> Value {
@@ -218,6 +260,33 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
                 .map(Value::String)
                 .map_err(|e| e.to_string())
         }
+        "terminal_attach" => terminal_attach(b, &arg("params")),
+        "terminal_call" => {
+            let method = arg("method").as_str().unwrap_or_default().to_owned();
+            if !method.starts_with("terminal.") || core_client::method(&method).is_none() {
+                return Err(format!("`{method}` is not a terminal method"));
+            }
+            let attach = arg("attach").as_str().unwrap_or_default().to_owned();
+            let client = b
+                .terminals
+                .lock()
+                .expect("lock")
+                .get(&attach)
+                .cloned()
+                .ok_or("not attached")?;
+            client
+                .call(&method, &arg("params"))
+                .map_err(|e| e.to_string())
+        }
+        "terminal_detach" => {
+            let attach = arg("attach").as_str().unwrap_or_default().to_owned();
+            if let Some(client) = b.terminals.lock().expect("lock").remove(&attach) {
+                client
+                    .call("terminal.detach", &json!({ "attach": attach }))
+                    .ok();
+            }
+            Ok(Value::Null)
+        }
         "ready" | "bench_report" => {
             println!("dev-bridge: {name} {args}");
             Ok(Value::Null)
@@ -364,6 +433,7 @@ fn main() {
         model,
         home,
         hub,
+        terminals: Mutex::default(),
     });
     for s in listener.incoming().flatten() {
         let b = bridge.clone();
