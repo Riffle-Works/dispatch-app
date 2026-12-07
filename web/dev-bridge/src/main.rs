@@ -200,7 +200,7 @@ fn settings_set(b: &Bridge, path: &str, value: Value) -> Result<Value, String> {
     } else {
         app_core::settings::check_settable(path)?;
     }
-    let personal = b.home.layered("settings.json").1;
+    let personal = b.home.layered("settings.json").0;
     let mut mine = read_json(&personal);
     app_core::settings::set_path(&mut mine, path, value)?;
     if let Some(dir) = personal.parent() {
@@ -296,15 +296,18 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
             if !app_core::layout::valid_name(&name) {
                 return Err(format!("`{name}` is not a panel name"));
             }
-            let file = mod_file(&mods_dir(&b.home), &name).ok_or(format!("no panel file `{name}`"))?;
+            let file =
+                mod_file(&mods_dir(&b.home), &name).ok_or(format!("no panel file `{name}`"))?;
             std::fs::read_to_string(file)
                 .map(Value::String)
                 .map_err(|e| e.to_string())
         }
         "settings_get" => {
-            let personal = b.home.layered("settings.json").1;
+            let personal = b.home.layered("settings.json").0;
             let (settings, error) = settings_resolved(&personal);
-            Ok(json!({"settings": settings, "error": error, "file": personal.display().to_string()}))
+            Ok(
+                json!({"settings": settings, "error": error, "file": personal.display().to_string()}),
+            )
         }
         "settings_set" => settings_set(b, arg("path").as_str().unwrap_or_default(), arg("value")),
         "terminal_attach" => terminal_attach(b, &arg("params")),
