@@ -1,0 +1,9 @@
+/* xterm's scrollback bar: a thin thumb on the panel, no track. */
+[data-terminal] .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  background-color: transparent !important;
+}
+[data-terminal] .xterm {
+  height: 100%;
+}
