@@ -265,9 +265,11 @@ name = "app-core"
 version = "1.0.4"
 dependencies = [
  "core-client",
+ "flate2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tar",
  "tempfile",
 ]
 
@@ -1719,7 +1721,6 @@ dependencies = [
  "core-client",
  "core-foundation 0.10.1",
  "core-graphics 0.24.0",
- "flate2",
  "futures",
  "gpui-base",
  "gpui-pre",
@@ -1728,7 +1729,6 @@ dependencies = [
  "model",
  "serde",
  "serde_json",
- "tar",
  "tempfile",
  "test-core",
 ]

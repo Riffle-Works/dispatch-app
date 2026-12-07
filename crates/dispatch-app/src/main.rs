@@ -8,7 +8,7 @@ mod cli;
 mod control;
 mod customize;
 mod frame;
-mod hub;
+use app_core::hub;
 mod mods;
 mod shot;
 mod sound;
