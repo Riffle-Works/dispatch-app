@@ -1,0 +1,256 @@
+// Docs: a project's docs (plans, specs, notes the agents and people write),
+// newest first, on the left; the one picked, read-only, on the right. The box
+// searches them (`doc.search`): titles count most, then headings, then text.
+// Same data as defaults/mods/docs; `show('docs', {project, doc, query})`
+// opens it with any of them set.
+import { CircleAlertIcon, SearchIcon } from 'lucide-react';
+import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
+
+import { Empty } from '@/components/Empty';
+import { ago, useCoreRead } from '@/components/mail';
+import { Markdown } from '@/components/Markdown';
+import { VirtualList } from '@/components/VirtualList';
+import { call, useList, useProjects } from '@/core/store';
+import type { CoreMethods } from '@/core/methods.gen';
+import { PanelHeader } from '@/shell/layout';
+import { usePanelArgs } from '@/shell/nav';
+import { useFrame } from '@/shell/frame';
+import { ListRow } from '@/ui/ai/list-row';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+
+type Doc = CoreMethods['doc.list']['result']['docs'][number] & { updatedAtMs?: number };
+type Hit = CoreMethods['doc.search']['result']['hits'][number];
+type Args = { project?: string; doc?: string; query?: string };
+
+const updated = (d: Doc) => d.updatedMs ?? d.updatedAtMs ?? 0;
+
+function savedProject() {
+  try {
+    return localStorage.getItem('docs.project') ?? localStorage.getItem('sidebar.project') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export default function Docs() {
+  const frame = useFrame();
+  const args = usePanelArgs<Args>('docs');
+  const projects = useProjects();
+  const all = useList<Doc>('docs');
+  const [projectId, setProjectId] = useState(() => args.project ?? savedProject());
+  const [open, setOpen] = useState<string | null>(args.doc ?? null);
+  const [words, setWords] = useState(args.query ?? '');
+  useEffect(() => {
+    if (args.project) setProjectId(args.project);
+    if (args.doc) setOpen(args.doc);
+    if (args.query !== undefined) setWords(args.query);
+  }, [args]);
+  const pick = (id: string) => {
+    setProjectId(id);
+    setOpen(null);
+    try {
+      localStorage.setItem('docs.project', id);
+    } catch {}
+  };
+
+  const project = projects.find((p) => p.id === projectId || p.name === projectId) ?? projects[0];
+  const docs = useMemo(
+    () =>
+      all
+        .filter((d) => d.project === project?.id && d.status !== 'archived')
+        .sort((a, b) => updated(b) - updated(a)),
+    [all, project?.id]
+  );
+
+  // Search as you type, a beat behind; an empty box shows the whole list.
+  const query = useDeferredValue(words.trim());
+  const search = useCoreRead<Hit[] | null>(
+    () =>
+      query && project
+        ? call('doc.search', { project: project.id, query, includeArchived: false }).then((r) => r.hits)
+        : Promise.resolve(null),
+    ['doc.'],
+    `${project?.id}:${query}`
+  );
+  const hits = query ? search.data : null;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PanelHeader inset={frame.sidebarHidden} title={projects.length === 0 ? 'Docs' : undefined}>
+        {projects.length > 0 && (
+          <>
+            <Select value={project?.id ?? ''} onValueChange={(v) => v && pick(v)}>
+              <SelectTrigger size="sm" aria-label="Project" className="font-medium">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name ?? p.id}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {docs.length > 0 && (
+              <span className="text-muted-foreground font-book text-[12px] tabular-nums">{docs.length}</span>
+            )}
+            <div data-tauri-drag-region className="h-full flex-1" />
+            <InputGroup className="h-7 w-56">
+              <InputGroupAddon>
+                <SearchIcon aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                data-bench="docs-search"
+                value={words}
+                onChange={(e) => setWords(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setWords('')}
+                placeholder="Search docs"
+                aria-label="Search docs"
+              />
+            </InputGroup>
+          </>
+        )}
+      </PanelHeader>
+      {projects.length === 0 ? (
+        <Empty className="m-auto">Add a project to see its docs.</Empty>
+      ) : (
+        <div className="border-border-subtle flex min-h-0 flex-1 border-t-[0.5px]">
+          <div className="border-border-subtle flex w-[300px] shrink-0 flex-col border-r-[0.5px] pt-1">
+            {hits ? (
+              hits.length === 0 ? (
+                <Empty>No doc has those words.</Empty>
+              ) : (
+                <VirtualList
+                  label="Search results"
+                  className="px-1.5 pb-2"
+                  items={hits}
+                  size={() => 32}
+                  itemKey={(h) => `${h.doc}#${h.anchor}`}
+                  render={(h) => <HitRow hit={h} selected={h.doc === open} onOpen={setOpen} />}
+                />
+              )
+            ) : docs.length === 0 ? (
+              <Empty>
+                {project?.name ?? 'This project'} has no docs yet. Agents save plans and specs here as they
+                work; dispatch-core doc create adds one.
+              </Empty>
+            ) : (
+              <VirtualList
+                label="Docs"
+                className="px-1.5 pb-2"
+                items={docs}
+                size={() => 32}
+                itemKey={(d) => d.id}
+                render={(d) => <DocRow doc={d} selected={d.id === open} onOpen={setOpen} />}
+              />
+            )}
+            {search.error && query && <Failure text={`Search failed: ${search.error}`} />}
+          </div>
+          <div className="min-w-0 flex-1 overflow-y-auto">
+            {open && project ? (
+              <DocView key={`${project.id}:${open}`} project={project.id} doc={open} />
+            ) : (
+              <Empty className="mt-24 text-center">Pick a doc to read it.</Empty>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const DocRow = memo(function DocRow({
+  doc,
+  selected,
+  onOpen,
+}: {
+  doc: Doc;
+  selected: boolean;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <ListRow
+      role="listitem"
+      data-doc={doc.id}
+      className="h-8 px-2"
+      selected={selected}
+      onClick={() => onOpen(doc.id)}
+      title={doc.title}
+      trailing={
+        doc.status !== 'draft' ? (
+          <span className="text-muted-foreground font-book text-[11px]">{doc.status}</span>
+        ) : undefined
+      }
+      date={ago(updated(doc))}
+    />
+  );
+});
+
+const HitRow = memo(function HitRow({
+  hit,
+  selected,
+  onOpen,
+}: {
+  hit: Hit;
+  selected: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const sub = hit.heading ? `${hit.heading} · ${hit.snippet}` : hit.snippet;
+  return (
+    <ListRow
+      role="listitem"
+      className="h-8 px-2"
+      selected={selected}
+      onClick={() => onOpen(hit.doc)}
+      title={
+        <>
+          {hit.title}
+          {sub && <span className="font-book text-muted-foreground ml-1.5">{sub}</span>}
+        </>
+      }
+    />
+  );
+});
+
+function Failure({ text }: { text: string }) {
+  return (
+    <div className="text-state-failed font-book flex items-start gap-1.5 px-2 py-1.5 text-[12px]">
+      <CircleAlertIcon className="mt-[2px] size-3.5 shrink-0" />
+      {text}
+    </div>
+  );
+}
+
+/** One doc, read-only, at reading width; read again when it changes. */
+function DocView({ project, doc }: { project: string; doc: string }) {
+  const read = useCoreRead(() => call('doc.get', { project, doc }), ['doc.'], `${project}:${doc}`);
+  const d = read.data;
+  // The body usually repeats the title as its first heading.
+  const body = useMemo(() => {
+    if (!d) return '';
+    const first = /^#\s+(.*)\n?/.exec(d.text);
+    return first && first[1].trim() === d.title.trim() ? d.text.slice(first[0].length) : d.text;
+  }, [d]);
+  if (read.error && !d) return <Failure text={`Could not read ${doc}: ${read.error}`} />;
+  if (!d) return null;
+  const meta = [
+    d.doc.handle,
+    d.doc.status,
+    d.rev ? `revision ${d.rev}` : 'proposed',
+    d.doc.updatedBy?.replace(/^(human|agent):/, ''),
+    ago(d.doc.updatedMs),
+  ].filter(Boolean);
+  return (
+    <article className="mx-auto flex max-w-[720px] flex-col gap-1 px-4 py-6">
+      <h1 className="text-[16px] font-semibold">{d.title}</h1>
+      <p className="text-muted-foreground font-book text-[12px]">{meta.join(' · ')}</p>
+      {d.doc.openProposals > 0 && (
+        <p className="text-state-waiting font-book text-[12px]">
+          {d.doc.openProposals} open {d.doc.openProposals === 1 ? 'proposal' : 'proposals'}
+        </p>
+      )}
+      <Markdown content={body} className="mt-3" />
+    </article>
+  );
+}
