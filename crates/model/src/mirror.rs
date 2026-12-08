@@ -120,6 +120,12 @@ pub const RULES: &[Rule] = &[
             event: &["/project", "/task"],
         },
     },
+    // Collections (labels, people, cycles) are not mirrored yet; a panel
+    // that needs one calls `collection.list`.
+    Rule {
+        event: "collection.changed",
+        op: Op::Nothing,
+    },
     Rule {
         event: "delivery.changed",
         op: Op::Mail,
@@ -182,6 +188,11 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         event: "overseer.reported",
+        op: Op::Nothing,
+    },
+    // Task requests are read with `overseer.requests` when shown.
+    Rule {
+        event: "overseer.request",
         op: Op::Nothing,
     },
     Rule {
