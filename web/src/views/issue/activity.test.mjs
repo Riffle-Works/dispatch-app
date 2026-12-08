@@ -182,4 +182,6 @@ test('phrase treats the core\'s "none" as unset', () => {
 test('emojiOf maps short codes and keeps emoji', () => {
   assert.equal(emojiOf(':+1:'), '👍');
   assert.equal(emojiOf('🚀'), '🚀');
+  assert.equal(emojiOf('constructor'), 'constructor');
+  assert.equal(emojiOf('__proto__'), '__proto__');
 });

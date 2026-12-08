@@ -297,7 +297,8 @@ const CODES: Record<string, string> = {
   ':eyes:': '👀',
   ':rocket:': '🚀',
 };
-export const emojiOf = (key: string) => CODES[key] ?? key;
+/** Own keys only: a reaction named `constructor` must not reach `Object.prototype`. */
+export const emojiOf = (key: string): string => (Object.hasOwn(CODES, key) ? CODES[key] : String(key));
 
 /** `human:wyat` → `wyat`. */
 export const handleOf = (address: string) => address.replace(/^(human|agent):/, '');
