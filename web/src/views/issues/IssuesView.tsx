@@ -1,0 +1,205 @@
+// The issue list and board (app lane U1): one `task.query` for the display,
+// drawn as a grouped list or as columns. Edits go through `task.set`; drops
+// show at once and the core's next answer confirms them. Other views (My
+// issues, saved views) render this with their own project and display.
+import { ColumnsIcon, ListIcon } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import { Empty } from '@/components/Empty';
+import { STATUS_ORDER } from '@/components/task-glyphs';
+import { useProjects } from '@/core/store';
+import { show } from '@/shell/nav';
+import { panel } from '@/shell/registry';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
+import { useLabelOptions, useMilestoneOptions, usePeopleOptions } from '@/ui/properties';
+
+import { type Issue, setTask, useDisplay, useFolded, useIssueQuery, applyChange } from './data';
+import { DisplayPopover } from './DisplayPopover';
+import { IssueBoard } from './IssueBoard';
+import { IssueContext, type IssueCtx, type Place } from './IssueRow';
+import { IssueList } from './IssueList';
+import { type Change, childProgress, columnsField, type Drop, dropChanges, sections as toSections, uid } from './model';
+
+const ALL = 'all';
+
+/** Opens an issue: the task panel when there is one, else the Board's sheet. */
+function openIssue(t: Issue) {
+  if (panel('task') !== undefined) show('task', { project: t.project, id: t.id });
+  else show('board', { project: t.project, task: t.id });
+}
+
+const rank = (s: string) => {
+  const i = STATUS_ORDER.indexOf(s);
+  return i < 0 ? STATUS_ORDER.length : i;
+};
+
+export function IssuesView({
+  project: projectProp,
+  display: initial,
+  header,
+}: {
+  /** A project id; left out, the viewer picks (saved), or every project. */
+  project?: string;
+  /** The display to start from (a saved view's); else the viewer's last. */
+  display?: unknown;
+  /** Renders the header: given the project picker, layout switch and Display button. */
+  header: (controls: ReactNode, total: number | null) => ReactNode;
+}) {
+  const projects = useProjects();
+  const [display, setDisplay] = useDisplay(initial);
+  const [picked, setPicked] = useState(() => {
+    try {
+      return localStorage.getItem('issues.project') ?? ALL;
+    } catch {
+      return ALL;
+    }
+  });
+  const project = projectProp ?? (picked === ALL ? null : picked);
+  const q = useIssueQuery(display, project);
+  const { patch, optimistic, refresh } = q;
+  const [folded, toggleFold] = useFolded(project ?? ALL);
+  const [error, setError] = useState<string | null>(null);
+
+  const group = display.layout === 'board' ? columnsField(display) : display.group;
+  const subGroup = group === 'none' ? 'none' : display.subGroup;
+  const answer = q.answer;
+  const list = useMemo(() => (answer ? toSections(answer, { subIssues: display.subIssues, group, subGroup }, folded) : []), [answer, display.subIssues, group, subGroup, folded]);
+
+  // The project's statuses: the core's status groups (in the project's order) and any status in use.
+  const statuses = useMemo(() => {
+    const seen = new Set<string>();
+    if (group === 'status') for (const s of list) if (s.key) seen.add(s.key);
+    for (const t of answer?.tasks ?? []) if (typeof t.fields.status === 'string') seen.add(t.fields.status);
+    const fromCore = group === 'status' ? list.map((s) => s.key).filter((k): k is string => !!k) : [];
+    return [...fromCore, ...[...seen].filter((s) => !fromCore.includes(s)).sort((a, b) => rank(a) - rank(b))];
+  }, [answer, list, group]);
+  const progress = useMemo(() => childProgress(answer?.tasks ?? []), [answer]);
+  const people = usePeopleOptions();
+  const labels = useLabelOptions();
+  const milestones = useMilestoneOptions(project ?? undefined);
+
+  const write = useCallback(
+    (t: Issue, change: Change) =>
+      setTask(t, change).catch((e: unknown) => {
+        setError(String((e as Error)?.message ?? e));
+        refresh();
+      }),
+    [refresh]
+  );
+
+  const dragging = useRef<{ index: number; place: Place } | null>(null);
+  const ctx = useMemo<IssueCtx>(
+    () => ({
+      display,
+      statuses,
+      people,
+      labels,
+      milestones,
+      progress,
+      edit: (index, change) => {
+        const t = answer?.tasks[index];
+        if (!t) return;
+        setError(null);
+        patch(index, change);
+        void write(t, change);
+      },
+      open: openIssue,
+      toggleFold,
+      dragStart: (index, place) => (dragging.current = { index, place }),
+      drop: (place, at) => {
+        const from = dragging.current;
+        dragging.current = null;
+        if (!from || !answer) return;
+        const drop: Drop = {
+          index: from.index,
+          from: { group: from.place.group, lane: from.place.lane },
+          to: { group: place.group, lane: place.lane, at },
+        };
+        const sameGroup = drop.from.group === drop.to.group;
+        const sameSpot = sameGroup && (drop.from.lane ?? null) === (drop.to.lane ?? null);
+        // A drag can't move an issue to another project.
+        if ((group === 'project' && !sameGroup) || (subGroup === 'project' && !sameSpot && sameGroup)) return;
+        let manual = display.order === 'manual';
+        if (!manual && sameSpot) {
+          // Reordering by hand switches the list to manual order, as Linear does.
+          setDisplay({ order: 'manual', dir: 'asc' });
+          manual = true;
+        }
+        const changes = dropChanges(answer, place.section, drop, { group, lane: subGroup }, manual);
+        if (!changes.length) return;
+        setError(null);
+        const moved = uid(answer.tasks[from.index]);
+        const mine = changes.find((c) => uid(c.task) === moved);
+        optimistic(drop, (t) => (mine ? applyChange(t, mine.change) : t));
+        for (const c of changes) {
+          if (uid(c.task) !== moved) patch(answer.tasks.indexOf(c.task), c.change);
+          void write(c.task, c.change);
+        }
+      },
+    }),
+    [display, statuses, people, labels, milestones, progress, answer, patch, optimistic, write, toggleFold, group, subGroup, setDisplay]
+  );
+
+  const controls = (
+    <div className="flex items-center gap-1.5">
+      {error && (
+        <span role="alert" className="text-red max-w-64 truncate text-[12px]" title={error}>
+          {error}
+        </span>
+      )}
+      {projectProp === undefined && (
+        <Select
+          value={picked}
+          onValueChange={(v) => {
+            setPicked(v || ALL);
+            try {
+              localStorage.setItem('issues.project', v || ALL);
+            } catch {}
+          }}
+        >
+          <SelectTrigger size="sm" aria-label="Project" className="max-w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All projects</SelectItem>
+            {projects.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name || p.id}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      <ToggleGroup
+        value={[display.layout]}
+        onValueChange={(v: string[]) => v[0] && setDisplay({ layout: v[0] as 'list' | 'board' })}
+        aria-label="Layout"
+        size="sm"
+      >
+        <ToggleGroupItem value="list" aria-label="List" className="size-6 min-w-6 px-0">
+          <ListIcon />
+        </ToggleGroupItem>
+        <ToggleGroupItem value="board" aria-label="Board" className="size-6 min-w-6 px-0">
+          <ColumnsIcon />
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <DisplayPopover display={display} onChange={setDisplay} />
+    </div>
+  );
+
+  let body: ReactNode;
+  if (q.error && !answer) body = <Empty>Couldn't load issues: {q.error}</Empty>;
+  else if (!answer) body = <Empty>Loading…</Empty>;
+  else if (!answer.total && !display.emptyGroups) body = <Empty>No issues.</Empty>;
+  else if (display.layout === 'board')
+    body = <IssueBoard sections={list} group={group} subGroup={subGroup} folded={folded} toggleFold={toggleFold} />;
+  else body = <IssueList sections={list} group={group} subGroup={subGroup} folded={folded} toggleFold={toggleFold} />;
+
+  return (
+    <IssueContext.Provider value={ctx}>
+      {header(controls, answer?.total ?? null)}
+      {body}
+    </IssueContext.Provider>
+  );
+}

@@ -1,0 +1,350 @@
+// One issue, as a list row and as a board card. Every property cell is a U0
+// picker; right-click is U0's property menu. Rows drag (HTML5 drag and drop:
+// the window has `dragDropEnabled: false`) and take drops above or below.
+import { ChevronRightIcon, CopyIcon, ExternalLinkIcon } from 'lucide-react';
+import { createContext, memo, useContext, type DragEvent, type ReactNode } from 'react';
+
+import { cn } from '@/lib/utils';
+import { ContextMenuItem } from '@/ui/context-menu';
+import {
+  AssigneePicker,
+  DatePicker,
+  EstimatePicker,
+  LabelPicker,
+  MilestonePicker,
+  PriorityPicker,
+  PropertyContextMenu,
+  StatusPicker,
+  assigneeSection,
+  estimateSection,
+  labelsSection,
+  prioritySection,
+  recordSection,
+  statusSection,
+  type PropertyOption,
+} from '@/ui/properties';
+
+import type { Issue } from './data';
+import { type Change, type Display, type Row, type Section, uid } from './model';
+
+/** Where a row sits: its section (for drop order) and its group and lane keys. */
+export interface Place {
+  section: Section<Issue>;
+  group: string | null;
+  /** The sub-group's key, when the display has sub-groups. */
+  lane?: string | null;
+}
+
+export interface IssueCtx {
+  display: Display;
+  statuses: string[];
+  people: PropertyOption[];
+  labels: PropertyOption[];
+  milestones: PropertyOption[];
+  /** Sub-issue progress counted from the answer, for parents the core sends none for. */
+  progress: Map<string, { total: number; done: number }>;
+  edit: (index: number, change: Change) => void;
+  open: (t: Issue) => void;
+  toggleFold: (id: string) => void;
+  dragStart: (index: number, place: Place) => void;
+  drop: (place: Place, at: number) => void;
+}
+
+export const IssueContext = createContext<IssueCtx | null>(null);
+const useIssues = () => useContext(IssueContext)!;
+
+const text = (v: unknown) => (typeof v === 'string' ? v : '');
+const labelsOf = (t: Issue) => (Array.isArray(t.fields.labels) ? (t.fields.labels as string[]) : []);
+const numOrNull = (v: unknown) => (typeof v === 'number' ? v : null);
+const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const when = (v: unknown) => {
+  const ms = typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : NaN;
+  return Number.isFinite(ms) ? shortDate.format(ms) : '';
+};
+
+/** The issue's key: `DIS-123` once the core numbers it, else its id. */
+export const issueKey = (t: Issue) => t.key || t.id;
+
+// ---------------------------------------------------------------- drag and drop
+
+const DROP_ATTR = 'data-drop';
+function side(e: DragEvent<HTMLElement>, horizontal = false): 'before' | 'after' {
+  const r = e.currentTarget.getBoundingClientRect();
+  return horizontal ? (e.clientX < r.left + r.width / 2 ? 'before' : 'after') : e.clientY < r.top + r.height / 2 ? 'before' : 'after';
+}
+/** Drag handlers for a row or card: it drags itself and takes drops beside it. */
+function useDnd(row: Row<Issue>, place: Place) {
+  const ctx = useIssues();
+  const at = (s: 'before' | 'after') => {
+    const i = place.section.order.indexOf(row.index);
+    return i < 0 ? place.section.order.length : i + (s === 'after' ? 1 : 0);
+  };
+  return {
+    draggable: true,
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', issueKey(row.task));
+      ctx.dragStart(row.index, place);
+    },
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.setAttribute(DROP_ATTR, side(e));
+    },
+    onDragLeave: (e: DragEvent<HTMLElement>) => e.currentTarget.removeAttribute(DROP_ATTR),
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.removeAttribute(DROP_ATTR);
+      ctx.drop(place, at(side(e)));
+    },
+  };
+}
+
+/** Drop handlers for a whole group (its header, its empty space): lands last. */
+export function useGroupDrop(place: Place) {
+  const ctx = useIssues();
+  return {
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.currentTarget.setAttribute(DROP_ATTR, 'into');
+    },
+    onDragLeave: (e: DragEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.removeAttribute(DROP_ATTR);
+    },
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.currentTarget.removeAttribute(DROP_ATTR);
+      ctx.drop(place, place.section.order.length);
+    },
+  };
+}
+
+/** The drop line a row shows while something is dragged over it. */
+export const DROP_LINE =
+  'data-[drop=before]:shadow-[inset_0_2px_0_0_var(--primary)] data-[drop=after]:shadow-[inset_0_-2px_0_0_var(--primary)]';
+export const DROP_INTO = 'data-[drop=into]:bg-surface-hover';
+
+// ---------------------------------------------------------------- the menu
+
+function IssueMenu({ row, children }: { row: Row<Issue>; children: React.ReactElement }) {
+  const ctx = useIssues();
+  const t = row.task;
+  const set = (c: Change) => ctx.edit(row.index, c);
+  return (
+    <PropertyContextMenu
+      sections={[
+        statusSection(text(t.fields.status) || 'backlog', (status) => set({ status }), ctx.statuses),
+        prioritySection(text(t.fields.priority), (priority) => set({ priority })),
+        assigneeSection(text(t.fields.assignee) || null, (assignee) => set({ assignee }), ctx.people),
+        labelsSection(labelsOf(t), (labels) => set({ fields: { labels } }), ctx.labels),
+        estimateSection(numOrNull(t.fields.estimate), (estimate) => set({ fields: { estimate } })),
+        recordSection(
+          'Milestone',
+          text(t.fields.milestone) || null,
+          (milestone) => set({ fields: { milestone } }),
+          ctx.milestones.filter((m) => m.value !== t.id)
+        ),
+      ]}
+      actions={
+        <>
+          <ContextMenuItem onClick={() => ctx.open(t)}>
+            <ExternalLinkIcon />
+            Open
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => void navigator.clipboard?.writeText(issueKey(t))}>
+            <CopyIcon />
+            Copy ID
+          </ContextMenuItem>
+        </>
+      }
+    >
+      {children}
+    </PropertyContextMenu>
+  );
+}
+
+// ---------------------------------------------------------------- cells
+
+/** The cells right of the title: shown only when set and turned on. */
+function Trailing({ row, board }: { row: Row<Issue>; board?: boolean }) {
+  const ctx = useIssues();
+  const t = row.task;
+  const on = (p: Display['properties'][number]) => ctx.display.properties.includes(p);
+  const set = (c: Change) => ctx.edit(row.index, c);
+  const labels = labelsOf(t);
+  const estimate = numOrNull(t.fields.estimate);
+  const due = text(t.fields.dueDate) || null;
+  const milestone = text(t.fields.milestone) || null;
+  const chip = 'h-5 px-1.5 text-[11px]';
+  const cells: ReactNode[] = [];
+  if (on('labels') && labels.length)
+    cells.push(<LabelPicker key="l" variant="chip" className={chip} values={labels} labels={ctx.labels} onChange={(l) => set({ fields: { labels: l } })} />);
+  if (on('milestone') && milestone)
+    cells.push(
+      <MilestonePicker key="m" variant="chip" className={chip} value={milestone} milestones={ctx.milestones} onChange={(m) => set({ fields: { milestone: m } })} />
+    );
+  if (on('estimate') && estimate != null)
+    cells.push(<EstimatePicker key="e" variant="chip" className={chip} value={estimate} onChange={(e) => set({ fields: { estimate: e } })} />);
+  if (on('dueDate') && due)
+    cells.push(<DatePicker key="d" variant="chip" className={chip} value={due} onChange={(d) => set({ fields: { dueDate: d } })} />);
+  if (on('project') && !board)
+    cells.push(
+      <span key="p" className="text-muted-foreground max-w-28 truncate text-[12px]">
+        {t.project}
+      </span>
+    );
+  if (on('created'))
+    cells.push(
+      <span key="c" title="Created" className="text-muted-foreground w-12 text-right text-[12px] tabular-nums">
+        {when(t.fields.created)}
+      </span>
+    );
+  if (on('updated'))
+    cells.push(
+      <span key="u" title="Updated" className="text-muted-foreground w-12 text-right text-[12px] tabular-nums">
+        {when(t.fields.updated)}
+      </span>
+    );
+  return <>{cells}</>;
+}
+
+function Progress({ t }: { t: Issue }) {
+  const ctx = useIssues();
+  const s = t.subIssues ?? ctx.progress.get(uid(t));
+  if (!s || !s.total) return null;
+  const pct = Math.round((s.done / s.total) * 100);
+  return (
+    <span title={`${s.done} of ${s.total} sub-issues done`} className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums">
+      <svg viewBox="0 0 14 14" className="size-3" aria-hidden>
+        <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeOpacity=".3" strokeWidth="1.5" />
+        <circle
+          cx="7"
+          cy="7"
+          r="5.5"
+          fill="none"
+          stroke="var(--status-done)"
+          strokeWidth="1.5"
+          strokeDasharray={`${(pct / 100) * 34.56} 34.56`}
+          transform="rotate(-90 7 7)"
+        />
+      </svg>
+      {s.done}/{s.total}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------- the row
+
+export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>; place: Place }) {
+  const ctx = useIssues();
+  const t = row.task;
+  const on = (p: Display['properties'][number]) => ctx.display.properties.includes(p);
+  const set = (c: Change) => ctx.edit(row.index, c);
+  const dnd = useDnd(row, place);
+  const status = text(t.fields.status) || 'backlog';
+  const nested = ctx.display.subIssues === 'nested';
+  return (
+    <IssueMenu row={row}>
+      <div
+        role="row"
+        data-slot="list-row"
+        data-issue={issueKey(t)}
+        tabIndex={0}
+        {...dnd}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button,[role=menu],input')) return;
+          ctx.open(t);
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget === e.target && ctx.open(t)}
+        className={cn(
+          'group/row hover:bg-surface-hover focus-visible:bg-surface-hover flex h-9 cursor-default items-center gap-1.5 rounded-control pr-2 pl-1 outline-none',
+          DROP_LINE
+        )}
+        style={{ paddingLeft: 4 + row.depth * 20 }}
+      >
+        {nested && (
+          <span className="flex size-4 shrink-0 items-center justify-center">
+            {row.children > 0 && (
+              <button
+                type="button"
+                aria-label={row.collapsed ? 'Show sub-issues' : 'Hide sub-issues'}
+                aria-expanded={!row.collapsed}
+                onClick={() => ctx.toggleFold(uid(t))}
+                className="text-muted-foreground hover:text-foreground flex size-4 items-center justify-center rounded-[4px]"
+              >
+                <ChevronRightIcon className={cn('size-3 transition-transform duration-100', !row.collapsed && 'rotate-90')} />
+              </button>
+            )}
+          </span>
+        )}
+        {on('priority') && <PriorityPicker variant="icon" value={text(t.fields.priority)} onChange={(priority) => set({ priority })} />}
+        {on('id') && (
+          <span className="text-muted-foreground w-16 shrink-0 truncate text-[12px] tabular-nums" title={t.id}>
+            {issueKey(t)}
+          </span>
+        )}
+        {on('status') && <StatusPicker variant="icon" value={status} statuses={ctx.statuses} onChange={(s) => set({ status: s })} />}
+        <span className="min-w-0 truncate text-[13px] font-medium">{text(t.fields.title) || t.id}</span>
+        {on('subIssues') && <Progress t={t} />}
+        <span className="min-w-4 flex-1" />
+        <span className="flex shrink-0 items-center gap-1.5">
+          <Trailing row={row} />
+          {on('assignee') && (
+            <AssigneePicker variant="icon" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />
+          )}
+        </span>
+      </div>
+    </IssueMenu>
+  );
+});
+
+// ---------------------------------------------------------------- the card
+
+export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issue>; place: Place }) {
+  const ctx = useIssues();
+  const t = row.task;
+  const on = (p: Display['properties'][number]) => ctx.display.properties.includes(p);
+  const set = (c: Change) => ctx.edit(row.index, c);
+  const dnd = useDnd(row, place);
+  const status = text(t.fields.status) || 'backlog';
+  return (
+    <IssueMenu row={row}>
+      <div
+        role="listitem"
+        data-slot="list-row"
+        data-issue={issueKey(t)}
+        tabIndex={0}
+        {...dnd}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button,[role=menu],input')) return;
+          ctx.open(t);
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget === e.target && ctx.open(t)}
+        className={cn(
+          'bg-card hover:bg-surface-hover border-border flex cursor-default flex-col gap-1 rounded-card border-[0.5px] px-2.5 pt-2 pb-1.5 shadow-xs outline-none [content-visibility:auto] [contain-intrinsic-size:auto_76px] focus-visible:ring-2 focus-visible:ring-ring',
+          DROP_LINE
+        )}
+      >
+        <div className="flex h-5 items-center gap-1.5">
+          {on('id') && <span className="text-muted-foreground text-[12px] tabular-nums">{issueKey(t)}</span>}
+          <span className="flex-1" />
+          {on('assignee') && (
+            <AssigneePicker variant="icon" className="size-5" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />
+          )}
+        </div>
+        <div className="flex items-start gap-1.5">
+          {on('status') && <StatusPicker variant="icon" className="-mt-0.5 size-5" value={status} statuses={ctx.statuses} onChange={(s) => set({ status: s })} />}
+          <span className="line-clamp-2 min-w-0 text-[13px] leading-[18px] font-medium">{text(t.fields.title) || t.id}</span>
+        </div>
+        <div className="flex min-h-6 flex-wrap items-center gap-1">
+          {on('priority') && (
+            <PriorityPicker variant="icon" className="size-5" value={text(t.fields.priority)} onChange={(priority) => set({ priority })} />
+          )}
+          {on('subIssues') && <Progress t={t} />}
+          <Trailing row={row} board />
+        </div>
+      </div>
+    </IssueMenu>
+  );
+});
