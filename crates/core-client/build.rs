@@ -256,7 +256,9 @@ fn snake(s: &str) -> String {
         }
     }
     match out.as_str() {
-        "type" | "ref" | "use" | "move" | "match" | "mod" | "fn" => format!("r#{out}"),
+        "as" | "type" | "ref" | "use" | "move" | "match" | "mod" | "fn" | "in" | "for" | "loop"
+        | "where" | "impl" | "struct" | "enum" | "trait" | "let" | "static" | "const" | "crate"
+        | "super" | "async" | "await" | "dyn" => format!("r#{out}"),
         _ => out,
     }
 }

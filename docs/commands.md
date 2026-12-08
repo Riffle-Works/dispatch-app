@@ -43,9 +43,13 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `channel.join` | `channel`: string, `member?`: string | Join a channel, creating it if it is new. |
 | `channel.leave` | `channel`: string, `member?`: string | Leave a channel. |
 | `channel.list` |  | List channels and their members. |
+| `collection.list` | `project`: string, `kind`: string | List the live items of one collection in a project. |
 | `core.auth` | `token`: string | Act as the operator from now on, on this connection. |
 | `core.status` |  | Show what is running and since when. |
 | `core.stop` |  | Stop the core. |
+| `discord.disconnect` |  | Stop the built-in Discord gateway and forget its token and settings. |
+| `discord.reload` |  | Start the built-in Discord gateway again from its settings. |
+| `discord.status` |  | Where the built-in Discord gateway stands. |
 | `doc.attach` | `project`: string, `doc`: string, `file`: string, `author?`: string, `cid?`: string | Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`. |
 | `doc.create` | `project`: string, `title`: string, `body`: string, `slug?`: string, `scope?`: string, `links?`: array, `author?`: string, `cid?`: string | Create a doc. Team docs travel with the project; personal ones stay here. |
 | `doc.decide` | `project`: string, `doc`: string, `proposal`: string, `approve`: boolean, `reason?`: string, `cid?`: string | Approve or reject a proposed edit. Approving merges it over the current head. |
@@ -62,15 +66,20 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `doc.search` | `project`: string, `query`: string, `includeArchived?`: boolean, `limit?`: integer | Search docs by words: titles count most, then headings, then text. |
 | `doc.shareLinear` | `project`: string, `doc`: string | Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied. |
 | `doc.status` | `project`: string, `doc`: string, `status`: string, `cid?`: string | Accept, reopen, archive or restore a doc. Only a person can. |
-| `events.subscribe` |  | Follow every change: a snapshot now, then each event in order. |
+| `events.subscribe` | `snapshot?`: boolean | Follow every change: a snapshot now, then each event in order. |
 | `file.read` | `path`: string | Read a text file on this machine. |
 | `file.write` | `path`: string, `text`: string | Write a text file on this machine. |
 | `gate.answer` | `gate`: string, `choice`: string, `body?`: string | Decide a gate: answer it with one of its choices. |
 | `gate.ask` | `type`: any, `body`: string, `data`: object | Ask a person to decide something you cannot go on without. |
 | `gate.get` | `gate`: string | Show a gate and its answer, once there is one. |
-| `integrate.connect` | `project`: string, `provider`: string, `token`: string, `team?`: string, `repo?`: string, `statuses?`: object, `states?`: array, `people?`: object, `pushComments?`: boolean, `createLabels?`: boolean, `containers?`: boolean, `intervalSec?`: integer, `reviewPulls?`: boolean | Connect a project to Linear or GitHub Issues. |
+| `gateway.grant` | `gateway`: string, `session`: string | Give a gateway's name to one session. |
+| `gateway.list` |  | List the gateways here and everyone each speaks for. |
+| `gateway.register` | `gateway`: string, `names`: array | Say who the calling session's gateway speaks for. |
+| `gateway.remove` | `gateway`: string | Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again. |
+| `gateway.report` | `gateway`: string, `state`: any, `detail?`: string | Say how a gateway you hold stands with the far side it connects to. |
+| `integrate.connect` | `project`: string, `provider`: string, `token?`: string, `team?`: string, `repo?`: string, `statuses?`: object, `states?`: array, `people?`: object, `pushComments?`: boolean, `createLabels?`: boolean, `containers?`: boolean, `intervalSec?`: integer, `reviewPulls?`: boolean | Connect a project to Linear or GitHub Issues. |
 | `integrate.disconnect` | `project`: string, `provider`: string, `import?`: boolean | Forget a project's connection, its token included. |
-| `integrate.status` | `project`: string | How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped. |
+| `integrate.status` | `project`: string | How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in). |
 | `integrate.sync` | `project`: string, `provider`: string, `import?`: boolean | Run a sync pass now. Only the core the project names as its syncer may. |
 | `linear.capacity` | `project`: string, `limit?`: integer | How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free. |
 | `linear.comment` | `project`: string, `key`: string, `body`: string | Comment on a Linear issue. The comment names who it came from. |
@@ -79,12 +88,13 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `linear.import` | `project`: string | Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new. |
 | `linear.issue` | `project`: string, `key`: string | Read a Linear issue by key: its fields, comments and the states it can move to. |
 | `linear.search` | `project`: string, `query`: string | Search the connected Linear team's issues by text (at most 25). |
-| `linear.signIn` | `key?`: string, `clientId?`: string, `redirectUri?`: string | Sign in to Linear as yourself, so your board edits show in Linear as yours. |
-| `linear.signInFinish` | `url`: string | Finish a Linear OAuth sign-in with the address the browser landed on. |
+| `linear.signIn` | `key?`: string, `clientId?`: string, `redirectUri?`: string | Sign in to Linear as yourself: no API key needed. |
+| `linear.signInFinish` | `url`: string | Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself. |
 | `linear.signOut` |  | Sign out of Linear here: forget your token and ask Linear to revoke it. |
 | `linear.state` | `project`: string, `key`: string, `state`: string | Move a Linear issue to one of its team's workflow states, by name. |
+| `linear.teams` |  | The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id). |
 | `linear.watch` | `project`: string, `key`: string, `stop?`: boolean | Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop. |
-| `linear.whoami` |  | Who you are signed in to Linear as, if anyone. Never shows the token. |
+| `linear.whoami` |  | Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token. |
 | `link.handover` | `project`: string, `to`: string, `projectThere`: string | For a core taking a project over: move the project's home there. |
 | `link.hello` | `project`: string, `after`: integer | For a linked core: the entries of a project's log after `after`, or a snapshot. |
 | `link.submit` | `project`: string, `cid`: string, `actor`: string, `command`: any | For a linked core: sequence one of its changes to a project here. |
@@ -104,16 +114,21 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `memory.proposals` | `project`: string | List open memory proposals, which wait for a person. |
 | `memory.save` | `project`: string, `scope?`: string, `kind`: string, `title`: string, `body?`: string, `milestone?`: string, `appliesTo?`: array, `projectOnly?`: boolean, `pinned?`: boolean, `supersedes?`: string, `author?`: string, `cid?`: string | Save a lesson. |
 | `memory.search` | `project`: string, `query`: string, `scope?`: string, `kind?`: string, `includeStale?`: boolean, `limit?`: integer | Find memory by words; every word must appear. |
-| `message.inbox` | `recipient?`: string, `state?`: array, `limit?`: integer, `markRead?`: boolean | Read an inbox, newest first. |
-| `message.reply` | `message`: string, `body`: string, `choice?`: string, `data?`: any | Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. |
-| `message.send` | `to`: array, `body`: string, `kind?`: any, `replyTo?`: string, `data?`: any, `urgent?`: boolean, `blocking?`: boolean, `choices?`: array, `choice?`: string | Send a message to sessions, people or channels. |
+| `message.inbox` | `recipient?`: string, `state?`: array, `limit?`: integer, `markRead?`: boolean, `waitMs?`: integer | Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling. |
+| `message.markRead` | `message`: string | Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is. |
+| `message.policy` | `sender?`: string, `may?`: any, `remove?`: boolean | Say who may wake this core's sessions, or read the list. |
+| `message.reply` | `message`: string, `body`: string, `choice?`: string, `data?`: any, `as?`: string | Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read. |
+| `message.send` | `to`: array, `body`: string, `kind?`: any, `replyTo?`: string, `data?`: any, `urgent?`: boolean, `blocking?`: boolean, `choices?`: array, `choice?`: string, `expiresAtMs?`: integer, `key?`: string, `as?`: string | Send a message to sessions, people or channels. |
 | `message.thread` | `message`: string | Read a whole thread, oldest first. Only its participants may. |
 | `message.unread` | `session?`: string | Count unread mail, and say who it is from. |
+| `message.wait` | `message`: string, `timeoutMs?`: integer | Wait for the answer to a question or handoff you sent. |
+| `message.wake` | `wake?`: any, `address?`: string | Say what may start a turn of a session's agent, or read the setting. |
 | `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: open its one pull request from its branch into the default branch. |
 | `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands. |
 | `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
+| `overseer.answerRequest` | `request`: string, `outcome`: string, `task?`: string, `why?`: string, `title?`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `blockedBy?`: array, `writes?`: array, `dispatch?`: object | Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread. |
 | `overseer.attention` |  | What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. |
 | `overseer.cap` | `usd?`: number | Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. |
 | `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
@@ -122,7 +137,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.conversations` |  | Every conversation with the Overseer, oldest first. |
 | `overseer.cost` |  | What the Overseer has spent, per conversation and in all, and its cap. |
 | `overseer.createPlan` | `project`: string, `milestone?`: object, `tasks`: array, `dispatch?`: object, `why?`: string | Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them. |
-| `overseer.createTask` | `project`: string, `title`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `writes?`: array, `dispatch?`: object, `why?`: string | Create a task, ready to work, and optionally dispatch a run on it. |
+| `overseer.createTask` | `project`: string, `title`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `writes?`: array, `blockedBy?`: array, `dispatch?`: object, `why?`: string | Create a task, ready to work, and optionally dispatch a run on it. |
 | `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
 | `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `why?`: string | Dispatch a run on a task that exists. |
 | `overseer.editTask` | `project`: string, `task`: string, `edit`: object, `why?`: string | Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee. |
@@ -139,13 +154,18 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.projects` |  | This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. |
 | `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer | Report what the Overseer's agent said and spent. |
 | `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
+| `overseer.requestTask` | `project`: string, `title`: string, `body`: string, `why?`: string, `parent?`: string, `priority?`: string, `labels?`: array, `blockedBy?`: array | Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why. |
+| `overseer.requests` | `state?`: string | The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data. |
 | `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
-| `overseer.say` | `text`: string, `conversation?`: string | Say something to the Overseer. A turn starts at once, or after the one running now. |
+| `overseer.say` | `text`: string, `conversation?`: string, `wait?`: boolean, `timeoutMs?`: integer | Say something to the Overseer. A turn starts at once, or after the one running now. |
 | `overseer.sendAsPerson` | `project`: string, `to`: array, `body`: string, `why?`: string | Send mail or a channel message as its person. |
 | `overseer.sendBack` | `project`: string, `run`: string, `why`: string | Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request. |
 | `overseer.status` |  | Whether this core's Overseer is on and willing to lead. |
 | `overseer.stuck` |  | Claimed work whose holder stalled, ended or is blocked. |
 | `overseer.willing` | `willing`: boolean | Say whether this core's Overseer is on and may lead. A core that is not willing is never named. |
+| `phone.list` |  | List paired phones and the link to the relay. |
+| `phone.pair` | `name?`: string | Pair a phone: a QR code for the Dispatch app, good for ten minutes. |
+| `phone.revoke` | `phone`: string | Unpair a phone. Its open sessions end at once; it must pair again. |
 | `plan.apply` | `project`: string, `proposal`: any | Create a plan's milestone and tasks. |
 | `planning.allocate` | `project`: string, `today?`: string | Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why. |
 | `planning.allocation` | `project`: string, `today?`: string | Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity. |
@@ -173,9 +193,9 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.diff` | `run`: string | A run's changes against its base: each file with its status, counts and hunks. |
 | `run.finish` | `ok`: boolean, `result?`: string, `error?`: string | Say the run's current agent phase is over. |
 | `run.get` | `run`: string | Show one run. |
-| `run.heard` |  | What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered. |
+| `run.heard` |  | What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered. |
 | `run.hello` |  | What a run's host starts: its phase, agent, prompt and caps. |
-| `run.list` | `all?`: boolean | List runs: live ones unless --all. |
+| `run.list` | `all?`: boolean, `project?`: string | List runs: live ones unless --all, of every project unless --project. |
 | `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
 | `run.merge` | `run`: string | Merge a run. |
 | `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
@@ -195,6 +215,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `session.label` | `session?`: string, `label`: string | Say what a session is working on. |
 | `session.leave` |  | End the calling session: the agent is done. |
 | `session.list` | `ended?`: boolean | List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it). |
+| `session.purpose` | `session?`: string, `purpose`: string, `tags?`: array | Say what a session is for. |
 | `session.whoami` |  | Show the calling session. |
 | `sync.release` | `project`: string, `from?`: string, `cid?`: string | Stop this core syncing the project. |
 | `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |
@@ -218,6 +239,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `team.host` | `founding`: any | For a team's founder: host its device list here. |
 | `team.invite` | `team`: string, `hours?`: integer | Make a one-time link that lets a new device join. |
 | `team.join` | `link`: string, `machine?`: string, `name?`: string | Join a team with an invite link. |
+| `team.members` |  | The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes. |
 | `team.putEnvelopes` | `team`: string, `envelopes`: array | Store team keys sealed to devices. |
 | `team.putInvite` | `team`: string, `id`: string, `sealed`: any, `expiresMs`: integer | Store a sealed invite until it is taken or expires. |
 | `team.recover` | `team`: string, `machine`: string, `phrase`: string, `name?`: string | Add this device to a team with its recovery phrase. |

@@ -242,6 +242,46 @@ fn stamps(dir: &Path) -> BTreeMap<String, u128> {
     out
 }
 
+/// The Hub panel's steps, as `src-tauri/src/hub.rs` serves them.
+fn hub_command(home: &AppHome, name: &str, arg: &dyn Fn(&str) -> Value) -> Result<Value, String> {
+    use app_core::hub as mods;
+    // As the host: panels only, so it writes only under the app folder's `mods/`.
+    let panel_only = |e: &mods::Entry| {
+        if e.kind == mods::Kind::Panel {
+            Ok(())
+        } else {
+            Err(format!(
+                "this window installs only panels from the hub; `{}` is a {}",
+                e.id,
+                mods::kind_word(e.kind)
+            ))
+        }
+    };
+    let id = arg("id").as_str().unwrap_or_default().to_owned();
+    let place = |e: &mods::Entry| {
+        let p = mods::place(home, e);
+        p.strip_prefix(&home.root)
+            .map_or_else(|_| p.display().to_string(), |r| r.display().to_string())
+    };
+    match name {
+        "hub_list" => Ok(mods::listing(home, &mods::index()?)),
+        "hub_preview" => {
+            let e = mods::find(&id)?;
+            let target = mods::fetch_entry(home, &e)?;
+            Ok(json!({ "entry": e, "place": place(&e), "files": mods::files(&target) }))
+        }
+        "hub_install" => {
+            let e = mods::find_pinned(&id, arg("commit").as_str())?;
+            panel_only(&e)?;
+            mods::install(home, &e)?;
+            Ok(Value::String(place(&e)))
+        }
+        _ => Ok(Value::String(
+            mods::remove(home, &id)?.display().to_string(),
+        )),
+    }
+}
+
 /// One command, by the name the webview invokes.
 fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
     let arg = |k: &str| args.get(k).cloned().unwrap_or(Value::Null);
@@ -336,6 +376,9 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
                     .ok();
             }
             Ok(Value::Null)
+        }
+        "hub_list" | "hub_preview" | "hub_install" | "hub_remove" => {
+            hub_command(&b.home, name, &arg)
         }
         "ready" | "bench_report" => {
             println!("dev-bridge: {name} {args}");

@@ -3,12 +3,13 @@
 //! changes to the webview), `panels` serves panels kept as files in the app
 //! folder, `settings` is `app-core`'s settings.json, `terminals` streams a
 //! terminal's output on its own connection, `updates` is the 1.0.2
-//! updater. The webview is hidden until its first view with data is laid
+//! updater, `hub` lists and installs what dispatch.foo/hub reviewed. The webview is hidden until its first view with data is laid
 //! out, so the window never shows a blank or half-drawn page.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod feed;
+mod hub;
 mod panels;
 mod settings;
 mod terminals;
@@ -166,6 +167,7 @@ fn main() {
             panels::watch(handle.clone(), p.dir.clone());
             app.manage(p);
             app.manage(settings::Prefs::new(&home));
+            app.manage(hub::Hub { home: home.clone() });
             app.manage(terminals::Terminals::default());
             app.manage(updates::Updates::new(core_bin.clone()));
             updates::schedule(&handle);
@@ -188,6 +190,10 @@ fn main() {
             feed::call,
             feed::run_log,
             feed::look_now,
+            hub::hub_list,
+            hub::hub_preview,
+            hub::hub_install,
+            hub::hub_remove,
             panels::panel_files,
             panels::panel_source,
             settings::settings_get,

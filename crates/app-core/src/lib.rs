@@ -4,6 +4,7 @@
 
 pub mod commands;
 pub mod home;
+pub mod hub;
 pub mod keys;
 pub mod layout;
 pub mod settings;

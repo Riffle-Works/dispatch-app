@@ -13,7 +13,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-use app_core::AppHome;
+use crate::AppHome;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -456,7 +456,7 @@ pub fn install(home: &AppHome, e: &Entry) -> Result<PathBuf, String> {
         Kind::Theme => format!("themes/{}.json", e.id),
         Kind::Layout => format!("layouts/{}.json", e.id),
     };
-    if app_core::shipped::file(&shipped).is_some() {
+    if crate::shipped::file(&shipped).is_some() {
         return Err(format!(
             "`{}` is the name of a {} Dispatch ships; the hub never replaces one",
             e.id,
