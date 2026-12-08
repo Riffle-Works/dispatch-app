@@ -199,7 +199,8 @@ export function phrase(c: Change, n: Names = {}): Phrase {
   }
   const f = c.field ?? '';
   const { old, new: now } = c;
-  const empty = (v: unknown) => asList(v).length === 0;
+  // The core writes `none` for an unset assignee or priority.
+  const empty = (v: unknown) => asList(v).length === 0 || v === 'none';
   const listWords = (noun: string, name: (v: unknown) => string, verbs = ['added', 'removed']): Phrase => {
     const d = diffList(old, now);
     const parts: string[] = [];
@@ -282,6 +283,21 @@ export function linkMentions(md: string): string {
     )
     .join('');
 }
+
+/** Short codes a teammate's client may have sent, as the emoji they mean. */
+const CODES: Record<string, string> = {
+  ':+1:': '👍',
+  ':thumbsup:': '👍',
+  ':-1:': '👎',
+  ':thumbsdown:': '👎',
+  ':heart:': '❤️',
+  ':tada:': '🎉',
+  ':smile:': '😄',
+  ':confused:': '😕',
+  ':eyes:': '👀',
+  ':rocket:': '🚀',
+};
+export const emojiOf = (key: string) => CODES[key] ?? key;
 
 /** `human:wyat` → `wyat`. */
 export const handleOf = (address: string) => address.replace(/^(human|agent):/, '');

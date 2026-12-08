@@ -25,6 +25,7 @@ import { Textarea } from '@/ui/textarea';
 import {
   type ActivityItem,
   type Comment,
+  emojiOf,
   handleOf,
   insertMention,
   mentionAt,
@@ -111,7 +112,7 @@ export function ReactionBar({
           onClick={() => onToggle(target, emoji)}
           className={cn('h-6 gap-1 px-1.5 tabular-nums', mine(people) && 'border-primary/40 bg-primary/10 text-primary')}
         >
-          <span className="text-[13px] leading-none">{emoji}</span>
+          <span className="text-[13px] leading-none">{emojiOf(emoji)}</span>
           {people.length}
         </Button>
       ))}

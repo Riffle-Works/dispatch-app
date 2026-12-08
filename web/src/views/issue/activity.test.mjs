@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   FOLD_MS,
   diffList,
+  emojiOf,
   foldHistory,
   insertMention,
   linkMentions,
@@ -171,4 +172,14 @@ test('linkMentions links handles outside code only', () => {
   assert.equal(linkMentions('`@ada` and @grace'), '`@ada` and [@grace](mention:grace)');
   assert.equal(linkMentions('a@b.com'), 'a@b.com');
   assert.equal(linkMentions('```\n@x\n```'), '```\n@x\n```');
+});
+
+test('phrase treats the core\'s "none" as unset', () => {
+  assert.equal(phrase(set(1, 0, 'assignee', 'human:ada', 'none')).verb, 'unassigned');
+  assert.equal(phrase(set(1, 0, 'assignee', 'none', 'human:ada')).verb, 'assigned');
+});
+
+test('emojiOf maps short codes and keeps emoji', () => {
+  assert.equal(emojiOf(':+1:'), '👍');
+  assert.equal(emojiOf('🚀'), '🚀');
 });
