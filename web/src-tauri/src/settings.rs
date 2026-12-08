@@ -16,7 +16,7 @@ pub struct Prefs {
 impl Prefs {
     pub fn new(home: &AppHome) -> Prefs {
         Prefs {
-            personal: home.layered("settings.json").1,
+            personal: home.layered("settings.json").0,
         }
     }
 }
@@ -44,7 +44,7 @@ pub fn resolved(personal: &Path) -> (Value, Option<String>) {
 
 /// The person's `core.bin`, if their settings resolve and name one.
 pub fn core_bin(home: &AppHome) -> Option<PathBuf> {
-    let mine = read(&home.layered("settings.json").1);
+    let mine = read(&home.layered("settings.json").0);
     let s = Settings::resolve(&shipped(), &mine).ok()?;
     s.core.bin.map(PathBuf::from)
 }
