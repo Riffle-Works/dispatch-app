@@ -1,0 +1,243 @@
+// The issue page's reads and writes. The task itself, its children and its
+// relations come from the store (live); history, threads, reactions, the
+// branch name and the people directory are read with calls, again whenever
+// a `task.` or `collection.` event names this task's project.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import { STATUS_ORDER } from '@/components/task-glyphs';
+import { call, type Task, useCoreEvent, useProjects, useTasks } from '@/core/store';
+import { show } from '@/shell/nav';
+import type { PropertyOption } from '@/ui/properties';
+
+import type { Change, Thread } from './activity';
+
+export type Reactions = Record<string, string[]>;
+
+export interface IssueData {
+  task: Task;
+  /** `DIS-123`, else the id. */
+  key: string;
+  projectName: string;
+  parent?: Task;
+  children: Task[];
+  /** Every live task in the project: relation targets and names. */
+  siblings: Task[];
+  /** Tasks this one blocks (the inverse of their `blockedBy`). */
+  blocks: Task[];
+  statuses: string[];
+  /** `null` while reading; the error when it failed. */
+  history: Change[] | null;
+  threads: Thread[] | null;
+  readError?: string;
+  /** By target: `task:<id>`, `comment:<id>`. */
+  reactions: Record<string, Reactions>;
+  branch: string | null;
+  me: string | null;
+  people?: PropertyOption[];
+}
+
+export type Relation = 'blockedBy' | 'blocks' | 'relatedTo' | 'duplicateOf';
+
+export interface IssueActions {
+  /** Writes fields with their revisions as `base`; rejects when someone changed them meanwhile. */
+  set(fields: Record<string, unknown>): Promise<void>;
+  comment(body: string, replyTo?: string): Promise<void>;
+  editComment(id: string, body: string): Promise<void>;
+  deleteComment(id: string): Promise<void>;
+  resolve(id: string, resolved: boolean): Promise<void>;
+  react(target: string, emoji: string): Promise<void>;
+  attach(file: string, title?: string): Promise<void>;
+  detach(name: string): Promise<void>;
+  link(url: string, title?: string): Promise<void>;
+  unlink(url: string): Promise<void>;
+  relate(kind: Relation, other: string, remove?: boolean): Promise<void>;
+  createSubIssue(title: string): Promise<void>;
+  open(id: string): void;
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+export const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** Everything the page shows for one task, kept current. */
+export function useIssue(project: string | undefined, id: string | undefined): IssueData | null {
+  const tasks = useTasks();
+  const projects = useProjects();
+  const [tick, setTick] = useState(0);
+  const [reads, setReads] = useState<{
+    for: string;
+    history: Change[] | null;
+    threads: Thread[] | null;
+    reactions: Record<string, Reactions>;
+    branch: string | null;
+    key: string | null;
+    me: string | null;
+    people?: PropertyOption[];
+    error?: string;
+  } | null>(null);
+
+  const task = useMemo(
+    () => tasks.find((x) => x.id === id && (!project || x.project === project)) ?? null,
+    [tasks, id, project]
+  );
+  const p = task?.project;
+
+  useCoreEvent(['task.', 'collection.'], (e) => {
+    if (!p || e.params.project === undefined || e.params.project === p) setTick((n) => n + 1);
+  });
+
+  // The branch name and the people only change rarely; read them with the rest.
+  useEffect(() => {
+    if (!p || !id) return;
+    let live = true;
+    const want = `${p}/${id}`;
+    (async () => {
+      const [history, comments, branch, me, people] = await Promise.allSettled([
+        call('task.history', { project: p, id }),
+        call('comment.list', { project: p, task: id }),
+        call('task.branch', { project: p, id }),
+        call('person.me', { project: p }),
+        call('person.list', { project: p }),
+      ]);
+      const threads = comments.status === 'fulfilled' ? comments.value.threads : null;
+      const targets = [`task:${id}`, ...(threads ?? []).flatMap((t) => [t.root, ...t.replies]).map((c) => `comment:${c.id}`)];
+      const reacted = await Promise.allSettled(targets.map((target) => call('reaction.list', { project: p, target })));
+      if (!live) return;
+      const reactions: Record<string, Reactions> = {};
+      reacted.forEach((r, i) => {
+        if (r.status === 'fulfilled') reactions[targets[i]] = r.value.reactions;
+      });
+      const failed = [history, comments].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+      setReads({
+        for: want,
+        history: history.status === 'fulfilled' ? history.value.changes : null,
+        threads,
+        reactions,
+        branch: branch.status === 'fulfilled' ? branch.value.branch : null,
+        key: branch.status === 'fulfilled' ? branch.value.key : null,
+        me:
+          me.status === 'fulfilled' && me.value.person
+            ? `${me.value.person.kind === 'agent' ? 'agent' : 'human'}:${me.value.person.handle}`
+            : null,
+        people:
+          people.status === 'fulfilled' && people.value.people.length > 0
+            ? people.value.people.map((x) => ({
+                value: `${x.kind === 'agent' ? 'agent' : 'human'}:${x.handle}`,
+                label: x.name || x.handle,
+                keywords: [x.handle, ...(x.aliases ?? [])],
+                group: x.kind === 'agent' ? 'Agents' : 'People',
+              }))
+            : undefined,
+        error: failed ? String(failed.reason) : undefined,
+      });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [p, id, tick]);
+
+  return useMemo(() => {
+    if (!task) return null;
+    const siblings = tasks.filter((x) => x.project === task.project && x.fields.trashed !== true);
+    const r = reads?.for === `${task.project}/${task.id}` ? reads : null;
+    const parentId = str(task.fields.parent);
+    const seen = siblings.map((x) => str(x.fields.status)).filter(Boolean);
+    return {
+      task,
+      key: task.key || r?.key || task.id,
+      projectName: projects.find((x) => x.id === task.project)?.name ?? task.project,
+      parent: parentId ? siblings.find((x) => x.id === parentId) : undefined,
+      children: siblings.filter((x) => str(x.fields.parent) === task.id),
+      siblings,
+      blocks: siblings.filter((x) => list(x.fields.blockedBy).includes(task.id)),
+      statuses: [...new Set([...STATUS_ORDER, ...seen])],
+      history: r?.history ?? null,
+      threads: r?.threads ?? null,
+      readError: r?.error,
+      reactions: r?.reactions ?? {},
+      branch: r?.branch ?? null,
+      me: r?.me ?? null,
+      people: r?.people,
+    };
+  }, [task, tasks, projects, reads]);
+}
+
+const TOP = new Set(['status', 'title', 'priority', 'assignee']);
+
+/** The writes, bound to one task. */
+export function useIssueActions(data: IssueData | null): IssueActions {
+  const t = data?.task;
+  const project = t?.project ?? '';
+  const id = t?.id ?? '';
+  const set = useCallback(
+    async (fields: Record<string, unknown>) => {
+      if (!t) return;
+      const top: Record<string, unknown> = {};
+      const rest: Record<string, unknown> = {};
+      const base: Record<string, number> = {};
+      for (const [k, v] of Object.entries(fields)) {
+        (TOP.has(k) ? top : rest)[k] = v;
+        base[k] = t.revs[k] ?? 0;
+      }
+      const out = await call('task.set', {
+        project: t.project,
+        id: t.id,
+        ...top,
+        ...(Object.keys(rest).length ? { fields: rest } : {}),
+        base,
+      });
+      const stale = Object.entries(out.stale ?? {});
+      if (stale.length) {
+        const [k, s] = stale[0];
+        throw new Error(`${s.actor.replace(/^(human|agent):/, '')} changed ${k} meanwhile; yours was not saved`);
+      }
+    },
+    [t]
+  );
+  const siblings = data?.siblings;
+  return useMemo<IssueActions>(
+    () => ({
+      set,
+      comment: async (body, replyTo) => void (await call('comment.add', { project, task: id, body, replyTo })),
+      editComment: async (cid, body) => void (await call('comment.edit', { project, id: cid, body })),
+      deleteComment: async (cid) => void (await call('comment.delete', { project, id: cid })),
+      resolve: async (cid, resolved) => void (await call('comment.resolve', { project, id: cid, resolved })),
+      react: async (target, emoji) => void (await call('reaction.toggle', { project, target, emoji })),
+      attach: async (file, title) => void (await call('task.attach', { project, id, file, title })),
+      detach: async (name) => void (await call('task.detach', { project, id, name })),
+      link: async (url, title) => void (await call('task.link', { project, id, url, title })),
+      unlink: async (url) => void (await call('task.link', { project, id, url, remove: true })),
+      relate: async (kind, other, remove) => {
+        if (!t) return;
+        if (kind === 'blocks') {
+          // Stored on the other task, as its `blockedBy`.
+          const o = siblings?.find((x) => x.id === other);
+          if (!o) throw new Error(`No task ${other}`);
+          const now = list(o.fields.blockedBy);
+          const next = remove ? now.filter((x) => x !== t.id) : [...new Set([...now, t.id])];
+          await call('task.set', {
+            project,
+            id: other,
+            fields: { blockedBy: next },
+            base: { blockedBy: o.revs.blockedBy ?? 0 },
+          });
+          return;
+        }
+        if (kind === 'duplicateOf') {
+          await set({ duplicateOf: remove ? null : other });
+          return;
+        }
+        const now = list(t.fields[kind]);
+        await set({ [kind]: remove ? now.filter((x) => x !== other) : [...new Set([...now, other])] });
+      },
+      createSubIssue: async (title) =>
+        void (await call('task.create', {
+          project,
+          title,
+          parent: id,
+          ...(typeof t?.fields.milestone === 'string' ? { fields: { milestone: t.fields.milestone } } : {}),
+        })),
+      open: (other) => show('task', { project, id: other }),
+    }),
+    [set, project, id, t, siblings]
+  );
+}
