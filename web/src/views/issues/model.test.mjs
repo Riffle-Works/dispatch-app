@@ -232,3 +232,24 @@ test('moveInResult on an ungrouped answer keeps the order as one group', () => {
   const next = moveInResult(res, { index: 1, from: { group: null }, to: { group: null, at: 0 } });
   assert.deepEqual(ids(sections(next, { subIssues: 'flat' })[0].rows), ['t-2', 't-1']);
 });
+
+test('childProgress counts sub-issues and the done ones', async () => {
+  const { childProgress } = await import('./model.ts');
+  const tasks = [t('t-1'), t('t-2', { parent: 't-1', status: 'done' }), t('t-3', { parent: 't-1', status: 'todo' }), t('t-4', { parent: 't-1', statusType: 'completed', status: 'shipped' })];
+  assert.deepEqual(childProgress(tasks).get('p/t-1'), { total: 3, done: 2 });
+  assert.equal(childProgress(tasks).get('p/t-2'), undefined);
+});
+
+test('the core\'s "none" assignee is the No assignee group, last', () => {
+  const res = {
+    tasks: [t('t-1', { assignee: 'none' }), t('t-2', { assignee: 'human:a' })],
+    total: 2,
+    groups: [{ key: 'none', count: 1, rows: [0] }, { key: 'human:a', count: 1, rows: [1] }],
+  };
+  const s = sections(res, { subIssues: 'flat', group: 'assignee' });
+  assert.deepEqual(s.map((x) => x.key), ['human:a', null]);
+  const pr = sections({ ...res, groups: [{ key: 'none', count: 1, rows: [0] }] }, { subIssues: 'flat', group: 'priority' });
+  assert.equal(pr[0].key, 'none', 'priority none is a real value');
+  const moved = moveInResult(res, { index: 1, from: { group: 'human:a' }, to: { group: null, at: 0 } });
+  assert.deepEqual(moved.groups.map((g) => [g.key, g.rows]), [['none', [1, 0]], ['human:a', []]]);
+});

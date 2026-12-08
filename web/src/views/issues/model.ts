@@ -244,6 +244,8 @@ export function nest<T extends IssueLike>(
   return out;
 }
 
+/** Tasks store "nobody" as the assignee `none`: that group is "No assignee". */
+const EMPTY_KEYS = new Set(['none', '']);
 const asGroup = (g: unknown): QueryGroup => {
   const o = (g ?? {}) as Partial<QueryGroup>;
   return { key: o.key ?? null, count: o.count ?? 0, rows: Array.isArray(o.rows) ? o.rows : [], subGroups: o.subGroups ?? [] };
@@ -253,21 +255,25 @@ const asGroup = (g: unknown): QueryGroup => {
  * every task in order. */
 export function sections<T extends IssueLike>(
   result: QueryResult<T>,
-  d: Pick<Display, 'subIssues'>,
+  d: Pick<Display, 'subIssues'> & Partial<Pick<Display, 'group' | 'subGroup'>>,
   collapsed: ReadonlySet<string> = new Set()
 ): Section<T>[] {
-  const make = (g: QueryGroup): Section<T> => ({
-    key: g.key ?? null,
+  const key = (k: string | null | undefined, field?: GroupField) =>
+    field === 'assignee' && k != null && EMPTY_KEYS.has(k) ? null : (k ?? null);
+  const make = (g: QueryGroup, field?: GroupField, sub?: GroupField): Section<T> => ({
+    key: key(g.key, field),
     count: g.count,
     order: g.rows,
     rows: nest(result.tasks, g.rows, d.subIssues, collapsed),
-    subs: (g.subGroups ?? []).map((s) => make(asGroup(s))),
+    subs: (g.subGroups ?? []).map((s) => make(asGroup(s), sub)),
   });
   if (!result.groups.length) {
     const all = result.tasks.map((_, i) => i);
     return [make({ key: null, count: result.total ?? all.length, rows: all })];
   }
-  return result.groups.map((g) => make(asGroup(g)));
+  const list = result.groups.map((g) => make(asGroup(g), d.group, d.subGroup));
+  // "No assignee" goes last, as the core orders groups with no value.
+  return [...list.filter((s) => s.key !== null), ...list.filter((s) => s.key === null)];
 }
 
 /** Every distinct key across sub-groups, in first-seen order: the board's swimlanes. */
@@ -401,18 +407,21 @@ export function dropChanges<T extends IssueLike>(
  * drop lands at once. Groups are matched by key, lanes by their key inside
  * the group. Counts follow. */
 export function moveInResult<T extends IssueLike>(result: QueryResult<T>, drop: Drop): QueryResult<T> {
+  // A section's null key is the core's `none` for the assignee.
+  const same = (k: string | null | undefined, want: string | null | undefined) =>
+    (k ?? null) === (want ?? null) || (want === null && k != null && EMPTY_KEYS.has(k));
   const strip = (g: QueryGroup, lane: string | null | undefined): QueryGroup => {
     const rows = g.rows.filter((r) => r !== drop.index);
-    const subs = (g.subGroups ?? []).map(asGroup).map((s) => (lane === undefined || s.key === lane ? strip(s, undefined) : s));
+    const subs = (g.subGroups ?? []).map(asGroup).map((s) => (lane === undefined || same(s.key, lane) ? strip(s, undefined) : s));
     return { ...g, rows, count: g.count - (rows.length < g.rows.length ? 1 : 0), subGroups: subs };
   };
   // `to.at` counts the task in place when it moves within its own group or lane.
   const add = (g: QueryGroup, lane: string | null | undefined, original: QueryGroup): QueryGroup => {
     let subs = (g.subGroups ?? []).map(asGroup);
     if (lane !== undefined) {
-      if (!subs.some((s) => s.key === lane)) subs = [...subs, { key: lane, count: 0, rows: [], subGroups: [] }];
-      const before = (original.subGroups ?? []).map(asGroup).find((s) => s.key === lane);
-      subs = subs.map((s) => (s.key === lane ? add(s, undefined, before ?? s) : s));
+      if (!subs.some((s) => same(s.key, lane))) subs = [...subs, { key: lane, count: 0, rows: [], subGroups: [] }];
+      const before = (original.subGroups ?? []).map(asGroup).find((s) => same(s.key, lane));
+      subs = subs.map((s) => (same(s.key, lane) ? add(s, undefined, before ?? s) : s));
     }
     const rows = g.rows.filter((r) => r !== drop.index);
     const was = original.rows.indexOf(drop.index);
@@ -423,10 +432,29 @@ export function moveInResult<T extends IssueLike>(result: QueryResult<T>, drop: 
   const groups = result.groups.length ? result.groups : [{ key: null, count: result.total, rows: result.tasks.map((_, i) => i) }];
   const next = groups.map((g) => {
     let out = g;
-    if ((g.key ?? null) === drop.from.group) out = strip(out, drop.from.lane);
-    if ((g.key ?? null) === drop.to.group) out = add(out, drop.to.lane, g);
+    if (same(g.key, drop.from.group)) out = strip(out, drop.from.lane);
+    if (same(g.key, drop.to.group)) out = add(out, drop.to.lane, g);
     return out;
   });
   // Ungrouped, the one section becomes an explicit group so its order holds.
   return { ...result, groups: next };
+}
+
+/** Statuses that count a sub-issue as done, when the core gives no `statusType`. */
+const DONE = new Set(['done', 'landed', 'completed']);
+
+/** Sub-issue progress per parent `uid`, counted from the answer's own tasks:
+ * for parents the core sends no `subIssues` for (it does once A5 lands). */
+export function childProgress(tasks: readonly IssueLike[]): Map<string, { total: number; done: number }> {
+  const out = new Map<string, { total: number; done: number }>();
+  for (const t of tasks) {
+    const p = parentOf(t);
+    if (!p) continue;
+    const c = out.get(p) ?? { total: 0, done: 0 };
+    c.total += 1;
+    const type = t.fields.statusType;
+    if (type === 'completed' || (type === undefined && DONE.has(String(t.fields.status)))) c.done += 1;
+    out.set(p, c);
+  }
+  return out;
 }
