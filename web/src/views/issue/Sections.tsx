@@ -244,6 +244,8 @@ type Link = { url: string; title?: string };
 
 const size = (b?: number) =>
   b === undefined ? '' : b < 1024 ? `${b} B` : b < 1024 ** 2 ? `${(b / 1024).toFixed(0)} KB` : `${(b / 1024 ** 2).toFixed(1)} MB`;
+/** Only web links open: a `javascript:` or `file:` URL from an import or a teammate stays inert. */
+const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : undefined);
 const host = (u: string) => {
   try {
     return new URL(u).host;
@@ -340,7 +342,7 @@ export function Resources({ data, actions }: { data: IssueData; actions: IssueAc
               variant="link"
               size="xs"
               className="text-foreground h-7 min-w-0 flex-1 justify-start gap-2 px-0 text-[13px] font-normal"
-              render={<a href={l.url} target="_blank" rel="noreferrer" />}
+              render={<a href={safeUrl(l.url)} target="_blank" rel="noreferrer" />}
             >
               <span className="truncate">{l.title || l.url}</span>
               <span className="text-muted-foreground font-book truncate text-[12px]">{host(l.url)}</span>
