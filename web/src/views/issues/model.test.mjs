@@ -1,0 +1,234 @@
+// node --test web/src/views/issues/model.test.mjs  (Node 22.6+ strips the types)
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  DEFAULT_DISPLAY,
+  STEP,
+  dropChanges,
+  laneKeys,
+  moveChange,
+  moveInResult,
+  nest,
+  normalizeDisplay,
+  queryParams,
+  reorder,
+  sections,
+} from './model.ts';
+
+const t = (id, fields = {}, project = 'p') => ({ id, project, key: `DIS-${id.slice(2)}`, fields: { title: id, ...fields } });
+const ids = (rows) => rows.map((r) => `${'  '.repeat(r.depth)}${r.task.id}`);
+
+// ---------------------------------------------------------------- display
+
+test('normalizeDisplay keeps good values and repairs bad ones', () => {
+  assert.deepEqual(normalizeDisplay(undefined), DEFAULT_DISPLAY);
+  const d = normalizeDisplay({ layout: 'board', group: 'assignee', subGroup: 'assignee', order: 'created', properties: ['labels', 'nope', 'id'] });
+  assert.equal(d.layout, 'board');
+  assert.equal(d.group, 'assignee');
+  assert.equal(d.subGroup, 'none', 'a sub-group equal to the group is dropped');
+  assert.equal(d.dir, 'desc', 'created defaults to newest first');
+  assert.deepEqual(d.properties, ['id', 'labels'], 'unknown properties dropped, canonical order');
+  assert.equal(normalizeDisplay({ group: 'zzz' }).group, 'status');
+});
+
+test('queryParams asks the core to group, sub-group and sort', () => {
+  const q = queryParams({ ...DEFAULT_DISPLAY, group: 'priority', subGroup: 'assignee', order: 'manual', dir: 'asc', emptyGroups: true }, 'p-1');
+  assert.equal(q.project, 'p-1');
+  assert.equal(q.group, 'priority');
+  assert.equal(q.subGroup, 'assignee');
+  assert.deepEqual(q.sort, [{ field: 'manual', dir: 'asc' }]);
+  assert.equal(q.emptyGroups, true);
+  assert.equal(queryParams(DEFAULT_DISPLAY).everywhere, true, 'no project: every project');
+  const none = queryParams({ ...DEFAULT_DISPLAY, group: 'none', subGroup: 'labels' });
+  assert.equal(none.group, null);
+  assert.equal(none.subGroup, null, 'no sub-group without a group');
+  assert.equal(queryParams({ ...DEFAULT_DISPLAY, layout: 'board', group: 'none' }).group, 'status', 'the board always has columns');
+});
+
+// ---------------------------------------------------------------- nesting
+
+const family = [
+  t('t-1'),
+  t('t-2', { parent: 't-1' }),
+  t('t-3'),
+  t('t-4', { parent: 't-2' }),
+  t('t-5', { parent: 't-9' }), // parent not in this group
+];
+
+test('nested puts sub-issues under their parent, in the core order', () => {
+  const rows = nest(family, [0, 1, 2, 3, 4], 'nested');
+  assert.deepEqual(ids(rows), ['t-1', '  t-2', '    t-4', 't-3', 't-5']);
+  assert.equal(rows[0].children, 1);
+  assert.equal(rows[1].children, 1);
+  assert.equal(rows[3].children, 0);
+});
+
+test('a child listed before its parent still nests under it', () => {
+  assert.deepEqual(ids(nest(family, [3, 1, 0], 'nested')), ['t-1', '  t-2', '    t-4']);
+});
+
+test('folding a parent hides its descendants', () => {
+  const rows = nest(family, [0, 1, 2, 3], 'nested', new Set(['p/t-1']));
+  assert.deepEqual(ids(rows), ['t-1', 't-3']);
+  assert.equal(rows[0].collapsed, true);
+  assert.equal(rows[0].children, 1);
+});
+
+test('hidden leaves sub-issues out; flat lists them as they come', () => {
+  assert.deepEqual(ids(nest(family, [0, 1, 2, 3, 4], 'hidden')), ['t-1', 't-3']);
+  assert.deepEqual(ids(nest(family, [3, 0], 'flat')), ['t-4', 't-1']);
+});
+
+test('parents are matched within the same project only', () => {
+  const tasks = [t('t-1', {}, 'a'), t('t-2', { parent: 't-1' }, 'b')];
+  assert.deepEqual(ids(nest(tasks, [0, 1], 'nested')), ['t-1', 't-2']);
+});
+
+test('a loop of parents does not hang or drop rows', () => {
+  const tasks = [t('t-1', { parent: 't-2' }), t('t-2', { parent: 't-1' })];
+  const rows = nest(tasks, [0, 1], 'nested');
+  assert.equal(rows.length, 2);
+});
+
+// ---------------------------------------------------------------- sections
+
+const answer = {
+  tasks: [t('t-1', { status: 'todo' }), t('t-2', { status: 'done' }), t('t-3', { status: 'todo', parent: 't-1' })],
+  total: 3,
+  groups: [
+    { key: 'todo', count: 2, rows: [0, 2], subGroups: [{ key: 'human:wyat', count: 1, rows: [0] }, { key: null, count: 1, rows: [2] }] },
+    { key: 'done', count: 1, rows: [1], subGroups: [{ key: 'agent:x', count: 1, rows: [1] }] },
+    { key: 'canceled', count: 0, rows: [] },
+  ],
+};
+
+test('sections follow the core groups, with nested rows and sub-groups', () => {
+  const s = sections(answer, { subIssues: 'nested' });
+  assert.deepEqual(s.map((x) => x.key), ['todo', 'done', 'canceled']);
+  assert.deepEqual(ids(s[0].rows), ['t-1', '  t-3']);
+  assert.deepEqual(s[0].order, [0, 2]);
+  assert.deepEqual(s[0].subs.map((x) => x.key), ['human:wyat', null]);
+  assert.deepEqual(laneKeys(s), ['human:wyat', 'agent:x', null]);
+});
+
+test('with no groups, one section holds every task in order', () => {
+  const s = sections({ tasks: answer.tasks, total: 3, groups: [] }, { subIssues: 'flat' });
+  assert.equal(s.length, 1);
+  assert.equal(s[0].key, null);
+  assert.deepEqual(ids(s[0].rows), ['t-1', 't-2', 't-3']);
+});
+
+// ---------------------------------------------------------------- moving
+
+test('moveChange writes the grouped field', () => {
+  const task = t('t-1', { labels: ['bug', 'ui'] });
+  assert.deepEqual(moveChange('status', 'todo', 'done', task), { status: 'done' });
+  assert.equal(moveChange('status', 'todo', 'todo', task), null);
+  assert.deepEqual(moveChange('priority', 'high', null, task), { priority: 'none' });
+  assert.deepEqual(moveChange('assignee', 'human:a', null, task), { assignee: null });
+  assert.deepEqual(moveChange('labels', 'bug', 'perf', task), { fields: { labels: ['ui', 'perf'] } });
+  assert.deepEqual(moveChange('labels', null, 'bug', t('t-2')), { fields: { labels: ['bug'] } });
+  assert.deepEqual(moveChange('milestone', null, 't-7', task), { fields: { milestone: 't-7' } });
+  assert.equal(moveChange('parent', null, 't-1', task), null, 'not its own parent');
+  assert.equal(moveChange('project', 'a', 'b', task), null, 'a drag does not move projects');
+});
+
+test('reorder puts one task between its neighbours when there is room', () => {
+  const list = [
+    { id: 'a', sortOrder: 1024 },
+    { id: 'b', sortOrder: 2048 },
+    { id: 'c', sortOrder: 3072 },
+  ];
+  assert.deepEqual(reorder(list, 'c', 1), [{ id: 'c', sortOrder: 1536 }]);
+  assert.deepEqual(reorder(list, 'c', 0), [{ id: 'c', sortOrder: 1024 - STEP }]);
+  assert.deepEqual(reorder(list, 'a', 99), [{ id: 'a', sortOrder: 3072 + STEP }]);
+  assert.deepEqual(reorder([{ id: 'a' }], 'a', 0), [{ id: 'a', sortOrder: 0 }]);
+});
+
+test('reorder numbers the list afresh when a neighbour has no place', () => {
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c', sortOrder: 3 * STEP }];
+  assert.deepEqual(reorder(list, 'c', 1), [
+    { id: 'a', sortOrder: STEP },
+    { id: 'c', sortOrder: 2 * STEP },
+    { id: 'b', sortOrder: 3 * STEP },
+  ]);
+});
+
+test('reorder numbers afresh when the gap is used up', () => {
+  const list = [{ id: 'a', sortOrder: 1 }, { id: 'b', sortOrder: 1 }, { id: 'c', sortOrder: 5 }];
+  const out = reorder(list, 'c', 1);
+  assert.ok(out.length > 1);
+  const order = Object.fromEntries(out.map((p) => [p.id, p.sortOrder]));
+  assert.ok(order.a < order.c && order.c < order.b);
+});
+
+test('dropChanges sets the new group and, in manual order, the place', () => {
+  const res = {
+    tasks: [t('t-1', { status: 'todo', sortOrder: 1024 }), t('t-2', { status: 'done', sortOrder: 1024 }), t('t-3', { status: 'done', sortOrder: 2048 })],
+    total: 3,
+    groups: [
+      { key: 'todo', count: 1, rows: [0] },
+      { key: 'done', count: 2, rows: [1, 2] },
+    ],
+  };
+  const target = sections(res, { subIssues: 'flat' })[1];
+  const drop = { index: 0, from: { group: 'todo' }, to: { group: 'done', at: 1 } };
+  const out = dropChanges(res, target, drop, { group: 'status', lane: 'none' }, true);
+  assert.deepEqual(out, [{ task: res.tasks[0], change: { status: 'done', fields: { sortOrder: 1536 } } }]);
+  // Not manual: only the group changes.
+  assert.deepEqual(dropChanges(res, target, drop, { group: 'status', lane: 'none' }, false), [
+    { task: res.tasks[0], change: { status: 'done' } },
+  ]);
+  // Within its group, `at` counts the task in place: t-2 after t-3.
+  const same = { index: 1, from: { group: 'done' }, to: { group: 'done', at: 2 } };
+  assert.deepEqual(dropChanges(res, target, same, { group: 'status', lane: 'none' }, true), [
+    { task: res.tasks[1], change: { fields: { sortOrder: 2048 + STEP } } },
+  ]);
+});
+
+test('dropChanges writes the swimlane field too', () => {
+  const res = { tasks: [t('t-1', { status: 'todo', priority: 'low' })], total: 1, groups: [{ key: 'todo', count: 1, rows: [0] }] };
+  const target = sections(res, { subIssues: 'flat' })[0];
+  const drop = { index: 0, from: { group: 'todo', lane: 'low' }, to: { group: 'done', lane: 'urgent', at: 0 } };
+  assert.deepEqual(dropChanges(res, target, drop, { group: 'status', lane: 'priority' }, false)[0].change, {
+    status: 'done',
+    priority: 'urgent',
+    fields: undefined,
+  });
+});
+
+test('moveInResult moves the row between groups and fixes the counts', () => {
+  const next = moveInResult(answer, { index: 0, from: { group: 'todo' }, to: { group: 'done', at: 0 } });
+  assert.deepEqual(next.groups.map((g) => [g.key, g.count, g.rows]), [
+    ['todo', 1, [2]],
+    ['done', 2, [0, 1]],
+    ['canceled', 0, []],
+  ]);
+  assert.equal(answer.groups[0].rows.length, 2, 'the old answer is untouched');
+});
+
+test('moveInResult reorders within a group, counting the task in place', () => {
+  const res = { tasks: [t('t-1'), t('t-2'), t('t-3')], total: 3, groups: [{ key: 'x', count: 3, rows: [0, 1, 2] }] };
+  const next = moveInResult(res, { index: 0, from: { group: 'x' }, to: { group: 'x', at: 2 } });
+  assert.deepEqual(next.groups[0].rows, [1, 0, 2]);
+  assert.equal(next.groups[0].count, 3);
+});
+
+test('moveInResult moves between lanes and makes a missing lane', () => {
+  const next = moveInResult(answer, { index: 1, from: { group: 'done', lane: 'agent:x' }, to: { group: 'todo', lane: 'agent:x', at: 0 } });
+  const todo = next.groups[0];
+  assert.deepEqual(todo.rows, [1, 0, 2]);
+  assert.deepEqual(todo.subGroups.map((s) => [s.key, s.rows]), [
+    ['human:wyat', [0]],
+    [null, [2]],
+    ['agent:x', [1]],
+  ]);
+  assert.deepEqual(next.groups[1].subGroups.map((s) => [s.key, s.count]), [['agent:x', 0]]);
+});
+
+test('moveInResult on an ungrouped answer keeps the order as one group', () => {
+  const res = { tasks: [t('t-1'), t('t-2')], total: 2, groups: [] };
+  const next = moveInResult(res, { index: 1, from: { group: null }, to: { group: null, at: 0 } });
+  assert.deepEqual(ids(sections(next, { subIssues: 'flat' })[0].rows), ['t-2', 't-1']);
+});
