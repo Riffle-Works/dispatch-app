@@ -18,7 +18,7 @@ export const actions: BenchAction[] = [
       if (id) show('task', { id });
     },
   },
-  { name: 'open status menu', run: () => q('aside[aria-label="Properties"] [aria-label="Status"]')?.click() },
+  { name: 'open status menu', run: () => q('aside[aria-label="Properties"] button')?.click() },
   {
     name: 'close status menu',
     run: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
@@ -26,7 +26,7 @@ export const actions: BenchAction[] = [
   {
     name: 'type a comment',
     run: () => {
-      const el = q('textarea[aria-label="Comment on the task"]') as HTMLTextAreaElement | null;
+      const el = q('textarea[aria-label="Leave a comment…"]') as HTMLTextAreaElement | null;
       if (!el) return;
       const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
       set.call(el, el.value.length > 40 ? '' : `${el.value}x`);
