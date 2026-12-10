@@ -14,6 +14,7 @@ import {
   PanelLeftIcon,
   SmartphoneIcon,
   SparklesIcon,
+  SunriseIcon,
   WaypointsIcon,
 } from 'lucide-react';
 import { type ReactNode, Suspense, useMemo, useState } from 'react';
@@ -23,6 +24,7 @@ import { Embedded, PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { panel } from '@/shell/registry';
+import { openWelcome } from '@/shell/welcome';
 import { Switch } from '@/ui/ai/switch';
 import { SidebarNav } from '@/ui/ai/sidebar-nav';
 import { Button } from '@/ui/button';
@@ -42,6 +44,7 @@ const PAGES: Page[] = [
   { id: 'appearance', title: 'Appearance', icon: PaletteIcon, group: 'General', embeds: 'customize-look' },
   { id: 'sidebar', title: 'Sidebar', icon: PanelLeftIcon, group: 'General' },
   { id: 'keys', title: 'Keys', icon: KeyboardIcon, group: 'General' },
+  { id: 'welcome', title: 'Welcome', icon: SunriseIcon, group: 'General' },
   { id: 'overseer', title: 'Overseer', icon: BotIcon, group: 'Work' },
   { id: 'projects', title: 'Projects', icon: FolderKanbanIcon, group: 'Work' },
   { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
@@ -90,6 +93,7 @@ export default function Settings() {
   const body: Record<string, ReactNode> = {
     sidebar: <Pins />,
     keys: <Keys />,
+    welcome: <Welcome />,
     overseer: <Overseer live={live} />,
     projects: <Projects live={live} />,
     linear: <Linear projects={projects} live={live} />,
@@ -140,6 +144,18 @@ export default function Settings() {
         </div>
       </div>
     </div>
+  );
+}
+
+function Welcome() {
+  return (
+    <Section id="welcome">
+      <Row label="Show the welcome again" about="Look, agents, notifications, your work and the iPhone, a page each.">
+        <Button size="sm" variant="outline" onClick={openWelcome}>
+          Show
+        </Button>
+      </Row>
+    </Section>
   );
 }
 

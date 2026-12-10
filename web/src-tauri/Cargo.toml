@@ -19,6 +19,9 @@ core-client = { path = "../../crates/core-client" }
 model = { path = "../../crates/model" }
 app-core = { path = "../../crates/app-core" }
 tauri = { version = "=2.12.6", features = [] }
+# The welcome's folder picker and its first notification (Rust side only).
+tauri-plugin-dialog = "=2.8.4"
+tauri-plugin-notification = "=2.8.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The updater (crates/dispatch-app/src/update.rs) downloads into a temp folder.

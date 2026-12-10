@@ -10,7 +10,7 @@ import { call } from '@/core/store';
 import { Button } from '@/ui/button';
 
 import { ago, Row, Section, useEvery, useNote, why } from './parts';
-import { Qr } from './Qr';
+import { Qr } from '@/components/Qr';
 
 type List = CoreMethods['phone.list']['result'];
 type Code = CoreMethods['phone.pair']['result'];

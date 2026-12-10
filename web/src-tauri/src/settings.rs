@@ -1,6 +1,7 @@
 //! The person's settings: `app-core`'s rules, the same `settings.json` the
 //! GPUI window reads (shipped defaults with the person's file laid over them).
-//! The window adds one key of its own, `appearance`: `system`, `light` or `dark`.
+//! The window adds two keys of its own: `appearance` (`system`, `light` or
+//! `dark`) and `density` (`compact` or `comfortable`).
 
 use std::path::{Path, PathBuf};
 
@@ -66,6 +67,10 @@ pub fn settings_set(
     if path == "appearance" {
         if !matches!(value.as_str(), Some("system" | "light" | "dark")) {
             return Err("appearance is system, light or dark".into());
+        }
+    } else if path == "density" {
+        if !matches!(value.as_str(), Some("compact" | "comfortable")) {
+            return Err("density is compact or comfortable".into());
         }
     } else {
         check_settable(&path)?;

@@ -7,6 +7,11 @@ html {
   color-scheme: light dark;
 }
 
+/* Settings › Density: a wider spacing unit, so rows, gaps and padding grow and type does not. */
+html[data-density='comfortable'] {
+  --spacing: 0.28125rem;
+}
+
 html,
 body,
 #root {
