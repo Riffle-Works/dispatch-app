@@ -13,6 +13,7 @@ import { ListRow } from '@/ui/ai/list-row';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
@@ -102,15 +103,17 @@ function Promote({ f, projects }: { f: Followup; projects: Project[] }) {
         <TooltipContent>Make a task</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="min-w-44">
-        <DropdownMenuLabel>Make a task in</DropdownMenuLabel>
-        {projects.map((p) => (
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Make a task in</DropdownMenuLabel>
+          {projects.map((p) => (
           <DropdownMenuItem
             key={p.id}
             onClick={() => act(call('followup.promote', { id: f.id, project: p.id }))}
           >
             {p.name ?? p.id}
           </DropdownMenuItem>
-        ))}
+          ))}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

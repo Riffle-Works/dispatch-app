@@ -12,7 +12,7 @@ import { FollowupRow, openSource, useFollowups } from '@/components/followups';
 import { groupsOf } from '@/components/followups-model';
 import { StateDot, stateTone } from '@/components/session-state';
 import type { CoreMethods } from '@/core/methods.gen';
-import { useCoreState, useList } from '@/core/store';
+import { useCoreState, useList, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -22,6 +22,7 @@ import { IconButton } from '@/ui/ai/icon-button';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 
 type Session = CoreMethods['session.list']['result']['sessions'][number];
+type Terminal = CoreMethods['terminal.list']['result']['terminals'][number];
 type Args = { session?: string };
 type Show = 'open' | 'snoozed';
 
@@ -34,10 +35,22 @@ function savedCollapsed(): Set<string> {
   }
 }
 
-/** A session's name as the Sessions list says it. */
-function sessionName(s: Session | null, id: string | null): string {
+/** A session's name as the Sessions list says it: its run's task, its label, what it last
+ * said, its terminal's name. */
+function sessionName(
+  s: Session | null,
+  id: string | null,
+  names: { terminal: Map<string, string>; runTask: Map<string, string> }
+): string {
   if (!s) return id ? `Session ${id}` : 'Filed by you';
-  return s.label ?? s.purpose ?? s.id;
+  return (
+    names.runTask.get(s.id) ||
+    s.label ||
+    s.status?.message ||
+    (s.terminal ? names.terminal.get(s.terminal) : undefined) ||
+    s.client ||
+    s.id
+  );
 }
 
 
@@ -49,6 +62,15 @@ export default function Followups() {
   const [collapsed, setCollapsed] = useState(savedCollapsed);
   const sessions = useList<Session>('sessions');
   const bySession = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
+  const terminals = useList<Terminal>('terminals');
+  const tasks = useTasks();
+  const runs = useRuns();
+  const names = useMemo(() => {
+    const titles = new Map(tasks.map((t) => [t.id, String(t.fields.title ?? t.id)]));
+    const runTask = new Map<string, string>();
+    for (const r of runs) if (r.session && titles.has(r.task)) runTask.set(r.session, titles.get(r.task)!);
+    return { terminal: new Map(terminals.map((t) => [t.id, t.name || t.argv.join(' ')])), runTask };
+  }, [terminals, tasks, runs]);
   const all = useFollowups({ session: args.session, snoozed: true });
   const now = Date.now();
   const shown = useMemo(
@@ -83,7 +105,7 @@ export default function Followups() {
         )}
         {args.session && (
           <span className="bg-surface-control font-book flex h-6 items-center gap-1 rounded-full pr-0.5 pl-2 text-[12px]">
-            <span className="max-w-48 truncate">{sessionName(only ?? null, args.session)}</span>
+            <span className="max-w-48 truncate">{sessionName(only ?? null, args.session, names)}</span>
             <IconButton label="Show every session's" className="size-5" onClick={() => show('followups', {})}>
               <XIcon />
             </IconButton>
@@ -123,7 +145,7 @@ export default function Followups() {
                   <GroupHeader
                     className="h-8 rounded-[6px]"
                     icon={g.id ? <StateDot state={s?.state ?? 'ended'} /> : undefined}
-                    name={<span className="truncate">{sessionName(s, g.id)}</span>}
+                    name={<span className="truncate">{sessionName(s, g.id, names)}</span>}
                     count={g.items.length}
                     collapsed={shut}
                     onToggle={() => {}}
