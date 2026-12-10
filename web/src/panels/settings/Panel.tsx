@@ -1,5 +1,5 @@
-// Settings, as defaults/mods/settings orders them: changing this app, Linear,
-// the iPhone, the projects, how the window looks, the Overseer, then keys.
+// Settings: Linear, the iPhone, the projects, how the window looks, the
+// Overseer, changing this app, then keys.
 // `show('settings', { section: 'iphone' })` opens it scrolled to a section.
 import { useEffect, useRef, useState } from 'react';
 
@@ -54,12 +54,12 @@ export default function Settings() {
       <PanelHeader inset={frame.sidebarHidden} title="Settings" />
       <div ref={page} className="min-h-0 flex-1 overflow-y-auto pb-8">
         <div className="mx-auto flex max-w-[680px] flex-col gap-6 px-4 pt-3">
-          <Customize />
           <Linear projects={projects} live={live} />
           <Phone live={live} />
           <Projects live={live} />
           <Look />
           <Overseer live={live} />
+          <Customize />
           <Keys />
         </div>
       </div>
