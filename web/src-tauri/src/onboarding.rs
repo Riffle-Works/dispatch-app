@@ -1,11 +1,12 @@
 //! The first-run welcome (`web/src/onboarding`): whether it was finished, and
 //! the host-side steps it needs. Finishing or skipping writes `onboarded` in
-//! the app's home; with no such file the window opens on the welcome.
+//! the app's home; with no such file the window opens on the welcome, unless
+//! the home is an existing install's (it has a `settings.json`).
 //!
 //! Agents: the core's own `mcp install` (no core method does it), run as the
 //! core binary so the entry it writes names that binary and this core's home.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use app_core::home::AppHome;
@@ -16,6 +17,7 @@ use tauri_plugin_notification::NotificationExt;
 
 pub struct Onboarding {
     flag: PathBuf,
+    settings: PathBuf,
     core_bin: Option<PathBuf>,
 }
 
@@ -23,6 +25,7 @@ impl Onboarding {
     pub fn new(home: &AppHome, core_bin: Option<PathBuf>) -> Onboarding {
         Onboarding {
             flag: home.root.join("onboarded"),
+            settings: home.layered("settings.json").0,
             core_bin,
         }
     }
@@ -66,9 +69,23 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         .map_err(|e| e.to_string())
 }
 
+/// Whether the welcome was finished. An install from before the welcome
+/// existed has a `settings.json` but no flag: it is marked finished now,
+/// so an upgrade does not greet a person who already uses the app.
+fn seen(flag: &Path, settings: &Path) -> bool {
+    if flag.exists() {
+        return true;
+    }
+    if !settings.exists() {
+        return false;
+    }
+    let _ = std::fs::write(flag, "existing\n");
+    true
+}
+
 #[tauri::command]
 pub fn onboarding_state(o: State<'_, Onboarding>) -> Value {
-    json!({ "done": o.flag.exists() })
+    json!({ "done": seen(&o.flag, &o.settings) })
 }
 
 /// Marks the welcome finished (or not, to show it on the next launch).
@@ -130,4 +147,22 @@ pub fn notify_test(app: AppHandle) -> Result<(), String> {
         .body("Notifications are on. Dispatch tells you here when an agent needs you.")
         .show()
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::seen;
+
+    #[test]
+    fn an_existing_install_is_marked_seen_and_a_new_one_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let (flag, settings) = (dir.path().join("onboarded"), dir.path().join("settings.json"));
+        assert!(!seen(&flag, &settings));
+        assert!(!flag.exists());
+        std::fs::write(&settings, "{}").unwrap();
+        assert!(seen(&flag, &settings));
+        assert!(flag.exists());
+        std::fs::remove_file(&settings).unwrap();
+        assert!(seen(&flag, &settings));
+    }
 }

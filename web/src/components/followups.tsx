@@ -4,6 +4,7 @@
 // read the same local list. Shared by those panels.
 import { ArrowUpRightIcon, CheckIcon, ClockIcon, SquarePlusIcon } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
 import { call, type Project, useList, useProjects } from '@/core/store';
 import { cn } from '@/lib/utils';
@@ -20,7 +21,7 @@ import {
 } from '@/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
-import { ago, type Followup, stateNow, tomorrowMorning } from './followups-model';
+import { ago, failure, type Followup, stateNow, tomorrowMorning } from './followups-model';
 
 export { ago, type Followup, openCount, stateNow, tomorrowMorning } from './followups-model';
 
@@ -75,7 +76,8 @@ export function openSource(f: Followup, terminalOf: (session: string) => string 
   return terminal ? () => show('terminal', { terminal }) : undefined;
 }
 
-const act = (p: Promise<unknown>) => void p.catch(() => {});
+/** Runs a follow-up action; a failure is said in a toast, never dropped. */
+const act = (what: string, p: Promise<unknown>) => void p.catch((e) => toast.error(failure(what, e)));
 
 function Action({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -120,7 +122,7 @@ function Promote({ f, projects }: { f: Followup; projects: Project[] }) {
           {projects.map((p) => (
           <DropdownMenuItem
             key={p.id}
-            onClick={() => act(call('followup.promote', { id: f.id, project: p.id }))}
+            onClick={() => act("Couldn't make the task", call('followup.promote', { id: f.id, project: p.id }))}
           >
             {p.name ?? p.id}
           </DropdownMenuItem>
@@ -148,7 +150,13 @@ export const FollowupRow = memo(function FollowupRow({
   const snoozed = stateNow(f) === 'snoozed';
   const done = () => {
     setLeaving(true);
-    act(call('followup.done', { id: f.id }).catch(() => setLeaving(false)));
+    act(
+      "Couldn't finish the follow-up",
+      call('followup.done', { id: f.id }).catch((e) => {
+        setLeaving(false);
+        throw e;
+      })
+    );
   };
   return (
     <ListRow
@@ -187,14 +195,14 @@ export const FollowupRow = memo(function FollowupRow({
               <CheckIcon />
             </Action>
             {snoozed ? (
-              <Action label="Wake" onClick={() => act(call('followup.set', { id: f.id, state: 'open' }))}>
+              <Action label="Wake" onClick={() => act("Couldn't wake the follow-up", call('followup.set', { id: f.id, state: 'open' }))}>
                 <ClockIcon />
               </Action>
             ) : (
               <Action
                 label="Snooze until tomorrow"
                 onClick={() =>
-                  act(call('followup.set', { id: f.id, state: 'snoozed', snoozedUntilMs: tomorrowMorning() }))
+                  act("Couldn't snooze the follow-up", call('followup.set', { id: f.id, state: 'snoozed', snoozedUntilMs: tomorrowMorning() }))
                 }
               >
                 <ClockIcon />

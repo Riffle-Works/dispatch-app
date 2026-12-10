@@ -54,3 +54,16 @@ export function groupsOf<S extends { state?: string | null }>(items: Followup[],
     (a, b) => live(a) - live(b) || (b.items[0]?.createdMs ?? 0) - (a.items[0]?.createdMs ?? 0)
   );
 }
+
+/** What to tell the person when a follow-up action fails: what failed, then
+ *  the core's message and hint (a refusal arrives as JSON text). */
+export function failure(what: string, e: unknown): string {
+  let said = e instanceof Error ? e.message : String(e);
+  try {
+    const j = JSON.parse(said) as { message?: string; hint?: string; error?: { message?: string; hint?: string } };
+    const m = j.error ?? j;
+    if (m.message) said = [m.message, m.hint].filter(Boolean).join('. ');
+  } catch {}
+  said = said.replace(/^`dispatch\.call`:\s*/, '').trim();
+  return said ? `${what}: ${said}` : what;
+}

@@ -19,6 +19,7 @@ import { forceTheme } from '@/shell/theme';
 import { show, useView } from '@/shell/nav';
 import { startWelcome, useWelcome } from '@/shell/welcome';
 import { isStep } from '@/onboarding/model';
+import { Toaster } from '@/ui/sonner';
 
 const FilePanel = lazy(() => import('@/shell/file-panels'));
 const Palette = lazy(() => import('@/shell/Palette'));
@@ -218,6 +219,7 @@ export function Shell() {
           <Onboarding first={welcome.step} />
         </Suspense>
       )}
+      <Toaster position="bottom-right" />
       {palette !== null && (
         <Suspense fallback={null}>
           <Palette open={palette} onOpenChange={setPalette} />

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ago, groupsOf, openCount, stateNow, tomorrowMorning } from './followups-model.ts';
+import { ago, failure, groupsOf, openCount, stateNow, tomorrowMorning } from './followups-model.ts';
 
 const f = (id, more = {}) => ({ id, title: id, state: 'open', createdMs: 0, ...more });
 
@@ -33,4 +33,11 @@ test('snoozes end at nine tomorrow; ages are short', () => {
   assert.equal(ago(0, 30_000), 'now');
   assert.equal(ago(0, 3 * 3600_000), '3h');
   assert.equal(ago(0, 2 * 86400_000), '2d');
+});
+
+test('a failed action says what failed and the core\'s words', () => {
+  const refusal = JSON.stringify({ kind: 'conflict', message: 'already tied to task `t-1`', hint: 'Open the task' });
+  assert.equal(failure("Couldn't make the task", refusal), "Couldn't make the task: already tied to task `t-1`. Open the task");
+  assert.equal(failure('Failed', new Error('`dispatch.call`: core is down')), 'Failed: core is down');
+  assert.equal(failure('Failed', ''), 'Failed');
 });

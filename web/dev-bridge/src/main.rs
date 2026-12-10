@@ -402,7 +402,12 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
         "hub_list" | "hub_preview" | "hub_install" | "hub_remove" => {
             hub_command(&b.home, name, &arg)
         }
-        "onboarding_state" => Ok(json!({ "done": b.home.root.join("onboarded").exists() })),
+        "onboarding_state" => {
+            let seen = ["onboarded", "settings.json"]
+                .iter()
+                .any(|f| b.home.root.join(f).exists());
+            Ok(json!({ "done": seen }))
+        }
         "onboarding_set" => {
             let flag = b.home.root.join("onboarded");
             if arg("done").as_bool() == Some(true) {
