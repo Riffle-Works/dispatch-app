@@ -8,7 +8,9 @@
 //!
 //! The commands and events mirror `src-tauri/src/main.rs` (snapshot, call,
 //! launch_options, panel_files, panel_source, settings_get, settings_set,
-//! ready, bench_report, terminal_attach, terminal_call, terminal_detach;
+//! ready, bench_report, terminal_attach, terminal_call, terminal_detach,
+//! onboarding_state, onboarding_set, agents_status, agents_install,
+//! pick_folder (`DISPATCH_WEB_PICK` names the folder), notify_test;
 //! core://state, core://lists, core://overseer, core://flagged, core://event,
 //! panels://changed, settings://changed, terminal://output, terminal://closed).
 //! Keep the two in step. The webview side is `web/src/dev/bridge.ts`, which
@@ -197,6 +199,10 @@ fn settings_set(b: &Bridge, path: &str, value: Value) -> Result<Value, String> {
         if !matches!(value.as_str(), Some("system" | "light" | "dark")) {
             return Err("appearance is system, light or dark".into());
         }
+    } else if path == "density" {
+        if !matches!(value.as_str(), Some("compact" | "comfortable")) {
+            return Err("density is compact or comfortable".into());
+        }
     } else {
         app_core::settings::check_settable(path)?;
     }
@@ -282,6 +288,21 @@ fn hub_command(home: &AppHome, name: &str, arg: &dyn Fn(&str) -> Value) -> Resul
     }
 }
 
+/// Runs the installed core with `args --json`, as src-tauri's `onboarding` does.
+fn core_json(args: &[&str]) -> Result<Value, String> {
+    let bin = model::find::installed(&model::find::candidates_from_env(None))
+        .ok_or("Dispatch's core is not installed")?;
+    let out = std::process::Command::new(bin)
+        .args(args)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())
+}
+
 /// One command, by the name the webview invokes.
 fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
     let arg = |k: &str| args.get(k).cloned().unwrap_or(Value::Null);
@@ -318,6 +339,7 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
                 "view": var("DISPATCH_WEB_VIEW"),
                 "theme": var("DISPATCH_WEB_THEME"),
                 "board": var("DISPATCH_WEB_BOARD"),
+                "welcome": var("DISPATCH_WEB_WELCOME"),
             }))
         }
         "panel_files" => {
@@ -380,6 +402,34 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
         "hub_list" | "hub_preview" | "hub_install" | "hub_remove" => {
             hub_command(&b.home, name, &arg)
         }
+        "onboarding_state" => Ok(json!({ "done": b.home.root.join("onboarded").exists() })),
+        "onboarding_set" => {
+            let flag = b.home.root.join("onboarded");
+            if arg("done").as_bool() == Some(true) {
+                std::fs::create_dir_all(&b.home.root).map_err(|e| e.to_string())?;
+                std::fs::write(&flag, "dev\n").map_err(|e| e.to_string())?;
+            } else {
+                std::fs::remove_file(&flag).ok();
+            }
+            Ok(Value::Null)
+        }
+        "agents_status" => core_json(&["mcp", "status"]),
+        // Writes agents' config files: only with DISPATCH_WEB_AGENTS=install
+        // (and a scratch HOME), since any page can reach this port.
+        "agents_install" => {
+            if std::env::var("DISPATCH_WEB_AGENTS").as_deref() != Ok("install") {
+                return Err(
+                    "dev-bridge: set DISPATCH_WEB_AGENTS=install (with a scratch HOME) to install"
+                        .into(),
+                );
+            }
+            core_json(&["mcp", "install", "all"])?;
+            core_json(&["mcp", "status"])
+        }
+        "pick_folder" => std::env::var("DISPATCH_WEB_PICK")
+            .map(Value::String)
+            .map_err(|_| "dev-bridge: set DISPATCH_WEB_PICK to the folder to pick".to_owned()),
+        "notify_test" => Ok(Value::Null),
         "ready" | "bench_report" => {
             println!("dev-bridge: {name} {args}");
             Ok(Value::Null)

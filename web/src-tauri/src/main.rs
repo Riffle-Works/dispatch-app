@@ -3,13 +3,15 @@
 //! changes to the webview), `panels` serves panels kept as files in the app
 //! folder, `settings` is `app-core`'s settings.json, `terminals` streams a
 //! terminal's output on its own connection, `updates` is the 1.0.2
-//! updater, `hub` lists and installs what dispatch.foo/hub reviewed. The webview is hidden until its first view with data is laid
+//! updater, `hub` lists and installs what dispatch.foo/hub reviewed, `onboarding` is the
+//! first-run welcome's host side. The webview is hidden until its first view with data is laid
 //! out, so the window never shows a blank or half-drawn page.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod feed;
 mod hub;
+mod onboarding;
 mod panels;
 mod settings;
 mod terminals;
@@ -87,7 +89,8 @@ fn bench_report(app: AppHandle, report: Value) {
 
 /// How this launch should open, for measuring and screenshots:
 /// `DISPATCH_BENCH`, `DISPATCH_VIEW` (a panel name), `DISPATCH_THEME`
-/// (`light`, `dark`), `DISPATCH_BOARD` (`<project id or name>:<list|columns>`).
+/// (`light`, `dark`), `DISPATCH_BOARD` (`<project id or name>:<list|columns>`),
+/// `DISPATCH_WELCOME` (a step of the welcome to open on, for its screenshots).
 #[tauri::command]
 fn launch_options() -> Value {
     let var = |k: &str| std::env::var(k).ok();
@@ -96,6 +99,7 @@ fn launch_options() -> Value {
         "view": var("DISPATCH_VIEW"),
         "theme": var("DISPATCH_THEME"),
         "board": var("DISPATCH_BOARD"),
+        "welcome": var("DISPATCH_WELCOME"),
         "version": env!("CARGO_PKG_VERSION"),
     })
 }
@@ -158,6 +162,8 @@ fn main() {
 
     tauri::Builder::default()
         .enable_macos_default_menu(false)
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             mark("setup");
             menu(app)?;
@@ -168,6 +174,7 @@ fn main() {
             app.manage(p);
             app.manage(settings::Prefs::new(&home));
             app.manage(hub::Hub { home: home.clone() });
+            app.manage(onboarding::Onboarding::new(&home, core_bin.clone()));
             app.manage(terminals::Terminals::default());
             app.manage(updates::Updates::new(core_bin.clone()));
             updates::schedule(&handle);
@@ -194,6 +201,12 @@ fn main() {
             hub::hub_preview,
             hub::hub_install,
             hub::hub_remove,
+            onboarding::onboarding_state,
+            onboarding::onboarding_set,
+            onboarding::agents_status,
+            onboarding::agents_install,
+            onboarding::pick_folder,
+            onboarding::notify_test,
             panels::panel_files,
             panels::panel_source,
             settings::settings_get,

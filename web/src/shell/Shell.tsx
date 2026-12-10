@@ -2,6 +2,7 @@
 // inset into it, with the `left`/`right` columns beside views that ask for
 // them. Every column resizes by its edge and collapses; widths and states are
 // kept per viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] the side columns, ⌘1… the pinned views, ⌘, Settings.
+// On a first launch the welcome (`src/onboarding`) covers it all.
 import { invoke } from '@tauri-apps/api/core';
 import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -16,9 +17,12 @@ import { Sidebar } from '@/shell/Sidebar';
 import { type Frame, FrameContext } from '@/shell/frame';
 import { forceTheme } from '@/shell/theme';
 import { show, useView } from '@/shell/nav';
+import { startWelcome, useWelcome } from '@/shell/welcome';
+import { isStep } from '@/onboarding/model';
 
 const FilePanel = lazy(() => import('@/shell/file-panels'));
 const Palette = lazy(() => import('@/shell/Palette'));
+const Onboarding = lazy(() => import('@/onboarding/Onboarding'));
 
 export { useFrame } from '@/shell/frame';
 
@@ -81,6 +85,7 @@ export function Shell() {
   const [rightW, setRightW, resetRightW] = useWidth('frame.right.width', 256, 200, 420);
   // ⌘K; the palette's chunk loads the first time it opens.
   const [palette, setPalette] = useState<boolean | null>(null);
+  const welcome = useWelcome();
 
   const fileName = view.startsWith('file:') ? view.slice(5) : view;
   const file = files.find((f) => f.name === fileName);
@@ -94,10 +99,15 @@ export function Shell() {
   // Launch options: screenshots and benches pick the view, theme and board.
   useEffect(() => {
     if (!inTauri) return;
-    void invoke<{ bench: string | null; view: string | null; theme: string | null; board: string | null }>(
-      'launch_options'
-    ).then((o) => {
+    void invoke<{
+      bench: string | null;
+      view: string | null;
+      theme: string | null;
+      board: string | null;
+      welcome: string | null;
+    }>('launch_options').then((o) => {
       if (o.theme === 'light' || o.theme === 'dark') forceTheme(o.theme);
+      if (!o.bench) startWelcome(isStep(o.welcome) ? o.welcome : undefined);
       if (o.board) {
         const [project, mode] = o.board.split(':');
         show('board', { project, mode });
@@ -115,7 +125,7 @@ export function Shell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.altKey || e.ctrlKey) return;
+      if (!e.metaKey || e.altKey || e.ctrlKey || welcome.open) return;
       if (e.key === 'k') setPalette((o) => !o);
       else if (e.key === '\\') setHidden((h) => !h);
       else if (e.key === '[') setLeftOff((c) => !c);
@@ -129,7 +139,7 @@ export function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setHidden, setLeftOff, setRightOff]);
+  }, [setHidden, setLeftOff, setRightOff, welcome.open]);
 
   const frame: Frame = useMemo(
     () => ({
@@ -203,6 +213,11 @@ export function Shell() {
           </Suspense>
         </main>
       </div>
+      {welcome.open && (
+        <Suspense fallback={<div className="bg-frame fixed inset-0 z-50" />}>
+          <Onboarding first={welcome.step} />
+        </Suspense>
+      )}
       {palette !== null && (
         <Suspense fallback={null}>
           <Palette open={palette} onOpenChange={setPalette} />

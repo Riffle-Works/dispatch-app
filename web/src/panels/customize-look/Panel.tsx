@@ -2,15 +2,17 @@
 // choice is a small window in its own colours; a click sets `appearance` in
 // settings.json and the whole window follows at once. This window has no
 // theme files or layouts yet (the GPUI app's themes/ and layouts/), so
-// anything else about the look goes to the agent, as a panel file.
+// anything else about the look goes to the agent, as a panel file. Density
+// (`density` in settings.json) widens the spacing unit.
 import { CheckIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
-import { type Appearance, setAppearance, useAppearance } from '@/shell/theme';
+import { type Appearance, type Density, setAppearance, setDensity, useAppearance, useDensity } from '@/shell/theme';
 import { PillButton } from '@/ui/ai/pill';
+import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 
 import { ask } from '../customize/area';
 import { Heading } from '../customize/bits';
@@ -63,9 +65,15 @@ function Window({ look, style }: { look: 'light' | 'dark'; style?: CSSProperties
   );
 }
 
+const DENSITIES: [Density, string][] = [
+  ['compact', 'Compact'],
+  ['comfortable', 'Comfortable'],
+];
+
 export default function CustomizeLook() {
   const frame = useFrame();
   const appearance = useAppearance();
+  const density = useDensity();
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Look" />
@@ -115,6 +123,21 @@ export default function CustomizeLook() {
               </button>
             );
           })}
+        </div>
+        <div className="pt-4">
+          <Heading about="compact fits more on screen">Density</Heading>
+          <ToggleGroup
+            value={[density]}
+            onValueChange={(v) => v[0] && setDensity(v[0] as Density)}
+            aria-label="Density"
+            className="mx-2"
+          >
+            {DENSITIES.map(([v, words]) => (
+              <ToggleGroupItem key={v} value={v} className="px-2.5 text-[12px]">
+                {words}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
         <div className="pt-4">
           <Heading about="the agent makes it a panel file you can undo">Anything else</Heading>
