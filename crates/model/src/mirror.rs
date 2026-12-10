@@ -23,6 +23,7 @@ pub const LISTS: &[&str] = &[
     "runs",
     "docs",
     "memory",
+    "followups",
 ];
 
 /// The name mail moving goes by in `Change::lists` (see `Op::Mail`).
@@ -147,6 +148,14 @@ pub const RULES: &[Rule] = &[
         },
     },
     Rule {
+        event: "followup.changed",
+        op: Op::Upsert {
+            list: "followups",
+            item: "/followup",
+            key: ID,
+        },
+    },
+    Rule {
         event: "home.moved",
         op: Op::Nothing,
     },
@@ -171,6 +180,18 @@ pub const RULES: &[Rule] = &[
         op: Op::Mail,
     },
     Rule {
+        event: "notification.changed",
+        op: Op::Nothing,
+    },
+    Rule {
+        event: "notification.desktop",
+        op: Op::Nothing,
+    },
+    Rule {
+        event: "notification.phone",
+        op: Op::Nothing,
+    },
+    Rule {
         event: "overseer.action",
         op: Op::Nothing,
     },
@@ -193,6 +214,10 @@ pub const RULES: &[Rule] = &[
     // Task requests are read with `overseer.requests` when shown.
     Rule {
         event: "overseer.request",
+        op: Op::Nothing,
+    },
+    Rule {
+        event: "personal.changed",
         op: Op::Nothing,
     },
     Rule {
@@ -667,6 +692,16 @@ mod tests {
 
     fn mirror() -> Mirror {
         Mirror::from_snapshot(&json!({"seq": 4, "projects": [{"id": "p1", "name": "a"}]}))
+    }
+
+    #[test]
+    fn a_followup_change_replaces_it_by_id() {
+        let mut m = mirror();
+        let f = |state: &str| json!({"id": "f-1", "followup": {"id": "f-1", "state": state}});
+        m.apply(5, "followup.changed", &f("open")).unwrap();
+        let change = m.apply(6, "followup.changed", &f("done")).unwrap();
+        assert_eq!(change.lists, BTreeSet::from(["followups"]));
+        assert_eq!(m.list("followups"), [json!({"id": "f-1", "state": "done"})]);
     }
 
     #[test]

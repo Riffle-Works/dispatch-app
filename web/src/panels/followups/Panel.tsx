@@ -1,0 +1,148 @@
+// Follow-ups: the todo items your sessions and runs left you, so they stop
+// getting lost in chat. Grouped by the session that produced them, each
+// group showing that session's live state; a row finishes, snoozes, becomes
+// a task or opens its session in one click. Agents file them with the
+// `followup_add` tool, and the core captures the "Follow-ups" / "Next steps"
+// list from every final message.
+import { XIcon } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+
+import { Empty } from '@/components/Empty';
+import { FollowupRow, openSource, useFollowups } from '@/components/followups';
+import { groupsOf } from '@/components/followups-model';
+import { StateDot, stateTone } from '@/components/session-state';
+import type { CoreMethods } from '@/core/methods.gen';
+import { useCoreState, useList } from '@/core/store';
+import { cn } from '@/lib/utils';
+import { PanelHeader } from '@/shell/layout';
+import { show, usePanelArgs } from '@/shell/nav';
+import { useFrame } from '@/shell/frame';
+import { GroupHeader } from '@/ui/ai/group-header';
+import { IconButton } from '@/ui/ai/icon-button';
+import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
+
+type Session = CoreMethods['session.list']['result']['sessions'][number];
+type Args = { session?: string };
+type Show = 'open' | 'snoozed';
+
+/** Collapsed groups, kept per viewer. */
+function savedCollapsed(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem('followups.collapsed') ?? '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+/** A session's name as the Sessions list says it. */
+function sessionName(s: Session | null, id: string | null): string {
+  if (!s) return id ? `Session ${id}` : 'Filed by you';
+  return s.label ?? s.purpose ?? s.id;
+}
+
+
+export default function Followups() {
+  const frame = useFrame();
+  const core = useCoreState();
+  const args = usePanelArgs<Args>('followups');
+  const [showing, setShowing] = useState<Show>('open');
+  const [collapsed, setCollapsed] = useState(savedCollapsed);
+  const sessions = useList<Session>('sessions');
+  const bySession = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
+  const all = useFollowups({ session: args.session, snoozed: true });
+  const now = Date.now();
+  const shown = useMemo(
+    () => all.filter((f) => (showing === 'snoozed') === (f.state === 'snoozed' && (f.snoozedUntilMs ?? 0) > now)),
+    [all, showing, now]
+  );
+  const snoozedCount = all.length - all.filter((f) => f.state !== 'snoozed' || (f.snoozedUntilMs ?? 0) <= now).length;
+  const groups = useMemo(() => groupsOf(shown, bySession), [shown, bySession]);
+  const terminalOf = useCallback((id: string) => bySession.get(id)?.terminal, [bySession]);
+
+  const toggle = useCallback((key: string) => {
+    setCollapsed((c) => {
+      const n = new Set(c);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      try {
+        localStorage.setItem('followups.collapsed', JSON.stringify([...n]));
+      } catch {}
+      return n;
+    });
+  }, []);
+
+  const connected = core.state === 'connected';
+  const only = args.session ? bySession.get(args.session) : undefined;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PanelHeader inset={frame.sidebarHidden} title="Follow-ups">
+        {connected && (
+          <span className="text-muted-foreground font-book text-[12px] tabular-nums">
+            {all.length - snoozedCount} open
+          </span>
+        )}
+        {args.session && (
+          <span className="bg-surface-control font-book flex h-6 items-center gap-1 rounded-full pr-0.5 pl-2 text-[12px]">
+            <span className="max-w-48 truncate">{sessionName(only ?? null, args.session)}</span>
+            <IconButton label="Show every session's" className="size-5" onClick={() => show('followups', {})}>
+              <XIcon />
+            </IconButton>
+          </span>
+        )}
+        <div data-tauri-drag-region className="h-full flex-1" />
+        <ToggleGroup
+          value={[showing]}
+          onValueChange={(v) => v[0] && setShowing(v[0] as Show)}
+          aria-label="Show"
+          size="sm"
+        >
+          <ToggleGroupItem value="open" className="px-2 text-[12px]">
+            Open
+          </ToggleGroupItem>
+          <ToggleGroupItem value="snoozed" className="px-2 text-[12px]">
+            Snoozed{snoozedCount > 0 ? ` ${snoozedCount}` : ''}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </PanelHeader>
+      {!connected ? (
+        <Empty className="m-auto">Follow-ups appear once a core is connected.</Empty>
+      ) : groups.length === 0 ? (
+        <Empty className="m-auto">
+          {showing === 'snoozed'
+            ? 'Nothing snoozed.'
+            : 'No follow-ups. When a session ends a turn with a "Follow-ups" or "Next steps" list, its items land here.'}
+        </Empty>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" role="list">
+          {groups.map((g, i) => {
+            const shut = collapsed.has(g.key);
+            const s = g.session;
+            return (
+              <div key={g.key} className={cn(i > 0 && 'pt-1')}>
+                <div className="cursor-pointer" onClick={() => toggle(g.key)}>
+                  <GroupHeader
+                    className="h-8 rounded-[6px]"
+                    icon={g.id ? <StateDot state={s?.state ?? 'ended'} /> : undefined}
+                    name={<span className="truncate">{sessionName(s, g.id)}</span>}
+                    count={g.items.length}
+                    collapsed={shut}
+                    onToggle={() => {}}
+                    actions={
+                      g.id ? (
+                        <span className={cn('font-book text-[12px]', stateTone(s?.state ?? 'ended').ink)}>
+                          {s?.state ?? 'gone'}
+                        </span>
+                      ) : undefined
+                    }
+                  />
+                </div>
+                {!shut &&
+                  g.items.map((f) => <FollowupRow key={f.id} f={f} open={openSource(f, terminalOf)} />)}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

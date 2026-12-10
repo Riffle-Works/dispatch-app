@@ -4,6 +4,7 @@
 import { CircleCheckIcon, CircleXIcon, GitPullRequestIcon, SquareTerminalIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { OwnFollowups } from '@/components/followups';
 import { RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import type { Run } from '@/core/store';
 import { show } from '@/shell/nav';
@@ -99,6 +100,7 @@ export function Properties({ run: r, title, terminal }: { run: Run; title: strin
           <SquareTerminalIcon /> Show the raw terminal
         </Button>
       )}
+      <OwnFollowups run={r.id} className="-mx-0.5 mt-3" />
     </aside>
   );
 }
