@@ -40,19 +40,19 @@
   --border-panel: #e2e2e2;
   --border-chip: #dcdcdf;
   --border-popover: #d9d9dc;
-  --border-selected: #5e6ad2;
+  --border-selected: #2563eb;
 
-  /* Linear indigo. Reserved for primary buttons, focus rings, toggles-on, links, the unread
+  /* Blue. Reserved for primary buttons, focus rings, toggles-on, links, the unread
      dot and selected-tab text — selection and hover are neutral greys, never the accent.
      `--accent-border` derives from it. */
-  --accent: #5e6ad2;
-  --accent-hover: #4f5bc7;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
   --accent-contrast: #ffffff;
-  --accent-tint: #eceefa;
-  --accent-muted: #eceefa;
-  --accent-subtle: #f5f6fd;
+  --accent-tint: #e8effe;
+  --accent-muted: #e8effe;
+  --accent-subtle: #f4f7fe;
   --accent-border: color-mix(in srgb, var(--accent) 32%, var(--surface-card));
-  --focus-ring: #5e69d1;
+  --focus-ring: #2563eb;
 
   /* Per-project categorical palette — deterministically assigned (see src/lib/projectColor.ts)
      so every session/card/row for a project always shows the same color. Identity is a hue
@@ -70,7 +70,7 @@
   --status-backlog: #9d9fa5;
   --status-todo: #c9cbd1;
   --status-progress: #d9a600;
-  --status-done: #5e6ad2;
+  --status-done: #2563eb;
   --status-cancelled: #95a2b3;
   --status-blocked: #e0453f;
   --status-green: #2c9a5f;
@@ -296,16 +296,16 @@
     --border-panel: #202324;
     --border-chip: #2e3133;
     --border-popover: #3c3d40;
-    --border-selected: #5e6ad2;
+    --border-selected: #3b82f6;
 
-    --accent: #5e6ad2;
-    --accent-hover: #6f7add;
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;
     --accent-contrast: #ffffff;
-    --accent-tint: #5e6ad229;
-    --accent-muted: #5e6ad229;
-    --accent-subtle: #5e6ad214;
+    --accent-tint: #3b82f629;
+    --accent-muted: #3b82f629;
+    --accent-subtle: #3b82f614;
     --accent-border: color-mix(in srgb, var(--accent) 40%, var(--surface-card));
-    --focus-ring: #5e69d1;
+    --focus-ring: #3b82f6;
 
     --project-color-1: #6faae2;
     --project-color-2: #46bd84;
@@ -319,7 +319,7 @@
     --status-backlog: #bec2c8;
     --status-todo: #e2e2e2;
     --status-progress: #f2c94c;
-    --status-done: #5e6ad2;
+    --status-done: #3b82f6;
     --status-cancelled: #95a2b3;
     --status-blocked: #eb5757;
     --status-green: #4cb782;
@@ -387,16 +387,16 @@
     --border-panel: #202324;
     --border-chip: #2e3133;
     --border-popover: #3c3d40;
-    --border-selected: #5e6ad2;
+    --border-selected: #3b82f6;
 
-    --accent: #5e6ad2;
-    --accent-hover: #6f7add;
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;
     --accent-contrast: #ffffff;
-    --accent-tint: #5e6ad229;
-    --accent-muted: #5e6ad229;
-    --accent-subtle: #5e6ad214;
+    --accent-tint: #3b82f629;
+    --accent-muted: #3b82f629;
+    --accent-subtle: #3b82f614;
     --accent-border: color-mix(in srgb, var(--accent) 40%, var(--surface-card));
-    --focus-ring: #5e69d1;
+    --focus-ring: #3b82f6;
 
     --project-color-1: #6faae2;
     --project-color-2: #46bd84;
@@ -410,7 +410,7 @@
     --status-backlog: #bec2c8;
     --status-todo: #e2e2e2;
     --status-progress: #f2c94c;
-    --status-done: #5e6ad2;
+    --status-done: #3b82f6;
     --status-cancelled: #95a2b3;
     --status-blocked: #eb5757;
     --status-green: #4cb782;

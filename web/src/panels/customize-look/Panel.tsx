@@ -21,7 +21,7 @@ const SWATCH = {
   light: { frame: '#efeff0', panel: '#f9f9fa', text: '#282a30', muted: '#a4a3ab', line: '#e2e2e2' },
   dark: { frame: '#08080a', panel: '#131313', text: '#fefeff', muted: '#575659', line: '#232426' },
 };
-const ACCENT = '#5e6ad2';
+const ACCENT = '#2563eb';
 const TONES = ['#4cb782', '#f2994a', '#eb5757'];
 
 const CHOICES: { id: Appearance; label: string; about: string }[] = [
