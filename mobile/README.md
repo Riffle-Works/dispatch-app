@@ -71,7 +71,7 @@ carries its JavaScript, so it runs without Metro):
    ```
 
    Pick the iPhone when asked. The first build registers the app id
-   `foo.dispatch.mobile` and the phone with your team, and makes the
+   `com.wsoule.dispatch` and the phone with your team, and makes the
    development profile. If it stops on signing, open
    `ios/Dispatch.xcworkspace`, choose the Dispatch target, then **Signing &
    Capabilities**, tick **Automatically manage signing** with team
@@ -86,7 +86,7 @@ carries its JavaScript, so it runs without Metro):
 A development build keeps working for a year. To install without a cable, and
 to update from the phone, use TestFlight instead of steps 4 and 5:
 
-1. In App Store Connect, create an app with bundle id `foo.dispatch.mobile`.
+1. In App Store Connect, create an app with bundle id `com.wsoule.dispatch`.
 2. Run `bunx expo prebuild --platform ios`, then open
    `ios/Dispatch.xcworkspace` and choose **Any iOS Device**.
 3. Choose **Product › Archive**, then in the Organizer choose **Distribute

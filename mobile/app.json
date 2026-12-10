@@ -8,7 +8,7 @@
     "platforms": ["ios"],
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "foo.dispatch.mobile",
+      "bundleIdentifier": "com.wsoule.dispatch",
       "appleTeamId": "6G9AQYBJ47",
       "supportsTablet": false,
       "config": {
