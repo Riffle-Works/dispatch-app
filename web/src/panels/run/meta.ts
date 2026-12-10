@@ -9,4 +9,5 @@ export const meta: PanelMeta = {
   title: 'Run',
   icon: BotIcon,
   place: 'main',
+  detail: true,
 };

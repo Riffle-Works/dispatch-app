@@ -3,7 +3,7 @@
 import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react';
 
 import { movePin, pin, resetPins, unpin, usePins } from '@/shell/pins';
-import { mainPanels, panel, type PanelEntry } from '@/shell/registry';
+import { panel, type PanelEntry, pinnable } from '@/shell/registry';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
 
@@ -21,7 +21,7 @@ function Label({ p }: { p: PanelEntry }) {
 export function Pins() {
   const pins = usePins();
   const pinned = pins.map((n) => panel(n)).filter((p): p is PanelEntry => p !== undefined);
-  const rest = mainPanels.filter((p) => !pins.includes(p.name)).sort((a, b) => a.title.localeCompare(b.title));
+  const rest = pinnable.filter((p) => !pins.includes(p.name)).sort((a, b) => a.title.localeCompare(b.title));
   return (
     <>
       <Section

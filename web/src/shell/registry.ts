@@ -33,6 +33,9 @@ export type PanelMeta = {
   attention?: boolean;
   /** For a main panel: show the `left`/`right` columns beside it. */
   sides?: boolean;
+  /** A detail page, opened with arguments (`show('task', { project, id })`):
+   *  never offered as a pin. */
+  detail?: boolean;
   /** Keyboard shortcut to open it, e.g. `mod+1`. */
   key?: string;
 };
@@ -67,4 +70,6 @@ export const SECTIONS: Record<string, { label: string; order: number }> = {
 
 export const panel = (name: string) => panels.find((p) => p.name === name);
 export const mainPanels = panels.filter((p) => p.place === 'main');
+/** What may be pinned to the sidebar: every main panel but the detail pages. */
+export const pinnable = mainPanels.filter((p) => !p.detail);
 export const sidePanel = (place: 'left' | 'right') => panels.find((p) => p.place === place);

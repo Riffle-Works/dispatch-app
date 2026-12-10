@@ -9,7 +9,7 @@ import { StatusGlyph } from '@/components/task-glyphs';
 import { useProjects, useTasks } from '@/core/store';
 import { show } from '@/shell/nav';
 import { pin, unpin, usePins } from '@/shell/pins';
-import { mainPanels, panel, type PanelEntry } from '@/shell/registry';
+import { mainPanels, panel, type PanelEntry, pinnable } from '@/shell/registry';
 import { setAppearance } from '@/shell/theme';
 import {
   Command,
@@ -77,7 +77,7 @@ export default function Palette({
             </CommandGroup>
             {q.trim() !== '' && (
             <CommandGroup heading="Sidebar">
-              {pages.map((p) =>
+              {pages.filter((p) => pinnable.includes(p)).map((p) =>
                 pins.includes(p.name) ? (
                   <CommandItem key={p.name} value={`unpin ${p.title}`} onSelect={() => go(() => unpin(p.name))}>
                     <PinOffIcon /> Unpin {p.title}
