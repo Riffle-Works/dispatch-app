@@ -68,7 +68,7 @@ export function TaskSheet({
           <>
             <SheetHeader className="gap-1 px-4 pt-4 pb-2">
               <SheetDescription className="font-book text-[12px] tabular-nums">
-                {projectName} · {t.id}
+                {projectName} · {t.key || t.id}
               </SheetDescription>
               <SheetTitle className="text-[16px] leading-snug font-semibold">
                 {String(f.title ?? t.id)}

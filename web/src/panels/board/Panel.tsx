@@ -252,7 +252,7 @@ const TaskRow = memo(function TaskRow({ task, onOpen }: { task: Task; onOpen: (i
       role="listitem"
       className="h-8 px-2"
       leading={<PriorityGlyph priority={priority(task)} />}
-      id={<span className="text-[12px]">{task.id}</span>}
+      id={<span className="text-[12px]">{task.key || task.id}</span>}
       status={<StatusGlyph status={status(task)} />}
       title={title(task)}
       trailing={<Labels t={task} />}
@@ -374,7 +374,7 @@ const Card = memo(function Card({ t, onOpen }: { t: Task; onOpen: (id: string) =
       title={
         <span className="flex flex-col gap-1">
           <span className="text-muted-foreground font-book flex items-center gap-1.5 text-[11px]">
-            <span className="tabular-nums">{t.id}</span>
+            <span className="tabular-nums">{t.key || t.id}</span>
             <span className="flex-1" />
             <PriorityGlyph priority={priority(t)} className="size-3" />
           </span>
