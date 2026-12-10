@@ -14,7 +14,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
 
 import { call, inTauri } from '@/core/store';
-import { show } from '@/shell/nav';
+import { setPanelArgs, show } from '@/shell/nav';
 import { panels as shipped } from '@/shell/registry';
 
 export type FileState = 'loaded' | 'failed' | 'gone';
@@ -273,7 +273,11 @@ export async function startAgent(prompt: string, agent: Agent = agentName()) {
 }
 
 /** Opens Customize with words in its box: "Ask the agent". */
-export const ask = (draft: string) => show('customize', { draft });
+/** Puts words in the agent's box: Customize inside Settings. */
+export function ask(draft: string) {
+  setPanelArgs('customize', { draft });
+  show('settings', { section: 'customize' });
+}
 
 /** Moves the person's copy of a panel aside (`panels/.aside/`, which the
  *  window never loads), so the shipped one shows again. */

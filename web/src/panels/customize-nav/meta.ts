@@ -8,5 +8,5 @@ export const meta: PanelMeta = {
   title: 'Customize',
   icon: SlidersHorizontalIcon,
   place: 'main',
-  nav: { section: 'more', order: 80 },
+  // Off the sidebar: Settings shows Customize's pages; ⌘K still finds this one.
 };

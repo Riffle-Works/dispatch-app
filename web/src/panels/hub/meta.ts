@@ -2,7 +2,7 @@ import { PackageIcon } from 'lucide-react';
 
 import type { PanelMeta } from '@/shell/registry';
 
-// Off the sidebar: Settings and Customize open it, and ⌘K finds it.
+// Off the sidebar: a page of Settings, and ⌘K finds it.
 export const meta: PanelMeta = {
   name: 'hub',
   title: 'Hub',

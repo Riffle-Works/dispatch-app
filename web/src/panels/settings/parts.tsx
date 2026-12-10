@@ -12,17 +12,20 @@ export function Section({
   children,
 }: {
   id: string;
-  title: string;
+  /** Leave out when the section is the whole page (the page names it). */
+  title?: string;
   /** Beside the heading: a count, or what just happened (`useNote`). */
   aside?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section id={`settings-${id}`} data-section={id} className="scroll-mt-2">
-      <div className="flex h-7 items-center gap-2 px-2">
-        <h2 className="text-muted-foreground text-[11px] font-medium">{title}</h2>
-        <div className="min-w-0 flex-1 truncate text-right">{aside}</div>
-      </div>
+      {(title || aside) && (
+        <div className="flex h-7 items-center gap-2 px-2">
+          {title && <h2 className="text-muted-foreground text-[11px] font-medium">{title}</h2>}
+          <div className="min-w-0 flex-1 truncate text-right">{aside}</div>
+        </div>
+      )}
       <div className="divide-border-subtle border-border-subtle divide-y border-t">{children}</div>
     </section>
   );

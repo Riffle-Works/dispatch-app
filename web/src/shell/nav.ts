@@ -31,6 +31,13 @@ export function show(view: string, args?: Record<string, unknown>) {
   subs.forEach((f) => f());
 }
 
+/** Sets a panel's arguments without showing it: for a panel shown inside
+ *  another (Customize inside Settings), so the host stays on screen. */
+export function setPanelArgs(view: string, args: Record<string, unknown>) {
+  nav = { ...nav, args: { ...nav.args, [view]: args }, seq: nav.seq + 1 };
+  subs.forEach((f) => f());
+}
+
 export const useView = () => useSyncExternalStore(subscribe, () => nav.view);
 
 const noArgs = {};
