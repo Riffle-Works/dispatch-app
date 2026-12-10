@@ -119,6 +119,8 @@ const Row = memo(function Row({ e }: { e: Entry }) {
 function SideToggle({ side }: { side: 'left' | 'right' }) {
   const f = useFrame();
   const s = f[side];
+  // With Coming in hidden, what waits on you still shows: as a count by its toggle.
+  const waiting = useOverseer().items.length;
   if (!s.present) return null;
   const name = side === 'left' ? 'Coming in' : 'Going out';
   const Icon = side === 'left' ? PanelLeftIcon : PanelRightIcon;
@@ -129,15 +131,20 @@ function SideToggle({ side }: { side: 'left' | 'right' }) {
           <IconButton
             label={`${s.collapsed ? 'Show' : 'Hide'} ${name}`}
             active={!s.collapsed}
+            className={side === 'left' && s.collapsed && waiting > 0 ? 'w-auto gap-1 px-1.5' : undefined}
             data-bench={`toggle-${side}`}
             onClick={s.toggle}
           />
         }
       >
         <Icon />
+        {side === 'left' && s.collapsed && waiting > 0 && (
+          <span className="text-primary text-[11px] font-medium tabular-nums">{waiting}</span>
+        )}
       </TooltipTrigger>
       <TooltipContent>
-        {s.collapsed ? 'Show' : 'Hide'} {name}{' '}
+        {s.collapsed ? 'Show' : 'Hide'} {name}
+        {side === 'left' && waiting > 0 && ` · ${waiting} need you`}{' '}
         <span className="text-tooltip-muted ml-1">⌘{side === 'left' ? '[' : ']'}</span>
       </TooltipContent>
     </Tooltip>
@@ -260,10 +267,6 @@ export default function Overseer() {
               {list.length === 0 ? (
                 <div className="my-auto flex flex-col gap-2 py-8">
                   <h2 className="text-[15px] font-semibold">What should we work on?</h2>
-                  <p className="text-muted-foreground font-book text-[13px]">
-                    Ask about runs, tasks or the code. Anything that changes the project waits for your
-                    approval.
-                  </p>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {STARTERS.map((s) => (
                       <PillButton key={s} onClick={() => void send(s)}>
@@ -295,7 +298,7 @@ export default function Overseer() {
             {o.willing === false && (
               <div className="text-muted-foreground font-book flex items-center gap-2 text-[12px]">
                 <CircleAlertIcon className="text-state-waiting size-3.5" />
-                The Overseer is off: it neither thinks nor wakes for what needs you.
+                The Overseer is off.
                 <Button
                   size="xs"
                   variant="ghost"

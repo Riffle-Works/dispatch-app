@@ -8,5 +8,5 @@ export const meta: PanelMeta = {
   title: 'Customize',
   icon: SlidersHorizontalIcon,
   place: 'main',
-  nav: { section: 'customize', order: 10 },
+  nav: { section: 'more', order: 80 },
 };

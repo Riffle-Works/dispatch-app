@@ -59,14 +59,14 @@ export const panels: PanelEntry[] = Object.entries(metas)
   })
   .sort((a, b) => (a.nav?.order ?? 999) - (b.nav?.order ?? 999));
 
-/** Sidebar sections after `main`, in this order; unknown ones follow, by name. */
+/** Sidebar sections after `main`, in this order; unknown ones follow, by name.
+ *  `more` is collapsed until opened: the daily views stay alone at the top. */
 export const SECTIONS: Record<string, { label: string; order: number }> = {
-  workspace: { label: 'Workspace', order: 10 },
-  views: { label: 'Views', order: 20 },
-  team: { label: 'Team', order: 30 },
   more: { label: 'More', order: 90 },
 };
 
 export const panel = (name: string) => panels.find((p) => p.name === name);
 export const mainPanels = panels.filter((p) => p.place === 'main');
+/** The sidebar's top group, in order: what ⌘1… open. */
+export const pinnedPanels = mainPanels.filter((p) => p.nav?.section === 'main');
 export const sidePanel = (place: 'left' | 'right') => panels.find((p) => p.place === place);

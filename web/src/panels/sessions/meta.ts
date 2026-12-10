@@ -10,7 +10,7 @@ export const meta: PanelMeta = {
   title: 'Sessions',
   icon: MonitorDotIcon,
   place: 'main',
-  nav: { section: 'workspace', order: 30 },
+  nav: { section: 'more', order: 10 },
   // Your sessions in Needs you (blocked, error, stalled): each waits on you.
   count: (s) => {
     let n = 0;

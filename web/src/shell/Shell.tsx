@@ -1,7 +1,7 @@
 // The frame: the sidebar on the window's surface, then the view in a panel
 // inset into it, with the `left`/`right` columns beside views that ask for
 // them. Every column resizes by its edge and collapses; widths and states are
-// kept per viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] the side columns, ⌘1… the views.
+// kept per viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] the side columns, ⌘1… the pinned views, ⌘, Settings.
 import { invoke } from '@tauri-apps/api/core';
 import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { runBench } from '@/shell/bench';
 import { ResizeEdge, useFlag, useWidth } from '@/shell/layout';
 import { usePanelFiles } from '@/shell/panel-files';
-import { mainPanels, panel, panels, sidePanel } from '@/shell/registry';
+import { panel, panels, pinnedPanels, sidePanel } from '@/shell/registry';
 import { Sidebar } from '@/shell/Sidebar';
 import { type Frame, FrameContext } from '@/shell/frame';
 import { forceTheme } from '@/shell/theme';
@@ -73,8 +73,9 @@ export function Shell() {
   const files = usePanelFiles();
   const [hidden, setHidden] = useFlag('frame.sidebar.hidden');
   const [sideW, setSideW, resetSideW] = useWidth('frame.sidebar.width', 200, 168, 320);
-  const [leftOff, setLeftOff] = useFlag('frame.left.collapsed');
-  const [rightOff, setRightOff] = useFlag('frame.right.collapsed');
+  // The Overseer opens as the conversation alone; ⌘[ / ⌘] bring the columns back.
+  const [leftOff, setLeftOff] = useFlag('frame.left.hidden', true);
+  const [rightOff, setRightOff] = useFlag('frame.right.hidden', true);
   const [leftW, setLeftW, resetLeftW] = useWidth('frame.left.width', 288, 220, 440);
   const [rightW, setRightW, resetRightW] = useWidth('frame.right.width', 256, 200, 420);
   // ⌘K; the palette's chunk loads the first time it opens.
@@ -118,8 +119,9 @@ export function Shell() {
       else if (e.key === '\\') setHidden((h) => !h);
       else if (e.key === '[') setLeftOff((c) => !c);
       else if (e.key === ']') setRightOff((c) => !c);
+      else if (e.key === ',') show('settings');
       else if (/^[1-9]$/.test(e.key)) {
-        const p = mainPanels.filter((x) => x.nav)[Number(e.key) - 1];
+        const p = pinnedPanels[Number(e.key) - 1];
         if (p) show(p.name);
       } else return;
       e.preventDefault();

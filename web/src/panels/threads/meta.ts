@@ -8,5 +8,5 @@ export const meta: PanelMeta = {
   title: 'Threads',
   icon: MessagesSquareIcon,
   place: 'main',
-  nav: { section: 'team', order: 10 },
+  nav: { section: 'more', order: 20 },
 };

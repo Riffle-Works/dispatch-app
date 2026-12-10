@@ -7,5 +7,5 @@ export const meta: PanelMeta = {
   title: 'Projects',
   icon: FolderKanbanIcon,
   place: 'main',
-  nav: { section: 'workspace', order: 10 },
+  nav: { section: 'more', order: 5 },
 };

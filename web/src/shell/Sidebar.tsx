@@ -1,14 +1,25 @@
-// The left rail: the main panels, projects, panel files from the app folder,
-// and one quiet footer row (core status, update, appearance). 28px rows, 8px
-// gutters, resizable 168–320px, hidden with ⌘\.
+// The left rail: the pinned panels, projects, a closed More with the rest,
+// panel files from the app folder, and one quiet footer row (core status,
+// update, appearance, Settings). 28px rows, 8px gutters, resizable 168–320px,
+// hidden with ⌘\.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ArrowUpCircleIcon, BlocksIcon, MonitorIcon, MoonIcon, PanelLeftIcon, SunIcon } from 'lucide-react';
+import {
+  ArrowUpCircleIcon,
+  BlocksIcon,
+  MonitorIcon,
+  MoonIcon,
+  PanelLeftIcon,
+  Settings2Icon,
+  SunIcon,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { inTauri, useCore, useCoreState, useProjects, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { labelColor } from '@/components/colors';
+import { useFlag } from '@/shell/layout';
+import { show } from '@/shell/nav';
 import type { PanelFile } from '@/shell/panel-files';
 import { mainPanels, panel, type PanelEntry, SECTIONS } from '@/shell/registry';
 import { type Appearance, setAppearance, useAppearance } from '@/shell/theme';
@@ -103,6 +114,14 @@ function Footer() {
         </TooltipTrigger>
         <TooltipContent>Appearance: {appearance}</TooltipContent>
       </Tooltip>
+      <Tooltip>
+        <TooltipTrigger render={<IconButton label="Settings (⌘,)" onClick={() => show('settings')} />}>
+          <Settings2Icon />
+        </TooltipTrigger>
+        <TooltipContent>
+          Settings <span className="text-tooltip-muted ml-1">⌘,</span>
+        </TooltipContent>
+      </Tooltip>
     </div>
   );
 }
@@ -153,6 +172,14 @@ export function Sidebar({
     .filter((sec) => sec !== 'main')
     .sort((a, b) => (SECTIONS[a]?.order ?? 50) - (SECTIONS[b]?.order ?? 50) || a.localeCompare(b));
   const extra = files.filter((f) => !panel(f.name));
+  const [moreOpen, setMoreOpen] = useFlag('frame.sidebar.more');
+  const pinned = navPanels.filter((p) => p.nav!.section === 'main');
+  // While More is closed, a panel in it still shows when it waits on you or is open.
+  const surfaced = moreOpen
+    ? []
+    : navPanels.filter(
+        (p) => p.nav!.section === 'more' && (p.name === view || (p.attention && countOf.get(p.name)))
+      );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -166,12 +193,7 @@ export function Sidebar({
         activeId={view}
         onSelect={(id) => (id.startsWith('project:') ? onProject(id.slice(8)) : onView(id))}
         sections={[
-          { id: 'main', items: navPanels.filter((p) => p.nav!.section === 'main').map(item) },
-          ...sections.map((sec) => ({
-            id: `section:${sec}`,
-            label: SECTIONS[sec]?.label ?? sec[0].toUpperCase() + sec.slice(1),
-            items: navPanels.filter((p) => p.nav!.section === sec).map(item),
-          })),
+          { id: 'main', items: [...pinned, ...surfaced].map(item) },
           ...(projects.length > 0
             ? [
                 {
@@ -191,6 +213,14 @@ export function Sidebar({
                 },
               ]
             : []),
+          ...sections.map((sec) => ({
+            id: `section:${sec}`,
+            label: SECTIONS[sec]?.label ?? sec[0].toUpperCase() + sec.slice(1),
+            items: navPanels.filter((p) => p.nav!.section === sec).map(item),
+            ...(sec === 'more'
+              ? { collapsible: true, collapsed: !moreOpen, onToggle: () => setMoreOpen((o) => !o) }
+              : {}),
+          })),
           ...(extra.length > 0
             ? [
                 {

@@ -1,4 +1,5 @@
-// ⌘K: jump to a panel, a project's board or a task, or switch the appearance.
+// ⌘K: jump to any panel (the sidebar shows only a few), a project's board or a
+// task, or switch the appearance.
 // What GPUI's topbar search did, as Linear's command menu. Loaded on first use.
 import { MonitorIcon, MoonIcon, SunIcon } from 'lucide-react';
 import { useMemo } from 'react';
@@ -7,7 +8,7 @@ import { labelColor } from '@/components/colors';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { useProjects, useTasks } from '@/core/store';
 import { show } from '@/shell/nav';
-import { mainPanels } from '@/shell/registry';
+import { mainPanels, pinnedPanels } from '@/shell/registry';
 import { setAppearance } from '@/shell/theme';
 import {
   Command,
@@ -19,6 +20,12 @@ import {
   CommandShortcut,
 } from '@/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/ui/dialog';
+
+// Every page: the pinned ones first, then the rest by name.
+const pages = [
+  ...pinnedPanels,
+  ...mainPanels.filter((p) => !pinnedPanels.includes(p)).sort((a, b) => a.title.localeCompare(b.title)),
+];
 
 export default function Palette({
   open,
@@ -45,19 +52,21 @@ export default function Palette({
           <CommandInput placeholder="Go to a panel, project or task…" />
           <CommandList className="max-h-[360px]">
             <CommandEmpty>Nothing matches.</CommandEmpty>
-            <CommandGroup heading="Panels">
-              {mainPanels
-                .filter((p) => p.nav)
-                .map((p, i) => (
+            <CommandGroup heading="Go to">
+              {pages.map((p) => {
+                const i = pinnedPanels.indexOf(p);
+                return (
                   <CommandItem
                     key={p.name}
                     value={`panel ${p.title}`}
                     onSelect={() => go(() => show(p.name))}
                   >
                     <p.icon /> {p.title}
-                    {i < 9 && <CommandShortcut>⌘{i + 1}</CommandShortcut>}
+                    {i >= 0 && i < 9 && <CommandShortcut>⌘{i + 1}</CommandShortcut>}
+                    {p.name === 'settings' && <CommandShortcut>⌘,</CommandShortcut>}
                   </CommandItem>
-                ))}
+                );
+              })}
             </CommandGroup>
             {projects.length > 0 && (
               <CommandGroup heading="Projects">

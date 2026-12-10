@@ -29,10 +29,11 @@ const APPEARANCES: [Appearance, string][] = [
 
 // The window's own keys (the shell binds these).
 const KEYS: [string, string][] = [
-  ['⌘K', 'Search and run anything'],
-  ['⌘1–9', 'The sidebar’s views, in order'],
-  ['⌘\\', 'Show or hide the sidebar'],
-  ['⌘[  ⌘]', 'Show or hide the side columns'],
+  ['⌘K', 'Go to anything'],
+  ['⌘1–3', 'Overseer, Issues, My week'],
+  ['⌘,', 'Settings'],
+  ['⌘\\', 'Sidebar'],
+  ['⌘[  ⌘]', 'Overseer’s side columns'],
 ];
 
 export default function Settings() {
@@ -70,21 +71,18 @@ function Customize() {
   const customize = panel('customize');
   const hub = panel('hub');
   return (
-    <Section id="customize" title="Customize this app">
-      <Row
-        label="It is files"
-        about="Any panel can be replaced by a file in your app folder (panels/<name>/panel.tsx), and the look is tokens there too. Ask Claude or Codex to change them; the window reloads on save."
-      >
-        {customize && (
-          <Button size="sm" variant="outline" onClick={() => show('customize')}>
-            Open Customize
+    <Section id="customize" title="Customize">
+      {customize && (
+        <Row label="Change the app with an agent">
+          <Button size="sm" variant="outline" onClick={() => show('customize-nav')}>
+            Open
           </Button>
-        )}
-      </Row>
+        </Row>
+      )}
       {hub && (
-        <Row label="The hub" about="Panels, themes and layouts other people made, reviewed before they are listed.">
+        <Row label="Hub">
           <Button size="sm" variant="outline" onClick={() => show('hub')}>
-            Browse the hub
+            Browse
           </Button>
         </Row>
       )}
@@ -127,7 +125,7 @@ function Projects({ live }: { live: boolean }) {
           </Button>
         </Row>
       ))}
-      <Row label="Add a project" about="A folder on this Mac; it shows here and in the sidebar at once.">
+      <Row label="Add a project">
         <form
           className="flex items-center gap-1.5"
           onSubmit={(e) => {
@@ -156,7 +154,7 @@ function Look() {
   const appearance = useAppearance();
   return (
     <Section id="appearance" title="Appearance">
-      <Row label="Theme" about="Light, dark, or follow the system. Kept in settings.json as appearance.">
+      <Row label="Theme">
         <ToggleGroup
           value={[appearance]}
           onValueChange={(v) => v[0] && setAppearance(v[0] as Appearance)}
@@ -184,15 +182,8 @@ function Overseer({ live }: { live: boolean }) {
     }
   };
   return (
-    <Section id="overseer" title="The Overseer" aside={note}>
-      <Row
-        label="On"
-        about={
-          willing === false
-            ? 'It is off: it neither thinks nor wakes for what needs you.'
-            : 'It plans, makes tasks, sends agents and flags you. The model is picked in its composer.'
-        }
-      >
+    <Section id="overseer" title="Overseer" aside={note}>
+      <Row label="On">
         <Switch
           aria-label="The Overseer is on"
           checked={willing !== false}

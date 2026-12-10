@@ -7,5 +7,5 @@ export const meta: PanelMeta = {
   title: 'My week',
   icon: CalendarCheckIcon,
   place: 'main',
-  nav: { section: 'main', order: 12 },
+  nav: { section: 'main', order: 30 },
 };
