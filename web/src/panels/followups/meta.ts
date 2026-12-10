@@ -10,7 +10,7 @@ export const meta: PanelMeta = {
   title: 'Follow-ups',
   icon: ListTodoIcon,
   place: 'main',
-  nav: { section: 'main', order: 8 },
+  nav: { section: 'main', order: 35 },
   count: (s) => openCount(s.lists.followups),
   attention: false,
 };
