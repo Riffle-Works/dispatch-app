@@ -563,6 +563,7 @@ impl Mirror {
             let task = serde_json::json!({
                 "project": event["project"],
                 "id": event["id"],
+                "key": event["key"],
                 "fields": fields,
                 "revs": revs,
                 "records": [],
@@ -762,8 +763,9 @@ mod tests {
     #[test]
     fn tasks_take_fields_at_their_rev_and_records_in_order() {
         let mut m = mirror();
-        let fields = json!({"project": "p1", "id": "t-1", "rev": 3, "actor": "x", "fields": {"title": "A", "status": "todo"}});
+        let fields = json!({"project": "p1", "id": "t-1", "rev": 3, "actor": "x", "key": "P-1", "fields": {"title": "A", "status": "todo"}});
         m.apply(5, "task.created", &fields).unwrap();
+        assert_eq!(m.list("tasks")[0]["key"], "P-1");
         m.apply(
             6,
             "task.changed",
