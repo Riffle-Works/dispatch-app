@@ -96,6 +96,26 @@ export async function connect() {
   loaded = true;
 }
 
+/** Calls `f` with the projects once the core has sent its list, or with
+ *  `null` after `ms` without one. Outside React, for one decision at launch. */
+export function whenProjects(ms: number, f: (projects: Project[] | null) => void) {
+  let done = false;
+  const finish = (v: Project[] | null) => {
+    if (done) return;
+    done = true;
+    unsub();
+    clearTimeout(timer);
+    f(v);
+  };
+  const check = () => {
+    const list = snap.lists.projects;
+    if (list) finish(list as Project[]);
+  };
+  const unsub = subscribe(check);
+  const timer = setTimeout(() => finish(null), ms);
+  check();
+}
+
 /** Whether the first snapshot has arrived from Rust. */
 export const isLoaded = () => loaded;
 

@@ -11,6 +11,7 @@ import {
   nextStep,
   prevStep,
   spotlight,
+  welcomeOnLaunch,
 } from './model.ts';
 
 test('steps run splash to done, and back stops at the welcome', () => {
@@ -63,4 +64,12 @@ test('the agent prompt names the commands it can run', () => {
   const p = agentPrompt();
   assert.match(p, /dispatch-core project add/);
   assert.match(p, /dispatch-core task create/);
+});
+
+test('the welcome greets a new install only, and an upgrade with projects skips it', () => {
+  assert.equal(welcomeOnLaunch(true, []), 'none');
+  assert.equal(welcomeOnLaunch(true, [{ id: 'p-1' }]), 'none');
+  assert.equal(welcomeOnLaunch(false, [{ id: 'p-1' }]), 'skip');
+  assert.equal(welcomeOnLaunch(false, []), 'show');
+  assert.equal(welcomeOnLaunch(false, null), 'show');
 });

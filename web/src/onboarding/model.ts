@@ -88,3 +88,12 @@ export function agentPrompt(): string {
     'Change nothing in the repositories themselves.',
   ].join('\n');
 }
+
+/** What a launch does with the welcome: nothing once it was seen; an
+ *  existing install (the core already has projects) is marked seen without
+ *  showing it; a new one shows it. `projects` is null when the core never
+ *  answered, which reads as new. */
+export function welcomeOnLaunch(done: boolean, projects: readonly unknown[] | null): 'none' | 'skip' | 'show' {
+  if (done) return 'none';
+  return projects && projects.length > 0 ? 'skip' : 'show';
+}
