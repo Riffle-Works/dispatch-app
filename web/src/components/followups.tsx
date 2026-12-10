@@ -3,7 +3,7 @@
 // the Follow-ups panel, the sidebar count and the Sessions and Run panels all
 // read the same local list. Shared by those panels.
 import { ArrowUpRightIcon, CheckIcon, ClockIcon, SquarePlusIcon } from 'lucide-react';
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 
 import { call, type Project, useList, useProjects } from '@/core/store';
 import { cn } from '@/lib/utils';
@@ -24,26 +24,38 @@ import { ago, type Followup, stateNow, tomorrowMorning } from './followups-model
 
 export { ago, type Followup, openCount, stateNow, tomorrowMorning } from './followups-model';
 
-
+/** The time to judge snoozes by; ticks when the next snooze ends, so it reopens live. */
+function useSnoozeClock(all: Followup[]): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const next = Math.min(...all.map((f) => (f.snoozedUntilMs && f.snoozedUntilMs > now ? f.snoozedUntilMs : Infinity)));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(next - now + 50, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [all, now]);
+  return now;
+}
 
 /** Open follow-ups by session id, for a count beside each session. */
 export function useOpenBySession(): Map<string, number> {
   const all = useList<Followup>('followups');
+  const clock = useSnoozeClock(all);
   return useMemo(() => {
-    const now = Date.now();
+    const now = Math.max(clock, Date.now());
     const out = new Map<string, number>();
     for (const f of all)
       if (f.session && stateNow(f, now) === 'open') out.set(f.session, (out.get(f.session) ?? 0) + 1);
     return out;
-  }, [all]);
+  }, [all, clock]);
 }
 
 /** The follow-ups still to do (open, or snoozed when asked), newest first. */
 export function useFollowups(opts: { session?: string; run?: string; snoozed?: boolean } = {}) {
   const all = useList<Followup>('followups');
   const { session, run, snoozed = false } = opts;
+  const clock = useSnoozeClock(all);
   return useMemo(() => {
-    const now = Date.now();
+    const now = Math.max(clock, Date.now());
     return all
       .filter((f) => {
         const s = stateNow(f, now);
@@ -52,7 +64,7 @@ export function useFollowups(opts: { session?: string; run?: string; snoozed?: b
           (run === undefined || f.run === run);
       })
       .sort((a, b) => b.createdMs - a.createdMs);
-  }, [all, session, run, snoozed]);
+  }, [all, clock, session, run, snoozed]);
 }
 
 
