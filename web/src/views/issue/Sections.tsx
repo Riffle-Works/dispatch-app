@@ -1,28 +1,23 @@
-// The issue page's middle sections: sub-issues with their progress,
+// The issue page's middle sections (sub-issues are in Members.tsx):
 // relations (blocked by, blocks, related, duplicate of), and resources
 // (attached files and titled links).
 import { FileIcon, FileImageIcon, LinkIcon, PlusIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 
 import { StatusGlyph } from '@/components/task-glyphs';
-import { call, type Task } from '@/core/store';
+import type { Task } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/dropdown-menu';
 import { Input } from '@/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
-import { PersonAvatar, PriorityPicker, PropertyMenu, PropertyTrigger, StatusPicker } from '@/ui/properties';
+import { PropertyMenu, PropertyTrigger } from '@/ui/properties';
 
 import { type IssueActions, type IssueData, list, type Relation } from './data';
-import { ProgressRing, Section, useRun } from './parts';
+import { Section, useRun } from './parts';
 
-const DONE = new Set(['done', 'landed', 'canceled', 'cancelled', 'duplicate']);
 const titleOf = (t: Task) => String(t.fields.title ?? t.id);
 const keyOf = (t: Task) => t.key || t.id;
-
-/** One field of another task (a sub-issue), with its revision as `base`. */
-const setOn = (t: Task, k: 'status' | 'priority', v: string) =>
-  call('task.set', { project: t.project, id: t.id, [k]: v, base: { [k]: t.revs[k] ?? 0 } });
 
 /** One issue as a dense row: status, key, title, then whatever trails it. */
 function IssueRow({
@@ -52,89 +47,6 @@ function IssueRow({
       </Button>
       {trailing}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------- sub-issues
-
-export function SubIssues({ data, actions }: { data: IssueData; actions: IssueActions }) {
-  const run = useRun();
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState('');
-  const kids = data.children;
-  const done = kids.filter((c) => DONE.has(String(c.fields.status))).length;
-  if (kids.length === 0 && !adding) return null;
-  const add = async () => {
-    const title = draft.trim();
-    if (!title) return setAdding(false);
-    setDraft('');
-    await run('Sub-issue not created', actions.createSubIssue(title));
-  };
-  return (
-    <Section
-      title="Sub-issues"
-      count={
-        kids.length > 0 && (
-          <span className="inline-flex items-center gap-1">
-            <ProgressRing done={done} total={kids.length} />
-            {done}/{kids.length}
-          </span>
-        )
-      }
-      actions={
-        <Button variant="ghost" size="icon-xs" aria-label="Add sub-issue" onClick={() => setAdding(true)}>
-          <PlusIcon />
-        </Button>
-      }
-    >
-      <div className="flex flex-col">
-        {kids.map((c) => (
-          <IssueRow
-            key={c.id}
-            task={c}
-            onOpen={() => actions.open(c.id)}
-            leading={
-              <StatusPicker
-                variant="icon"
-                value={String(c.fields.status ?? 'backlog')}
-                statuses={data.statuses}
-                onChange={(status) => void run('Status not changed', setOn(c, 'status', status))}
-              />
-            }
-            trailing={
-              <span className="flex items-center gap-0.5">
-                <PriorityPicker
-                  variant="icon"
-                  value={String(c.fields.priority ?? 'none')}
-                  onChange={(priority) => void run('Priority not changed', setOn(c, 'priority', priority))}
-                />
-                <PersonAvatar address={typeof c.fields.assignee === 'string' ? c.fields.assignee : null} />
-              </span>
-            }
-          />
-        ))}
-        {adding && (
-          <div className="flex h-8 items-center gap-2 pl-1.5">
-            <StatusGlyph status="backlog" />
-            <Input
-              autoFocus
-              value={draft}
-              placeholder="Sub-issue title"
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={() => void add()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void add();
-                if (e.key === 'Escape') {
-                  setDraft('');
-                  setAdding(false);
-                }
-              }}
-              className="h-7 flex-1 text-[13px]"
-            />
-          </div>
-        )}
-      </div>
-    </Section>
   );
 }
 

@@ -6,12 +6,23 @@
 //
 // The view takes its data and writes as props (`useIssue`,
 // `useIssueActions`), so the dev gallery renders it from fixtures.
-import { CircleAlertIcon, GitBranchIcon, HashIcon, LinkIcon, PaperclipIcon, XIcon } from 'lucide-react';
+import { ArchiveIcon, CircleAlertIcon, EllipsisIcon, GitBranchIcon, HashIcon, LinkIcon, PaperclipIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import { inTauri } from '@/core/store';
 import { cn } from '@/lib/utils';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/ui/alert-dialog';
 import { Button } from '@/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import { ActivityFeed, ReactionBar } from './Feed';
@@ -19,7 +30,8 @@ import type { IssueActions, IssueData } from './data';
 import { BodyField, TitleField } from './Editable';
 import { FailContext, useRun } from './parts';
 import { Rail } from './Rail';
-import { AddResource, Relations, Resources, SubIssues } from './Sections';
+import { MemberSections } from './Members';
+import { AddResource, Relations, Resources } from './Sections';
 
 /** `dispatch://task/<project>/<KEY>`: what "copy link" puts on the clipboard. */
 export const issueLink = (d: Pick<IssueData, 'task' | 'key'>) =>
@@ -89,6 +101,57 @@ export function IssueCopyActions({ data, className }: { data: IssueData; classNa
   );
 }
 
+const NOUN: Record<string, string> = { task: 'issue', project: 'project', milestone: 'milestone', initiative: 'initiative' };
+
+/** The header's "…" menu: archive (or unarchive) and delete, which moves it to the trash. */
+export function IssueMoreActions({ data, actions, onDeleted }: { data: IssueData; actions: IssueActions; onDeleted?: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const archived = typeof data.task.fields.archivedAt === 'string' && !!data.task.fields.archivedAt;
+  const noun = NOUN[data.kind] ?? 'issue';
+  const fail = (what: string) => (e: unknown) => setError(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+  return (
+    <>
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger render={<DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`More ${noun} actions`} />} />}>
+            <EllipsisIcon />
+          </TooltipTrigger>
+          <TooltipContent>{error ?? 'More actions'}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem onClick={() => void actions.archive(!archived).catch(fail(archived ? 'Not unarchived' : 'Not archived'))}>
+            {archived ? 'Unarchive' : 'Archive'}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={() => setConfirm(true)}>
+            Delete {noun}…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {data.key}?</AlertDialogTitle>
+            <AlertDialogDescription>It goes to the trash, where it can be restored for thirty days.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() =>
+                void actions.remove().then(() => onDeleted?.(), fail('Not deleted'))
+              }
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
 /** Files dropped on the window attach to the issue (Tauri gives their paths). */
 function useFileDrop(onFiles: (paths: string[]) => void) {
   const [over, setOver] = useState(false);
@@ -148,7 +211,7 @@ function Page({ data, actions, children }: { data: IssueData; actions: IssueActi
               <PaperclipIcon />
             </AddResource>
           </div>
-          <SubIssues data={data} actions={actions} />
+          <MemberSections data={data} actions={actions} />
           <Relations data={data} actions={actions} />
           <Resources data={data} actions={actions} />
           {children}
@@ -183,6 +246,15 @@ export function IssueView({ data, actions, children }: { data: IssueData; action
             </span>
             <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setError(null)}>
               <XIcon />
+            </Button>
+          </div>
+        )}
+        {typeof data.task.fields.archivedAt === 'string' && data.task.fields.archivedAt && (
+          <div className="bg-surface-hover text-muted-foreground font-book flex items-center gap-1.5 px-4 py-1.5 text-[12px]">
+            <ArchiveIcon className="size-3.5 shrink-0" />
+            <span className="flex-1">Archived</span>
+            <Button variant="ghost" size="xs" onClick={() => void actions.archive(false).catch((e) => setError(`Not restored: ${e}`))}>
+              Unarchive
             </Button>
           </div>
         )}

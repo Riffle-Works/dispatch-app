@@ -19,6 +19,7 @@ import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
 import { Pill } from '@/ui/ai/pill';
+import { TextButton } from '@/ui/ai/text-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
@@ -315,7 +316,15 @@ export default function Projects() {
                 <div key={g.id ?? 'none'} className="mb-2 flex flex-col">
                   <GroupHeader
                     className="h-8"
-                    name={g.title}
+                    name={
+                      g.id !== null ? (
+                        <TextButton className="text-inherit" onClick={() => pid !== null && open(pid, g.id!)}>
+                          {g.title}
+                        </TextButton>
+                      ) : (
+                        g.title
+                      )
+                    }
                     count={g.projects.length}
                     actions={
                       g.id !== null ? (

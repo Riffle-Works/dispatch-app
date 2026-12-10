@@ -161,7 +161,11 @@ fn on_feed(hub: &Hub, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg) {
                 for item in change.newly_flagged {
                     hub.emit("core://flagged", item);
                 }
-                hub.emit("core://event", json!({"seq": seq, "kind": kind}));
+                // As src-tauri/src/feed.rs sends it: panels read `params.project`.
+                hub.emit(
+                    "core://event",
+                    json!({"seq": seq, "kind": kind, "params": params}),
+                );
             }
             Err(_) => feed.resubscribe(),
         },

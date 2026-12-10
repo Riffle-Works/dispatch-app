@@ -5,11 +5,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { STATUS_ORDER } from '@/components/task-glyphs';
+import type { CoreMethods } from '@/core/methods.gen';
 import { call, type Task, useCoreEvent, useProjects, useTasks } from '@/core/store';
 import { show } from '@/shell/nav';
 import type { PropertyOption } from '@/ui/properties';
 
 import type { Change, Thread } from './activity';
+import { byOrder, issueParent, kindOf, members, milestoneOf, moveToMilestone, moveToProject, projectOf, reorder } from './place';
 
 export type Reactions = Record<string, string[]>;
 
@@ -18,8 +20,21 @@ export interface IssueData {
   /** `DIS-123`, else the id. */
   key: string;
   projectName: string;
+  /** `task`, `project`, `milestone` or `initiative`. */
+  kind: string;
+  /** The task its `parent` names, whatever its kind (the header's crumb). */
   parent?: Task;
+  /** The issue it is a sub-issue of: its parent, when that is not a container. */
+  issueParent?: Task;
+  /** The project and milestone it counts toward (`place.ts`). */
+  project?: Task;
+  milestone?: Task;
+  /** Its sub-issues, in `sortOrder`. */
   children: Task[];
+  /** The project's projects, milestones and initiatives: the place pickers' options. */
+  containers: { projects: Task[]; milestones: Task[]; initiatives: Task[] };
+  /** What a container holds: a project's milestones and issues, a milestone's issues, an initiative's projects. */
+  members: { milestones: Task[]; issues: Task[]; projects: Task[] };
   /** Every live task in the project: relation targets and names. */
   siblings: Task[];
   /** Tasks this one blocks (the inverse of their `blockedBy`). */
@@ -52,6 +67,17 @@ export interface IssueActions {
   unlink(url: string): Promise<void>;
   relate(kind: Relation, other: string, remove?: boolean): Promise<void>;
   createSubIssue(title: string): Promise<void>;
+  /** Makes a task in this one's project: a child, a milestone, a project. */
+  create(fields: Record<string, unknown>): Promise<void>;
+  /** Writes another task's fields, with its revisions as `base`. */
+  setOther(other: Task, fields: Record<string, unknown>): Promise<void>;
+  /** Moves `task` (this one by default) to a project or milestone, its parent following when it only holds a place. */
+  place(where: 'project' | 'milestone', value: string | null, task?: Task): Promise<void>;
+  /** Moves `id` to index `to` of `list` (in order), writing `sortOrder`. */
+  reorder(list: Task[], id: string, to: number): Promise<void>;
+  archive(archived: boolean): Promise<void>;
+  /** To the trash (`task.remove`): restorable for thirty days. */
+  remove(task?: Task): Promise<void>;
   open(id: string): void;
 }
 
@@ -140,13 +166,20 @@ export function useIssue(project: string | undefined, id: string | undefined): I
     const siblings = tasks.filter((x) => x.project === task.project && x.fields.trashed !== true);
     const r = reads?.for === `${task.project}/${task.id}` ? reads : null;
     const parentId = str(task.fields.parent);
+    const ofKind = (k: string) => siblings.filter((x) => kindOf(x) === k);
     const seen = siblings.map((x) => str(x.fields.status)).filter(Boolean);
     return {
       task,
       key: task.key || r?.key || task.id,
       projectName: projects.find((x) => x.id === task.project)?.name ?? task.project,
+      kind: kindOf(task),
       parent: parentId ? siblings.find((x) => x.id === parentId) : undefined,
-      children: siblings.filter((x) => str(x.fields.parent) === task.id),
+      issueParent: issueParent(siblings, task),
+      project: projectOf(siblings, task),
+      milestone: milestoneOf(siblings, task),
+      children: kindOf(task) === 'task' ? byOrder(siblings.filter((x) => str(x.fields.parent) === task.id)) : [],
+      containers: { projects: ofKind('project'), milestones: ofKind('milestone'), initiatives: ofKind('initiative') },
+      members: members(siblings, task),
       siblings,
       blocks: siblings.filter((x) => list(x.fields.blockedBy).includes(task.id)),
       statuses: [...new Set([...STATUS_ORDER, ...seen])],
@@ -162,37 +195,39 @@ export function useIssue(project: string | undefined, id: string | undefined): I
 }
 
 const TOP = new Set(['status', 'title', 'priority', 'assignee']);
+const CREATE_TOP = new Set(['title', 'body', 'status', 'kind', 'priority', 'parent', 'labels', 'assignee']);
+
+/** `task.set` on `t` with each field's revision as `base`; throws when someone changed one meanwhile. */
+async function write(t: Task, fields: Record<string, unknown>) {
+  if (Object.keys(fields).length === 0) return;
+  const top: Record<string, unknown> = {};
+  const rest: Record<string, unknown> = {};
+  const base: Record<string, number> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    // The core's "nobody" is the literal `none`; a null assignee would be no change.
+    (TOP.has(k) ? top : rest)[k] = k === 'assignee' && v === null ? 'none' : v;
+    base[k] = t.revs[k] ?? 0;
+  }
+  const out = await call('task.set', {
+    project: t.project,
+    id: t.id,
+    ...top,
+    ...(Object.keys(rest).length ? { fields: rest } : {}),
+    base,
+  });
+  const stale = Object.entries(out.stale ?? {});
+  if (stale.length) {
+    const [k, s] = stale[0];
+    throw new Error(`${s.actor.replace(/^(human|agent):/, '')} changed ${k} meanwhile; yours was not saved`);
+  }
+}
 
 /** The writes, bound to one task. */
 export function useIssueActions(data: IssueData | null): IssueActions {
   const t = data?.task;
   const project = t?.project ?? '';
   const id = t?.id ?? '';
-  const set = useCallback(
-    async (fields: Record<string, unknown>) => {
-      if (!t) return;
-      const top: Record<string, unknown> = {};
-      const rest: Record<string, unknown> = {};
-      const base: Record<string, number> = {};
-      for (const [k, v] of Object.entries(fields)) {
-        (TOP.has(k) ? top : rest)[k] = v;
-        base[k] = t.revs[k] ?? 0;
-      }
-      const out = await call('task.set', {
-        project: t.project,
-        id: t.id,
-        ...top,
-        ...(Object.keys(rest).length ? { fields: rest } : {}),
-        base,
-      });
-      const stale = Object.entries(out.stale ?? {});
-      if (stale.length) {
-        const [k, s] = stale[0];
-        throw new Error(`${s.actor.replace(/^(human|agent):/, '')} changed ${k} meanwhile; yours was not saved`);
-      }
-    },
-    [t]
-  );
+  const set = useCallback(async (fields: Record<string, unknown>) => (t ? write(t, fields) : undefined), [t]);
   const siblings = data?.siblings;
   return useMemo<IssueActions>(
     () => ({
@@ -214,12 +249,7 @@ export function useIssueActions(data: IssueData | null): IssueActions {
           if (!o) throw new Error(`No task ${other}`);
           const now = list(o.fields.blockedBy);
           const next = remove ? now.filter((x) => x !== t.id) : [...new Set([...now, t.id])];
-          await call('task.set', {
-            project,
-            id: other,
-            fields: { blockedBy: next },
-            base: { blockedBy: o.revs.blockedBy ?? 0 },
-          });
+          await write(o, { blockedBy: next });
           return;
         }
         if (kind === 'duplicateOf') {
@@ -236,6 +266,33 @@ export function useIssueActions(data: IssueData | null): IssueActions {
           parent: id,
           ...(typeof t?.fields.milestone === 'string' ? { fields: { milestone: t.fields.milestone } } : {}),
         })),
+      create: async (fields) => {
+        const top: Record<string, unknown> = {};
+        const rest: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(fields)) (CREATE_TOP.has(k) ? top : rest)[k] = v;
+        await call('task.create', {
+          project,
+          title: String(top.title ?? ''),
+          ...top,
+          ...(Object.keys(rest).length ? { fields: rest } : {}),
+        } as CoreMethods['task.create']['params']);
+      },
+      setOther: (other, fields) => write(other, fields),
+      place: async (where, value, task) => {
+        const it = task ?? t;
+        if (!it || !siblings) return;
+        const fields = where === 'project' ? moveToProject(siblings, it, value) : moveToMilestone(siblings, it, value);
+        if (!fields) throw new Error("a sub-issue is in its parent issue's project");
+        await write(it, fields);
+      },
+      reorder: async (items, which, to) => {
+        for (const w of reorder(items, which, to)) {
+          const it = items.find((x) => x.id === w.id);
+          if (it) await write(it, { sortOrder: w.sortOrder });
+        }
+      },
+      archive: async (archived) => set({ archivedAt: archived ? new Date().toISOString() : null }),
+      remove: async (task) => void (await call('task.remove', { project, id: (task ?? t)?.id ?? id })),
       open: (other) => show('task', { project, id: other }),
     }),
     [set, project, id, t, siblings]
