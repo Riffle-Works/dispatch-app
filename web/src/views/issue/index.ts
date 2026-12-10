@@ -3,6 +3,6 @@
 //   const actions = useIssueActions(data);
 //   <IssueCopyActions data={data} />   (in the header)
 //   <IssueView data={data} actions={actions}>{extra sections}</IssueView>
-export { IssueCopyActions, IssueView, branchName, issueLink } from './IssueView';
+export { IssueCopyActions, IssueMoreActions, IssueView, branchName, issueLink } from './IssueView';
 export { useIssue, useIssueActions, type IssueActions, type IssueData, type Relation } from './data';
 export { mergeActivity, foldHistory, phrase, type ActivityItem, type Change, type Thread } from './activity';

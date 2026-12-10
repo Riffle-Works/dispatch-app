@@ -19,6 +19,7 @@ export function DatePicker({
   onChange,
   noun = 'Due date',
   keys = PROPERTY_KEYS.dueDate,
+  deadline = true,
   today: todayProp,
   ...p
 }: PickerProps & {
@@ -28,6 +29,8 @@ export function DatePicker({
   /** "Due date", "Start date", "Target date". */
   noun?: string;
   keys?: string;
+  /** A deadline turns red when past and amber when near; a start date does not. */
+  deadline?: boolean;
   /** For tests and screenshots. */
   today?: Date;
 }) {
@@ -39,7 +42,7 @@ export function DatePicker({
     p.onOpenChange?.(o);
   };
   const v = value || NONE;
-  const state = dueState(v, today);
+  const state = deadline ? dueState(v, today) : null;
 
   const options: PropertyOption[] = useMemo(
     () => [

@@ -12,7 +12,7 @@ import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { ListRow } from '@/ui/ai/list-row';
-import { IssueCopyActions, IssueView, useIssue, useIssueActions } from '@/views/issue';
+import { IssueCopyActions, IssueMoreActions, IssueView, useIssue, useIssueActions } from '@/views/issue';
 
 import { ago, title, when, who } from './words';
 
@@ -124,6 +124,7 @@ export default function TaskPage() {
         <div className="flex-1" />
         {t?.pending && <span className="text-muted-foreground font-book text-[12px]">Not yet synced</span>}
         {data && <IssueCopyActions data={data} />}
+        {data && <IssueMoreActions data={data} actions={actions} onDeleted={() => show('issues', { project: data.task.project })} />}
       </PanelHeader>
 
       {core.state !== 'connected' ? (
