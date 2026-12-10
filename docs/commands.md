@@ -40,13 +40,28 @@ Generated from the app's command table and the core's schema by `just generate`.
 
 | Command | Arguments | Does |
 | --- | --- | --- |
+| `audit.list` | `project`: string, `actor?`: string, `sinceMs?`: integer, `untilMs?`: integer, `limit?`: integer | Every change in a project, newest first, filtered by actor and time. |
 | `channel.join` | `channel`: string, `member?`: string | Join a channel, creating it if it is new. |
 | `channel.leave` | `channel`: string, `member?`: string | Leave a channel. |
 | `channel.list` |  | List channels and their members. |
 | `collection.list` | `project`: string, `kind`: string | List the live items of one collection in a project. |
+| `comment.add` | `project`: string, `task`: string, `body`: string, `replyTo?`: string | Comment on a task, or reply to a comment (the reply joins its root's thread). |
+| `comment.delete` | `project`: string, `id`: string | Delete your comment. Its replies stay, under an empty root. |
+| `comment.edit` | `project`: string, `id`: string, `body`: string | Change your comment's text. The log keeps what it said before. |
+| `comment.list` | `project`: string, `task`: string | A task's comments as threads: roots oldest first, each with its replies. |
+| `comment.resolve` | `project`: string, `id`: string, `resolved?`: boolean | Resolve a thread at its root comment, or reopen it with `resolved: false`. |
+| `container.get` | `project`: string, `id`: string | A project's or initiative's status, lead, members, update schedule and health. |
+| `container.set` | `project`: string, `id`: string, `status?`: string, `lead?`: string, `members?`: array, `updateEveryDays?`: integer | Set a project's or initiative's status, lead, members or update schedule. |
 | `core.auth` | `token`: string | Act as the operator from now on, on this connection. |
 | `core.status` |  | Show what is running and since when. |
 | `core.stop` |  | Stop the core. |
+| `cycle.advance` | `project`: string | Bring the project's cycles up to today now, as the daily timer does: make the current and upcoming cycles, close those that ended and move their unfinished tasks into the next. |
+| `cycle.assign` | `project`: string, `task`: string, `cycle?`: any | Put a task in a cycle (by number, or `current` or `next`), or take it out with no cycle. Sets the task's `cycle` field to the cycle's number. |
+| `cycle.current` | `project`: string | The cycle that holds today, or null. |
+| `cycle.get` | `project`: string, `cycle`: any | One cycle (by number, id, or `current`, `next` or `previous`) with its tasks' ids. Null when there is no such cycle. |
+| `cycle.list` | `project`: string, `closed?`: boolean | The project's cycles in order, each with its days, whether it is past, current or upcoming, and how many of its tasks are started and completed. |
+| `cycle.set` | `project`: string, `cycle`: any, `name?`: string, `description?`: string | Name or describe a cycle (an empty text clears it). |
+| `cycle.stats` | `project`: string, `cycle`: any | A cycle's burn-up: for each day so far, its scope and how many of its tasks were started and completed (in tasks and estimate points), from the project's history. |
 | `discord.disconnect` |  | Stop the built-in Discord gateway and forget its token and settings. |
 | `discord.reload` |  | Start the built-in Discord gateway again from its settings. |
 | `discord.status` |  | Where the built-in Discord gateway stands. |
@@ -67,8 +82,18 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `doc.shareLinear` | `project`: string, `doc`: string | Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied. |
 | `doc.status` | `project`: string, `doc`: string, `status`: string, `cid?`: string | Accept, reopen, archive or restore a doc. Only a person can. |
 | `events.subscribe` | `snapshot?`: boolean | Follow every change: a snapshot now, then each event in order. |
+| `favorite.add` | `kind`: string, `target?`: string, `project?`: string, `name?`: string, `folder?`: string | Favourite a task, project, view or doc, or make a folder. |
+| `favorite.list` |  | Your favourites, folder by folder, in order. |
+| `favorite.move` | `id`: string, `before?`: string, `after?`: string, `folder?`: string, `name?`: string | Reorder a favourite (before or after another; to the end with neither), move it into or out of a folder, or rename a folder. |
+| `favorite.remove` | `id`: string | Remove a favourite. A folder's favourites move to the top. |
 | `file.read` | `path`: string | Read a text file on this machine. |
 | `file.write` | `path`: string, `text`: string | Write a text file on this machine. |
+| `followup.add` | `title`: string, `body?`: string, `session?`: string, `run?`: string, `project?`: string, `task?`: string | File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name. |
+| `followup.capture` | `text`: string, `session?`: string | File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session. |
+| `followup.done` | `id`: string | Mark a follow-up done. |
+| `followup.list` | `session?`: string, `run?`: string, `states?`: array, `all?`: boolean | Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed. |
+| `followup.promote` | `id`: string, `project`: string, `status?`: string, `priority?`: string | Make a follow-up a task in a project. The follow-up is tied to the task and marked done. |
+| `followup.set` | `id`: string, `title?`: string, `body?`: string, `state?`: any, `snoozedUntilMs?`: integer, `project?`: string, `task?`: string | Change a follow-up: its title, body, state (`open`, `done`, `dropped`, `snoozed` with `snoozedUntilMs`) or task. |
 | `gate.answer` | `gate`: string, `choice`: string, `body?`: string | Decide a gate: answer it with one of its choices. |
 | `gate.ask` | `type`: any, `body`: string, `data`: object | Ask a person to decide something you cannot go on without. |
 | `gate.get` | `gate`: string | Show a gate and its answer, once there is one. |
@@ -77,10 +102,17 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `gateway.register` | `gateway`: string, `names`: array | Say who the calling session's gateway speaks for. |
 | `gateway.remove` | `gateway`: string | Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again. |
 | `gateway.report` | `gateway`: string, `state`: any, `detail?`: string | Say how a gateway you hold stands with the far side it connects to. |
+| `initiative.tree` | `project`: string, `id?`: string | Initiatives nested up to five levels, each with its projects and the progress of every task under it. |
 | `integrate.connect` | `project`: string, `provider`: string, `token?`: string, `team?`: string, `repo?`: string, `statuses?`: object, `states?`: array, `people?`: object, `pushComments?`: boolean, `createLabels?`: boolean, `containers?`: boolean, `intervalSec?`: integer, `reviewPulls?`: boolean | Connect a project to Linear or GitHub Issues. |
 | `integrate.disconnect` | `project`: string, `provider`: string, `import?`: boolean | Forget a project's connection, its token included. |
 | `integrate.status` | `project`: string | How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in). |
 | `integrate.sync` | `project`: string, `provider`: string, `import?`: boolean | Run a sync pass now. Only the core the project names as its syncer may. |
+| `label.apply` | `project`: string, `task`: string, `add?`: array, `remove?`: array | Add and remove labels on a task. A label from a single-select group replaces the group's other labels. |
+| `label.archive` | `project`: string, `id`: string, `archived?`: boolean | Archive a label (or bring it back with `--archived false`). Tasks keep it. |
+| `label.create` | `project`: string, `name`: string, `color?`: string, `description?`: string, `parent?`: string, `group?`: boolean, `exclusive?`: boolean, `id?`: string | Register a label, or a group of labels (`--group`; `--exclusive` lets a task carry only one of them). |
+| `label.list` | `project`: string, `archived?`: boolean | The project's labels and groups, with how many tasks carry each, and the names tasks carry that are not registered. |
+| `label.merge` | `project`: string, `from`: string, `into`: string | Merge one label into another: every task carrying `from` carries `into` instead, and `from` leaves the registry. |
+| `label.set` | `project`: string, `id`: string, `name?`: string, `color?`: string, `description?`: string, `parent?`: string, `exclusive?`: boolean | Change a label's name, colour, description or group. A new name relabels every task that carries the old one. |
 | `linear.capacity` | `project`: string, `limit?`: integer | How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free. |
 | `linear.comment` | `project`: string, `key`: string, `body`: string | Comment on a Linear issue. The comment names who it came from. |
 | `linear.coverage` | `project`: string | What of the board is mirrored in Linear, and why each task that is not, is not. |
@@ -114,6 +146,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `memory.proposals` | `project`: string | List open memory proposals, which wait for a person. |
 | `memory.save` | `project`: string, `scope?`: string, `kind`: string, `title`: string, `body?`: string, `milestone?`: string, `appliesTo?`: array, `projectOnly?`: boolean, `pinned?`: boolean, `supersedes?`: string, `author?`: string, `cid?`: string | Save a lesson. |
 | `memory.search` | `project`: string, `query`: string, `scope?`: string, `kind?`: string, `includeStale?`: boolean, `limit?`: integer | Find memory by words; every word must appear. |
+| `mention.backlinks` | `project`: string, `target`: string | Where a task, person or doc is mentioned in a project: task bodies, titles and comments. |
+| `mention.parse` | `text`: string, `project?`: string | What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing. |
 | `message.inbox` | `recipient?`: string, `state?`: array, `limit?`: integer, `markRead?`: boolean, `waitMs?`: integer | Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling. |
 | `message.markRead` | `message`: string | Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is. |
 | `message.policy` | `sender?`: string, `may?`: any, `remove?`: boolean | Say who may wake this core's sessions, or read the list. |
@@ -125,6 +159,16 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `message.wake` | `wake?`: any, `address?`: string | Say what may start a turn of a session's agent, or read the setting. |
 | `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: open its one pull request from its branch into the default branch. |
 | `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands. |
+| `notification.archive` | `project`: string, `id`: string, `archived?`: boolean | Archive a notification, or bring it back with `archived: false`. |
+| `notification.delete` | `project`: string, `id`: string | Delete a notification. Its cause never notifies you again. |
+| `notification.deliver` |  | Hand your fresh notifications to the desktop and your phone, each once. |
+| `notification.list` | `project?`: string, `kinds?`: array, `unread?`: boolean, `archived?`: boolean | Your inbox: assigned, mentioned, commented, status changes, due dates and reminders, newest first. |
+| `notification.read` | `project`: string, `id`: string | Mark a notification read. |
+| `notification.readAll` | `project?`: string | Mark every notification in your inbox read. |
+| `notification.setSettings` | `kind`: any, `desktop?`: boolean, `phone?`: boolean | Choose where one kind of notification goes. |
+| `notification.settings` |  | Where each kind of notification goes: the desktop, your phone, both or neither. |
+| `notification.snooze` | `project`: string, `id`: string, `untilMs`: integer | Hide a notification until a time; it comes back unread then. |
+| `notification.unread` | `project`: string, `id`: string | Mark a notification unread. |
 | `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
@@ -163,6 +207,15 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.status` |  | Whether this core's Overseer is on and willing to lead. |
 | `overseer.stuck` |  | Claimed work whose holder stalled, ended or is blocked. |
 | `overseer.willing` | `willing`: boolean | Say whether this core's Overseer is on and may lead. A core that is not willing is never named. |
+| `person.get` | `project`: string, `who`: string | Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`. |
+| `person.invite` | `project`: string, `handle`: string, `name?`: string, `avatar?`: string, `email?`: string, `kind?`: string, `role?`: string, `github?`: string, `linear?`: string, `devices?`: array, `aliases?`: array, `hours?`: integer | Add a person to a project. In a team, also make the one-time link their first device joins with. |
+| `person.list` | `project`: string | List a project's people: members and agents, with their names and ids. |
+| `person.me` | `project?`: string, `id?`: string | Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for. |
+| `person.remove` | `project`: string, `who`: string | Remove a person from a project, and each of their devices from its team. |
+| `person.set` | `project`: string, `who`: string, `name?`: string, `avatar?`: string, `email?`: string, `kind?`: string, `role?`: string, `github?`: string, `linear?`: string, `devices?`: array, `aliases?`: array | Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field. |
+| `personal.merge` | `records`: array | Take personal records from another of your machines, keeping the later of each. |
+| `personal.records` | `kinds?`: array | Your personal records on this machine, removals too: what another of your machines pulls. |
+| `personal.sync` |  | Exchange personal views and favourites with your other machines that are up now. |
 | `phone.list` |  | List paired phones and the link to the relay. |
 | `phone.pair` | `name?`: string | Pair a phone: a QR code for the Dispatch app, good for ten minutes. |
 | `phone.revoke` | `phone`: string | Unpair a phone. Its open sessions end at once; it must pair again. |
@@ -188,7 +241,12 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `project.link` | `machine`: string, `project`: string, `path`: string, `name?`: string, `team?`: string | Add a project whose home is on another of your machines. |
 | `project.list` |  | List registered projects. |
 | `project.remove` | `project`: string | Unregister a project. Its folder is left untouched. |
+| `project.setPrivate` | `project`: string, `private`: boolean | Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may. |
 | `project.share` | `project`: string, `team`: string | Share a project into a team: its board moves, sealed, to the team's home. |
+| `project.statuses.get` | `project`: string | The project's statuses in order, with each one's type, colour and description. |
+| `project.statuses.set` | `project`: string, `statuses`: array | Set the project's statuses: names, types, order, colours and descriptions. |
+| `reaction.list` | `project`: string, `target`: string | The reactions on a task, comment or update, and who made each. |
+| `reaction.toggle` | `project`: string, `target`: string, `emoji`: string | React to a task, comment or update with an emoji; the same again takes it back. |
 | `run.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the run's agent wants to make. |
 | `run.diff` | `run`: string | A run's changes against its base: each file with its status, counts and hunks. |
 | `run.finish` | `ok`: boolean, `result?`: string, `error?`: string | Say the run's current agent phase is over. |
@@ -209,6 +267,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `sealed.hello` | `project`: string, `after`: integer | A sealed project's entries after `after`, and its snapshot when behind it. |
 | `sealed.putSnapshot` | `project`: string, `n`: integer, `sealed`: any | Keep a sealed snapshot of a project at entry `n`. |
 | `sealed.submit` | `project`: string, `sealed`: any | Line up one sealed change. |
+| `search` | `query`: string, `kinds?`: array, `limit?`: integer | Search tasks, docs, projects and people in every project you can read, in one ranked list. |
 | `session.auth` | `token`: string | Act as a session from now on, on this connection. |
 | `session.get` | `session`: string | Show one session. |
 | `session.join` | `client`: string, `key?`: string, `cwd?`: string | Join as an agent session; answers with its token. |
@@ -221,15 +280,33 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |
 | `sync.take` | `project`: string, `from?`: string, `cid?`: string | Make this core the one that syncs the project. |
 | `task.append` | `project`: string, `id`: string, `kind`: string, `entry`: any, `cid?`: string | Append a record to a task: a comment, finding, ledger entry or evidence. |
+| `task.attach` | `project`: string, `id`: string, `file`: string, `title?`: string | Attach a file to a task; refer to it in Markdown as `asset:<name>`. |
+| `task.branch` | `project`: string, `id`: string, `person?`: string | The git branch name for a task: `<person>/dis-123-short-title`. |
 | `task.claim` | `project`: string, `id`: string, `holder`: string, `writes?`: array, `cid?`: string | Claim a task for a holder, declaring the paths it expects to change. |
 | `task.comment` | `project`: string, `id`: string, `text`: string, `cid?`: string | Comment on a task. |
 | `task.create` | `project`: string, `title`: string, `body?`: string, `status?`: string, `kind?`: string, `priority?`: string, `parent?`: string, `labels?`: array, `blockedBy?`: array, `writes?`: array, `assignee?`: string, `fields?`: object, `id?`: string, `cid?`: string | Create a task. |
+| `task.detach` | `project`: string, `id`: string, `name`: string | Take a file off a task. Its bytes stay with the core. |
 | `task.get` | `project`: string, `id`: string | Show a task, with its records. |
+| `task.history` | `project`: string, `id`: string | A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status. |
+| `task.link` | `project`: string, `id`: string, `url`: string, `title?`: string, `remove?`: boolean | Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off. |
 | `task.list` | `project`: string, `status?`: string, `kind?`: string, `parent?`: string, `label?`: string, `assignee?`: string, `milestone?`: string, `all?`: boolean | List tasks, open ones unless --all. |
+| `task.move` | `project`: string, `id`: string, `to`: string | Move a task, with its sub-issues, comments and records, to another project. |
 | `task.next` | `project`: string, `limit?`: integer | What to work on next: ready, unblocked, unclaimed work, best first. |
+| `task.number` | `project`: string, `cid?`: string | Give every task without a number one, oldest first, so each has a key. |
+| `task.query` | `project?`: string, `everywhere?`: boolean, `q?`: string, `filter?`: any, `sort?`: array, `group?`: string, `subGroup?`: string, `emptyGroups?`: boolean, `archived?`: boolean, `limit?`: integer, `format?`: string, `columns?`: array | Find tasks with Linear's filters, sorted and grouped, with counts. |
 | `task.release` | `project`: string, `id`: string, `holder`: string, `cid?`: string | Release a claim. Only its holder can. |
-| `task.remove` | `project`: string, `id`: string, `cid?`: string | Remove a task. Its id is never reused. |
+| `task.remind` | `project`: string, `id`: string, `atMs`: integer, `note?`: string, `who?`: string | Remind someone (you, by default) of a task at a time; it lands in their inbox then. |
+| `task.remove` | `project`: string, `id`: string, `purge?`: boolean, `cid?`: string | Remove a task to the trash, where it can be restored for thirty days. |
+| `task.restore` | `project`: string, `id`: string, `cid?`: string | Bring a task back from the trash, as it was. |
+| `task.search` | `project?`: string, `everywhere?`: boolean, `query`: string, `archived?`: boolean, `limit?`: integer | Search tasks by words, a key or an id, best first. |
 | `task.set` | `project`: string, `id`: string, `status?`: string, `title?`: string, `priority?`: string, `assignee?`: string, `fields?`: object, `base?`: object, `cid?`: string | Change a task's fields. |
+| `task.setMany` | `project`: string, `ids`: array, `status?`: string, `title?`: string, `priority?`: string, `assignee?`: string, `fields?`: object, `cid?`: string | Set the same fields on many tasks, all or none. |
+| `task.subscribe` | `project`: string, `id`: string, `who?`: string | Follow a task, to hear of its comments and status changes. |
+| `task.subscribers` | `project`: string, `id`: string | Everyone following a task. |
+| `task.tidy` | `project`: string | Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`). |
+| `task.trash` | `project`: string | List the trash: removed tasks that can still be restored, newest first. |
+| `task.triage` | `project`: string, `id`: string, `action`: string, `status?`: string, `assignee?`: string, `reason?`: string, `of?`: string, `untilMs?`: integer | Accept, decline, mark duplicate or snooze a task in triage, in one action. |
+| `task.unsubscribe` | `project`: string, `id`: string, `who?`: string | Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned). |
 | `team.append` | `team`: string, `entry`: any | Add a signed entry to a hosted team's device list. |
 | `team.depart` | `team`: string, `device`: string, `choice`: string | Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. |
 | `team.departures` | `team?`: string | Devices a server says have left a team, and what was decided. |
@@ -246,6 +323,13 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `team.remove` | `team`: string, `device`: string | Remove a device. A new key is made for the rest; the removed device keeps what it had. |
 | `team.roster` | `team`: string | A hosted team's signed device list. |
 | `team.takeInvite` | `id`: string | Hand out a sealed invite, once. |
+| `template.create` | `project`: string, `name`: string, `fields`: object, `description?`: string, `children?`: array, `default?`: boolean, `schedule?`: any, `id?`: string | Save a task template: the new task's fields, its sub-tasks, whether it is the default, and a schedule to make one every day, week or month. |
+| `template.get` | `project`: string, `id?`: string | One template, by id or name; with none, the project's default. |
+| `template.list` | `project`: string | The project's task templates, with each one's schedule if it recurs. |
+| `template.remove` | `project`: string, `id?`: string | Remove a template. Tasks made from it stay. |
+| `template.run` | `project`: string | Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs. |
+| `template.set` | `project`: string, `id`: string, `name?`: string, `fields?`: object, `description?`: string, `children?`: array, `default?`: boolean, `schedule?`: any | Change a template. `schedule: null` stops it recurring. |
+| `template.use` | `project`: string, `template?`: string, `title?`: string, `fields?`: object, `parent?`: string, `cid?`: string | Create a task, and its sub-tasks, from a template (the default when none is named). `title` and `fields` override the template's. |
 | `terminal.attach` | `terminal`: string, `cols?`: integer, `rows?`: integer, `observe?`: boolean, `window?`: integer, `backlog?`: integer | Attach to a running terminal: see its screen, then everything it prints. |
 | `terminal.credit` | `attach`: string, `bytes`: integer | Give an attachment with a `window` more credit. |
 | `terminal.detach` | `attach`: string | Detach from a terminal. Its program keeps running. |
@@ -260,3 +344,20 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `terminal.resize` | `attach`: string, `cols`: integer, `rows`: integer | Tell a terminal you attached to your new size. |
 | `terminal.run` | `command?`: string, `argv?`: array, `cwd?`: string, `name?`: string, `keep?`: boolean, `wait?`: boolean, `outlive?`: boolean, `timeoutMs?`: integer | Start a program in a new terminal that outlives the core. |
 | `terminal.send` | `terminal`: string, `text`: string, `enter?`: boolean | Type text into a running terminal. |
+| `triage.applySuggestion` | `project`: string, `id`: string | Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant. |
+| `triage.duty` | `project`: string | Who is on triage duty for a project now, and the rotation. |
+| `triage.intake` | `project`: string, `from`: string, `body`: string, `subject?`: string | File a request from someone outside as one task in triage, its words fenced as theirs. |
+| `triage.queue` | `project`: string | A project's tasks waiting in triage, oldest first, and who is on duty. |
+| `triage.setDuty` | `project`: string, `people`: array, `rotationDays?`: integer | Set who is on triage duty for a project: one person, or several taking turns. |
+| `triage.suggest` | `project`: string, `id`: string | Propose labels, an assignee, a parent and likely duplicates for a task in triage, from the tasks most like it. |
+| `update.delete` | `project`: string, `id`: string | Delete your update. |
+| `update.edit` | `project`: string, `id`: string, `health?`: string, `body?`: string | Change your update's health or text. |
+| `update.late` | `project`: string | Projects and initiatives whose scheduled update is overdue, with who should post it. |
+| `update.list` | `project`: string, `container`: string | A container's updates, newest first, and its health. |
+| `update.post` | `project`: string, `container`: string, `health`: string, `body`: string | Post an update with health (on track, at risk, off track) on a project, initiative or milestone. |
+| `view.create` | `project?`: string, `everywhere?`: boolean, `name`: string, `scope?`: any, `q?`: string, `query?`: object, `display?`: any, `icon?`: string, `color?`: string, `description?`: string, `id?`: string | Save a view: a name and a `task.query` query, with how to show it. |
+| `view.get` | `project?`: string, `id`: string | Show one view. |
+| `view.list` | `project?`: string | Your views: the project's team views (every project's when none is named) and your personal ones. |
+| `view.remove` | `project?`: string, `id`: string | Remove a view. |
+| `view.run` | `project?`: string, `id`: string, `limit?`: integer | Run a saved view: its tasks, groups and counts, as `task.query` answers. |
+| `view.set` | `project?`: string, `id`: string, `name?`: string, `q?`: string, `query?`: object, `display?`: any, `icon?`: string, `color?`: string, `description?`: string | Change a view's name, query or display. |

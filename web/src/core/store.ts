@@ -42,6 +42,7 @@ export type ListName =
   | 'runs'
   | 'docs'
   | 'memory'
+  | 'followups'
   | 'teammates';
 
 export interface Snapshot {

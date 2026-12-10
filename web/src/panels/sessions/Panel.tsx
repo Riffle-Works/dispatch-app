@@ -4,10 +4,11 @@
 // its terminal; a teammate's runs on their machine, so it opens their task.
 // One virtualized list of 32px rows: a hundred agents cost what ten do.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { SearchIcon } from 'lucide-react';
+import { ListTodoIcon, SearchIcon } from 'lucide-react';
 import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
+import { useOpenBySession } from '@/components/followups';
 import { StateDot, stateTone } from '@/components/session-state';
 import { useCoreState, useList, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
@@ -54,6 +55,7 @@ export default function Sessions() {
   const [words, setWords] = useState('');
   const query = useDeferredValue(words.trim().toLowerCase());
   const [collapsed, setCollapsed] = useState(savedCollapsed);
+  const followups = useOpenBySession();
 
   const all = useMemo(() => rowsOf(sessions, terminals, tasks, runs), [sessions, terminals, tasks, runs]);
   const live = useMemo(() => sessions.filter((s) => !theirs(s) && s.state !== 'ended').length, [sessions]);
@@ -130,7 +132,7 @@ export default function Sessions() {
       ) : rows.length === 0 ? (
         <Empty className="m-auto">No session matches.</Empty>
       ) : (
-        <List rows={rows} collapsed={query === '' ? collapsed : none} onToggle={toggle} />
+        <List rows={rows} collapsed={query === '' ? collapsed : none} onToggle={toggle} followups={followups} />
       )}
     </div>
   );
@@ -142,10 +144,12 @@ const List = memo(function List({
   rows,
   collapsed,
   onToggle,
+  followups,
 }: {
   rows: Row[];
   collapsed: Set<string>;
   onToggle: (key: string) => void;
+  followups: Map<string, number>;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const v = useVirtualizer({
@@ -190,7 +194,7 @@ const List = memo(function List({
                   onToggle={onToggle}
                 />
               ) : (
-                <SessionRow m={row.m} />
+                <SessionRow m={row.m} followups={followups.get(row.m.s.id) ?? 0} />
               )}
             </div>
           );
@@ -228,7 +232,7 @@ const Group = memo(function Group({
 });
 
 // Memoized on its model: the list's identity changes only when an event does.
-const SessionRow = memo(function SessionRow({ m }: { m: RowModel }) {
+const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; followups: number }) {
   const { s, title, said, task } = m;
   const other = theirs(s);
   const tone = stateTone(s.state);
@@ -258,6 +262,21 @@ const SessionRow = memo(function SessionRow({ m }: { m: RowModel }) {
       trailing={
         <span className="font-book flex shrink-0 items-center gap-2.5 text-[12px]">
           {waiting && <span className="text-state-waiting max-w-48 truncate">waiting on {waiting}</span>}
+          {followups > 0 && (
+            <button
+              type="button"
+              data-followups={followups}
+              className="text-muted-foreground hover:text-foreground flex items-center gap-1 tabular-nums"
+              title="Its follow-ups"
+              onClick={(e) => {
+                e.stopPropagation();
+                show('followups', { session: s.id });
+              }}
+            >
+              <ListTodoIcon className="size-3" />
+              {followups}
+            </button>
+          )}
           {other && (
             <span className="text-muted-foreground max-w-40 truncate">
               {s.who ? `by ${s.who}` : `on ${s.machine ?? 'another machine'}`}
