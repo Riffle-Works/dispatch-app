@@ -1,36 +1,62 @@
-// Settings: Linear, the iPhone, the projects, how the window looks, the
-// Overseer, changing this app, then keys.
-// `show('settings', { section: 'iphone' })` opens it scrolled to a section.
-import { useEffect, useRef, useState } from 'react';
+// Settings, as Linear lays it out: a list of pages on the left, one page on the
+// right. Customize's pages (the agent, your files, live changes) and the hub
+// are pages here too, shown inside (`Embedded`), so changing the app sits with
+// the rest of its settings. `show('settings', { section: 'iphone' })` opens a page.
+import {
+  ActivityIcon,
+  BotIcon,
+  FolderIcon,
+  FolderKanbanIcon,
+  KeyboardIcon,
+  type LucideIcon,
+  PackageIcon,
+  PaletteIcon,
+  PanelLeftIcon,
+  SmartphoneIcon,
+  SparklesIcon,
+  WaypointsIcon,
+} from 'lucide-react';
+import { type ReactNode, Suspense, useMemo, useState } from 'react';
 
 import { call, useCore, useCoreState, useProjects } from '@/core/store';
-import { PanelHeader } from '@/shell/layout';
+import { Embedded, PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { panel } from '@/shell/registry';
-import { type Appearance, setAppearance, useAppearance } from '@/shell/theme';
 import { Switch } from '@/ui/ai/switch';
+import { SidebarNav } from '@/ui/ai/sidebar-nav';
 import { Button } from '@/ui/button';
 import { Input } from '@/ui/input';
 import { Kbd } from '@/ui/kbd';
-import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 
+import { panelList, useArea } from '../customize/area';
 import { Linear } from './Linear';
 import { Row, Section, useNote, why } from './parts';
 import { Phone } from './Phone';
+import { Pins } from './Pins';
 
 type Args = { section?: string };
 
-const APPEARANCES: [Appearance, string][] = [
-  ['system', 'System'],
-  ['light', 'Light'],
-  ['dark', 'Dark'],
+type Page = { id: string; title: string; icon: LucideIcon; group: string; embeds?: string };
+const PAGES: Page[] = [
+  { id: 'appearance', title: 'Appearance', icon: PaletteIcon, group: 'General', embeds: 'customize-look' },
+  { id: 'sidebar', title: 'Sidebar', icon: PanelLeftIcon, group: 'General' },
+  { id: 'keys', title: 'Keys', icon: KeyboardIcon, group: 'General' },
+  { id: 'overseer', title: 'Overseer', icon: BotIcon, group: 'Work' },
+  { id: 'projects', title: 'Projects', icon: FolderKanbanIcon, group: 'Work' },
+  { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
+  { id: 'iphone', title: 'iPhone', icon: SmartphoneIcon, group: 'Connections' },
+  { id: 'customize', title: 'Change with an agent', icon: SparklesIcon, group: 'Customize', embeds: 'customize' },
+  { id: 'files', title: 'Your files', icon: FolderIcon, group: 'Customize', embeds: 'customize-files' },
+  { id: 'live', title: 'Live changes', icon: ActivityIcon, group: 'Customize', embeds: 'customize-live' },
+  { id: 'hub', title: 'Hub', icon: PackageIcon, group: 'Customize', embeds: 'hub' },
 ];
+const GROUPS = ['General', 'Work', 'Connections', 'Customize'];
 
 // The window's own keys (the shell binds these).
 const KEYS: [string, string][] = [
   ['⌘K', 'Go to anything'],
-  ['⌘1–3', 'Overseer, Issues, My week'],
+  ['⌘1–9', 'Pinned panels, in order'],
   ['⌘,', 'Settings'],
   ['⌘\\', 'Sidebar'],
   ['⌘[  ⌘]', 'Overseer’s side columns'],
@@ -42,51 +68,78 @@ export default function Settings() {
   const core = useCoreState();
   const live = core.state === 'connected';
   const projects = useProjects();
-  const page = useRef<HTMLDivElement>(null);
+  // The page picked here, until a later `show('settings', { section })` names
+  // another (each call passes a new args object).
+  const [picked, setPicked] = useState<{ id: string; from: Args } | null>(null);
+  const id =
+    picked && (picked.from === args || !args.section) ? picked.id : (args.section ?? 'appearance');
+  const page = PAGES.find((p) => p.id === id && (!p.embeds || panel(p.embeds))) ?? PAGES[0];
 
-  useEffect(() => {
-    if (!args.section) return;
-    page.current?.querySelector(`[data-section="${args.section}"]`)?.scrollIntoView({ block: 'start' });
-  }, [args]);
+  // What needs a look in Customize: files that don't load, changes that failed.
+  const files = useArea((a) => a.files);
+  const status = useArea((a) => a.status);
+  const changes = useArea((a) => a.changes);
+  const settingsError = useArea((a) => a.settingsError);
+  const broken = useMemo(
+    () => panelList({ files, status }).filter((p) => p.state === 'failed').length + (settingsError ? 1 : 0),
+    [files, status, settingsError]
+  );
+  const failing = changes.filter((c) => !c.undone && c.state === 'failed').length;
+  const bad: Record<string, number> = { files: broken, live: failing };
+
+  const body: Record<string, ReactNode> = {
+    sidebar: <Pins />,
+    keys: <Keys />,
+    overseer: <Overseer live={live} />,
+    projects: <Projects live={live} />,
+    linear: <Linear projects={projects} live={live} />,
+    iphone: <Phone live={live} />,
+  };
+  const Embed = page.embeds ? panel(page.embeds)?.Component : undefined;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Settings" />
-      <div ref={page} className="min-h-0 flex-1 overflow-y-auto pb-8">
-        <div className="mx-auto flex max-w-[680px] flex-col gap-6 px-4 pt-3">
-          <Linear projects={projects} live={live} />
-          <Phone live={live} />
-          <Projects live={live} />
-          <Look />
-          <Overseer live={live} />
-          <Customize />
-          <Keys />
+      <div className="flex min-h-0 flex-1">
+        <SidebarNav
+          className="w-[200px] shrink-0 overflow-y-auto px-2 pt-0 pb-4"
+          activeId={page.id}
+          onSelect={(next) => setPicked({ id: next, from: args })}
+          sections={GROUPS.map((g) => ({
+            id: g,
+            label: g,
+            items: PAGES.filter((p) => p.group === g && (!p.embeds || panel(p.embeds))).map((p) => ({
+              id: p.id,
+              label: p.title,
+              icon: <p.icon />,
+              count: bad[p.id] || undefined,
+              state: bad[p.id] ? ('attention' as const) : ('default' as const),
+            })),
+          }))}
+        />
+        <div className="border-border-subtle flex min-h-0 min-w-0 flex-1 flex-col border-l-[0.5px]">
+          {Embed ? (
+            <>
+              <h1 className="shrink-0 px-4 pt-4 pb-1 text-[15px] font-semibold">{page.title}</h1>
+              <div className="min-h-0 flex-1">
+                <Embedded.Provider value={true}>
+                  <Suspense fallback={null}>
+                    <Embed />
+                  </Suspense>
+                </Embedded.Provider>
+              </div>
+            </>
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto pb-8">
+              <div className="mx-auto flex max-w-[680px] flex-col gap-3 px-4 pt-4">
+                <h1 className="px-2 text-[15px] font-semibold">{page.title}</h1>
+                {body[page.id]}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
-  );
-}
-
-function Customize() {
-  const customize = panel('customize');
-  const hub = panel('hub');
-  return (
-    <Section id="customize" title="Customize">
-      {customize && (
-        <Row label="Change the app with an agent">
-          <Button size="sm" variant="outline" onClick={() => show('customize-nav')}>
-            Open
-          </Button>
-        </Row>
-      )}
-      {hub && (
-        <Row label="Hub">
-          <Button size="sm" variant="outline" onClick={() => show('hub')}>
-            Browse
-          </Button>
-        </Row>
-      )}
-    </Section>
   );
 }
 
@@ -109,15 +162,7 @@ function Projects({ live }: { live: boolean }) {
     setBusy(false);
   };
   return (
-    <Section
-      id="projects"
-      title="Projects"
-      aside={
-        note ?? (
-          <span className="text-muted-foreground font-book text-[11px] tabular-nums">{projects.length || ''}</span>
-        )
-      }
-    >
+    <Section id="projects" aside={note}>
       {projects.map((p) => (
         <Row key={p.id} label={p.name ?? p.id} about={typeof p.path === 'string' ? p.path : undefined}>
           <Button size="xs" variant="ghost" onClick={() => show('board', { project: p.id })}>
@@ -150,27 +195,6 @@ function Projects({ live }: { live: boolean }) {
   );
 }
 
-function Look() {
-  const appearance = useAppearance();
-  return (
-    <Section id="appearance" title="Appearance">
-      <Row label="Theme">
-        <ToggleGroup
-          value={[appearance]}
-          onValueChange={(v) => v[0] && setAppearance(v[0] as Appearance)}
-          aria-label="Theme"
-        >
-          {APPEARANCES.map(([v, words]) => (
-            <ToggleGroupItem key={v} value={v} className="px-2.5 text-[12px]">
-              {words}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </Row>
-    </Section>
-  );
-}
-
 function Overseer({ live }: { live: boolean }) {
   const willing = useCore((s) => s.overseer.willing);
   const [note, say] = useNote();
@@ -182,7 +206,7 @@ function Overseer({ live }: { live: boolean }) {
     }
   };
   return (
-    <Section id="overseer" title="Overseer" aside={note}>
+    <Section id="overseer" aside={note}>
       <Row label="On">
         <Switch
           aria-label="The Overseer is on"
@@ -197,7 +221,7 @@ function Overseer({ live }: { live: boolean }) {
 
 function Keys() {
   return (
-    <Section id="keys" title="Keys">
+    <Section id="keys">
       {KEYS.map(([k, what]) => (
         <Row key={k} label={what} className="min-h-8 py-1">
           {k.split(/\s+/).map((x) => (

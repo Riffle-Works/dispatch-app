@@ -9,4 +9,5 @@ export const meta: PanelMeta = {
   title: 'Task',
   icon: SquareDotIcon,
   place: 'main',
+  detail: true,
 };

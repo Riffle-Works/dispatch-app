@@ -7,5 +7,6 @@ export const meta: PanelMeta = {
   title: 'Settings',
   icon: Settings2Icon,
   place: 'main',
-  // Off the sidebar: the gear in its footer and ⌘, open it.
+  // In More as well as the footer's gear and ⌘,: easy to find.
+  nav: { section: 'more', order: 90 },
 };

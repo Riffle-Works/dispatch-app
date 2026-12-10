@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 import { runBench } from '@/shell/bench';
 import { ResizeEdge, useFlag, useWidth } from '@/shell/layout';
 import { usePanelFiles } from '@/shell/panel-files';
-import { panel, panels, pinnedPanels, sidePanel } from '@/shell/registry';
+import { getPins } from '@/shell/pins';
+import { panel, panels, sidePanel } from '@/shell/registry';
 import { Sidebar } from '@/shell/Sidebar';
 import { type Frame, FrameContext } from '@/shell/frame';
 import { forceTheme } from '@/shell/theme';
@@ -121,8 +122,8 @@ export function Shell() {
       else if (e.key === ']') setRightOff((c) => !c);
       else if (e.key === ',') show('settings');
       else if (/^[1-9]$/.test(e.key)) {
-        const p = pinnedPanels[Number(e.key) - 1];
-        if (p) show(p.name);
+        const p = getPins()[Number(e.key) - 1];
+        if (p) show(p);
       } else return;
       e.preventDefault();
     };

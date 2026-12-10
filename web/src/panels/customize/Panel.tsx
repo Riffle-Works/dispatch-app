@@ -14,8 +14,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Empty } from '@/components/Empty';
 import { StateDot } from '@/components/session-state';
 import { call, useCoreState, useList } from '@/core/store';
-import { PanelHeader } from '@/shell/layout';
-import { show, usePanelArgs } from '@/shell/nav';
+import { PanelHeader, useEmbedded } from '@/shell/layout';
+import { setPanelArgs, show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import type { Terminal } from '@/panels/sessions/model';
 import { ListRow } from '@/ui/ai/list-row';
@@ -49,6 +49,9 @@ export default function Customize() {
   const home = useArea((a) => a.home);
   const terminals = useList<Terminal>('terminals');
   const args = usePanelArgs<{ draft?: string; terminal?: string }>('customize');
+  // Inside Settings, switching conversations stays there.
+  const embedded = useEmbedded();
+  const open = (a: Record<string, unknown>) => (embedded ? setPanelArgs('customize', a) : show('customize', a));
   const [agent, pick] = useState<Agent>(agentName);
   const [draft, setDraft] = useState('');
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
@@ -93,7 +96,7 @@ export default function Customize() {
             variant="ghost"
             onClick={() => {
               setHidden((h) => new Set(h).add(shown.id));
-              show('customize', {});
+              open({});
             }}
           >
             New conversation
@@ -192,7 +195,7 @@ export default function Customize() {
                           n.delete(t.id);
                           return n;
                         });
-                        show('customize', { terminal: t.id });
+                        open({ terminal: t.id });
                       }}
                     />
                   ))}

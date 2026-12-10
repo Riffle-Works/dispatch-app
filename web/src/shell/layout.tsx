@@ -1,13 +1,18 @@
 // The frame's pieces that every panel uses: the 36px panel header (also the
 // window's drag region), and columns that resize by dragging their edge and
 // collapse. Sizes are the spacing scale in PORTING.md.
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import { PanelLeftIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { useFrame } from '@/shell/frame';
 import { IconButton } from '@/ui/ai/icon-button';
+
+/** True inside a panel shown within another (Settings shows Customize's
+ *  pages): its header keeps only its actions, as the host names the page. */
+export const Embedded = createContext(false);
+export const useEmbedded = () => useContext(Embedded);
 
 /** A panel's top bar: title on the left, actions on the right, 36px, draggable.
  *  With `inset` (pass `useFrame().sidebarHidden`) it leaves room for the traffic
@@ -24,6 +29,11 @@ export function PanelHeader({
   inset?: boolean;
 }) {
   const frame = useFrame();
+  if (useEmbedded()) {
+    return children ? (
+      <div className={cn('flex h-8 shrink-0 items-center gap-1.5 px-2 text-[13px]', className)}>{children}</div>
+    ) : null;
+  }
   return (
     <header
       data-tauri-drag-region

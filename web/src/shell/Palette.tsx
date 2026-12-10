@@ -1,14 +1,15 @@
 // ⌘K: jump to any panel (the sidebar shows only a few), a project's board or a
 // task, or switch the appearance.
 // What GPUI's topbar search did, as Linear's command menu. Loaded on first use.
-import { MonitorIcon, MoonIcon, SunIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { MonitorIcon, MoonIcon, PinIcon, PinOffIcon, SunIcon } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { labelColor } from '@/components/colors';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { useProjects, useTasks } from '@/core/store';
 import { show } from '@/shell/nav';
-import { mainPanels, pinnedPanels } from '@/shell/registry';
+import { pin, unpin, usePins } from '@/shell/pins';
+import { mainPanels, panel, type PanelEntry, pinnable } from '@/shell/registry';
 import { setAppearance } from '@/shell/theme';
 import {
   Command,
@@ -21,12 +22,6 @@ import {
 } from '@/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/ui/dialog';
 
-// Every page: the pinned ones first, then the rest by name.
-const pages = [
-  ...pinnedPanels,
-  ...mainPanels.filter((p) => !pinnedPanels.includes(p)).sort((a, b) => a.title.localeCompare(b.title)),
-];
-
 export default function Palette({
   open,
   onOpenChange,
@@ -36,6 +31,18 @@ export default function Palette({
 }) {
   const projects = useProjects();
   const tasks = useTasks();
+  const pins = usePins();
+  // Pin commands show once something is typed ("pin docs"), not on an empty menu.
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    if (open) setQ('');
+  }, [open]);
+  // Every page: the pinned ones first, then the rest by name.
+  const pinned = pins.map((n) => panel(n)).filter((p): p is PanelEntry => p !== undefined);
+  const pages = [
+    ...pinned,
+    ...mainPanels.filter((p) => !pins.includes(p.name)).sort((a, b) => a.title.localeCompare(b.title)),
+  ];
   const names = useMemo(() => new Map(projects.map((p) => [p.id, p.name ?? p.id])), [projects]);
   const go = (f: () => void) => {
     onOpenChange(false);
@@ -49,12 +56,12 @@ export default function Palette({
       >
         <DialogTitle className="sr-only">Go to</DialogTitle>
         <Command loop>
-          <CommandInput placeholder="Go to a panel, project or task…" />
+          <CommandInput placeholder="Go to a panel, project or task…" value={q} onValueChange={setQ} />
           <CommandList className="max-h-[360px]">
             <CommandEmpty>Nothing matches.</CommandEmpty>
             <CommandGroup heading="Go to">
               {pages.map((p) => {
-                const i = pinnedPanels.indexOf(p);
+                const i = pins.indexOf(p.name);
                 return (
                   <CommandItem
                     key={p.name}
@@ -68,6 +75,21 @@ export default function Palette({
                 );
               })}
             </CommandGroup>
+            {q.trim() !== '' && (
+            <CommandGroup heading="Sidebar">
+              {pages.filter((p) => pinnable.includes(p)).map((p) =>
+                pins.includes(p.name) ? (
+                  <CommandItem key={p.name} value={`unpin ${p.title}`} onSelect={() => go(() => unpin(p.name))}>
+                    <PinOffIcon /> Unpin {p.title}
+                  </CommandItem>
+                ) : (
+                  <CommandItem key={p.name} value={`pin ${p.title}`} onSelect={() => go(() => pin(p.name))}>
+                    <PinIcon /> Pin {p.title} to the sidebar
+                  </CommandItem>
+                )
+              )}
+            </CommandGroup>
+            )}
             {projects.length > 0 && (
               <CommandGroup heading="Projects">
                 {projects.map((p) => (

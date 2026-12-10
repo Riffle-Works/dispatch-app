@@ -165,7 +165,7 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
     );
 
   return (
-    <Section id="linear" title="Linear" aside={note}>
+    <Section id="linear" aside={note}>
       {head}
       {who?.signedIn &&
         projects.map((p) => {

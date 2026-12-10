@@ -1,15 +1,19 @@
-// The left rail: the pinned panels, projects, a closed More with the rest,
-// panel files from the app folder, and one quiet footer row (core status,
-// update, appearance, Settings). 28px rows, 8px gutters, resizable 168–320px,
+// The left rail: the pinned panels (right-click any row to pin, unpin or
+// move it), projects, a closed More with the rest, panel files from the app
+// folder, and one quiet footer row (core status, update, appearance, Settings). 28px rows, 8px gutters, resizable 168–320px,
 // hidden with ⌘\.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
+  ArrowDownIcon,
   ArrowUpCircleIcon,
+  ArrowUpIcon,
   BlocksIcon,
   MonitorIcon,
   MoonIcon,
   PanelLeftIcon,
+  PinIcon,
+  PinOffIcon,
   Settings2Icon,
   SunIcon,
 } from 'lucide-react';
@@ -21,10 +25,18 @@ import { labelColor } from '@/components/colors';
 import { useFlag } from '@/shell/layout';
 import { show } from '@/shell/nav';
 import type { PanelFile } from '@/shell/panel-files';
-import { mainPanels, panel, type PanelEntry, SECTIONS } from '@/shell/registry';
+import { movePin, pin, unpin, usePins } from '@/shell/pins';
+import { mainPanels, panel, type PanelEntry } from '@/shell/registry';
 import { type Appearance, setAppearance, useAppearance } from '@/shell/theme';
 import { IconButton } from '@/ui/ai/icon-button';
 import { SidebarNav, type SidebarNavItem } from '@/ui/ai/sidebar-nav';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/ui/context-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 type UpdateState = {
@@ -127,6 +139,8 @@ function Footer() {
 }
 
 const navPanels = mainPanels.filter((p) => p.nav);
+// Panels with a sidebar count, wherever they sit (a pinned panel may have no `nav`).
+const counted = mainPanels.filter((p) => p.count);
 
 export function Sidebar({
   view,
@@ -153,10 +167,10 @@ export function Sidebar({
     return n;
   }, [tasks]);
 
-  const counts = useCore((st) => navPanels.map((p) => p.count?.(st)).join(','));
+  const counts = useCore((st) => counted.map((p) => p.count?.(st)).join(','));
   const countOf = useMemo(() => {
     const c = counts.split(',');
-    return new Map(navPanels.map((p, i) => [p.name, c[i] ? Number(c[i]) : undefined]));
+    return new Map(counted.map((p, i) => [p.name, c[i] ? Number(c[i]) : undefined]));
   }, [counts]);
   const item = (p: PanelEntry): SidebarNavItem => {
     const n = countOf.get(p.name);
@@ -168,18 +182,19 @@ export function Sidebar({
       state: p.attention && n ? 'attention' : 'default',
     };
   };
-  const sections = [...new Set(navPanels.map((p) => p.nav!.section))]
-    .filter((sec) => sec !== 'main')
-    .sort((a, b) => (SECTIONS[a]?.order ?? 50) - (SECTIONS[b]?.order ?? 50) || a.localeCompare(b));
   const extra = files.filter((f) => !panel(f.name));
   const [moreOpen, setMoreOpen] = useFlag('frame.sidebar.more');
-  const pinned = navPanels.filter((p) => p.nav!.section === 'main');
+  const pins = usePins();
+  const pinned = pins.map((n) => panel(n)).filter((p): p is PanelEntry => p !== undefined);
+  // More: every sidebar panel not pinned, in its meta's order.
+  const more = navPanels.filter((p) => !pins.includes(p.name));
   // While More is closed, a panel in it still shows when it waits on you or is open.
   const surfaced = moreOpen
     ? []
-    : navPanels.filter(
-        (p) => p.nav!.section === 'more' && (p.name === view || (p.attention && countOf.get(p.name)))
-      );
+    : more.filter((p) => p.name === view || (p.attention && countOf.get(p.name)));
+  // The row right-clicked, for the pin menu.
+  const [target, setTarget] = useState<string | null>(null);
+  const targetPanel = target ? panel(target) : undefined;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -188,6 +203,14 @@ export function Sidebar({
           <PanelLeftIcon />
         </IconButton>
       </div>
+      <ContextMenu>
+        <ContextMenuTrigger
+          className="flex min-h-0 flex-1 flex-col"
+          onContextMenu={(e) => {
+            const id = (e.target as HTMLElement).closest('[data-nav-item]')?.getAttribute('data-nav-item');
+            setTarget(id && panel(id) ? id : null);
+          }}
+        >
       <SidebarNav
         className="min-h-0 flex-1 px-2 pt-0"
         activeId={view}
@@ -213,14 +236,18 @@ export function Sidebar({
                 },
               ]
             : []),
-          ...sections.map((sec) => ({
-            id: `section:${sec}`,
-            label: SECTIONS[sec]?.label ?? sec[0].toUpperCase() + sec.slice(1),
-            items: navPanels.filter((p) => p.nav!.section === sec).map(item),
-            ...(sec === 'more'
-              ? { collapsible: true, collapsed: !moreOpen, onToggle: () => setMoreOpen((o) => !o) }
-              : {}),
-          })),
+          ...(more.length > 0
+            ? [
+                {
+                  id: 'section:more',
+                  label: 'More',
+                  items: more.map(item),
+                  collapsible: true,
+                  collapsed: !moreOpen,
+                  onToggle: () => setMoreOpen((o) => !o),
+                },
+              ]
+            : []),
           ...(extra.length > 0
             ? [
                 {
@@ -236,6 +263,32 @@ export function Sidebar({
             : []),
         ]}
       />
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          {targetPanel &&
+            (pins.includes(targetPanel.name) ? (
+              <>
+                <ContextMenuItem onClick={() => movePin(targetPanel.name, -1)}>
+                  <ArrowUpIcon /> Move up
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => movePin(targetPanel.name, 1)}>
+                  <ArrowDownIcon /> Move down
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => unpin(targetPanel.name)}>
+                  <PinOffIcon /> Unpin {targetPanel.title}
+                </ContextMenuItem>
+              </>
+            ) : (
+              <ContextMenuItem onClick={() => pin(targetPanel.name)}>
+                <PinIcon /> Pin {targetPanel.title}
+              </ContextMenuItem>
+            ))}
+          {targetPanel && <ContextMenuSeparator />}
+          <ContextMenuItem onClick={() => show('settings', { section: 'sidebar' })}>
+            <Settings2Icon /> Edit the sidebar…
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
       <Footer />
     </div>
   );

@@ -110,7 +110,7 @@ export function Phone({ live }: { live: boolean }) {
   const off = list?.link.state === 'off';
   const phones = list?.phones ?? [];
   return (
-    <Section id="iphone" title="iPhone" aside={note}>
+    <Section id="iphone" aside={note}>
       {code ? (
         <>
           <Row

@@ -8,5 +8,5 @@ export const meta: PanelMeta = {
   title: 'Change with an agent',
   icon: SparklesIcon,
   place: 'main',
-  // Off the sidebar: Customize's page lists it, and ⌘K finds it.
+  // Off the sidebar: a page of Settings, and ⌘K finds it.
 };
