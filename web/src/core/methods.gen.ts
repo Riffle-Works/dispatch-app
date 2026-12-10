@@ -1340,6 +1340,22 @@ export interface CoreMethods {
           removed?: boolean;
         };
       }>;
+      followups?: Array<{
+        id: string;
+        title: string;
+        body?: string | null;
+        owner: string;
+        session?: string | null;
+        run?: string | null;
+        createdBy: string;
+        origin: "agent" | "captured" | "person";
+        state: "open" | "done" | "dropped" | "snoozed";
+        snoozedUntilMs?: number | null;
+        project?: string | null;
+        task?: string | null;
+        createdMs: number;
+        updatedMs: number;
+      }>;
     };
   };
   /** Favourite a task, project, view or doc, or make a folder. */
@@ -1429,6 +1445,147 @@ export interface CoreMethods {
     result: {
       path: string;
       text: string;
+    };
+  };
+  /** File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name. */
+  "followup.add": {
+    params: {
+      title: string;
+      body?: string | null;
+      session?: string | null;
+      run?: string | null;
+      project?: string | null;
+      task?: string | null;
+    };
+    result: {
+      id: string;
+      title: string;
+      body?: string | null;
+      owner: string;
+      session?: string | null;
+      run?: string | null;
+      createdBy: string;
+      origin: "agent" | "captured" | "person";
+      state: "open" | "done" | "dropped" | "snoozed";
+      snoozedUntilMs?: number | null;
+      project?: string | null;
+      task?: string | null;
+      createdMs: number;
+      updatedMs: number;
+    };
+  };
+  /** File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session. */
+  "followup.capture": {
+    params: {
+      text: string;
+      session?: string | null;
+    };
+    result: {
+      added: Array<{
+        id: string;
+        title: string;
+        body?: string | null;
+        owner: string;
+        session?: string | null;
+        run?: string | null;
+        createdBy: string;
+        origin: "agent" | "captured" | "person";
+        state: "open" | "done" | "dropped" | "snoozed";
+        snoozedUntilMs?: number | null;
+        project?: string | null;
+        task?: string | null;
+        createdMs: number;
+        updatedMs: number;
+      }>;
+      found: number;
+    };
+  };
+  /** Mark a follow-up done. */
+  "followup.done": {
+    params: {
+      id: string;
+    };
+    result: {
+      id: string;
+      title: string;
+      body?: string | null;
+      owner: string;
+      session?: string | null;
+      run?: string | null;
+      createdBy: string;
+      origin: "agent" | "captured" | "person";
+      state: "open" | "done" | "dropped" | "snoozed";
+      snoozedUntilMs?: number | null;
+      project?: string | null;
+      task?: string | null;
+      createdMs: number;
+      updatedMs: number;
+    };
+  };
+  /** Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed. */
+  "followup.list": {
+    params: {
+      session?: string | null;
+      run?: string | null;
+      states?: Array<"open" | "done" | "dropped" | "snoozed"> | null;
+      all?: boolean | null;
+    };
+    result: {
+      followups: Array<{
+        id: string;
+        title: string;
+        body?: string | null;
+        owner: string;
+        session?: string | null;
+        run?: string | null;
+        createdBy: string;
+        origin: "agent" | "captured" | "person";
+        state: "open" | "done" | "dropped" | "snoozed";
+        snoozedUntilMs?: number | null;
+        project?: string | null;
+        task?: string | null;
+        createdMs: number;
+        updatedMs: number;
+      }>;
+      open: number;
+    };
+  };
+  /** Make a follow-up a task in a project. The follow-up is tied to the task and marked done. */
+  "followup.promote": {
+    params: {
+      id: string;
+      project: string;
+      status?: string | null;
+      priority?: string | null;
+    };
+    result: unknown;
+  };
+  /** Change a follow-up: its title, body, state (`open`, `done`, `dropped`, `snoozed` with `snoozedUntilMs`) or task. */
+  "followup.set": {
+    params: {
+      id: string;
+      title?: string | null;
+      body?: string | null;
+      state?: "open" | "done" | "dropped" | "snoozed" | null;
+      snoozedUntilMs?: number | null;
+      project?: string | null;
+      task?: string | null;
+    };
+    result: {
+      id: string;
+      title: string;
+      body?: string | null;
+      owner: string;
+      session?: string | null;
+      run?: string | null;
+      createdBy: string;
+      origin: "agent" | "captured" | "person";
+      state: "open" | "done" | "dropped" | "snoozed";
+      snoozedUntilMs?: number | null;
+      project?: string | null;
+      task?: string | null;
+      createdMs: number;
+      updatedMs: number;
     };
   };
   /** Decide a gate: answer it with one of its choices. */
