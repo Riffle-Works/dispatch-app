@@ -74,6 +74,13 @@ export default function XTerm({
       theme: themeOf(el),
       allowProposedApi: false,
     });
+    // ⌘C copies the selection (and isn't sent as ^C); with nothing selected
+    // it falls through to the program. ⌘V pastes through the textarea.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown' || !e.metaKey || e.key !== 'c' || !term.hasSelection()) return true;
+      void navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
+      return false;
+    });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
