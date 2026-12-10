@@ -8,5 +8,5 @@ export const meta: PanelMeta = {
   title: 'Docs',
   icon: FileTextIcon,
   place: 'main',
-  nav: { section: 'workspace', order: 30 },
+  nav: { section: 'more', order: 30 },
 };

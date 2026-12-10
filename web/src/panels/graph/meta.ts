@@ -7,5 +7,5 @@ export const meta: PanelMeta = {
   title: 'Graph',
   icon: WorkflowIcon,
   place: 'main',
-  nav: { section: 'workspace', order: 40 },
+  nav: { section: 'more', order: 70 },
 };

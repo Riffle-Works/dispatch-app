@@ -134,7 +134,7 @@ export default function ComingIn() {
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         <Section title="Needs you" count={items.length}>
           {items.length === 0 ? (
-            <Empty>Nothing waits on you.</Empty>
+            <Empty>Nothing.</Empty>
           ) : (
             items.map((it) => <Waiting key={it.item} it={it} />)
           )}

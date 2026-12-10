@@ -7,6 +7,5 @@ export const meta: PanelMeta = {
   title: 'Board',
   icon: KanbanSquareIcon,
   place: 'main',
-  nav: { section: 'main', order: 20 },
-  key: 'mod+2',
+  // Off the sidebar: each project row there opens it, and ⌘K finds it.
 };

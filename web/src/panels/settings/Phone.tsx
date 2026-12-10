@@ -6,7 +6,6 @@ import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CoreMethods } from '@/core/methods.gen';
-import { Empty } from '@/components/Empty';
 import { call } from '@/core/store';
 import { Button } from '@/ui/button';
 
@@ -151,18 +150,13 @@ export function Phone({ live }: { live: boolean }) {
       ) : (
         <Row
           label="Pair an iPhone"
-          about={
-            off
-              ? 'Answer agents, watch runs and merge work from your phone. ' + linkLine(list)
-              : `Answer agents, watch runs and merge work from your phone. It reaches this Mac through the relay, encrypted end to end. ${linkLine(list)}`
-          }
+          about={linkLine(list) || undefined}
         >
           <Button size="sm" disabled={off || busy === 'pair' || !live} onClick={() => void pair()}>
             {busy === 'pair' ? 'Making a code…' : 'Show pairing code'}
           </Button>
         </Row>
       )}
-      {list && phones.length === 0 && <Empty className="px-2 py-2.5">No phones paired</Empty>}
       {phones.map((p) => (
         <Row
           key={p.id}

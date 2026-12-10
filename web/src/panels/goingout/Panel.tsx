@@ -99,10 +99,10 @@ export default function GoingOut() {
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         <Section title="Working" count={groups.working.length}>
-          {groups.working.length === 0 ? <Empty>No runs at work.</Empty> : groups.working.map(row)}
+          {groups.working.length === 0 ? <Empty>None.</Empty> : groups.working.map(row)}
         </Section>
         <Section title="Ready to land" count={groups.ready.length}>
-          {groups.ready.length === 0 ? <Empty>Nothing is ready to land.</Empty> : groups.ready.map(row)}
+          {groups.ready.length === 0 ? <Empty>None.</Empty> : groups.ready.map(row)}
         </Section>
         {groups.failed.length > 0 && (
           <Section title="Failed" count={groups.failed.length}>

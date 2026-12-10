@@ -7,5 +7,5 @@ export const meta: PanelMeta = {
   title: 'Issues',
   icon: ListTodoIcon,
   place: 'main',
-  nav: { section: 'main', order: 12 },
+  nav: { section: 'main', order: 20 },
 };

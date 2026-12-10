@@ -127,16 +127,16 @@ export default function TaskPage() {
       </PanelHeader>
 
       {core.state !== 'connected' ? (
-        <Empty className="m-auto">The task appears once a core is connected.</Empty>
+        <Empty className="m-auto">Waiting for the core…</Empty>
       ) : !at.id ? (
-        <Empty className="m-auto">Open a task from the board to see it here.</Empty>
+        <Empty className="m-auto">No task open.</Empty>
       ) : !data ? (
-        <Empty className="m-auto">No task {at.id} here. It may have been removed.</Empty>
+        <Empty className="m-auto">No task {at.id}.</Empty>
       ) : (
         <IssueView data={data} actions={actions}>
           <Section title="Runs" count={mine.length || undefined}>
             {mine.length === 0 ? (
-              <Empty>No agent has run on this task yet. Ask the Overseer to send one.</Empty>
+              <Empty>No runs.</Empty>
             ) : (
               mine.map((r) => (
                 <ListRow

@@ -203,9 +203,7 @@ export default function Board() {
         )}
       </PanelHeader>
       {projects.length === 0 ? (
-        <Empty className="m-auto">
-          No projects yet. Add one with dispatch-core project add &lt;folder&gt;.
-        </Empty>
+        <Empty className="m-auto">No projects.</Empty>
       ) : tasks.length === 0 ? (
         <Empty className="m-auto">
           {mine.length === 0 ? 'No tasks in this project.' : 'No task matches.'}

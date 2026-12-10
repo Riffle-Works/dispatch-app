@@ -124,13 +124,13 @@ export default function Sessions() {
         )}
       </PanelHeader>
       {!connected ? (
-        <Empty className="m-auto">Sessions appear once a core is connected.</Empty>
+        <Empty className="m-auto">Waiting for the core…</Empty>
       ) : sessions.length === 0 ? (
         <Empty className="m-auto">
-          No sessions yet. Tell the Overseer what you want, or start an agent from a task.
+          No sessions.
         </Empty>
       ) : rows.length === 0 ? (
-        <Empty className="m-auto">No session matches.</Empty>
+        <Empty className="m-auto">No matches.</Empty>
       ) : (
         <List rows={rows} collapsed={query === '' ? collapsed : none} onToggle={toggle} followups={followups} />
       )}

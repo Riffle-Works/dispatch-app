@@ -201,12 +201,7 @@ export default function Team() {
       <div className="border-border-subtle min-h-0 flex-1 overflow-y-auto border-t-[0.5px] px-1.5 pt-1.5 pb-2">
         {people.length === 0 ? (
           <div className="mx-auto flex max-w-[560px] flex-col items-start gap-1.5 px-4 pt-24">
-            <p className="text-[13px] font-medium">No teammates yet</p>
-            <p className="text-muted-foreground font-book text-[12px] leading-[1.5]">
-              Share a project with your team (dispatch-core project share --team &lt;team&gt;) and your
-              coworkers' agents show up here as they work. Messages go to a teammate's agent and notes
-              onto the shared board; you can follow and write, not take over.
-            </p>
+            <p className="text-muted-foreground font-book text-[13px]">No teammates yet.</p>
             {has('settings') && (
               <Button size="xs" variant="ghost" className="-ml-2" onClick={() => show('settings')}>
                 Open Settings
@@ -215,7 +210,7 @@ export default function Team() {
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {missing && <Empty>Who is online shows once your core can list the team.</Empty>}
+            {missing && <Empty>Team unavailable.</Empty>}
             {people.map((p) => (
               <PersonGroup
                 key={p.key}

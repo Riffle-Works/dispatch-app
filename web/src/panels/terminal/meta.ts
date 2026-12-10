@@ -9,7 +9,7 @@ export const meta: PanelMeta = {
   title: 'Terminal',
   icon: SquareTerminalIcon,
   place: 'main',
-  nav: { section: 'workspace', order: 40 },
+  nav: { section: 'more', order: 40 },
   // Live terminals.
   count: (s) => {
     let n = 0;

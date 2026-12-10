@@ -8,5 +8,5 @@ export const meta: PanelMeta = {
   title: 'Live',
   icon: ActivityIcon,
   place: 'main',
-  nav: { section: 'customize', order: 50 },
+  // Off the sidebar: Customize's page lists it, and ⌘K finds it.
 };

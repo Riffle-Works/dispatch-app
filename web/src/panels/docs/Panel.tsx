@@ -113,13 +113,13 @@ export default function Docs() {
         )}
       </PanelHeader>
       {projects.length === 0 ? (
-        <Empty className="m-auto">Add a project to see its docs.</Empty>
+        <Empty className="m-auto">No projects.</Empty>
       ) : (
         <div className="border-border-subtle flex min-h-0 flex-1 border-t-[0.5px]">
           <div className="border-border-subtle flex w-[300px] shrink-0 flex-col border-r-[0.5px] pt-1">
             {hits ? (
               hits.length === 0 ? (
-                <Empty>No doc has those words.</Empty>
+                <Empty>No matches.</Empty>
               ) : (
                 <VirtualList
                   label="Search results"
@@ -151,7 +151,7 @@ export default function Docs() {
             {open && project ? (
               <DocView key={`${project.id}:${open}`} project={project.id} doc={open} />
             ) : (
-              <Empty className="mt-24 text-center">Pick a doc to read it.</Empty>
+              <Empty className="mt-24 text-center">No doc open.</Empty>
             )}
           </div>
         </div>

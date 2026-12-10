@@ -146,7 +146,7 @@ export default function Threads() {
       <div className="border-border-subtle flex min-h-0 flex-1 border-t-[0.5px]">
         <div className="border-border-subtle flex w-[300px] shrink-0 flex-col border-r-[0.5px] pt-1">
           {inbox.items !== null && rows.length === 0 ? (
-            <Empty>No mail yet. Questions and handoffs from agents and teammates arrive here.</Empty>
+            <Empty>No mail.</Empty>
           ) : (
             <VirtualList
               label="Threads"
@@ -169,7 +169,7 @@ export default function Threads() {
           {open ? (
             <ThreadView key={open} thread={open} me={inbox.me} failedWhy={failedWhy} onSent={inbox.refresh} />
           ) : (
-            <Empty className="m-auto">Pick a thread. Questions and handoffs waiting on you are at the top.</Empty>
+            <Empty className="m-auto">No thread open.</Empty>
           )}
         </div>
       </div>

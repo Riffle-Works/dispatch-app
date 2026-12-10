@@ -101,9 +101,9 @@ export default function Allocation() {
 
   const notReady =
     core.state !== 'connected'
-      ? 'Allocation appears once a core is connected.'
+      ? 'Waiting for the core…'
       : projects.length === 0
-        ? 'No projects yet. Add one with dispatch-core project add <folder>.'
+        ? 'No projects.'
         : plan.error !== null && p === null
           ? `The allocation could not be read: ${plan.error}`
           : null;
@@ -168,13 +168,13 @@ export default function Allocation() {
             <ProjectPreview key={x.project} p={x} project={id!} />
           ))}
           <Heading title="People" aside="load if applied" />
-          {p.people.length === 0 && <Empty>No one has work or capacity yet.</Empty>}
+          {p.people.length === 0 && <Empty>No one yet.</Empty>}
           {p.people.map((x) => (
             <Load key={x.person} p={x} />
           ))}
           <Heading title="Runs" aside={runs.data ? plural(runs.data.runs.length, 'run') : ''} />
           {runs.data?.runs.length === 0 && (
-            <Empty>No runs yet. Allocate applies the preview and keeps a record here.</Empty>
+            <Empty>No runs.</Empty>
           )}
           {runs.data?.runs.map((r) => (
             <RunBlock key={r.id} r={r} project={id!} />

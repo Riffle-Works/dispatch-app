@@ -7,5 +7,5 @@ export const meta: PanelMeta = {
   title: 'Timeline',
   icon: GanttChartIcon,
   place: 'main',
-  nav: { section: 'workspace', order: 30 },
+  nav: { section: 'more', order: 60 },
 };

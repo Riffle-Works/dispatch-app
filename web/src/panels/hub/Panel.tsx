@@ -159,13 +159,12 @@ export default function Hub() {
           <PreviewPage p={preview} busy={!!busy} onInstall={() => void install(preview.entry)} onCancel={() => setPreview(null)} />
         ) : (
           <div className="mx-auto max-w-[760px] px-4 pt-1">
-            <p className="text-muted-foreground font-book px-2 pb-2 text-[12px] leading-[1.45]">
-              Listed on dispatch.foo/hub after review. A mod runs with the same access as the app’s own panels, so
-              read its code before you install it: Preview shows every file at the commit it is pinned to.
+            <p className="text-muted-foreground font-book px-2 pb-2 text-[12px]">
+              Mods run with the app’s access: read the code in Preview first.
             </p>
             <div className="divide-border-subtle border-border-subtle divide-y border-t">
               {list && !shown.length && (
-                <Empty className="py-3">Nothing here yet. Mods people submit show up once they are reviewed.</Empty>
+                <Empty className="py-3">No mods yet.</Empty>
               )}
               {shown.map((e) => (
                 <Row key={e.id} e={e} busy={!!busy} onPreview={() => void open(e)} onRemove={() => void remove(e)} />

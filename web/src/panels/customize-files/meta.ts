@@ -8,5 +8,5 @@ export const meta: PanelMeta = {
   title: 'What you can change',
   icon: FolderIcon,
   place: 'main',
-  nav: { section: 'customize', order: 30 },
+  // Off the sidebar: Customize's page lists it, and ⌘K finds it.
 };

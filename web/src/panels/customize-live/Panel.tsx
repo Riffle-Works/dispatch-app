@@ -52,8 +52,7 @@ export default function CustomizeLive() {
         {changes.length === 0 ? (
           <>
             <Empty>
-              Nothing has changed yet. As files in the app folder are saved, by the agent or by you, the
-              window reloads them and each change shows here with undo.
+              No changes yet.
             </Empty>
             <PathLine className="px-2" path={dir} />
           </>

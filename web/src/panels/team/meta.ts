@@ -8,7 +8,7 @@ export const meta: PanelMeta = {
   title: 'Team',
   icon: UsersIcon,
   place: 'main',
-  nav: { section: 'team', order: 20 },
+  nav: { section: 'more', order: 25 },
   // Teammates' live sessions.
   count: (s) => (s.lists.teammates as { state?: string }[] | undefined)?.filter((x) => x.state !== 'ended').length,
 };

@@ -7,5 +7,5 @@ export const meta: PanelMeta = {
   title: 'Allocation',
   icon: UsersIcon,
   place: 'main',
-  nav: { section: 'workspace', order: 20 },
+  nav: { section: 'more', order: 50 },
 };

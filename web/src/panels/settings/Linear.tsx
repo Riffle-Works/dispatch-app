@@ -135,7 +135,7 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
     head = (
       <Row
         label="Linear"
-        about={`${who.failure ? `The last sign-in did not finish: ${who.failure}. ` : ''}Sign in to keep each project's tasks and its Linear issues in step, both ways. ${TIP}`}
+        about={who.failure ? `The last sign-in did not finish: ${who.failure}.` : undefined}
       >
         <Button size="sm" disabled={!!account || !live} onClick={() => void signIn()}>
           {account ?? 'Sign in to Linear'}
@@ -146,7 +146,7 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
     head = (
       <Row
         label={`Signed in as ${who.person?.name ?? 'you'}`}
-        about={`Workspace: ${who.person?.organizationName ?? 'Linear'}. Edits you make on the board go to Linear as you.`}
+        about={who.person?.organizationName}
       >
         <Button size="xs" variant="ghost" disabled={!!account} onClick={() => void signIn()}>
           Switch workspace

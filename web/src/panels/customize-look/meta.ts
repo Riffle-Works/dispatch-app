@@ -8,5 +8,5 @@ export const meta: PanelMeta = {
   title: 'Look',
   icon: PaletteIcon,
   place: 'main',
-  nav: { section: 'customize', order: 40 },
+  // Off the sidebar: Customize's page lists it, and ⌘K finds it.
 };

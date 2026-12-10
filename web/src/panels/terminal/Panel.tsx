@@ -58,10 +58,10 @@ export default function TerminalPanel() {
         <div data-tauri-drag-region className="h-full flex-1" />
       </PanelHeader>
       {core.state !== 'connected' ? (
-        <Empty className="m-auto">Terminals appear once a core is connected.</Empty>
+        <Empty className="m-auto">Waiting for the core…</Empty>
       ) : !shown ? (
         <Empty className="m-auto">
-          No terminal is running. Open one from a session, or start one with terminal.run.
+          No terminals.
         </Empty>
       ) : (
         <>
