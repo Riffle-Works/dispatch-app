@@ -1,7 +1,8 @@
 // Sessions: every session on this machine and what it is doing, then
 // teammates' sessions in the projects you share (defaults/mods/sessions).
 // Blocked ones come first, because a blocked agent waits on you. A row opens
-// its terminal; a teammate's runs on their machine, so it opens their task.
+// its run, its terminal or its session page; a teammate's runs on their
+// machine, so it opens their task.
 // One virtualized list of 32px rows: a hundred agents cost what ten do.
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ListTodoIcon, SearchIcon } from 'lucide-react';
@@ -23,6 +24,7 @@ import {
   ago,
   GROUPS,
   groupOf,
+  openTarget,
   type RowModel,
   rowsOf,
   type Session,
@@ -233,17 +235,12 @@ const Group = memo(function Group({
 
 // Memoized on its model: the list's identity changes only when an event does.
 const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; followups: number }) {
-  const { s, title, said, task } = m;
+  const { s, title, said } = m;
   const other = theirs(s);
   const tone = stateTone(s.state);
   const waiting = waitingOn(s);
-  const open = !other
-    ? s.terminal
-      ? () => show('terminal', { terminal: s.terminal })
-      : undefined
-    : task
-      ? () => show('task', { project: task.project, id: task.id })
-      : undefined;
+  const target = openTarget(m);
+  const open = target ? () => show(target.view, target.args) : undefined;
   const pct = s.status?.progress != null ? Math.max(0, Math.min(100, s.status.progress)) : null;
   return (
     <ListRow

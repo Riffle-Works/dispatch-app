@@ -51,7 +51,26 @@ export type RowModel = {
   said: string | null;
   /** The task a teammate's session works on: clicking opens it. */
   task: Task | null;
+  /** The run this session is the agent of (own sessions only). */
+  run: Run | null;
 };
+
+/** Where clicking a row goes: `show(view, args)`. */
+export type Target = { view: string; args: Record<string, unknown> };
+
+/**
+ * Where a row opens. Every own session opens something: its run's page, its
+ * terminal, or else its session page (a Claude Code or Codex session attached
+ * over MCP has no terminal the core holds). A teammate's opens its task, or
+ * nothing when the task isn't here.
+ */
+export function openTarget(m: Pick<RowModel, 's' | 'task' | 'run'>): Target | null {
+  const { s, task, run } = m;
+  if (theirs(s)) return task ? { view: 'task', args: { project: task.project, id: task.id } } : null;
+  if (run) return { view: 'run', args: s.terminal ? { run: run.id, terminal: s.terminal } : { run: run.id } };
+  if (s.terminal) return { view: 'terminal', args: { terminal: s.terminal } };
+  return { view: 'session', args: { session: s.id } };
+}
 
 /** Everything a row shows, worked out once per list change. */
 export function rowsOf(sessions: Session[], terminals: Terminal[], tasks: Task[], runs: Run[]): RowModel[] {
@@ -78,7 +97,7 @@ export function rowsOf(sessions: Session[], terminals: Terminal[], tasks: Task[]
             ? String(runTask.fields.title ?? runTask.id)
             : plain;
       const said = runTask && s.status?.message ? s.status.message : null;
-      return { s, title, said, task };
+      return { s, title, said, task, run: run ?? null };
     });
 }
 
@@ -87,3 +106,15 @@ export const ago = (ms: number | null | undefined) => {
   const m = Math.round((Date.now() - ms) / 60000);
   return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 };
+
+/** A session's own shells are terminals named `<session>.shell.<n>`. */
+export const isShellOf = (session: string, t: Pick<Terminal, 'name'>) =>
+  (t.name ?? '').startsWith(`${session}.shell.`);
+
+/** The name for a session's next shell: the first `<session>.shell.<n>` no live one has. */
+export function nextShellName(session: string, terminals: Pick<Terminal, 'name' | 'state'>[]): string {
+  const taken = new Set(terminals.filter((t) => t.state !== 'ended').map((t) => t.name));
+  let n = 1;
+  while (taken.has(`${session}.shell.${n}`)) n++;
+  return `${session}.shell.${n}`;
+}
