@@ -84,9 +84,9 @@ export default function TimelinePanel() {
 
   const notReady =
     core.state !== 'connected'
-      ? 'The timeline appears once a core is connected.'
+      ? 'Waiting for the core…'
       : projects.length === 0
-        ? 'No projects yet. Add one with dispatch-core project add <folder>.'
+        ? 'No projects.'
         : error !== null && d === null
           ? `The timeline could not be read: ${error}`
           : null;
@@ -122,7 +122,7 @@ export default function TimelinePanel() {
         <>
           <Banners d={d} titles={facts.titles} />
           {facts.lanes.length === 0 ? (
-            <Empty className="px-3.5 py-3">No open projects. A task of kind project with dated milestones shows here.</Empty>
+            <Empty className="px-3.5 py-3">No dated milestones.</Empty>
           ) : (
             <div ref={scroller} data-bench="timeline-axis" className="border-border-subtle min-h-0 flex-1 overflow-auto border-t">
               <Chart d={d} start={facts.start} days={facts.days} project={id!} />

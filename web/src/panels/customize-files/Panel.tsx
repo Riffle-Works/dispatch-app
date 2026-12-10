@@ -95,7 +95,7 @@ export default function CustomizeFiles() {
             Panels
           </Heading>
           {list.length === 0 && (
-            <Empty>{filter === 'failing' ? 'All of them load.' : 'None of your own yet.'}</Empty>
+            <Empty>{filter === 'failing' ? 'All of them load.' : 'None yet.'}</Empty>
           )}
           {list.map((p) => (
             <PanelRow

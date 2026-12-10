@@ -207,11 +207,11 @@ export default function RunPage() {
       </PanelHeader>
 
       {core.state !== 'connected' ? (
-        <Empty className="m-auto">The run appears once a core is connected.</Empty>
+        <Empty className="m-auto">Waiting for the core…</Empty>
       ) : !at.run ? (
-        <Empty className="m-auto">Open a run from a task or a session to follow its agent here.</Empty>
+        <Empty className="m-auto">No run open.</Empty>
       ) : !found ? (
-        <Empty className="m-auto">This run is not on this core, and no teammate's session holds it.</Empty>
+        <Empty className="m-auto">Run not found.</Empty>
       ) : (
         <div className="shadow-hairline-top flex min-h-0 flex-1">
           <main className="flex min-w-0 flex-1 flex-col">
@@ -247,14 +247,13 @@ export default function RunPage() {
               )}
               {theirs && (
                 <p className="text-muted-foreground font-book text-[12px]">
-                  {theirs.who ?? 'A teammate'}'s core runs this agent: you can read along and write to it, not approve,
-                  merge or stop it.
+                  {theirs.who ?? 'A teammate'}'s run: you can read and write, not approve or stop.
                 </p>
               )}
               {ended && !replyTo ? (
                 <div className="flex h-7 items-center gap-2">
                   <span className="text-muted-foreground font-book flex-1 text-[12px]">
-                    This run has ended. Start a new run on the same task to keep going.
+                    Ended.
                   </span>
                   {r && (
                     <Button size="sm" onClick={() => void again()}>

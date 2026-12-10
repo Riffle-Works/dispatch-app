@@ -42,10 +42,13 @@ export const meta: PanelMeta = {
 };
 ```
 
-Sections: `main` is the unlabeled top group; `workspace`, `views`, `team`
-and `more` are labeled and ordered (`SECTIONS` in `src/shell/registry.ts`);
-any other name makes a new labeled section after them. A panel without `nav`
-still opens from ⌘K and from `show(name)`.
+Sections: `main` is the unlabeled top group, kept to the few daily views
+(Overseer, Issues, My week); `⌘1…` opens them in order. Everything else goes
+in `more`, a labeled section that stays closed until opened; a panel there
+still shows at the top while its `attention` count is up or it is open. Any
+other name makes a new labeled section (`SECTIONS` in
+`src/shell/registry.ts`), so prefer `more`. A panel without `nav` still opens
+from ⌘K (which lists every panel) and from `show(name)`.
 
 **New kinds of panel.** Dispatch is replacing Linear, so expect panels the
 GPUI app never had: Inbox, My issues, Cycles, Views, Triage, Roadmap. Each
@@ -55,9 +58,9 @@ is the same folder, with nothing changed in the shell, for example:
 | --- | --- | --- |
 | `inbox` | `{ section: 'main', order: 5 }` | unread, `attention: true` |
 | `my-issues` | `{ section: 'main', order: 15 }` | |
-| `triage` | `{ section: 'team', order: 10 }` | waiting, `attention: true` |
-| `cycles` | `{ section: 'team', order: 20 }` | |
-| `views` | `{ section: 'workspace', order: 20 }` | |
+| `triage` | `{ section: 'more', order: 15 }` | waiting, `attention: true` |
+| `cycles` | `{ section: 'more', order: 35 }` | |
+| `views` | `{ section: 'more', order: 45 }` | |
 
 A detail page (an issue, a cycle, a view) isn't a separate route: it's the
 panel opened with arguments, `show('task', { project, id })`, read with

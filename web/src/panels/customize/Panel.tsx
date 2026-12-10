@@ -123,9 +123,7 @@ export default function Customize() {
       </PanelHeader>
 
       {core.state !== 'connected' ? (
-        <Empty className="m-auto">
-          The agent runs in a terminal the core holds; it starts once a core is connected.
-        </Empty>
+        <Empty className="m-auto">Waiting for the core…</Empty>
       ) : shown ? (
         <>
           <div className="text-muted-foreground font-book shadow-hairline-bottom flex h-7 shrink-0 items-center gap-2 px-3 text-[11px]">
@@ -157,12 +155,6 @@ export default function Customize() {
           <div className="mx-auto flex max-w-[720px] flex-col gap-3 px-4 pt-8 pb-6">
             <div className="flex flex-col gap-1 px-1">
               <h2 className="text-[15px] font-semibold">What should change?</h2>
-              <p className="text-muted-foreground font-book text-[13px] leading-[1.5]">
-                Every panel of this window is a file your agent can edit:{' '}
-                <span className="font-mono text-[12px]">{tilde(home)}/panels/&lt;name&gt;/panel.tsx</span>.{' '}
-                {label(agent)} starts there with your words, the window reloads each file as it saves, and
-                Live lists each change with undo.
-              </p>
             </div>
             <PromptBar
               value={draft}
@@ -207,10 +199,6 @@ export default function Customize() {
               </section>
             )}
             <PathLine className="px-1" path={home} />
-            <p className="text-muted-foreground font-book -mt-2 px-1 text-[11px] leading-[1.5]">
-              Nothing shipped is edited: a file there wins over the shipped panel of its name, and moving it
-              away brings the shipped one back.
-            </p>
           </div>
         </div>
       )}

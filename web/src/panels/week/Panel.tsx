@@ -85,9 +85,9 @@ export default function WeekPanel() {
 
   const notReady =
     core.state !== 'connected'
-      ? 'My week appears once a core is connected.'
+      ? 'Waiting for the core…'
       : projects.length === 0
-        ? 'No projects yet. Add one with dispatch-core project add <folder>.'
+        ? 'No projects.'
         : week.error !== null && w === null
           ? `The week could not be read: ${week.error}`
           : null;
@@ -121,8 +121,7 @@ export default function WeekPanel() {
           <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" role="list">
             {w.sections.length === 0 && (
               <Empty className="px-2 py-3">
-                Nothing open for {isMe ? 'you' : name(shown)}. Allocation gives each project&apos;s lead its next
-                milestone&apos;s tasks.
+                Nothing open for {isMe ? 'you' : name(shown)}.
               </Empty>
             )}
             {groups.map(([label, sections]) =>

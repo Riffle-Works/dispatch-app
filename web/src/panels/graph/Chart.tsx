@@ -996,8 +996,7 @@ export function Chart({
           {tooLarge ? (
             <div className="m-auto flex max-w-sm flex-col items-center gap-2 text-center">
               <Empty>
-                {drawn.length} tasks is more than the chart draws at once ({TASK_DRAW_CAP}). Hide landed tasks under
-                Display, or use the Milestones level and open one milestone.
+                {drawn.length} tasks is over the chart's {TASK_DRAW_CAP}.
               </Empty>
               <Button size="xs" variant="secondary" onClick={() => onLevel('milestone')}>
                 Milestones level
@@ -1005,7 +1004,7 @@ export function Chart({
             </div>
           ) : nothingDrawn ? (
             <div className="m-auto flex flex-col items-center gap-2">
-              <Empty>Landed tasks are hidden, so there is nothing left to draw.</Empty>
+              <Empty>Nothing open.</Empty>
               <div className="flex gap-1.5">
                 <Button size="xs" variant="secondary" onClick={() => updatePrefs({ hideLanded: false })}>
                   Show landed tasks

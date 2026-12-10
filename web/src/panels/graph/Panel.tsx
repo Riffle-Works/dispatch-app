@@ -282,7 +282,7 @@ export default function Graph() {
         )}
       </PanelHeader>
       {projects.length === 0 ? (
-        <Empty className="m-auto">No projects yet. Add one with dispatch-core project add &lt;folder&gt;.</Empty>
+        <Empty className="m-auto">No projects.</Empty>
       ) : chart === null ? (
         error !== null ? <Empty className="m-auto">{error}</Empty> : null
       ) : (

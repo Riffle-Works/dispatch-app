@@ -302,14 +302,14 @@ export default function Projects() {
         )}
       </PanelHeader>
       {projects.length === 0 ? (
-        <Empty className="m-auto">No projects yet. Add one with dispatch-core project add &lt;folder&gt;.</Empty>
+        <Empty className="m-auto">No projects.</Empty>
       ) : view === null ? (
         error !== null ? <Empty className="m-auto">{error}</Empty> : null
       ) : (
         <div className="flex min-h-0 flex-1">
           <div role="list" aria-label="Projects" className="min-w-0 flex-1 overflow-y-auto px-1.5 pb-2">
             {view.projs.length === 0 ? (
-              <Empty className="mt-2">No projects yet. A task of kind project with milestones under it shows here.</Empty>
+              <Empty className="mt-2">No projects.</Empty>
             ) : (
               view.groups.map((g) => (
                 <div key={g.id ?? 'none'} className="mb-2 flex flex-col">
@@ -355,7 +355,7 @@ export default function Projects() {
               {warnings.length > 0 && <span className="text-(--text-ghost) tabular-nums">{warnings.length}</span>}
             </h2>
             {warnings.length === 0 ? (
-              <Empty>Nothing weakens the plan right now.</Empty>
+              <Empty>No risks.</Empty>
             ) : (
               <ul className="flex flex-col gap-0.5">
                 {warnings.map((w, i) => (

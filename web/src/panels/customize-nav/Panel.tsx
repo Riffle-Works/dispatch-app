@@ -63,13 +63,6 @@ export default function CustomizeNav() {
       <PanelHeader inset={frame.sidebarHidden} title="Customize" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[720px] flex-col px-4 pt-6 pb-6">
-          <div className="flex flex-col gap-1 px-2 pb-3">
-            <h2 className="text-[15px] font-semibold">Changing the app itself</h2>
-            <p className="text-muted-foreground font-book text-[13px] leading-[1.5]">
-              Every panel of this window is a file your agent can edit. Your copy of one wins over the shipped
-              panel of its name; move it away and the shipped one is back.
-            </p>
-          </div>
           <div role="list" className="flex flex-col">
             {PARTS.map((p) => {
               const c = counts[p.name];
