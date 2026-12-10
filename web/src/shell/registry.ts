@@ -67,6 +67,4 @@ export const SECTIONS: Record<string, { label: string; order: number }> = {
 
 export const panel = (name: string) => panels.find((p) => p.name === name);
 export const mainPanels = panels.filter((p) => p.place === 'main');
-/** The sidebar's top group, in order: what ⌘1… open. */
-export const pinnedPanels = mainPanels.filter((p) => p.nav?.section === 'main');
 export const sidePanel = (place: 'left' | 'right') => panels.find((p) => p.place === place);

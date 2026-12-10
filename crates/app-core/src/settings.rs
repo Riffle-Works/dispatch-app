@@ -124,6 +124,7 @@ pub const SETTABLE: &[&str] = &[
     "font.size",
     "sounds.on",
     "sounds.blocked",
+    "sidebar.pinned",
 ];
 
 /// Refuses a settings path a command may not change.
@@ -243,6 +244,7 @@ mod tests {
     fn commands_may_change_looks_but_never_the_core_program() {
         assert!(check_settable("zoom").is_ok());
         assert!(check_settable("font.size").is_ok());
+        assert!(check_settable("sidebar.pinned").is_ok());
         for p in ["core.bin", "core", "font", "sounds", "anything.else", ""] {
             assert!(check_settable(p).is_err(), "{p}");
         }

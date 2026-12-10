@@ -14,12 +14,14 @@ import { connect, inTauri } from './core/store';
 import { initialView } from './shell/nav';
 import { panel, panels } from './shell/registry';
 import { Shell } from './shell/Shell';
+import { startPins } from './shell/pins';
 import { startTheme } from './shell/theme';
 
 // The start-up timeline (printed with DISPATCH_TIMING): script, snapshot, interactive.
 const mark = (what: string) => inTauri && void invoke('ready', { what });
 mark('script');
 startTheme();
+startPins();
 // The first view's chunks start loading now, beside the snapshot, instead of
 // one by one when React first meets them.
 const first = panel(initialView()) ?? panel('overseer');
