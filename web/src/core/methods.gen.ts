@@ -7051,6 +7051,138 @@ export interface CoreMethods {
       tags?: Array<string>;
     };
   };
+  /** Boot a simulator and wait until it is ready (headless unless `window`). */
+  "sim.boot": {
+    params: {
+      device: string;
+      window?: boolean;
+      wait?: boolean;
+    };
+    result: {
+      udid: string;
+    };
+  };
+  /** Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build. A session builds only inside its own folder. */
+  "sim.build": {
+    params: {
+      device?: string | null;
+      folder: string;
+      scheme?: string | null;
+    };
+    result: {
+      udid: string;
+      app: string;
+      bundleId?: string | null;
+      log: string;
+    };
+  };
+  /** Install a built `.app` on a booted simulator. */
+  "sim.install": {
+    params: {
+      device?: string | null;
+      app: string;
+    };
+    result: {
+      udid: string;
+    };
+  };
+  /** Launch an installed app by its bundle id. */
+  "sim.launch": {
+    params: {
+      device?: string | null;
+      bundleId: string;
+      args?: Array<string>;
+      relaunch?: boolean;
+    };
+    result: {
+      udid: string;
+    };
+  };
+  /** List the iOS simulators and their state, and whether tapping works (`idb`). */
+  "sim.list": {
+    params: {
+      device?: string | null;
+    };
+    result: {
+      devices: Array<{
+        udid: string;
+        name: string;
+        state: string;
+        runtime: string;
+      }>;
+      input: boolean;
+    };
+  };
+  /** Open a URL or deep link on a booted simulator. */
+  "sim.openurl": {
+    params: {
+      device?: string | null;
+      url: string;
+    };
+    result: {
+      udid: string;
+    };
+  };
+  /** A booted simulator's screen as a PNG or JPEG (base64), its size in pixels, and its pixels per point when `idb` works (taps are in points). */
+  "sim.screenshot": {
+    params: {
+      device?: string | null;
+      jpeg?: boolean;
+    };
+    result: {
+      udid: string;
+      data: string;
+      mimeType: string;
+      width: number;
+      height: number;
+      scale?: number | null;
+    };
+  };
+  /** Shut a simulator down. */
+  "sim.shutdown": {
+    params: {
+      device?: string | null;
+    };
+    result: {
+      udid: string;
+    };
+  };
+  /** Swipe from one point to another (needs `idb`). */
+  "sim.swipe": {
+    params: {
+      device?: string | null;
+      x: number;
+      y: number;
+      x2: number;
+      y2: number;
+      durationMs?: number | null;
+    };
+    result: {
+      udid: string;
+    };
+  };
+  /** Tap a booted simulator's screen at a point (needs `idb`). */
+  "sim.tap": {
+    params: {
+      device?: string | null;
+      x: number;
+      y: number;
+      durationMs?: number | null;
+    };
+    result: {
+      udid: string;
+    };
+  };
+  /** Type text into the focused field (needs `idb`). */
+  "sim.type": {
+    params: {
+      device?: string | null;
+      text: string;
+    };
+    result: {
+      udid: string;
+    };
+  };
   /** Stop this core syncing the project. */
   "sync.release": {
     params: {
