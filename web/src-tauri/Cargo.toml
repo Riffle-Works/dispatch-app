@@ -18,7 +18,8 @@ tauri-build = { version = "=2.7.5", features = [] }
 core-client = { path = "../../crates/core-client" }
 model = { path = "../../crates/model" }
 app-core = { path = "../../crates/app-core" }
-tauri = { version = "=2.12.6", features = [] }
+# `unstable`: child webviews, for the session Browser pane.
+tauri = { version = "=2.12.6", features = ["unstable"] }
 # The welcome's folder picker and its first notification (Rust side only).
 tauri-plugin-dialog = "=2.8.4"
 tauri-plugin-notification = "=2.8.1"
