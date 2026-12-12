@@ -2,7 +2,7 @@
 // or Codex session attached over MCP. Its facts, its follow-ups, a box that
 // writes to its agent (`message.send` to its address), and the dock of panes
 // beside it (`Dock.tsx`): its terminals first. Opened with `show('session', { session })`.
-import { CircleAlertIcon, SquareTerminalIcon } from 'lucide-react';
+import { CircleAlertIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
@@ -14,10 +14,9 @@ import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { PromptBar } from '@/ui/ai/prompt-bar';
-import { Button } from '@/ui/button';
 
 import { Dock, DockToggles, toggle, useDock } from './Dock';
-import { ago, nextShellName, type Session, type Terminal, waitingOn } from '../sessions/model';
+import { ago, type Session, waitingOn } from '../sessions/model';
 
 /** The session to show: the one asked for, else the last one shown. */
 function useTarget(): string | undefined {
@@ -49,7 +48,6 @@ export default function SessionPage() {
   const core = useCoreState();
   const id = useTarget();
   const sessions = useList<Session>('sessions');
-  const terminals = useList<Terminal>('terminals');
   const s = sessions.find((x) => x.id === id);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -67,24 +65,15 @@ export default function SessionPage() {
     setDraft('');
     try {
       await call('message.send', { to: [s.address], body: text });
-      setSaid({ ok: true, text: 'Sent. It reads it on its next turn.' });
+      setSaid({ ok: true, text: 'Sent.' });
     } catch (e) {
       setDraft(text);
-      setSaid({ ok: false, text: `Not sent: ${e}` });
+      setSaid({ ok: false, text: String(e) });
     } finally {
       setSending(false);
     }
   };
 
-  const shell = async () => {
-    if (!s) return;
-    try {
-      await call('terminal.run', { cwd: s.cwd ?? null, name: nextShellName(s.id, terminals) });
-      setDock((d) => (d.active === 'terminal' ? d : toggle(d, 'terminal')));
-    } catch (e) {
-      setSaid({ ok: false, text: `No shell: ${e}` });
-    }
-  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -101,16 +90,16 @@ export default function SessionPage() {
         {s && (
           <span className={cn('font-book flex shrink-0 items-center gap-1.5 pr-1 text-[12px]', stateTone(s.state).ink)}>
             <StateDot state={s.state} className="size-1.5" />
-            {s.state ?? 'no status'}
+            {s.state ?? '—'}
           </span>
         )}
       </PanelHeader>
       {core.state !== 'connected' ? (
-        <Empty className="m-auto">Waiting for the core…</Empty>
+        <Empty className="m-auto">Connecting…</Empty>
       ) : !id ? (
-        <Empty className="m-auto">No session open.</Empty>
+        <Empty className="m-auto">No session.</Empty>
       ) : !s ? (
-        <Empty className="m-auto">Session not found.</Empty>
+        <Empty className="m-auto">Not found.</Empty>
       ) : (
         <div className="shadow-hairline-top flex min-h-0 flex-1">
           <div className="flex min-w-[320px] flex-1 flex-col">
@@ -129,15 +118,6 @@ export default function SessionPage() {
               <Prop label="Address">{mono(s.address)}</Prop>
               <div className="pt-1">
                 <OwnFollowups session={s.id} />
-              </div>
-              <p className="text-muted-foreground font-book pt-3 text-[12px]">
-                Its terminal belongs to {s.client ?? 'its app'}; Dispatch sees it over MCP.
-              </p>
-              <div className="pt-1">
-                <Button size="sm" variant="ghost" onClick={() => void shell()} disabled={ended}>
-                  <SquareTerminalIcon />
-                  Open a shell here
-                </Button>
               </div>
             </main>
             <div className="mx-auto flex w-full max-w-[720px] flex-col gap-1.5 px-4 pt-1 pb-3">
@@ -158,7 +138,7 @@ export default function SessionPage() {
                   onChange={setDraft}
                   onSubmit={() => void send()}
                   disabled={sending}
-                  placeholder="Message the agent"
+                  placeholder="Message"
                   ariaLabel="Message the session's agent"
                 />
               )}

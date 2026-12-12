@@ -13,11 +13,12 @@ import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
 
 import { isShellOf, nextShellName, type Session, type Terminal } from '../sessions/model';
+import { Tip } from './tip';
 
 const XTerm = lazy(() => import('../terminal/XTerm'));
 
 const label = (s: Session, t: Terminal) =>
-  t.id === s.terminal ? 'Session' : `Shell ${(t.name ?? '').split('.').at(-1)}`;
+  t.id === s.terminal ? 'Agent' : (t.name ?? '').split('.').at(-1) ?? '';
 
 export function TerminalPane({ session: s }: { session: Session }) {
   const all = useList<Terminal>('terminals');
@@ -78,13 +79,12 @@ export function TerminalPane({ session: s }: { session: Session }) {
           </div>
         ))}
         {s.state !== 'ended' && (
-          <IconButton label="New shell in its folder" className="size-6" onClick={() => void open()}>
-            <PlusIcon />
-          </IconButton>
+          <Tip label="New shell">
+            <IconButton label="New shell" className="size-6" onClick={() => void open()}>
+              <PlusIcon />
+            </IconButton>
+          </Tip>
         )}
-        <span className="text-muted-foreground font-book ml-auto min-w-0 truncate pl-2 font-mono text-[11px]">
-          {shown?.cwd ?? s.cwd}
-        </span>
       </div>
       {err && <p className="text-state-failed font-book px-3 text-[12px]">{err}</p>}
       {shown ? (
@@ -95,10 +95,9 @@ export function TerminalPane({ session: s }: { session: Session }) {
         </div>
       ) : (
         <Empty className="m-auto flex flex-col items-center gap-2">
-          No terminal.
-          {s.state !== 'ended' && (
+          {s.state === 'ended' ? 'No terminal.' : (
             <Button size="sm" variant="ghost" onClick={() => void open()}>
-              Open a shell in its folder
+              New shell
             </Button>
           )}
         </Empty>

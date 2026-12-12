@@ -275,6 +275,10 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `session.leave` |  | End the calling session: the agent is done. |
 | `session.list` | `ended?`: boolean | List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it). |
 | `session.purpose` | `session?`: string, `purpose`: string, `tags?`: array | Say what a session is for. |
+| `session.taskOutput` | `session`: string, `task`: string, `bytes?`: integer | The end of a background command's output. |
+| `session.taskStop` | `session`: string, `task`: string, `bytes?`: integer | Stop a session's background command: signals the processes writing its output. |
+| `session.tasks` | `session`: string | A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript. |
+| `session.transcript` | `path`: string | Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins. |
 | `session.whoami` |  | Show the calling session. |
 | `sync.release` | `project`: string, `from?`: string, `cid?`: string | Stop this core syncing the project. |
 | `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |

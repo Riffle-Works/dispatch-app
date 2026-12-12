@@ -2,7 +2,7 @@
 // toggle opens one in front, the strip switches and closes them, the left edge
 // resizes the dock (one width for every session). Which are open is kept per
 // session (`panes.ts`).
-import { SquareTerminalIcon, XIcon } from 'lucide-react';
+import { ListTodoIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
 import { type ComponentType, useEffect, useState } from 'react';
 
 import { cn } from '@/lib/utils';
@@ -11,12 +11,17 @@ import { IconButton } from '@/ui/ai/icon-button';
 
 import type { Session } from '../sessions/model';
 import { close, type Dock as DockState, type PaneId, parse, toggle } from './panes';
+import { TasksPane } from './TasksPane';
 import { TerminalPane } from './TerminalPane';
+import { Tip } from './tip';
 
-type Pane = { id: PaneId; title: string; icon: ComponentType<{ className?: string }>; body: ComponentType<{ session: Session }> };
+type Pane = { id: PaneId; title: string; icon: ComponentType<{ className?: string }>; body: ComponentType<{ session: Session; visible: boolean }> };
 
 /** The panes this build has, in toggle order. */
-export const AVAILABLE: Pane[] = [{ id: 'terminal', title: 'Terminal', icon: SquareTerminalIcon, body: TerminalPane }];
+export const AVAILABLE: Pane[] = [
+  { id: 'terminal', title: 'Terminal', icon: SquareTerminalIcon, body: TerminalPane },
+  { id: 'tasks', title: 'Tasks', icon: ListTodoIcon, body: TasksPane },
+];
 
 const key = (session: string) => `session.panes.${session}`;
 
@@ -41,8 +46,8 @@ export function DockToggles({ dock, onToggle }: { dock: DockState; onToggle: (p:
   return (
     <span className="flex items-center gap-0.5">
       {AVAILABLE.map((p) => (
+        <Tip key={p.id} label={p.title}>
         <IconButton
-          key={p.id}
           label={dock.active === p.id ? `Hide ${p.title}` : `Show ${p.title}`}
           active={dock.open.includes(p.id)}
           data-pane-toggle={p.id}
@@ -52,6 +57,7 @@ export function DockToggles({ dock, onToggle }: { dock: DockState; onToggle: (p:
         >
           <p.icon />
         </IconButton>
+        </Tip>
       ))}
     </span>
   );
@@ -79,11 +85,12 @@ export function Dock({
       <ResizeEdge side="left" width={width} onWidth={setWidth} onReset={reset} />
       <div className="shadow-hairline-bottom flex h-8 shrink-0 items-center gap-0.5 px-1.5" role="tablist" aria-label="Panes">
         {open.map((p) => (
+          <Tip key={p.id} label={p.title}>
           <div
-            key={p.id}
             role="tab"
             tabIndex={0}
             aria-selected={dock.active === p.id}
+            aria-label={p.title}
             data-pane-tab={p.id}
             onClick={() => setDock((d) => ({ ...d, active: p.id }))}
             onKeyDown={(e) => e.key === 'Enter' && setDock((d) => ({ ...d, active: p.id }))}
@@ -93,7 +100,6 @@ export function Dock({
             )}
           >
             <p.icon className="size-3.5" />
-            {p.title}
             <button
               type="button"
               aria-label={`Close ${p.title}`}
@@ -106,12 +112,13 @@ export function Dock({
               <XIcon className="size-3" />
             </button>
           </div>
+          </Tip>
         ))}
       </div>
       {/* Every open pane stays mounted (a terminal keeps its attachment); only the front one shows. */}
       {open.map((p) => (
         <div key={p.id} className={cn('min-h-0 flex-1', dock.active !== p.id && 'hidden')}>
-          <p.body session={session} />
+          <p.body session={session} visible={dock.active === p.id} />
         </div>
       ))}
     </aside>
