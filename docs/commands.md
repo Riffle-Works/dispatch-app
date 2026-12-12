@@ -92,7 +92,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `followup.capture` | `text`: string, `session?`: string | File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session. |
 | `followup.done` | `id`: string | Mark a follow-up done. |
 | `followup.list` | `session?`: string, `run?`: string, `states?`: array, `all?`: boolean | Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed. |
-| `followup.promote` | `id`: string, `project`: string, `status?`: string, `priority?`: string | Make a follow-up a task in a project. The follow-up is tied to the task and marked done. |
+| `followup.promote` | `id`: string, `project`: string, `status?`: string, `priority?`: string | Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`. |
 | `followup.set` | `id`: string, `title?`: string, `body?`: string, `state?`: any, `snoozedUntilMs?`: integer, `project?`: string, `task?`: string | Change a follow-up: its title, body, state (`open`, `done`, `dropped`, `snoozed` with `snoozedUntilMs`) or task. |
 | `gate.answer` | `gate`: string, `choice`: string, `body?`: string | Decide a gate: answer it with one of its choices. |
 | `gate.ask` | `type`: any, `body`: string, `data`: object | Ask a person to decide something you cannot go on without. |
@@ -102,6 +102,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `gateway.register` | `gateway`: string, `names`: array | Say who the calling session's gateway speaks for. |
 | `gateway.remove` | `gateway`: string | Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again. |
 | `gateway.report` | `gateway`: string, `state`: any, `detail?`: string | Say how a gateway you hold stands with the far side it connects to. |
+| `import.csv` | `project`: string, `file`: string, `dryRun?`: boolean | Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing. |
 | `initiative.tree` | `project`: string, `id?`: string | Initiatives nested up to five levels, each with its projects and the progress of every task under it. |
 | `integrate.connect` | `project`: string, `provider`: string, `token?`: string, `team?`: string, `repo?`: string, `statuses?`: object, `states?`: array, `people?`: object, `pushComments?`: boolean, `createLabels?`: boolean, `containers?`: boolean, `intervalSec?`: integer, `reviewPulls?`: boolean | Connect a project to Linear or GitHub Issues. |
 | `integrate.disconnect` | `project`: string, `provider`: string, `import?`: boolean | Forget a project's connection, its token included. |
@@ -116,9 +117,11 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `linear.capacity` | `project`: string, `limit?`: integer | How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free. |
 | `linear.comment` | `project`: string, `key`: string, `body`: string | Comment on a Linear issue. The comment names who it came from. |
 | `linear.coverage` | `project`: string | What of the board is mirrored in Linear, and why each task that is not, is not. |
+| `linear.cutover` | `project`: string, `dryRun?`: boolean | Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing. |
 | `linear.export` | `project`: string, `ids?`: array, `scope?`: any, `limit?`: integer, `dryRun?`: boolean | Send tasks that are not in Linear yet: the ones named, or every one that qualifies. |
-| `linear.import` | `project`: string | Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new. |
+| `linear.import` | `project`: string | Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new. |
 | `linear.issue` | `project`: string, `key`: string | Read a Linear issue by key: its fields, comments and the states it can move to. |
+| `linear.open` | `url`: string, `project?`: string | The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it. |
 | `linear.search` | `project`: string, `query`: string | Search the connected Linear team's issues by text (at most 25). |
 | `linear.signIn` | `key?`: string, `clientId?`: string, `redirectUri?`: string | Sign in to Linear as yourself: no API key needed. |
 | `linear.signInFinish` | `url`: string | Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself. |
@@ -169,13 +172,14 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `notification.settings` |  | Where each kind of notification goes: the desktop, your phone, both or neither. |
 | `notification.snooze` | `project`: string, `id`: string, `untilMs`: integer | Hide a notification until a time; it comes back unread then. |
 | `notification.unread` | `project`: string, `id`: string | Mark a notification unread. |
-| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
+| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
 | `overseer.answerRequest` | `request`: string, `outcome`: string, `task?`: string, `why?`: string, `title?`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `blockedBy?`: array, `writes?`: array, `dispatch?`: object | Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread. |
 | `overseer.attention` |  | What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. |
 | `overseer.cap` | `usd?`: number | Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. |
 | `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
+| `overseer.cleanWorktrees` | `project`: string, `paths`: array, `why?`: string | Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work. |
 | `overseer.collisions` |  | Open tasks that declare paths a claim already writes. |
 | `overseer.conversation` | `conversation?`: string | A conversation with the Overseer, line by line. |
 | `overseer.conversations` |  | Every conversation with the Overseer, oldest first. |
@@ -240,7 +244,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `project.import` | `project`: string, `from?`: string | Copy a project's board from today's Dispatch. |
 | `project.link` | `machine`: string, `project`: string, `path`: string, `name?`: string, `team?`: string | Add a project whose home is on another of your machines. |
 | `project.list` |  | List registered projects. |
-| `project.remove` | `project`: string | Unregister a project. Its folder is left untouched. |
+| `project.remove` | `project`: string | Unregister a project. Its folder is left untouched; its open follow-ups are dropped. |
 | `project.setPrivate` | `project`: string, `private`: boolean | Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may. |
 | `project.share` | `project`: string, `team`: string | Share a project into a team: its board moves, sealed, to the team's home. |
 | `project.statuses.get` | `project`: string | The project's statuses in order, with each one's type, colour and description. |
@@ -276,6 +280,9 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `session.list` | `ended?`: boolean | List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it). |
 | `session.purpose` | `session?`: string, `purpose`: string, `tags?`: array | Say what a session is for. |
 | `session.whoami` |  | Show the calling session. |
+| `slack.connect` | `project`: string, `appToken`: string, `channels`: array | Turn messages in Slack channels into triage tasks in a project. |
+| `slack.disconnect` |  | Stop the Slack gateway and forget its token. |
+| `slack.status` |  | Whether the Slack gateway is set up, and how its connection stands. |
 | `sync.release` | `project`: string, `from?`: string, `cid?`: string | Stop this core syncing the project. |
 | `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |
 | `sync.take` | `project`: string, `from?`: string, `cid?`: string | Make this core the one that syncs the project. |
@@ -344,6 +351,10 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `terminal.resize` | `attach`: string, `cols`: integer, `rows`: integer | Tell a terminal you attached to your new size. |
 | `terminal.run` | `command?`: string, `argv?`: array, `cwd?`: string, `name?`: string, `keep?`: boolean, `wait?`: boolean, `outlive?`: boolean, `timeoutMs?`: integer | Start a program in a new terminal that outlives the core. |
 | `terminal.send` | `terminal`: string, `text`: string, `enter?`: boolean | Type text into a running terminal. |
+| `token.auth` | `token`: string | Act with a personal API token from now on, on this connection. |
+| `token.create` | `name`: string, `scope`: any, `expiresDays?`: integer | Make a personal API token for a script or another tool. |
+| `token.list` |  | List personal API tokens: never their secrets. |
+| `token.revoke` | `id`: integer | Revoke a personal API token. Connections using it are refused from their next call. |
 | `triage.applySuggestion` | `project`: string, `id`: string | Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant. |
 | `triage.duty` | `project`: string | Who is on triage duty for a project now, and the rotation. |
 | `triage.intake` | `project`: string, `from`: string, `body`: string, `subject?`: string | File a request from someone outside as one task in triage, its words fenced as theirs. |
@@ -361,3 +372,11 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `view.remove` | `project?`: string, `id`: string | Remove a view. |
 | `view.run` | `project?`: string, `id`: string, `limit?`: integer | Run a saved view: its tasks, groups and counts, as `task.query` answers. |
 | `view.set` | `project?`: string, `id`: string, `name?`: string, `q?`: string, `query?`: object, `display?`: any, `icon?`: string, `color?`: string, `description?`: string | Change a view's name, query or display. |
+| `webhook.add` | `project`: string, `url`: string, `events?`: array | Post a project's events to a URL as they happen, signed. |
+| `webhook.deliveries` | `id`: integer | A webhook's latest deliveries: what was sent, how it went, when it is tried next. |
+| `webhook.list` | `project`: string | List a project's webhooks: never their secrets. |
+| `webhook.remove` | `id`: integer | Remove a webhook and its queued deliveries. |
+| `worktrees.clean` | `dryRun?`: boolean, `only?`: array | Clean up worktrees now: remove those whose work is done (merged, landed or cancelled, with nothing uncommitted or unpushed) and delete build output in idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what would go and frees nothing; pass that list as `only` to clean just it. A session (the Overseer) may only dry-run it. |
+| `worktrees.configure` | `cleanup?`: any, `afterDays?`: integer, `pruneBuildOutput?`: boolean, `projects?`: boolean | Change the worktree cleanup settings; each one given replaces the stored one. |
+| `worktrees.settings` |  | When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`. |
+| `worktrees.usage` |  | Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build). |
