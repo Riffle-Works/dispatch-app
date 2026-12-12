@@ -102,14 +102,13 @@ export function coachFor(kind: Permission, now: Grant, checks?: string): CoachSp
           kind,
           target: 'banner',
           clicks: ['Options', 'Allow'],
-          detail: 'macOS asks in the notification Dispatch just sent, at the top right of your screen.',
+          detail: 'Top right of your screen',
         }
       : {
           kind,
           target: 'settings',
           clicks: ['Allow notifications'],
-          detail:
-            'Turn on Allow notifications for Dispatch. Banners are enough; Dispatch never makes a sound you did not ask for.',
+          detail: '',
         };
   }
   if (checks) {
@@ -117,15 +116,14 @@ export function coachFor(kind: Permission, now: Grant, checks?: string): CoachSp
       kind,
       target: 'settings',
       clicks: [checks, 'Turn it on'],
-      detail: `${checks} started this copy of Dispatch, so macOS checks ${checks}, not Dispatch. Turn on ${checks}, or quit and open Dispatch from Applications. Not listed? Click + and choose it.`,
+      detail: `macOS checks ${checks}, not Dispatch`,
     };
   }
   return {
     kind,
     target: 'settings',
     clicks: ['Dispatch', 'Turn it on'],
-    detail:
-      'Turn on Dispatch in the list. Not there? Click + under the list and choose Dispatch in Applications. If macOS offers to quit and reopen Dispatch, choose Later.',
+    detail: 'Not listed? Click +. Asked to quit? Later.',
   };
 }
 

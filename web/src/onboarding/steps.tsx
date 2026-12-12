@@ -131,8 +131,8 @@ function Thumb({ theme }: { theme: Appearance }) {
 }
 
 const DENSITIES: [Density, string, string][] = [
-  ['compact', 'Compact', 'More on screen'],
-  ['comfortable', 'Comfortable', 'More room around rows'],
+  ['compact', 'Compact', ''],
+  ['comfortable', 'Comfortable', ''],
 ];
 
 export function Look() {
@@ -161,7 +161,7 @@ export function Look() {
           ))}
         </ToggleGroup>
       </div>
-      <Item label="Density" about={DENSITIES.find(([d]) => d === density)?.[2]}>
+      <Item label="Density">
         <ToggleGroup
           value={[density]}
           onValueChange={(v) => v[0] && setDensity(v[0] as Density)}
@@ -185,13 +185,6 @@ const STATE_WORDS: Record<AgentRow['state'], string> = {
   stale: 'Needs updating',
   found: 'Ready to install',
   missing: 'Not on this Mac',
-};
-
-const ABOUT: Record<string, string> = {
-  'claude-code': 'Anthropic’s coding agent in your terminal.',
-  codex: 'OpenAI’s coding agent.',
-  cursor: 'The editor’s agent.',
-  'claude-desktop': 'The Claude app’s chats.',
 };
 
 export function Agents() {
@@ -234,7 +227,6 @@ export function Agents() {
               Recommended
             </Badge>
           }
-          about="One click adds Dispatch’s tools to each agent below: take work, ask you questions, hand off to each other."
         >
           {done ? (
             <Doneness>All installed</Doneness>
@@ -248,7 +240,6 @@ export function Agents() {
           <Item
             key={r.client}
             label={<span className={cn(r.state === 'missing' && 'text-muted-foreground')}>{r.title}</span>}
-            about={ABOUT[r.client]}
           >
             <span
               className={cn(
@@ -278,8 +269,7 @@ export function Agents() {
           <div
             className={cn('font-book px-4 py-2 text-[12px]', error ? 'text-red' : 'text-muted-foreground')}
           >
-            {error ??
-              'No agent found on this Mac. Install Claude Code, Codex or Cursor, then run setup again from Settings.'}
+            {error ?? 'No agents found. Install Claude Code or Codex.'}
           </div>
         )}
       </Card>
@@ -324,8 +314,7 @@ function Runs({ rows }: { rows: AgentRow[] | null }) {
     <Card>
       <Item
         icon={<BotIcon />}
-        label="Your Overseer runs on"
-        about="It plans, writes tasks and sends agents. It uses your own default model; switch any time from its message box."
+        label="Overseer runs on"
         below={
           <ToggleGroup
             value={[choice]}
@@ -342,7 +331,7 @@ function Runs({ rows }: { rows: AgentRow[] | null }) {
               >
                 <span className="text-[12.5px] font-medium">{title}</span>
                 <span className="text-muted-foreground font-book text-[11px]">
-                  {model ? `Your default: ${model}` : 'Its default model'}
+                  {model ?? 'Default model'}
                 </span>
               </ToggleGroupItem>
             ))}
@@ -407,16 +396,13 @@ export function Phone() {
           {paired ? (
             <>
               <Doneness>{paired} is paired</Doneness>
-              <p className="text-muted-foreground font-book mt-1 text-[12px] leading-[1.5]">
-                Manage phones in Settings › iPhone.
-              </p>
             </>
           ) : code ? (
             <>
-              <div className="text-[13px] font-medium">Scan with the Dispatch app</div>
-              <p className="text-muted-foreground font-book mt-1 text-[12px] leading-[1.5]">
-                Open Dispatch on the iPhone and choose Use the camera. Check it shows this key before you tap
-                Pair: <span className="text-foreground font-mono tabular-nums">{code.fingerprint}</span>
+              <div className="text-[13px] font-medium">Scan in Dispatch for iPhone</div>
+              <p className="text-muted-foreground font-book mt-1 text-[12px]">
+                Key must match:{' '}
+                <span className="text-foreground font-mono tabular-nums">{code.fingerprint}</span>
               </p>
               <Button size="xs" variant="ghost" className="mt-2 -ml-2" onClick={() => setCode(null)}>
                 Hide code
@@ -425,9 +411,6 @@ export function Phone() {
           ) : (
             <>
               <div className="text-[13px] font-medium">Pair your iPhone</div>
-              <p className="text-muted-foreground font-book mt-1 text-[12px] leading-[1.5]">
-                Install Dispatch on the iPhone, then scan a one-time code from here.
-              </p>
               <Button size="sm" className="mt-3" disabled={!live || busy} onClick={() => void pair()}>
                 {busy ? 'Making a code…' : 'Show pairing code'}
               </Button>

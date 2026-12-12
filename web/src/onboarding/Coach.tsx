@@ -138,12 +138,14 @@ export function Spot({ spec, frame }: { spec: CoachSpec; frame: Frame | null }) 
             </Fragment>
           ))}
         </div>
-        <p className="text-muted-foreground font-book mt-2 text-[12px] leading-[1.5]">
-          {frame || spec.target === 'banner' ? spec.detail : 'Opening System Settings…'}
-        </p>
+        {(spec.detail || !(frame || spec.target === 'banner')) && (
+          <p className="text-muted-foreground font-book mt-2 text-[12px]">
+            {frame || spec.target === 'banner' ? spec.detail : 'Opening System Settings…'}
+          </p>
+        )}
         <div className="text-muted-foreground font-book mt-3 flex items-center gap-1.5 text-[11.5px]">
           <Spinner className="size-3" />
-          Dispatch moves on by itself once it is on.
+          Moves on by itself
         </div>
       </div>
     </div>

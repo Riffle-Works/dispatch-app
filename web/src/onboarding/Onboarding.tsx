@@ -20,27 +20,14 @@ import { Agents, Look, Phone } from './steps';
 
 const SPLASH_MS = 1400;
 
-type Page = { title: string; line: string; wide?: boolean };
+type Page = { title: string; line?: string; wide?: boolean };
 
 const PAGES: Record<Exclude<Step, 'splash' | 'welcome'>, Page> = {
-  look: { title: 'Make it yours', line: 'How Dispatch looks. Change it any time in Settings.' },
-  agents: {
-    title: 'Put Dispatch in your agents',
-    line: 'Your agents can then take tasks from Dispatch, ask you questions and hand work to each other.',
-  },
-  permissions: {
-    title: 'Permissions',
-    line: 'Two at most. Allow… points at exactly what to click and moves on once macOS says yes.',
-  },
-  phone: {
-    title: 'Dispatch on your iPhone',
-    line: 'See what your agents need and answer them from anywhere.',
-  },
-  bring: {
-    title: 'Bring your work',
-    line: 'Dispatch read this Mac and found these projects. Tick the ones to add; your Overseer then turns their open work into tasks, asking you first.',
-    wide: true,
-  },
+  look: { title: 'Look' },
+  agents: { title: 'Connect your agents' },
+  permissions: { title: 'Permissions' },
+  phone: { title: 'Your iPhone', line: 'Answer agents from anywhere.' },
+  bring: { title: 'Bring your work', line: 'Your Overseer turns open work into tasks.', wide: true },
 };
 
 /** Whether a step's work is done, for the tick beside it in the list. */
@@ -100,9 +87,9 @@ export default function Onboarding({ first }: { first: Step }) {
                   Step {COUNTED.indexOf(step) + 1} of {COUNTED.length}
                 </div>
                 <h1 className="mt-1.5 text-[24px] font-semibold tracking-[-0.015em]">{PAGES[step].title}</h1>
-                <p className="text-muted-foreground font-book mt-1 max-w-[560px] text-[13px] leading-[1.5]">
-                  {PAGES[step].line}
-                </p>
+                {PAGES[step].line && (
+                  <p className="text-muted-foreground font-book mt-1 text-[13px]">{PAGES[step].line}</p>
+                )}
                 <div className="mt-6">
                   <Body step={step} />
                 </div>
@@ -260,7 +247,7 @@ function Welcome({ onStart, onSkip }: { onStart: () => void; onSkip: () => void 
       <img src={logo} alt="" width={52} height={52} draggable={false} />
       <h1 className="mt-6 text-[26px] font-semibold tracking-[-0.015em]">Get started with Dispatch</h1>
       <p className="text-muted-foreground font-book mt-2 max-w-[400px] text-[14px] leading-[1.5]">
-        Hand your agents work, see what they did, and step in only when they need you.
+        Agents do the work. You decide.
       </p>
       <Button size="lg" className="mt-8 w-[220px]" onClick={onStart}>
         Continue
@@ -268,9 +255,7 @@ function Welcome({ onStart, onSkip }: { onStart: () => void; onSkip: () => void 
       <Button variant="ghost" size="sm" className="mt-2" onClick={onSkip}>
         Skip setup
       </Button>
-      <p className="text-muted-foreground font-book mt-10 text-[11.5px]">
-        About two minutes. Run it again any time from Settings › Setup.
-      </p>
+      <p className="text-muted-foreground font-book mt-10 text-[11.5px]">About 2 minutes</p>
     </div>
   );
 }

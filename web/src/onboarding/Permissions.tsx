@@ -108,7 +108,7 @@ export function Permissions() {
           icon={<BellIcon />}
           label="Notifications"
           badge={<Need />}
-          about="So Dispatch can tell you when an agent is stuck, asks you something, or finishes."
+          about="When an agent needs you."
           below={coaching === 'notifications' && <Waiting onStop={() => stop(true)} />}
         >
           <State
@@ -131,20 +131,17 @@ export function Permissions() {
           badge={guarded.length ? <Need /> : <Optional />}
           about={
             guarded.length
-              ? `${guarded
+              ? `Needed for ${guarded
                   .map((p) => p.name ?? p.id)
                   .slice(0, 3)
-                  .join(
-                    ', '
-                  )} ${guarded.length === 1 ? 'is' : 'are'} in a folder macOS guards. Agents need this to work there.`
-              : 'Only for projects in Documents, Desktop, Downloads or iCloud Drive. None of yours are.'
+                  .join(', ')}.`
+              : 'Not needed for your projects.'
           }
           below={
             <>
               {perms?.responsible && !perms.responsible.own && d !== 'granted' && (
                 <div className="text-muted-foreground font-book mt-2 ml-11 text-[11.5px] leading-[1.45]">
-                  {perms.responsible.name} started this copy of Dispatch, so macOS checks{' '}
-                  {perms.responsible.name}’s access instead. Allow… points at it.
+                  macOS checks {perms.responsible.name}, not Dispatch.
                 </div>
               )}
               {coaching === 'full-disk-access' && <Waiting onStop={() => stop(true)} />}
@@ -208,9 +205,7 @@ function State({
 function Waiting({ onStop }: { onStop: () => void }) {
   return (
     <div className="bg-surface-secondary mt-3 ml-11 flex items-center gap-2 rounded-[8px] px-3 py-2">
-      <ShimmerLabel className="flex-1 text-[12px]">
-        Waiting for macOS — follow the highlight on your screen
-      </ShimmerLabel>
+      <ShimmerLabel className="flex-1 text-[12px]">Follow the highlight</ShimmerLabel>
       <Button size="xs" variant="ghost" onClick={onStop}>
         Stop
       </Button>

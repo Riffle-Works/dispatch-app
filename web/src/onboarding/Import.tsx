@@ -134,12 +134,9 @@ export function Import() {
             ) : (
               <>
                 <div className="font-medium">
-                  {picks.length ? `${chosen.length} of ${picks.length} projects ticked` : 'Projects'}
+                  {picks.length ? `${chosen.length} of ${picks.length} ticked` : 'Projects'}
                 </div>
-                <div className="text-muted-foreground font-book text-[11.5px]">
-                  {made.scanNote ??
-                    'Ticked: changed in the last two weeks, used with Claude Code, or in an earlier Dispatch.'}
-                </div>
+                {made.scanNote && <div className="text-red font-book text-[11.5px]">{made.scanNote}</div>}
               </>
             )}
           </div>
@@ -152,8 +149,7 @@ export function Import() {
         <ScrollArea className="h-[min(44vh,380px)]">
           {picks.length === 0 && made.proposal && (
             <div className="text-muted-foreground font-book px-4 py-6 text-center text-[12px]">
-              No repositories found under ~/Sites, ~/Code, ~/Projects or where Claude Code ran. Add a folder
-              below.
+              No repositories found.
             </div>
           )}
           {picks.map((p) => (
@@ -190,7 +186,7 @@ export function Import() {
                   className="text-muted-foreground font-book mt-1 text-[11.5px] leading-[1.45]"
                 >
                   {h.path.replace(/^\/Users\/[^/]+/, '~')}: {h.projects.length} project
-                  {h.projects.length === 1 ? '' : 's'}, listed with the rest
+                  {h.projects.length === 1 ? '' : 's'}
                 </div>
               ))}
             </div>
@@ -249,7 +245,7 @@ function AgentCard({ title, a }: { title: string; a?: AgentSetup }) {
           {title}
           {a && (
             <span className="text-muted-foreground font-book text-[11px]">
-              {a.found ? (a.model ?? 'default model') : 'not found'}
+              {a.found && (a.model ?? 'default model')}
             </span>
           )}
         </div>
@@ -257,8 +253,10 @@ function AgentCard({ title, a }: { title: string; a?: AgentSetup }) {
           {!a
             ? '…'
             : !a.found
-              ? 'Nothing to bring over.'
-              : `${servers.length ? `MCP: ${servers.slice(0, 6).join(', ')}${servers.length > 6 ? ` +${servers.length - 6}` : ''}. ` : ''}Agents Dispatch runs keep these settings; nothing to copy.`}
+              ? 'Not found'
+              : servers.length
+                ? `MCP: ${servers.slice(0, 6).join(', ')}${servers.length > 6 ? ` +${servers.length - 6}` : ''}`
+                : 'No MCP servers'}
         </div>
       </div>
     </Card>
