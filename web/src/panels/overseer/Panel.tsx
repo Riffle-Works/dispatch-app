@@ -97,8 +97,10 @@ export function entries(lines: Line[], main = true): Entry[] {
       const said = next && next.role !== 'user' && next.text.startsWith(`${name} said: `);
       const refused = next && next.role === 'system' && next.text.startsWith(`${name}: refused`);
       if (said || refused) i++;
-      step(key, l.atMs, name, Boolean(refused));
+      // An ask shows as its exchange, not as a step too.
+      if (name !== 'overseer_ask' || refused) step(key, l.atMs, name, Boolean(refused));
     } else if (/^[\w.]+ said: [{[]/.test(l.text)) {
+      if (l.text.startsWith('overseer_ask said: ')) continue;
       step(key, l.atMs, l.text.slice(0, l.text.indexOf(' said: ')), false);
     } else if (l.role === 'assistant') out.push({ key, kind: 'says', text: l.text, at: l.atMs });
     else if (!/started/i.test(l.text))
@@ -160,7 +162,8 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
       </button>
       {open && (
         <div className="border-border ml-[7px] flex flex-col gap-1.5 border-l py-1 pl-3">
-          {x.side === 'to' && <p className="font-book whitespace-pre-wrap">{x.text}</p>}
+          {/* The row above shows a short ask whole; only a long one repeats here. */}
+          {x.text.length > 90 && <p className="font-book whitespace-pre-wrap">{x.text}</p>}
           {x.reply !== null && <Markdown content={x.reply} />}
           {x.conversation && onOpen && (
             <Button size="xs" variant="ghost" className="-ml-2 self-start" onClick={() => onOpen(x.conversation!)}>

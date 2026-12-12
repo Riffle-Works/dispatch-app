@@ -4009,6 +4009,7 @@ export interface CoreMethods {
           line?: number | null;
           consent?: boolean;
           spent?: number | null;
+          on?: number | null;
         } | null;
         dismissed?: boolean;
       }>;
