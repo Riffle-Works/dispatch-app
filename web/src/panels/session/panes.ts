@@ -1,7 +1,7 @@
 // The session page's dock: which panes are open beside the transcript, which
 // one is in front, kept per session. Pure, so `panes.test.mjs` runs on Node.
 
-export const PANES = ['terminal', 'browser', 'simulator', 'sidechat', 'tasks'] as const;
+export const PANES = ['terminal', 'browser', 'sidechat', 'tasks'] as const;
 export type PaneId = (typeof PANES)[number];
 
 export type Dock = { open: PaneId[]; active: PaneId | null };
