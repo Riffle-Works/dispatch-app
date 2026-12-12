@@ -280,6 +280,17 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `session.tasks` | `session`: string | A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript. |
 | `session.transcript` | `path`: string | Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins. |
 | `session.whoami` |  | Show the calling session. |
+| `sim.boot` | `device`: string, `window?`: boolean, `wait?`: boolean | Boot a simulator and wait until it is ready (headless unless `window`). |
+| `sim.build` | `device?`: string, `folder`: string, `scheme?`: string | Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build. A session builds only inside its own folder. |
+| `sim.install` | `device?`: string, `app`: string | Install a built `.app` on a booted simulator. |
+| `sim.launch` | `device?`: string, `bundleId`: string, `args?`: array, `relaunch?`: boolean | Launch an installed app by its bundle id. |
+| `sim.list` | `device?`: string | List the iOS simulators and their state, and whether tapping works (`idb`). |
+| `sim.openurl` | `device?`: string, `url`: string | Open a URL or deep link on a booted simulator. |
+| `sim.screenshot` | `device?`: string, `jpeg?`: boolean | A booted simulator's screen as a PNG or JPEG (base64), its size in pixels, and its pixels per point when `idb` works (taps are in points). |
+| `sim.shutdown` | `device?`: string | Shut a simulator down. |
+| `sim.swipe` | `device?`: string, `x`: number, `y`: number, `x2`: number, `y2`: number, `durationMs?`: integer | Swipe from one point to another (needs `idb`). |
+| `sim.tap` | `device?`: string, `x`: number, `y`: number, `durationMs?`: integer | Tap a booted simulator's screen at a point (needs `idb`). |
+| `sim.type` | `device?`: string, `text`: string | Type text into the focused field (needs `idb`). |
 | `sync.release` | `project`: string, `from?`: string, `cid?`: string | Stop this core syncing the project. |
 | `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |
 | `sync.take` | `project`: string, `from?`: string, `cid?`: string | Make this core the one that syncs the project. |
