@@ -1,5 +1,7 @@
 # What Dispatch's runner reads for this project (see dispatch-core
 # crates/runner/src/config.rs). Runs land through a pull request on origin.
+# Task keys read APP-1, APP-2, …
+key: APP
 verifySteps:
   - name: check
     command: PATH="$HOME/.cargo/bin:$PATH" just check
