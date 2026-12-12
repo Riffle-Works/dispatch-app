@@ -11,7 +11,7 @@ import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from '
 import { Empty } from '@/components/Empty';
 import { useOpenBySession } from '@/components/followups';
 import { StateDot, stateTone } from '@/components/session-state';
-import { useCoreState, useList, useRuns, useTasks } from '@/core/store';
+import { useCoreState, useList, useProjects, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show } from '@/shell/nav';
@@ -21,7 +21,6 @@ import { ListRow } from '@/ui/ai/list-row';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group';
 
 import {
-  ago,
   GROUPS,
   groupOf,
   openTarget,
@@ -33,7 +32,10 @@ import {
   waitingOn,
 } from './model';
 
-type Row = { kind: 'group'; group: number; count: number } | { kind: 'session'; m: RowModel };
+type Row =
+  | { kind: 'group'; group: number; count: number }
+  | { kind: 'project'; group: number; name: string }
+  | { kind: 'session'; m: RowModel };
 
 /** Collapsed groups, kept per viewer; Ended starts collapsed. */
 function savedCollapsed(): Set<string> {
@@ -54,12 +56,16 @@ export default function Sessions() {
   const terminals = useList<Terminal>('terminals');
   const tasks = useTasks();
   const runs = useRuns();
+  const projects = useProjects();
   const [words, setWords] = useState('');
   const query = useDeferredValue(words.trim().toLowerCase());
   const [collapsed, setCollapsed] = useState(savedCollapsed);
   const followups = useOpenBySession();
 
-  const all = useMemo(() => rowsOf(sessions, terminals, tasks, runs), [sessions, terminals, tasks, runs]);
+  const all = useMemo(
+    () => rowsOf(sessions, terminals, tasks, runs, projects),
+    [sessions, terminals, tasks, runs, projects]
+  );
   const live = useMemo(() => sessions.filter((s) => !theirs(s) && s.state !== 'ended').length, [sessions]);
   const blocked = useMemo(() => sessions.filter((s) => groupOf(s) === 0).length, [sessions]);
   const rows = useMemo(() => {
@@ -69,6 +75,7 @@ export default function Sessions() {
         : all.filter(
             (m) =>
               m.title.toLowerCase().includes(query) ||
+              (m.project ?? '').toLowerCase().includes(query) ||
               m.s.id.includes(query) ||
               (m.s.client ?? '').toLowerCase().includes(query)
           );
@@ -78,8 +85,20 @@ export default function Sessions() {
       if (members.length === 0) return;
       out.push({ kind: 'group', group: i, count: members.length });
       // A filter looks through collapsed groups too.
-      if (!collapsed.has(GROUPS[i].key) || query !== '')
-        for (const m of members) out.push({ kind: 'session', m });
+      if (!collapsed.has(GROUPS[i].key) || query !== '') {
+        // Within a group, by project: each project's sessions under its name.
+        const byProject = [...members].sort((a, b) =>
+          (a.project ?? '\uffff').localeCompare(b.project ?? '\uffff')
+        );
+        const several = new Set(members.map((m) => m.project)).size > 1;
+        let last: string | null | undefined;
+        for (const m of byProject) {
+          if (several && m.project !== last)
+            out.push({ kind: 'project', group: i, name: m.project ?? 'No project' });
+          last = m.project;
+          out.push({ kind: 'session', m });
+        }
+      }
     });
     return out;
   }, [all, query, collapsed]);
@@ -128,13 +147,16 @@ export default function Sessions() {
       {!connected ? (
         <Empty className="m-auto">Waiting for the core…</Empty>
       ) : sessions.length === 0 ? (
-        <Empty className="m-auto">
-          No sessions.
-        </Empty>
+        <Empty className="m-auto">No sessions.</Empty>
       ) : rows.length === 0 ? (
         <Empty className="m-auto">No matches.</Empty>
       ) : (
-        <List rows={rows} collapsed={query === '' ? collapsed : none} onToggle={toggle} followups={followups} />
+        <List
+          rows={rows}
+          collapsed={query === '' ? collapsed : none}
+          onToggle={toggle}
+          followups={followups}
+        />
       )}
     </div>
   );
@@ -157,10 +179,11 @@ const List = memo(function List({
   const v = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (rows[i].kind === 'group' ? (i > 0 ? 36 : 32) : 32),
+    estimateSize: (i) =>
+      rows[i].kind === 'group' ? (i > 0 ? 36 : 32) : rows[i].kind === 'project' ? 24 : 32,
     getItemKey: (i) => {
       const r = rows[i];
-      return r.kind === 'group' ? `g:${r.group}` : r.m.s.id;
+      return r.kind === 'group' ? `g:${r.group}` : r.kind === 'project' ? `p:${r.group}:${r.name}` : r.m.s.id;
     },
     overscan: 8,
     useFlushSync: false,
@@ -195,6 +218,10 @@ const List = memo(function List({
                   collapsed={collapsed.has(GROUPS[row.group].key)}
                   onToggle={onToggle}
                 />
+              ) : row.kind === 'project' ? (
+                <div className="text-muted-foreground font-book flex h-6 items-end px-2 pb-0.5 text-[11px]">
+                  {row.name}
+                </div>
               ) : (
                 <SessionRow m={row.m} followups={followups.get(row.m.s.id) ?? 0} />
               )}
@@ -258,7 +285,7 @@ const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; fol
       }
       trailing={
         <span className="font-book flex shrink-0 items-center gap-2.5 text-[12px]">
-          {waiting && <span className="text-state-waiting max-w-48 truncate">waiting on {waiting}</span>}
+          {waiting && <span className="text-state-waiting max-w-48 truncate">needs {waiting}</span>}
           {followups > 0 && (
             <button
               type="button"
@@ -284,11 +311,7 @@ const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; fol
               <span className={cn('block h-full rounded-full', tone.dot)} style={{ width: `${pct}%` }} />
             </span>
           )}
-          <span className={cn('w-14 text-right', tone.ink)}>{s.state ?? 'no status'}</span>
-          <span className="text-muted-foreground w-20 truncate font-mono text-[11px]">
-            {s.client ?? s.kind}
-          </span>
-          <span className="text-muted-foreground w-7 text-right tabular-nums">{ago(s.startedAtMs)}</span>
+          {!waiting && <span className={cn('w-14 text-right', tone.ink)}>{s.state ?? ''}</span>}
         </span>
       }
       onClick={open}

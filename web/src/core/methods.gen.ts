@@ -3714,6 +3714,7 @@ export interface CoreMethods {
         project?: string | null;
         task?: string | null;
         run?: string | null;
+        session?: string | null;
         gateType?: string | null;
         todo: string;
         choices: Array<string>;
@@ -3722,6 +3723,15 @@ export interface CoreMethods {
           source: string;
           tool?: string | null;
           text: string;
+        } | null;
+        names?: {
+          source: string;
+          key?: string | null;
+          title?: string | null;
+          project?: string | null;
+          client?: string | null;
+          label?: string | null;
+          cwd?: string | null;
         } | null;
         atMs: number;
       }>;
@@ -3790,6 +3800,9 @@ export interface CoreMethods {
         model?: string | null;
         createdAtMs: number;
         updatedAtMs: number;
+        signedOut?: boolean;
+        project?: string | null;
+        title?: string | null;
       };
       lines: Array<{
         n: number;
@@ -3797,12 +3810,26 @@ export interface CoreMethods {
         text: string;
         delivered: boolean;
         atMs: number;
+        refs?: {
+          kind: string;
+          item?: string | null;
+          project?: string | null;
+          task?: string | null;
+          run?: string | null;
+          session?: string | null;
+          state?: string | null;
+          gateType?: string | null;
+          choices?: Array<string>;
+        } | null;
+        dismissed?: boolean;
       }>;
     };
   };
-  /** Every conversation with the Overseer, oldest first. */
+  /** Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it. */
   "overseer.conversations": {
-    params: Record<string, never>;
+    params: {
+      project?: string | null;
+    };
     result: {
       conversations: Array<{
         id: string;
@@ -3819,6 +3846,9 @@ export interface CoreMethods {
         model?: string | null;
         createdAtMs: number;
         updatedAtMs: number;
+        signedOut?: boolean;
+        project?: string | null;
+        title?: string | null;
       }>;
     };
   };
@@ -3997,6 +4027,9 @@ export interface CoreMethods {
       model?: string | null;
       createdAtMs: number;
       updatedAtMs: number;
+      signedOut?: boolean;
+      project?: string | null;
+      title?: string | null;
     };
   };
   /** The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read. */
@@ -4032,6 +4065,9 @@ export interface CoreMethods {
       model?: string | null;
       createdAtMs: number;
       updatedAtMs: number;
+      signedOut?: boolean;
+      project?: string | null;
+      title?: string | null;
     };
   };
   /** Let the Overseer take one kind of action without asking, for a while. */
@@ -4075,6 +4111,9 @@ export interface CoreMethods {
         model?: string | null;
         createdAtMs: number;
         updatedAtMs: number;
+        signedOut?: boolean;
+        project?: string | null;
+        title?: string | null;
       };
       phase: string;
       adapter: "claude" | "codex" | "one-shot";
@@ -4092,6 +4131,7 @@ export interface CoreMethods {
       };
       model?: string | null;
       cwd: string;
+      skills: Array<string>;
     };
   };
   /** Name the core whose Overseer acts for everyone on a project. */
@@ -4155,6 +4195,7 @@ export interface CoreMethods {
       env?: {
         [k: string]: string;
       } | null;
+      project?: string | null;
     };
     result: {
       id: string;
@@ -4171,6 +4212,9 @@ export interface CoreMethods {
       model?: string | null;
       createdAtMs: number;
       updatedAtMs: number;
+      signedOut?: boolean;
+      project?: string | null;
+      title?: string | null;
     };
   };
   /** This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. */
@@ -4320,6 +4364,9 @@ export interface CoreMethods {
       model?: string | null;
       createdAtMs: number;
       updatedAtMs: number;
+      signedOut?: boolean;
+      project?: string | null;
+      title?: string | null;
       reply?: string | null;
       gate?: unknown;
     };
@@ -9008,6 +9055,66 @@ export interface CoreMethods {
       name: string;
       value: unknown;
       updatedMs: number;
+    };
+  };
+  /** Take up an ended conversation again: the next thing said resumes its agent's session where it left off. */
+  "overseer.continue": {
+    params: {
+      conversation?: string | null;
+    };
+    result: {
+      id: string;
+      agent: string;
+      state: "idle" | "thinking" | "waiting" | "capped" | "ended";
+      generation: number;
+      agentSession?: string | null;
+      session?: string | null;
+      waitingOn?: string | null;
+      contextTokens: number;
+      spentUsd: number;
+      turnUsd: number;
+      turns: number;
+      model?: string | null;
+      createdAtMs: number;
+      updatedAtMs: number;
+      signedOut?: boolean;
+      project?: string | null;
+      title?: string | null;
+    };
+  };
+  /** Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation. */
+  "overseer.dismiss": {
+    params: {
+      conversation?: string | null;
+      lines?: Array<number>;
+    };
+    result: {
+      cleared: number;
+    };
+  };
+  /** Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any. */
+  "overseer.retry": {
+    params: {
+      conversation?: string | null;
+    };
+    result: {
+      id: string;
+      agent: string;
+      state: "idle" | "thinking" | "waiting" | "capped" | "ended";
+      generation: number;
+      agentSession?: string | null;
+      session?: string | null;
+      waitingOn?: string | null;
+      contextTokens: number;
+      spentUsd: number;
+      turnUsd: number;
+      turns: number;
+      model?: string | null;
+      createdAtMs: number;
+      updatedAtMs: number;
+      signedOut?: boolean;
+      project?: string | null;
+      title?: string | null;
     };
   };
 }

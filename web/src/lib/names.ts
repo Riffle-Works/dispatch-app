@@ -1,0 +1,163 @@
+// What a person reads instead of ids: a task by its key and title, a project
+// by its name, a session by its task or by its program, folder and label, a
+// gate by what its tool wants to do. Pure, so node --test covers it.
+
+export type NamedTask = { id: string; key?: string | null; fields?: Record<string, unknown> };
+export type NamedSession = {
+  id: string;
+  client?: string | null;
+  label?: string | null;
+  cwd?: string | null;
+  purpose?: string | null;
+  status?: { message?: string | null } | null;
+};
+
+const CLIENTS: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  'claude-ai': 'Claude',
+  claude: 'Claude Code',
+  codex: 'Codex',
+};
+
+/** An agent program's name as people say it. */
+export const clientName = (c?: string | null) =>
+  c ? (CLIENTS[c] ?? c.replace(/[-_]/g, ' ').replace(/^./, (x) => x.toUpperCase())) : null;
+
+/** The last part of a folder. */
+export const folderName = (p?: string | null) =>
+  p ? (p.replace(/\/+$/, '').split('/').pop() ?? null) : null;
+
+/** `APP-3 Edit every field`, or whichever half is known. */
+export function taskName(key?: string | null, title?: string | null): string | null {
+  const t = [key, title].filter((x) => x && String(x).trim() !== '').join(' ');
+  return t === '' ? null : t;
+}
+
+/** A task from the list, by key and title. */
+export const nameOfTask = (t: NamedTask) =>
+  taskName(t.key ?? null, typeof t.fields?.title === 'string' ? t.fields.title : null) ?? t.id;
+
+/** `Claude Code · dispatch-app · Fix login`: a session by its program, folder
+ *  and what it says it does. Never its id unless nothing else is known. */
+export function sessionName(s: NamedSession): string {
+  const said = s.label || s.status?.message || s.purpose || null;
+  const parts = [clientName(s.client), folderName(s.cwd), said].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : 'A session';
+}
+
+/** What a gate's tool wants to do: the whole command, `Edit src/a.ts`. Never
+ *  cut, since all of it is what the person approves. */
+export function gateSays(tool?: string | null, text?: string | null): string {
+  const t = (text ?? '').trim();
+  switch (tool) {
+    case 'Bash':
+      return t ? t : 'A command';
+    case 'Edit':
+    case 'MultiEdit':
+    case 'NotebookEdit':
+      return t ? `Edit ${t}` : 'Edit a file';
+    case 'Write':
+      return t ? `Write ${t}` : 'Write a file';
+    case 'Read':
+      return t ? `Read ${t}` : 'Read a file';
+    case 'WebFetch':
+      return t ? `Fetch ${t}` : 'Fetch a page';
+    case 'WebSearch':
+      return t ? `Search the web for ${t}` : 'Search the web';
+    case undefined:
+    case null:
+    case '':
+      return t ? t : 'Asks for your approval';
+    default:
+      return t
+        ? `Use ${tool.replace(/^mcp__[^_]+__/, '')}: ${t}`
+        : `Use ${tool.replace(/^mcp__[^_]+__/, '')}`;
+  }
+}
+
+/** Whether a gate's text reads as a command or path worth showing in code. */
+export const isCode = (tool?: string | null) =>
+  tool === 'Bash' || tool === 'Edit' || tool === 'Write' || tool === 'Read' || tool === 'MultiEdit';
+
+/** A choice word as a button says it: `approve-session` → `Approve for session`. */
+export function choiceLabel(c: string): string {
+  if (c === 'approve-session') return 'Approve for session';
+  if (c === 'send-back') return 'Send back';
+  return (c[0]?.toUpperCase() ?? '') + c.slice(1).replace(/[-_]/g, ' ');
+}
+
+const DONE: Record<string, string> = {
+  approve: 'approved',
+  'approve-session': 'approved for the session',
+  deny: 'denied',
+  retry: 'retried',
+  dismiss: 'dismissed',
+  land: 'landed',
+  'send-back': 'sent back',
+};
+
+/** What an answer did, said after the fact: `approved`, `sent back`. */
+export const choiceDone = (c: string): string => DONE[c] ?? choiceLabel(c).toLowerCase();
+
+/** What each kind of waiting item is called. */
+export const KIND_LABEL: Record<string, string> = {
+  gate: 'Approval',
+  question: 'Question',
+  review: 'Ready to land',
+  failed: 'Failed',
+  'checks-failed': 'Checks failed',
+  pr: 'Pull request',
+  'pr-feedback': 'Review comments',
+  'pr-moved': 'Pull request changed',
+  landed: 'Landed',
+  closed: 'Pull request closed',
+  departure: 'Device left',
+  request: 'Task request',
+  session: 'Session',
+};
+
+/** What happened, after a name, for each kind: `APP-3 Edit every field failed`. */
+export const KIND_VERB: Record<string, string> = {
+  gate: 'needs approval',
+  question: 'asks',
+  review: 'ready to land',
+  failed: 'failed',
+  'checks-failed': 'failed its checks',
+  pr: 'opened a PR',
+  'pr-feedback': 'has review comments',
+  'pr-moved': 'PR changed',
+  landed: 'landed',
+  closed: 'PR closed',
+  request: 'asks for a task',
+};
+
+/** What a care report's session state says. */
+export const SESSION_STATE: Record<string, string> = {
+  stalled: 'went quiet',
+  blocked: 'waits on you',
+  finished: 'finished',
+};
+
+/** Rows that say the same thing again, as one row with a count: same kind,
+ *  same subject (task, else session, else item). Keeps the newest. */
+export function collapse<T>(rows: T[], keyOf: (r: T) => string, atOf: (r: T) => number) {
+  const out = new Map<string, { row: T; count: number; all: T[] }>();
+  for (const r of rows) {
+    const k = keyOf(r);
+    const had = out.get(k);
+    if (!had) out.set(k, { row: r, count: 1, all: [r] });
+    else {
+      had.count++;
+      had.all.push(r);
+      if (atOf(r) > atOf(had.row)) had.row = r;
+    }
+  }
+  return [...out.values()];
+}
+
+/** Which old report lines (written before reports carried refs) still say
+ *  something: a session going quiet or ending is the Sessions page's now, and
+ *  a run's report is Needs you's while it waits and nothing once it doesn't. */
+export function legacyLive(text: string): boolean {
+  return !/^(Session \S+ (has gone quiet|ended|says it is done)|Run r-[\w-]+ )/.test(text);
+}

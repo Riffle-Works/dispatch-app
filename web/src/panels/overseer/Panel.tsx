@@ -14,11 +14,14 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { Markdown } from '@/components/Markdown';
-import { call, type Line, useCoreState, useOverseer } from '@/core/store';
+import { call, type Item, type Line, useCoreState, useOverseer } from '@/core/store';
+import { clientName, legacyLive, SESSION_STATE } from '@/lib/names';
+import { show, usePanelArgs } from '@/shell/nav';
+import { Alert, AlertDescription, AlertTitle } from '@/ui/alert';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
-import { usePanelArgs } from '@/shell/nav';
 import {
   CHOICES,
   choiceForConversation,
@@ -35,15 +38,23 @@ import { ToolChip } from '@/ui/ai/tool-chips';
 import { Button } from '@/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
+import { HistoryMenu, openScope, ScopeMenu } from './Scope';
+import { useShown } from './shown';
+
 const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
 const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release?', 'What landed today?'];
 
 type Entry =
   | { key: string; kind: 'you' | 'says' | 'flag' | 'quiet' | 'error'; text: string; at: number }
+  | { key: string; kind: 'card'; refs: Refs; at: number }
   | { key: string; kind: 'steps'; steps: { name: string; failed: boolean }[]; at: number };
 
 /** The log's lines as entries, as the GPUI mod reads them (`entries` in
  *  defaults/mods/overseer/main.js), with runs of tool calls joined into one row. */
+/** Whether a line is an agent's sign-in failing, which the banner says once. */
+export const signInFailed = (text: string) =>
+  /not logged in|failed to authenticate|please run \/login|invalid api key|authentication_error/i.test(text);
+
 export function entries(lines: Line[]): Entry[] {
   const out: Entry[] = [];
   const step = (key: string, at: number, name: string, failed: boolean) => {
@@ -55,9 +66,16 @@ export function entries(lines: Line[]): Entry[] {
     const l = lines[i];
     const key = `l-${l.n}`;
     if (l.role === 'user') out.push({ key, kind: 'you', text: l.text, at: l.atMs });
-    else if (l.role === 'report') out.push({ key, kind: 'flag', text: l.text, at: l.atMs });
-    else if (l.role === 'error') out.push({ key, kind: 'error', text: l.text, at: l.atMs });
-    else if (l.role === 'tool' || /^mcp__\w+ /.test(l.text)) {
+    else if (l.role === 'report') {
+      if (l.refs) out.push({ key, kind: 'card', refs: l.refs, at: l.atMs });
+      else if (legacyLive(l.text)) out.push({ key, kind: 'flag', text: l.text, at: l.atMs });
+    } else if ((l.role === 'error' || l.role === 'assistant') && signInFailed(l.text)) continue;
+    else if (l.role === 'error') {
+      // The same failure again is one line, not one per turn.
+      const last = out.at(-1);
+      if (last?.kind === 'error' && last.text === l.text) continue;
+      out.push({ key, kind: 'error', text: l.text, at: l.atMs });
+    } else if (l.role === 'tool' || /^mcp__\w+ /.test(l.text)) {
       const name = (/^(\S+)/.exec(l.text)?.[1] ?? l.text).replace(/^mcp__[^_]+__/, '');
       const next = lines[i + 1];
       const said = next && next.role !== 'user' && next.text.startsWith(`${name} said: `);
@@ -70,13 +88,42 @@ export function entries(lines: Line[]): Entry[] {
     else if (!/started/i.test(l.text))
       out.push({ key, kind: 'quiet', text: l.text.replace(/^System: /, ''), at: l.atMs });
   }
-  return out;
+  // A task's newer card of the same kind replaces its older ones.
+  const seen = new Set<string>();
+  return out
+    .reverse()
+    .filter((e) => {
+      if (e.kind !== 'card' || !e.refs.task) return true;
+      const k = `${e.refs.kind}:${e.refs.task}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .reverse();
 }
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-const Row = memo(function Row({ e }: { e: Entry }) {
+/** A care report: a session that holds a task went quiet, waits or finished. */
+function SessionReport({ refs }: { refs: Refs }) {
+  const subject = useNamer()({ ...refs });
+  return (
+    <div className="text-state-waiting flex items-start gap-2 self-stretch text-[13px]">
+      <FlagIcon className="mt-[3px] size-3.5 shrink-0" />
+      <p className="font-book text-foreground">
+        <SubjectLink subject={subject} /> {SESSION_STATE[refs.state ?? ''] ?? refs.state}.
+      </p>
+    </div>
+  );
+}
+
+const Row = memo(function Row({ e, items }: { e: Entry; items: Item[] }) {
   switch (e.kind) {
+    case 'card': {
+      if (e.refs.kind === 'session') return <SessionReport refs={e.refs} />;
+      const live = items.find((i) => i.item === e.refs.item && i.kind === e.refs.kind) ?? null;
+      return <AttentionCard refs={e.refs} live={live} at={e.at} />;
+    }
     case 'you':
       return (
         <div
@@ -118,6 +165,51 @@ const Row = memo(function Row({ e }: { e: Entry }) {
       return <div className="text-muted-foreground font-book self-start text-[12px]">{e.text}</div>;
   }
 });
+
+/** The command that signs an agent in, run in a terminal the person sees. */
+const SIGN_IN: Record<string, string[]> = { claude: ['claude', 'auth', 'login'], codex: ['codex', 'login'] };
+
+/** One banner while the Overseer's agent is signed out: sign in, then try again.
+ *  The core starts no turn on its own until then. */
+function SignIn({ agent, conversation }: { agent: string; conversation: string }) {
+  const [error, setError] = useState<string | null>(null);
+  const name = clientName(agent === 'claude' ? 'claude-code' : agent) ?? agent;
+  const signIn = async () => {
+    setError(null);
+    try {
+      const t = await call('terminal.run', {
+        argv: SIGN_IN[agent] ?? [agent, 'login'],
+        name: `${agent}-sign-in-${Date.now().toString(36)}`,
+      } as never);
+      show('terminal', { terminal: (t as { id: string }).id });
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  return (
+    <Alert className="py-2">
+      <CircleAlertIcon className="text-state-waiting" />
+      <AlertTitle className="text-[13px]">{name} isn't signed in</AlertTitle>
+      <AlertDescription className="text-[12px]">
+        The Overseer waits until it is. {error}
+        <div className="mt-1.5 flex gap-1">
+          <Button size="xs" onClick={() => void signIn()}>
+            Sign in
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() =>
+              void call('overseer.retry', { conversation } as never).catch((e) => setError(String(e)))
+            }
+          >
+            Try again
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 function SideToggle({ side }: { side: 'left' | 'right' }) {
   const f = useFrame();
@@ -171,7 +263,8 @@ export default function Overseer() {
   const [draft, setDraft] = useState('');
   const [model, setModel] = useModel();
   // `show('overseer', { draft })` puts words in the box (setup's first prompt).
-  const args = usePanelArgs<{ draft?: string }>('overseer');
+  // `show('overseer', { project })` opens that project's conversation.
+  const args = usePanelArgs<{ draft?: string; project?: string }>('overseer');
   useEffect(() => {
     if (args.draft) setDraft(args.draft);
   }, [args]);
@@ -179,11 +272,25 @@ export default function Overseer() {
   const [sending, setSending] = useState(false);
   const [atEnd, setAtEnd] = useState(true);
   const log = useRef<HTMLDivElement>(null);
-  const list = useMemo(() => entries(o.lines), [o.lines]);
-  const c = o.conversation;
+  const shown = useShown();
+  const { choose } = shown;
+  useEffect(() => {
+    if (args.project !== undefined) void openScope(args.project, choose);
+  }, [args, choose]);
+  const lines = shown.lines;
+  const list = useMemo(() => entries(lines), [lines]);
+  const c = shown.conversation;
   const open = c !== null && c.state !== 'ended';
+  const ended = c !== null && c.state === 'ended';
   const thinking = c?.state === 'thinking';
   const switching = open && c !== null && choiceForConversation(c.agent, c.model).id !== choiceOf(model).id;
+  // The core marks it (`signedOut`); an older core only left the error line.
+  const lastError = [...lines].reverse().find((l) => l.role === 'error' || l.role === 'assistant');
+  const signedOut = Boolean(
+    open &&
+    ((c as { signedOut?: boolean })?.signedOut ||
+      (lastError && lastError.role === 'error' && signInFailed(lastError.text)))
+  );
 
   // Stays on the newest line unless the person scrolled up to read.
   useLayoutEffect(() => {
@@ -208,7 +315,9 @@ export default function Overseer() {
         conv = null;
       }
       if (conv === null || conv.state === 'ended') {
-        conv = await call('overseer.open', openParams(choiceOf(model)));
+        const scope = shown.scope ? { project: shown.scope } : {};
+        conv = await call('overseer.open', { ...openParams(choiceOf(model)), ...scope } as never);
+        shown.choose({ id: conv.id });
       }
       await call('overseer.say', { text: t, conversation: conv.id });
     } catch (e) {
@@ -226,6 +335,7 @@ export default function Overseer() {
         inset={frame.sidebarHidden && !(frame.left.present && !frame.left.collapsed)}
         title="Overseer"
       >
+        <ScopeMenu scope={shown.scope} choose={shown.choose} />
         {open && c && (
           <span className="text-muted-foreground font-book truncate text-[12px] tabular-nums">
             {choiceForConversation(c.agent, c.model).label}
@@ -233,15 +343,19 @@ export default function Overseer() {
           </span>
         )}
         <div className="flex-1" />
-        {open && (
+        <HistoryMenu shownId={c?.id ?? null} choose={shown.choose} />
+        {c && (
           <Tooltip>
             <TooltipTrigger
               render={
                 <IconButton
                   label="New conversation"
-                  onClick={() =>
-                    void call('overseer.end', { conversation: c!.id }).catch((e) => setError(String(e)))
-                  }
+                  onClick={() => {
+                    // The ended one stays in History.
+                    if (open)
+                      void call('overseer.end', { conversation: c.id }).catch((e) => setError(String(e)));
+                    shown.choose({ new: true, project: shown.scope });
+                  }}
                 />
               }
             >
@@ -284,7 +398,7 @@ export default function Overseer() {
                 <div className="mt-auto" />
               )}
               {list.map((e) => (
-                <Row key={e.key} e={e} />
+                <Row key={e.key} e={e} items={o.items} />
               ))}
               {thinking && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>}
             </div>
@@ -300,6 +414,7 @@ export default function Overseer() {
             </Button>
           )}
           <div className="mx-auto flex w-full max-w-[720px] flex-col gap-1.5 px-4 pb-3">
+            {signedOut && c && <SignIn agent={c.agent} conversation={c.id} />}
             {o.willing === false && (
               <div className="text-muted-foreground font-book flex items-center gap-2 text-[12px]">
                 <CircleAlertIcon className="text-state-waiting size-3.5" />
@@ -319,23 +434,38 @@ export default function Overseer() {
                 {error}
               </div>
             )}
-            <PromptBar
-              value={draft}
-              onChange={setDraft}
-              onSubmit={() => void send()}
-              disabled={sending}
-              placeholder={
-                switching
-                  ? `Sending starts a new conversation on ${choiceOf(model).label}`
-                  : thinking
-                    ? 'Working · what you send goes when it finishes'
-                    : 'Ask, or tell it what to do'
-              }
-              ariaLabel="Message the Overseer"
-              models={MODELS}
-              modelId={model}
-              onModelChange={setModel}
-            />
+            {ended && c ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="self-center"
+                onClick={() =>
+                  void call('overseer.continue', { conversation: c.id } as never).catch((e) =>
+                    setError(String(e))
+                  )
+                }
+              >
+                Continue
+              </Button>
+            ) : (
+              <PromptBar
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => void send()}
+                disabled={sending}
+                placeholder={
+                  switching
+                    ? `Sending starts a new conversation on ${choiceOf(model).label}`
+                    : thinking
+                      ? 'Working · what you send goes when it finishes'
+                      : 'Ask, or tell it what to do'
+                }
+                ariaLabel="Message the Overseer"
+                models={MODELS}
+                modelId={model}
+                onModelChange={setModel}
+              />
+            )}
           </div>
         </div>
       )}
