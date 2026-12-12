@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { OwnFollowups } from '@/components/followups';
 import { RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import type { Run } from '@/core/store';
+import { clientName } from '@/lib/names';
 import { show } from '@/shell/nav';
 import { Button } from '@/ui/button';
 
@@ -48,7 +49,7 @@ export function Properties({ run: r, title, terminal }: { run: Run; title: strin
           {title}
         </button>
       </Prop>
-      <Prop label="Agent">{r.agent}</Prop>
+      <Prop label="Agent">{clientName(r.agent) ?? r.agent}</Prop>
       {r.model && <Prop label="Model">{mono(r.model)}</Prop>}
       <Prop label="Mode">{r.mode === 'manual' ? 'Asks first' : r.mode === 'acceptEdits' ? 'Edits freely' : 'Bypasses asks'}</Prop>
       <Prop label="Branch">{mono(r.worktree.branch)}</Prop>

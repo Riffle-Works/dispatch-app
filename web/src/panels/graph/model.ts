@@ -43,6 +43,8 @@ export type ChartState =
 
 export interface ChartTask {
   id: string;
+  /** Its key (`APP-3`), or null when it has none. Shown where the id never is. */
+  key: string | null;
   title: string;
   status: string;
   assignee: string | null;
@@ -59,6 +61,8 @@ export interface ChartTask {
 export interface ChartContext {
   asks: ReadonlyMap<string, number>;
   lastRun: ReadonlyMap<string, string>;
+  /** Each task's key, by id. */
+  keys?: ReadonlyMap<string, string>;
 }
 
 export interface ChartModel {
@@ -117,8 +121,11 @@ export function stateOf(n: GraphNode, ctx: ChartContext): ChartState {
 export function chartContext(
   project: string,
   items: readonly { task?: string | null; project?: string | null }[],
-  runs: readonly { task?: string; project?: string; state: string; startedAtMs?: number | null; createdAtMs?: number | null }[]
+  runs: readonly { task?: string; project?: string; state: string; startedAtMs?: number | null; createdAtMs?: number | null }[],
+  tasks: readonly { id: string; key?: string | null }[] = []
 ): ChartContext {
+  const keys = new Map<string, string>();
+  for (const t of tasks) if (t.key) keys.set(t.id, t.key);
   const asks = new Map<string, number>();
   for (const it of items) {
     if (it.task && (!it.project || it.project === project)) asks.set(it.task, (asks.get(it.task) ?? 0) + 1);
@@ -133,7 +140,7 @@ export function chartContext(
       lastRun.set(r.task, r.state);
     }
   }
-  return { asks, lastRun };
+  return { asks, lastRun, keys };
 }
 
 /**
@@ -241,6 +248,7 @@ export function chartModel(g: GraphData, ctx: ChartContext, whole: GraphData = g
     const initiative = project !== null ? (ancestor(project, 'initiative') ?? NO_INITIATIVE) : null;
     tasks.set(n.id, {
       id: n.id,
+      key: ctx.keys?.get(n.id) ?? null,
       title: n.title,
       status: n.status,
       assignee: n.assignee ?? null,

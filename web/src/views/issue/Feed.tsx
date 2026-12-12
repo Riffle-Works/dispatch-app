@@ -417,7 +417,7 @@ function ThreadView({ thread, data, actions, people }: { thread: Thread; data: I
 const EventLine = memo(function EventLine({ item, data }: { item: ActivityItem & { type: 'event' }; data: IssueData }) {
   const name = (id: string) => {
     const t = data.siblings.find((x) => x.id === id);
-    return t ? `${t.key || t.id} ${String(t.fields.title ?? '')}`.trim() : id;
+    return t ? `${t.key ?? ''} ${String(t.fields.title ?? '')}`.trim() || 'a task' : 'a task';
   };
   const p = phrase(item.change, { status: statusName, priority: priorityName, person: who, task: name });
   const f = item.change.field;

@@ -42,7 +42,7 @@ function sessionName(
   id: string | null,
   names: { terminal: Map<string, string>; runTask: Map<string, string> }
 ): string {
-  if (!s) return id ? `Session ${id}` : 'Filed by you';
+  if (!s) return id ? 'A session' : 'Filed by you';
   return (
     names.runTask.get(s.id) ||
     s.label ||

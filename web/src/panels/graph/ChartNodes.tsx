@@ -49,7 +49,7 @@ export const TaskChartNode = memo(function TaskChartNode({
       data-state={task.state}
       data-hue={hue(task.state)}
       data-selected={selected ? '' : undefined}
-      aria-label={`${task.id} ${task.title}, ${label}`}
+      aria-label={`${task.key ? `${task.key} ` : ''}${task.title}, ${label}`}
       aria-current={selected || undefined}
       title={task.title}
       className={s.card}
@@ -59,7 +59,7 @@ export const TaskChartNode = memo(function TaskChartNode({
       {showMilestone && <span className={s.kicker}>{task.milestoneTitle}</span>}
       <span className={s.idRow}>
         <StatusGlyph status={task.status} className="size-3.5" />
-        <span className={s.id}>{task.id}</span>
+        {task.key && <span className={s.id}>{task.key}</span>}
         <span className={s.stateWord}>{label}</span>
       </span>
       <span className={s.title}>{task.title}</span>
@@ -173,7 +173,7 @@ export const CardChartNode = memo(function CardChartNode({
         {next !== null ? (
           <>
             <span>Next</span>
-            <span className={s.nextId}>{next.id}</span>
+            {next.key && <span className={s.nextId}>{next.key}</span>}
             <span className={s.nextTitle}>{next.title}</span>
           </>
         ) : (

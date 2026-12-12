@@ -4,6 +4,7 @@
 import { ChevronRightIcon, CopyIcon, ExternalLinkIcon } from 'lucide-react';
 import { createContext, memo, useContext, type DragEvent, type ReactNode } from 'react';
 
+import { useProjects } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { ContextMenuItem } from '@/ui/context-menu';
 import {
@@ -169,6 +170,7 @@ function IssueMenu({ row, children }: { row: Row<Issue>; children: React.ReactEl
 /** The cells right of the title: shown only when set and turned on. */
 function Trailing({ row, board }: { row: Row<Issue>; board?: boolean }) {
   const ctx = useIssues();
+  const projects = useProjects();
   const t = row.task;
   const on = (p: Display['properties'][number]) => ctx.display.properties.includes(p);
   const set = (c: Change) => ctx.edit(row.index, c);
@@ -191,7 +193,7 @@ function Trailing({ row, board }: { row: Row<Issue>; board?: boolean }) {
   if (on('project') && !board)
     cells.push(
       <span key="p" className="text-muted-foreground max-w-28 truncate text-[12px]">
-        {t.project}
+        {projects.find((p) => p.id === t.project)?.name ?? ''}
       </span>
     );
   if (on('created'))
@@ -281,7 +283,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         {on('priority') && <PriorityPicker variant="icon" value={text(t.fields.priority)} onChange={(priority) => set({ priority })} />}
         {on('id') && (
           <span className="text-muted-foreground w-16 shrink-0 truncate text-[12px] tabular-nums" title={t.id}>
-            {issueKey(t)}
+            {t.key ?? ''}
           </span>
         )}
         {on('status') && <StatusPicker variant="icon" value={status} statuses={ctx.statuses} onChange={(s) => set({ status: s })} />}
@@ -327,7 +329,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
         )}
       >
         <div className="flex h-5 items-center gap-1.5">
-          {on('id') && <span className="text-muted-foreground text-[12px] tabular-nums">{issueKey(t)}</span>}
+          {on('id') && t.key && <span className="text-muted-foreground text-[12px] tabular-nums">{t.key}</span>}
           <span className="flex-1" />
           {on('assignee') && (
             <AssigneePicker variant="icon" className="size-5" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />

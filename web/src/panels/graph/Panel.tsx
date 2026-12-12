@@ -164,7 +164,7 @@ export default function Graph() {
     store('level', next);
   };
 
-  const ctx = useMemo(() => chartContext(pid ?? '', overseer.items, runs), [pid, overseer.items, runs]);
+  const ctx = useMemo(() => chartContext(pid ?? '', overseer.items, runs, tasks), [pid, overseer.items, runs, tasks]);
   const fresh = data;
   const chart = useMemo(() => {
     if (fresh === null) return null;

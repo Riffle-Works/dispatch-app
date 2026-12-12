@@ -622,7 +622,7 @@ export function Chart({
       );
     } else {
       // Every drawn task in its milestone's subgraph, with every wait among them.
-      const groups = new Map<string, { id: string; title: string; tasks: { id: string; title: string; blockedBy: string[] }[] }>();
+      const groups = new Map<string, { id: string; title: string; tasks: { id: string; key: string | null; title: string; blockedBy: string[] }[] }>();
       for (const id of drawn) {
         const t = chart.tasks.get(id);
         if (t === undefined) continue;
@@ -632,7 +632,7 @@ export function Chart({
           g = { id: gid, title: t.milestoneTitle, tasks: [] };
           groups.set(gid, g);
         }
-        g.tasks.push({ id, title: t.title, blockedBy: [...(chart.blockersOf.get(id) ?? [])] });
+        g.tasks.push({ id, key: t.key, title: t.title, blockedBy: [...(chart.blockersOf.get(id) ?? [])] });
       }
       text = tasksToMermaid([...groups.values()]);
     }
@@ -824,7 +824,7 @@ export function Chart({
       const task = chart.tasks.get(active.id);
       const up = chart.blockersOf.get(active.id)?.length ?? 0;
       const down = chart.dependentsOf.get(active.id)?.length ?? 0;
-      return task === undefined ? '' : `${task.id} ${task.title} selected: waits on ${up}, unblocks ${down}.`;
+      return task === undefined ? '' : `${task.key ? `${task.key} ` : ''}${task.title} selected: waits on ${up}, unblocks ${down}.`;
     }
     if (active?.kind === 'card') return `${cards?.titleOf.get(active.id) ?? active.id} selected.`;
     if (active?.kind === 'link') {
@@ -904,12 +904,12 @@ export function Chart({
                           <CommandItem
                             key={id}
                             value={`t:${id}`}
-                            keywords={[task.title, id, task.milestoneTitle]}
+                            keywords={[task.title, id, task.key ?? '', task.milestoneTitle]}
                             onSelect={onSearchPick}
                           >
                             <StatusGlyph status={task.status} className="size-3.5" />
                             <span className="min-w-0 flex-1 truncate">{task.title}</span>
-                            <span className="text-muted-foreground font-mono text-[10.5px]">{id}</span>
+                            {task.key && <span className="text-muted-foreground font-mono text-[10.5px]">{task.key}</span>}
                           </CommandItem>
                         );
                       })}

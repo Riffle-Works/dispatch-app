@@ -12,6 +12,7 @@ import {
   day,
   health,
   HealthDot,
+  keyCell,
   left,
   Meter,
   openTask,
@@ -20,6 +21,7 @@ import {
   pts,
   usePlanning,
   useProjectPick,
+  useTaskKeys,
 } from '@/components/planning';
 import { PriorityGlyph, StatusGlyph } from '@/components/task-glyphs';
 import type { CoreMethods } from '@/core/methods.gen';
@@ -239,12 +241,13 @@ const Milestone = memo(function Milestone({
 });
 
 const TaskRow = memo(function TaskRow({ r, project }: { r: Row; project: string }) {
+  const keys = useTaskKeys();
   return (
     <ListRow
       role="listitem"
       className="h-8 px-2"
       leading={<PriorityGlyph priority={r.priority} />}
-      id={<span className="text-[12px]">{r.id}</span>}
+      id={keyCell(keys, r.id)}
       status={<StatusGlyph status={r.status} />}
       title={r.title}
       onClick={() => openTask(project, r.id)}
