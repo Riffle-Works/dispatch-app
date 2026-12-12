@@ -18,6 +18,7 @@ import {
   sessionName,
   taskName,
 } from '@/lib/names';
+import { labelColor } from '@/components/colors';
 import { cn } from '@/lib/utils';
 import { openTarget, type Session, type Target } from '@/panels/sessions/model';
 import { show } from '@/shell/nav';
@@ -32,6 +33,8 @@ export type Subject = {
   /** The task's key when it has one, else the name: what a dense row shows. */
   short: string;
   where: string | null;
+  /** Its project's name, when it is in one. */
+  project: string | null;
   target: Target | null;
   ids: string;
 };
@@ -88,7 +91,8 @@ export function useNamer() {
         .filter(Boolean)
         .join(' · ');
       const short = task?.key ?? n?.key ?? name;
-      return { name, short, where, target, ids };
+      const inProject = (project && (projectBy.get(project) ?? n?.project)) || null;
+      return { name, short, where, project: inProject, target, ids };
     };
   }, [tasks, runs, projects, sessions]);
 }
@@ -207,5 +211,15 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
         ))}
       </div>
     </div>
+  );
+}
+
+/** Which project a row is in: its colour dot and name. */
+export function ProjectTag({ name, className }: { name: string; className?: string }) {
+  return (
+    <span className={cn('text-muted-foreground font-book inline-flex min-w-0 items-center gap-1 text-[11px]', className)}>
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
+      <span className="truncate">{name}</span>
+    </span>
   );
 }

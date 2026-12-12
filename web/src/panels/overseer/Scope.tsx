@@ -65,12 +65,12 @@ export function ScopeMenu({ scope, choose }: { scope: string | null; choose: (p:
         }
       >
         <Dot name={shown} />
-        {shown ?? 'All projects'}
+        {shown ?? 'Main'}
         <ChevronDownIcon className="size-3" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
         <DropdownMenuItem onClick={() => void openScope(null, choose)}>
-          <Dot name={null} /> All projects
+          <Dot name={null} /> Main
           {scope === null && <CheckIcon className="ml-auto" />}
         </DropdownMenuItem>
         {projects.length > 0 && <DropdownMenuSeparator />}

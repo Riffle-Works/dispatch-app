@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
-import { answer, askedLine, SubjectLink, useNamer } from '@/components/attention';
+import { answer, askedLine, ProjectTag, SubjectLink, useNamer } from '@/components/attention';
 import { Empty } from '@/components/Empty';
 import { call, type Item, type Line, useOverseer } from '@/core/store';
 import { choiceLabel, collapse, isCode, KIND_LABEL, KIND_VERB, legacyLive, SESSION_STATE } from '@/lib/names';
@@ -66,7 +66,13 @@ function Waiting({ it, count }: { it: Item; count: number }) {
           <SubjectLink subject={subject} short /> {KIND_VERB[it.kind] ?? KIND_LABEL[it.kind] ?? it.kind}
           {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
         </span>
-        <span className="text-muted-foreground font-book ml-auto shrink-0 text-[11px] tabular-nums group-hover:hidden">
+        {subject.project && <ProjectTag name={subject.project} className="ml-auto max-w-24 shrink" />}
+        <span
+          className={cn(
+            'text-muted-foreground font-book shrink-0 text-[11px] tabular-nums group-hover:hidden',
+            !subject.project && 'ml-auto'
+          )}
+        >
           {ago(it.atMs)}
         </span>
         {it.choices.includes('dismiss') && !done && (
@@ -89,7 +95,7 @@ function Waiting({ it, count }: { it: Item; count: number }) {
           )}
         >
           {detail}
-          {subject.where && <span className="font-book"> · {subject.where}</span>}
+          {subject.where && !subject.project && <span className="font-book"> · {subject.where}</span>}
         </p>
       )}
       {done ? (
@@ -133,6 +139,7 @@ function Notice({ l, count, onDismiss }: { l: Line; count: number; onDismiss: ()
         )}
         {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
       </span>
+      {subject.project && <ProjectTag name={subject.project} className="mt-[2px] max-w-24 shrink" />}
       <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums group-hover:hidden">
         {ago(l.atMs)}
       </span>

@@ -5,6 +5,7 @@
 // out the right one (panels/goingout).
 import {
   ArrowDownIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   FlagIcon,
   PanelLeftIcon,
@@ -16,7 +17,9 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 
 import { AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { Markdown } from '@/components/Markdown';
-import { call, type Item, type Line, useCoreState, useOverseer } from '@/core/store';
+import { labelColor } from '@/components/colors';
+import { call, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
+import { cn } from '@/lib/utils';
 import { clientName, legacyLive, SESSION_STATE } from '@/lib/names';
 import { show, usePanelArgs } from '@/shell/nav';
 import { Alert, AlertDescription, AlertTitle } from '@/ui/alert';
@@ -38,6 +41,7 @@ import { ToolChip } from '@/ui/ai/tool-chips';
 import { Button } from '@/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
+import { type Exchange, exchangeOf, foldAnswer } from './delegation';
 import { HistoryMenu, openScope, ScopeMenu } from './Scope';
 import { useShown } from './shown';
 
@@ -47,6 +51,7 @@ const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release
 type Entry =
   | { key: string; kind: 'you' | 'says' | 'flag' | 'quiet' | 'error'; text: string; at: number }
   | { key: string; kind: 'card'; refs: Refs; at: number }
+  | { key: string; kind: 'ask'; x: Exchange; at: number }
   | { key: string; kind: 'steps'; steps: { name: string; failed: boolean }[]; at: number };
 
 /** The log's lines as entries, as the GPUI mod reads them (`entries` in
@@ -55,8 +60,9 @@ type Entry =
 export const signInFailed = (text: string) =>
   /not logged in|failed to authenticate|please run \/login|invalid api key|authentication_error/i.test(text);
 
-export function entries(lines: Line[]): Entry[] {
+export function entries(lines: Line[], main = true): Entry[] {
   const out: Entry[] = [];
+  const asks: Exchange[] = [];
   const step = (key: string, at: number, name: string, failed: boolean) => {
     const last = out.at(-1);
     if (last?.kind === 'steps') last.steps.push({ name, failed });
@@ -65,6 +71,16 @@ export function entries(lines: Line[]): Entry[] {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     const key = `l-${l.n}`;
+    const x = exchangeOf(l, main);
+    if (x) {
+      asks.push(x);
+      out.push({ key, kind: 'ask', x, at: l.atMs });
+      continue;
+    }
+    if (l.role === 'answer') {
+      if (!foldAnswer(asks, l)) out.push({ key, kind: 'says', text: l.text, at: l.atMs });
+      continue;
+    }
     if (l.role === 'user') out.push({ key, kind: 'you', text: l.text, at: l.atMs });
     else if (l.role === 'report') {
       if (l.refs) out.push({ key, kind: 'card', refs: l.refs, at: l.atMs });
@@ -117,8 +133,58 @@ function SessionReport({ refs }: { refs: Refs }) {
   );
 }
 
-const Row = memo(function Row({ e, items }: { e: Entry; items: Item[] }) {
+/** Main and a project's Overseer talking, in one line: `→ web: rebase APP-3`
+ *  in Main, `← Main: rebase APP-3` in the project. Opens to the reply and a
+ *  way to the other conversation. */
+function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => void }) {
+  const projects = useProjects();
+  const [open, setOpen] = useState(false);
+  const name = x.side === 'from' ? 'Main' : (projects.find((p) => p.id === x.project)?.name ?? 'A project');
+  const waiting = x.side === 'to' && x.reply === null;
+  return (
+    <div className="self-stretch text-[13px]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="hover:bg-surface-hover rounded-control -mx-1.5 flex w-[calc(100%+12px)] items-center gap-1.5 px-1.5 py-0.5 text-left"
+      >
+        <ChevronRightIcon className={cn('text-muted-foreground size-3 shrink-0 transition-transform', open && 'rotate-90')} />
+        <span className="text-muted-foreground shrink-0">{x.side === 'to' ? '→' : '←'}</span>
+        {x.side === 'to' && (
+          <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
+        )}
+        <span className="shrink-0 font-medium">{name}:</span>
+        <span className="font-book min-w-0 truncate">{x.text}</span>
+        {waiting && <ShimmerLabel className="ml-auto shrink-0 text-[12px]">Working</ShimmerLabel>}
+      </button>
+      {open && (
+        <div className="border-border ml-[7px] flex flex-col gap-1.5 border-l py-1 pl-3">
+          {x.side === 'to' && <p className="font-book whitespace-pre-wrap">{x.text}</p>}
+          {x.reply !== null && <Markdown content={x.reply} />}
+          {x.conversation && onOpen && (
+            <Button size="xs" variant="ghost" className="-ml-2 self-start" onClick={() => onOpen(x.conversation!)}>
+              Open {name}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const Row = memo(function Row({
+  e,
+  items,
+  onOpen,
+}: {
+  e: Entry;
+  items: Item[];
+  onOpen?: (conversation: string) => void;
+}) {
   switch (e.kind) {
+    case 'ask':
+      return <Ask x={e.x} onOpen={onOpen} />;
     case 'card': {
       if (e.refs.kind === 'session') return <SessionReport refs={e.refs} />;
       const live = items.find((i) => i.item === e.refs.item && i.kind === e.refs.kind) ?? null;
@@ -278,8 +344,9 @@ export default function Overseer() {
     if (args.project !== undefined) void openScope(args.project, choose);
   }, [args, choose]);
   const lines = shown.lines;
-  const list = useMemo(() => entries(lines), [lines]);
+  const list = useMemo(() => entries(lines, shown.scope === null), [lines, shown.scope]);
   const c = shown.conversation;
+  const openConversation = (id: string) => shown.choose({ id });
   const open = c !== null && c.state !== 'ended';
   const ended = c !== null && c.state === 'ended';
   const thinking = c?.state === 'thinking';
@@ -398,7 +465,7 @@ export default function Overseer() {
                 <div className="mt-auto" />
               )}
               {list.map((e) => (
-                <Row key={e.key} e={e} items={o.items} />
+                <Row key={e.key} e={e} items={o.items} onOpen={openConversation} />
               ))}
               {thinking && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>}
             </div>
