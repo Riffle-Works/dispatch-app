@@ -16,7 +16,11 @@ fn hub(root: &Path) {
     let tree = root.join("src").join(format!("mods-{COMMIT}"));
     let panel = tree.join("hub/today");
     fs::create_dir_all(panel.join("icons")).unwrap();
-    fs::write(panel.join("panel.tsx"), "export default function Today() { return null; }\n").unwrap();
+    fs::write(
+        panel.join("panel.tsx"),
+        "export default function Today() { return null; }\n",
+    )
+    .unwrap();
     fs::write(panel.join("icons/sun.svg"), "<svg/>\n").unwrap();
     fs::write(tree.join("hub/warm.json"), "{\"tokens\":{}}\n").unwrap();
     fs::write(tree.join("hub/left.json"), "{\"tree\":{}}\n").unwrap();
@@ -112,7 +116,10 @@ fn an_agent_lists_reads_installs_and_removes_mods_from_the_hub() {
         .iter()
         .map(|e| e["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["today", "warm", "left", "sneaky", "linked", "board", "gpui"]);
+    assert_eq!(
+        ids,
+        ["today", "warm", "left", "sneaky", "linked", "board", "gpui"]
+    );
 
     // `show` prints every file and its code before anything is installed.
     let shown = run(&root, &home, &["hub", "show", "today"]);
@@ -257,33 +264,63 @@ fn a_panel_the_hub_installed_for_the_previous_window_is_replaced_and_removed() {
         serde_json::from_str(&fs::read_to_string(root.join("index.json")).unwrap()).unwrap();
     let mut old = index["mods"][0].clone();
     old["commit"] = json!("e".repeat(40));
-    fs::write(home.join("hub-installed.json"), json!({"today": old}).to_string()).unwrap();
+    fs::write(
+        home.join("hub-installed.json"),
+        json!({"today": old}).to_string(),
+    )
+    .unwrap();
 
     // Remove finds it where the old window had it.
-    assert!(run(&root, &home, &["hub", "remove", "today"]).status.success());
+    assert!(
+        run(&root, &home, &["hub", "remove", "today"])
+            .status
+            .success()
+    );
     assert!(!home.join("mods/today").exists());
 
     // Installing again puts the panel file where the window loads it and
     // drops the old mod.
     fs::create_dir_all(home.join("mods/today")).unwrap();
     fs::write(home.join("mods/today/main.js"), "old\n").unwrap();
-    fs::write(home.join("hub-installed.json"), json!({"today": old}).to_string()).unwrap();
+    fs::write(
+        home.join("hub-installed.json"),
+        json!({"today": old}).to_string(),
+    )
+    .unwrap();
     let out = run(&root, &home, &["hub", "install", "today", COMMIT]);
     assert!(out.status.success(), "{out:?}");
     assert!(home.join("panels/today/panel.tsx").is_file());
     assert!(!home.join("mods/today").exists());
 
     // A panel file the person wrote under that name is never replaced.
-    assert!(run(&root, &home, &["hub", "remove", "today"]).status.success());
+    assert!(
+        run(&root, &home, &["hub", "remove", "today"])
+            .status
+            .success()
+    );
     fs::create_dir_all(home.join("mods/today")).unwrap();
     fs::write(home.join("mods/today/main.js"), "old\n").unwrap();
-    fs::write(home.join("hub-installed.json"), json!({"today": old}).to_string()).unwrap();
+    fs::write(
+        home.join("hub-installed.json"),
+        json!({"today": old}).to_string(),
+    )
+    .unwrap();
     fs::create_dir_all(home.join("panels/today")).unwrap();
     fs::write(home.join("panels/today/panel.tsx"), "mine\n").unwrap();
     let out = run(&root, &home, &["hub", "install", "today", COMMIT]);
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("is yours"), "{out:?}");
-    assert!(run(&root, &home, &["hub", "remove", "today"]).status.success());
-    assert_eq!(fs::read_to_string(home.join("panels/today/panel.tsx")).unwrap(), "mine\n");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("is yours"),
+        "{out:?}"
+    );
+    assert!(
+        run(&root, &home, &["hub", "remove", "today"])
+            .status
+            .success()
+    );
+    assert_eq!(
+        fs::read_to_string(home.join("panels/today/panel.tsx")).unwrap(),
+        "mine\n"
+    );
     assert!(!home.join("mods/today").exists());
 }

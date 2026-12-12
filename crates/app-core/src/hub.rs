@@ -373,7 +373,10 @@ pub fn window_installs(e: &Entry) -> Result<(), String> {
     if e.kind == Kind::Panel {
         Ok(())
     } else {
-        Err(format!("this window can’t use hub {}s yet", kind_word(e.kind)))
+        Err(format!(
+            "this window can’t use hub {}s yet",
+            kind_word(e.kind)
+        ))
     }
 }
 
@@ -486,7 +489,10 @@ pub fn install(home: &AppHome, e: &Entry) -> Result<PathBuf, String> {
     let dest = place(home, e);
     let mut ledger = installed(home);
     // What the hub installed as this id before panels were files, if anything.
-    let old = ledger.contains_key(&e.id).then(|| legacy(home, e)).flatten();
+    let old = ledger
+        .contains_key(&e.id)
+        .then(|| legacy(home, e))
+        .flatten();
     match ledger.get(&e.id) {
         Some(old) if place(home, old) != dest => {
             return Err(format!(
