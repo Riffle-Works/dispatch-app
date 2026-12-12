@@ -2,7 +2,7 @@
 // toggle opens one in front, the strip switches and closes them, the left edge
 // resizes the dock (one width for every session). Which are open is kept per
 // session (`panes.ts`).
-import { ListTodoIcon, MessagesSquareIcon, SmartphoneIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
+import { GlobeIcon, ListTodoIcon, MessagesSquareIcon, SmartphoneIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
 import { type ComponentType, useEffect, useState } from 'react';
 
 import { cn } from '@/lib/utils';
@@ -10,6 +10,7 @@ import { ResizeEdge, useWidth } from '@/shell/layout';
 import { IconButton } from '@/ui/ai/icon-button';
 
 import type { Session } from '../sessions/model';
+import { BrowserPane } from './BrowserPane';
 import { close, type Dock as DockState, type PaneId, parse, toggle } from './panes';
 import { SideChatPane } from './SideChatPane';
 import { SimulatorPane } from './SimulatorPane';
@@ -22,6 +23,7 @@ type Pane = { id: PaneId; title: string; icon: ComponentType<{ className?: strin
 /** The panes this build has, in toggle order. */
 export const AVAILABLE: Pane[] = [
   { id: 'terminal', title: 'Terminal', icon: SquareTerminalIcon, body: TerminalPane },
+  { id: 'browser', title: 'Browser', icon: GlobeIcon, body: BrowserPane },
   { id: 'sidechat', title: 'Side chat', icon: MessagesSquareIcon, body: SideChatPane },
   { id: 'tasks', title: 'Tasks', icon: ListTodoIcon, body: TasksPane },
   { id: 'simulator', title: 'Simulator', icon: SmartphoneIcon, body: SimulatorPane },
