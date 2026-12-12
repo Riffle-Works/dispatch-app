@@ -274,10 +274,6 @@ export function Agents() {
         )}
       </Card>
       <Runs rows={rows} />
-      <p className="text-muted-foreground font-book px-1 text-[11.5px] leading-[1.5]">
-        Each agent’s own config gets one entry named dispatch. Remove it any time with{' '}
-        <span className="font-mono">dispatch-core mcp remove</span>.
-      </p>
     </div>
   );
 }

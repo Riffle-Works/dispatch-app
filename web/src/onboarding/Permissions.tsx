@@ -156,10 +156,6 @@ export function Permissions() {
         </Item>
         {error && <div className="text-red font-book px-4 py-2 text-[12px]">{error}</div>}
       </Card>
-      <p className="text-muted-foreground font-book px-1 text-[11.5px] leading-[1.5]">
-        Agents Dispatch starts get the access Dispatch has. Dispatch asks for nothing else: no screen
-        recording, no accessibility, no contacts.
-      </p>
     </div>
   );
 }
