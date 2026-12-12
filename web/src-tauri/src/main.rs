@@ -193,7 +193,7 @@ fn main() {
                 tauri::webview::PageLoadEvent::Finished => "page load finished",
             });
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(browser::only_main(tauri::generate_handler![
             browser::browser_open,
             browser::browser_bounds,
             browser::browser_show,
@@ -226,7 +226,7 @@ fn main() {
             ready,
             bench_report,
             launch_options
-        ])
+        ]))
         .run(tauri::generate_context!())
         .expect("run the window");
 }
