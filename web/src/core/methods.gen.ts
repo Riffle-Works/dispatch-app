@@ -6966,6 +6966,59 @@ export interface CoreMethods {
       tags?: Array<string>;
     };
   };
+  /** The end of a background command's output. */
+  "session.taskOutput": {
+    params: {
+      session: string;
+      task: string;
+      bytes?: number | null;
+    };
+    result: {
+      text: string;
+      skipped: number;
+    };
+  };
+  /** Stop a session's background command: signals the processes writing its output. */
+  "session.taskStop": {
+    params: {
+      session: string;
+      task: string;
+      bytes?: number | null;
+    };
+    result: {
+      signalled: number;
+    };
+  };
+  /** A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript. */
+  "session.tasks": {
+    params: {
+      session: string;
+    };
+    result: {
+      known: boolean;
+      transcript?: string | null;
+      tasks: Array<{
+        id: string;
+        kind: string;
+        title: string;
+        command?: string | null;
+        output?: string | null;
+        state: string;
+        exitCode?: number | null;
+        startedAt?: string | null;
+        endedAt?: string | null;
+      }>;
+    };
+  };
+  /** Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins. */
+  "session.transcript": {
+    params: {
+      path: string;
+    };
+    result: {
+      path: string;
+    };
+  };
   /** Show the calling session. */
   "session.whoami": {
     params: Record<string, never>;
