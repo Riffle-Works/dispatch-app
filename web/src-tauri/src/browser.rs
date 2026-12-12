@@ -1,13 +1,15 @@
 //! Browser panes: a session's Browser pane is a child webview of the main
-//! window, labelled `browser-<id>` and laid over the pane's rectangle. Pages
-//! are remote origins with no capability (`default` names window `main` and
-//! grants no remote URLs), so a page cannot call Dispatch. Each load is
-//! forwarded as `browser://page` (`{id, url, loading}`) for the address bar.
+//! window, labelled `browser-<id>` and laid over the pane's rectangle. A page
+//! cannot call Dispatch: app commands answer only webview `main`
+//! (`only_main`), the capabilities name webview `main` alone, and a page may
+//! only navigate to http(s). Each load is forwarded as `browser://page`
+//! (`{id, url, loading}`) for the address bar.
 
 use serde::Deserialize;
 use serde_json::json;
 use tauri::webview::{PageLoadEvent, WebviewBuilder};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl};
+use tauri::ipc::Invoke;
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Runtime, Url, Webview, WebviewUrl};
 
 /// The pane's rectangle in the main webview, in CSS pixels.
 #[derive(Debug, Deserialize)]
@@ -24,6 +26,21 @@ fn label(id: &str) -> Result<String, String> {
         && id.len() <= 128
         && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
     if ok { Ok(format!("browser-{id}")) } else { Err(format!("bad browser id `{id}`")) }
+}
+
+/// Wraps the app's command handler so only the app's own pages (webviews
+/// `main` and the setup `coach`) reach it: a Browser pane's page is refused.
+pub fn only_main<R: Runtime>(
+    inner: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static,
+) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        if matches!(invoke.message.webview_ref().label(), "main" | "coach") {
+            inner(invoke)
+        } else {
+            invoke.resolver.reject("not available to this page");
+            true
+        }
+    }
 }
 
 /// Only http and https pages open.
@@ -54,7 +71,9 @@ pub async fn browser_open(app: AppHandle, id: String, url: String, rect: Rect) -
     }
     let window = app.get_window("main").ok_or("no main window")?;
     let events = app.clone();
-    let builder = WebviewBuilder::new(&name, WebviewUrl::External(url)).on_page_load(move |_, load| {
+    let builder = WebviewBuilder::new(&name, WebviewUrl::External(url))
+        .on_navigation(|u| matches!(u.scheme(), "http" | "https"))
+        .on_page_load(move |_, load| {
         let loading = matches!(load.event(), PageLoadEvent::Started);
         let _ = events.emit("browser://page", json!({ "id": id, "url": load.url().as_str(), "loading": loading }));
     });
@@ -104,6 +123,20 @@ pub async fn browser_close(app: AppHandle, id: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{label, page};
+
+    /// A Browser pane's page shares window `main`, so the capabilities must
+    /// name the app's webview, not its window.
+    #[test]
+    fn capabilities_name_the_main_webview_only() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let cap: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert!(cap.get("windows").is_none(), "{} names windows", path.display());
+            assert!(cap.get("remote").is_none(), "{} grants remote URLs", path.display());
+            assert_eq!(cap["webviews"], serde_json::json!(["main"]), "{}", path.display());
+        }
+    }
 
     #[test]
     fn ids_and_pages_are_checked() {

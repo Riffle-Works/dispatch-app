@@ -1,15 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window and the setup coach: core calls, the feed's events, mod files.",
-  "windows": [
-    "main",
-    "coach"
-  ],
-  "permissions": [
-    "core:default",
-    "core:window:allow-start-dragging",
-    "core:window:allow-show",
-    "core:window:allow-set-focus"
-  ]
+  "description": "The app's own pages (main window, setup coach): core calls, the feed's events, mod files. Browser pane pages get none.",
+  "webviews": ["main", "coach"],
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-show", "core:window:allow-set-focus"]
 }
