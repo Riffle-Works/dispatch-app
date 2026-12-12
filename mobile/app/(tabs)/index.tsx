@@ -10,6 +10,7 @@ import {
   decisionCard,
 } from '../../src/decisions';
 import { useLive } from '../../src/live';
+import { useMark, useRenderCount } from '../../src/perf';
 import { useRemote } from '../../src/remote';
 import type { CoreClient } from '../../src/rpc';
 import { radius, useColours } from '../../src/theme';
@@ -48,6 +49,7 @@ function Decision({
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const c = useColours();
+  useRenderCount('decision');
   const card = decisionCard(item);
 
   const send = async (reply: Answer) => {
@@ -133,6 +135,7 @@ export default function NeedsYou() {
   const { client } = useRemote();
   const live = useLive(load, ATTENTION_EVENTS);
   const items = live.data ?? [];
+  useMark('needs-you', live.data !== undefined);
 
   const answer = async (item: Waiting, reply: Answer) => {
     if (client === null) throw new Error('Not connected');

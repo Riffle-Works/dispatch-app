@@ -12,6 +12,7 @@ import {
 
 import type { NextTask } from '../../src/core';
 import { useLive } from '../../src/live';
+import { mark, useMark, useRenderCount } from '../../src/perf';
 import { useRemote } from '../../src/remote';
 import type { CoreClient } from '../../src/rpc';
 import { byRecency, isLive, runStatus, stateText } from '../../src/runs';
@@ -62,11 +63,13 @@ const loadReady = async (client: CoreClient): Promise<ReadyTask[]> => {
 };
 
 function RunRow({ run }: { run: TitledRun }) {
+  useRenderCount('run-row');
   return (
     <Pressable
-      onPress={() =>
-        router.push({ pathname: '/run/[id]', params: { id: run.id } })
-      }
+      onPress={() => {
+        mark(`run-tap:${run.id}`);
+        router.push({ pathname: '/run/[id]', params: { id: run.id } });
+      }}
     >
       <Card>
         <TitleRow title={run.title} right={<Chip {...runStatus(run)} />} />
@@ -161,6 +164,7 @@ export default function Runs() {
   const queue = ready.data ?? [];
   const more = queue.length - READY_SHOWN;
   const runs = live.data ?? [];
+  useMark('runs', live.data !== undefined && ready.data !== undefined);
 
   return (
     <FlatList

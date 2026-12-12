@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { FlatList, Pressable, RefreshControl } from 'react-native';
 
 import { useLive } from '../../src/live';
+import { useMark } from '../../src/perf';
 import type { CoreClient } from '../../src/rpc';
 import { awaitsReview, runStatus, stateText } from '../../src/runs';
 import { withTitles } from '../../src/titles';
@@ -29,6 +30,7 @@ const load = async (client: CoreClient) => {
 
 export default function Review() {
   const live = useLive(load, ['run.changed']);
+  useMark('review', live.data !== undefined);
   return (
     <FlatList
       data={live.data ?? []}

@@ -5,6 +5,7 @@ import { Alert, RefreshControl, ScrollView } from 'react-native';
 
 import type { Diff, LogEntry } from '../../src/core';
 import { useLive } from '../../src/live';
+import { useMark } from '../../src/perf';
 import { useRemote } from '../../src/remote';
 import type { CoreClient } from '../../src/rpc';
 import {
@@ -135,6 +136,7 @@ export default function RunScreen() {
     (event) => event.run?.id === id
   );
   const log = useRunLog(id);
+  useMark(`run-shown:${id}`, live.data !== undefined);
 
   const act = async (what: (c: CoreClient) => Promise<unknown>) => {
     if (client === null) return;
