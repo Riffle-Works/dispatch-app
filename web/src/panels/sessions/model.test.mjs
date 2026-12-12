@@ -67,3 +67,26 @@ test("a session's shells get the first free `<session>.shell.<n>` name", async (
   assert.ok(isShellOf('codex-1', ts[0]));
   assert.ok(!isShellOf('codex-10', ts[0]));
 });
+
+test('a session reads by its program, folder and words, under its project, never its id', () => {
+  const projects = [
+    { id: 'p-1', name: 'dispatch-app', path: '/Users/me/Sites/dispatch-app' },
+    { id: 'p-2', name: 'web', path: '/Users/me/Sites/dispatch-app/web' },
+  ];
+  const s = session('claude-code-7c33db', {
+    cwd: '/Users/me/Sites/dispatch-app/web/src',
+    label: 'Fix login',
+  });
+  const [m] = rowsOf([s], [], [], [], projects);
+  assert.equal(m.title, 'Claude Code · src · Fix login');
+  assert.equal(m.project, 'web', 'the deepest project holds it');
+  const [run] = rowsOf(
+    [session('t9')],
+    [],
+    [{ id: 't-1', project: 'p-1', key: 'APP-3', fields: { title: 'Edit every field' } }],
+    [{ id: 'r-1', task: 't-1', project: 'p-1', session: 't9' }],
+    projects
+  );
+  assert.equal(run.title, 'APP-3 Edit every field');
+  assert.equal(run.project, 'dispatch-app');
+});

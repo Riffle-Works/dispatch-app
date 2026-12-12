@@ -177,12 +177,14 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.cap` | `usd?`: number | Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. |
 | `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
 | `overseer.collisions` |  | Open tasks that declare paths a claim already writes. |
+| `overseer.continue` | `conversation?`: string | Take up an ended conversation again: the next thing said resumes its agent's session where it left off. |
 | `overseer.conversation` | `conversation?`: string | A conversation with the Overseer, line by line. |
-| `overseer.conversations` |  | Every conversation with the Overseer, oldest first. |
+| `overseer.conversations` | `project?`: string | Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it. |
 | `overseer.cost` |  | What the Overseer has spent, per conversation and in all, and its cap. |
 | `overseer.createPlan` | `project`: string, `milestone?`: object, `tasks`: array, `dispatch?`: object, `why?`: string | Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them. |
 | `overseer.createTask` | `project`: string, `title`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `writes?`: array, `blockedBy?`: array, `dispatch?`: object, `why?`: string | Create a task, ready to work, and optionally dispatch a run on it. |
 | `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
+| `overseer.dismiss` | `conversation?`: string, `lines?`: array | Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation. |
 | `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `why?`: string | Dispatch a run on a task that exists. |
 | `overseer.editTask` | `project`: string, `task`: string, `edit`: object, `why?`: string | Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee. |
 | `overseer.end` | `conversation?`: string | End a conversation. A turn running now is stopped, and the grants made in the conversation end with it. |
@@ -194,12 +196,13 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.lead` | `project`: string, `core?`: string, `previous?`: string | Name the core whose Overseer acts for everyone on a project. |
 | `overseer.leads` |  | Who leads each project, and whom a server last named for its team. |
 | `overseer.messageRun` | `project`: string, `run`: string, `body`: string, `why?`: string | Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer. |
-| `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object | Open a conversation with this machine's Overseer. |
+| `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object, `project?`: string | Open a conversation with this machine's Overseer. |
 | `overseer.projects` |  | This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. |
 | `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer | Report what the Overseer's agent said and spent. |
 | `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
 | `overseer.requestTask` | `project`: string, `title`: string, `body`: string, `why?`: string, `parent?`: string, `priority?`: string, `labels?`: array, `blockedBy?`: array | Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why. |
 | `overseer.requests` | `state?`: string | The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data. |
+| `overseer.retry` | `conversation?`: string | Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any. |
 | `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
 | `overseer.say` | `text`: string, `conversation?`: string, `wait?`: boolean, `timeoutMs?`: integer | Say something to the Overseer. A turn starts at once, or after the one running now. |
 | `overseer.sendAsPerson` | `project`: string, `to`: array, `body`: string, `why?`: string | Send mail or a channel message as its person. |

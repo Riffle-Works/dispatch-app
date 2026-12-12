@@ -1,6 +1,9 @@
-// Coming in, beside the Overseer: what waits on you (oldest first, each with
-// its answers as buttons, `overseer.answer`), then what the Overseer flagged
-// (newest first; read marks are kept per viewer, as the GPUI mod keeps them).
+// Coming in, beside the Overseer: what waits on you (oldest first, each named
+// by its task or session, with its answers as buttons, `overseer.answer`), then
+// the Overseer's other reports. Rows saying the same again fold into one with a
+// count; a notification goes with ×, or all with Clear all (`overseer.dismiss`,
+// kept in the core). What Needs you shows, or that resolved, is never repeated
+// as a notification.
 import {
   BellIcon,
   CheckIcon,
@@ -9,65 +12,100 @@ import {
   PanelLeftCloseIcon,
   PlaneLandingIcon,
   ShieldCheckIcon,
+  XIcon,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
+import { answer, askedLine, SubjectLink, useNamer } from '@/components/attention';
 import { Empty } from '@/components/Empty';
-import { call, type Item, useOverseer } from '@/core/store';
+import { call, type Item, type Line, useOverseer } from '@/core/store';
+import { choiceLabel, collapse, isCode, KIND_LABEL, KIND_VERB, legacyLive, SESSION_STATE } from '@/lib/names';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
 
-const KIND: Record<string, { label: string; icon: typeof BellIcon; tone: string }> = {
-  gate: { label: 'Approval', icon: ShieldCheckIcon, tone: 'text-state-waiting' },
-  question: { label: 'Question', icon: MessageCircleQuestionIcon, tone: 'text-state-waiting' },
-  review: { label: 'Ready to land', icon: PlaneLandingIcon, tone: 'text-state-review' },
-  failed: { label: 'Failed', icon: CircleAlertIcon, tone: 'text-state-failed' },
+const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
+  gate: { icon: ShieldCheckIcon, tone: 'text-state-waiting' },
+  question: { icon: MessageCircleQuestionIcon, tone: 'text-state-waiting' },
+  review: { icon: PlaneLandingIcon, tone: 'text-state-review' },
+  failed: { icon: CircleAlertIcon, tone: 'text-state-failed' },
+  'checks-failed': { icon: CircleAlertIcon, tone: 'text-state-failed' },
 };
 
 const ago = (ms: number) => {
   const m = Math.round((Date.now() - ms) / 60000);
   return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 };
-const choiceLabel = (c: string) => (c[0]?.toUpperCase() ?? '') + c.slice(1).replace(/[-_]/g, ' ');
 
-function Waiting({ it }: { it: Item }) {
+/** What makes two items the same news: the kind and what it is about. */
+const sameAs = (it: Item) => `${it.kind}:${it.task ?? it.session ?? it.item}`;
+
+function Waiting({ it, count }: { it: Item; count: number }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const k = KIND[it.kind] ?? { label: it.kind, icon: BellIcon, tone: 'text-muted-foreground' };
-  const answer = async (choice: string) => {
+  const subject = useNamer()(it);
+  const k = ICON[it.kind] ?? { icon: BellIcon, tone: 'text-muted-foreground' };
+  const go = async (choice: string) => {
     setBusy(choice);
     try {
-      await call('overseer.answer', { item: it.item, choice });
+      await answer(it.item, choice);
       setDone(choice);
     } catch {
       setBusy(null);
     }
   };
+  const buttons = it.choices.filter((c) => c !== 'dismiss');
+  const detail = it.kind === 'gate' || it.kind === 'question' ? askedLine(it, it.kind) : null;
   return (
-    <div className="hover:bg-surface-hover rounded-control flex flex-col gap-1.5 px-2 py-1.5">
-      <div className={cn('flex items-center gap-1.5 text-[11px] font-medium', k.tone)}>
-        <k.icon className="size-3" />
-        {k.label}
-        <span className="text-muted-foreground font-book ml-auto tabular-nums">{ago(it.atMs)}</span>
+    <div className="group hover:bg-surface-hover rounded-control flex flex-col gap-1 px-2 py-1.5">
+      <div className="flex items-center gap-1.5 text-[13px]">
+        <k.icon className={cn('size-3 shrink-0', k.tone)} />
+        <span className="font-book min-w-0 truncate">
+          <SubjectLink subject={subject} short /> {KIND_VERB[it.kind] ?? KIND_LABEL[it.kind] ?? it.kind}
+          {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
+        </span>
+        <span className="text-muted-foreground font-book ml-auto shrink-0 text-[11px] tabular-nums group-hover:hidden">
+          {ago(it.atMs)}
+        </span>
+        {it.choices.includes('dismiss') && !done && (
+          <IconButton
+            label="Dismiss"
+            className="-my-1 hidden size-5 group-hover:flex"
+            onClick={() => void go('dismiss')}
+          >
+            <XIcon />
+          </IconButton>
+        )}
       </div>
-      <p className="font-book text-[13px] leading-snug">{it.asked?.text ?? it.todo}</p>
+      {detail && (
+        <p
+          className={cn(
+            'text-muted-foreground pl-[18px] text-[12px] leading-snug [overflow-wrap:anywhere]',
+            // A gate shows all it asks to run, never a cut-off command.
+            it.kind === 'gate' ? 'max-h-32 overflow-auto whitespace-pre-wrap' : 'line-clamp-2',
+            it.kind === 'gate' && isCode(it.asked?.tool) ? 'font-mono text-[11px]' : 'font-book'
+          )}
+        >
+          {detail}
+          {subject.where && <span className="font-book"> · {subject.where}</span>}
+        </p>
+      )}
       {done ? (
-        <div className="text-muted-foreground flex items-center gap-1 text-[12px]">
+        <div className="text-muted-foreground flex items-center gap-1 pl-[18px] text-[12px]">
           <CheckIcon className="size-3" /> {choiceLabel(done)}
         </div>
       ) : (
-        it.choices.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {it.choices.map((c, i) => (
+        buttons.length > 0 && (
+          <div className="flex flex-wrap gap-1 pl-[18px]">
+            {buttons.map((c, i) => (
               <Button
                 key={c}
                 size="xs"
                 variant={i === 0 ? 'default' : 'ghost'}
                 disabled={busy !== null}
-                onClick={() => void answer(c)}
+                onClick={() => void go(c)}
               >
                 {choiceLabel(c)}
               </Button>
@@ -75,6 +113,32 @@ function Waiting({ it }: { it: Item }) {
           </div>
         )
       )}
+    </div>
+  );
+}
+
+/** One notification: a report the person has not cleared, folded with its repeats. */
+function Notice({ l, count, onDismiss }: { l: Line; count: number; onDismiss: () => void }) {
+  const subject = useNamer()({ ...(l.refs ?? {}) });
+  return (
+    <div className="group hover:bg-surface-hover rounded-control flex items-start gap-2 px-2 py-1.5 text-[13px]">
+      <span className="font-book line-clamp-3 min-w-0 flex-1">
+        {l.refs ? (
+          <>
+            <SubjectLink subject={subject} short />{' '}
+            {SESSION_STATE[l.refs.state ?? ''] ?? l.refs.state ?? l.refs.kind}
+          </>
+        ) : (
+          l.text
+        )}
+        {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
+      </span>
+      <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums group-hover:hidden">
+        {ago(l.atMs)}
+      </span>
+      <IconButton label="Dismiss" className="-my-0.5 hidden size-5 group-hover:flex" onClick={onDismiss}>
+        <XIcon />
+      </IconButton>
     </div>
   );
 }
@@ -106,22 +170,35 @@ function Section({
 export default function ComingIn() {
   const o = useOverseer();
   const frame = useFrame();
-  const [readN, setReadN] = useState(() => {
-    try {
-      return Number(localStorage.getItem('comingin.readN') ?? 0);
-    } catch {
-      return 0;
-    }
-  });
-  const items = [...o.items].sort((a, b) => a.atMs - b.atMs);
-  const flags = o.lines.filter((l) => l.role === 'report').reverse();
-  const unread = flags.filter((l) => l.n > readN).length;
-  const markRead = () => {
-    const n = flags[0]?.n ?? 0;
-    setReadN(n);
-    try {
-      localStorage.setItem('comingin.readN', String(n));
-    } catch {}
+  const [gone, setGone] = useState<Set<number>>(() => new Set());
+  const items = collapse(
+    [...o.items].sort((a, b) => a.atMs - b.atMs),
+    sameAs,
+    (it) => it.atMs
+  );
+  // A flag's report is Needs you's while it waits and nothing once it doesn't:
+  // what stays is care's word on a session that holds a task, and older lines.
+  const flags = o.lines.filter(
+    (l) =>
+      l.role === 'report' &&
+      !l.dismissed &&
+      !gone.has(l.n) &&
+      (l.refs ? l.refs.kind === 'session' : legacyLive(l.text))
+  );
+  const notices = collapse(
+    flags,
+    (l) => (l.refs ? `${l.refs.session}:${l.refs.state}` : l.text),
+    (l) => l.atMs
+  ).sort((a, b) => b.row.atMs - a.row.atMs);
+  const conversation = o.conversation?.id;
+  const dismiss = (ns: number[]) => {
+    setGone((g) => new Set([...g, ...ns]));
+    void call('overseer.dismiss', { conversation, lines: ns } as never).catch(() => {});
+  };
+  const clearAll = () => {
+    const every = o.lines.filter((l) => l.role === 'report').map((l) => l.n);
+    setGone(new Set(every));
+    void call('overseer.dismiss', { conversation, lines: [] } as never).catch(() => {});
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -136,47 +213,28 @@ export default function ComingIn() {
           {items.length === 0 ? (
             <Empty>Nothing.</Empty>
           ) : (
-            items.map((it) => <Waiting key={it.item} it={it} />)
+            items.map(({ row, count }) => <Waiting key={row.item} it={row} count={count} />)
           )}
         </Section>
         <Section
           title="Notifications"
-          count={unread}
+          count={notices.length}
           action={
-            unread > 0 && (
-              <Button size="xs" variant="ghost" className="-mr-1 h-5 px-1.5 text-[11px]" onClick={markRead}>
-                Mark all read
+            notices.length > 0 && (
+              <Button size="xs" variant="ghost" className="-mr-1 h-5 px-1.5 text-[11px]" onClick={clearAll}>
+                Clear all
               </Button>
             )
           }
         >
-          {flags.length === 0 ? (
+          {notices.length === 0 ? (
             <Empty>Nothing new.</Empty>
           ) : (
-            flags.slice(0, 50).map((l) => (
-              <div
-                key={l.n}
-                className="hover:bg-surface-hover rounded-control flex gap-2 px-2 py-1.5 text-[13px]"
-              >
-                <span
-                  className={cn(
-                    'mt-[7px] size-1.5 shrink-0 rounded-full',
-                    l.n > readN ? 'bg-primary' : 'bg-transparent'
-                  )}
-                />
-                <span
-                  className={cn(
-                    'font-book line-clamp-3 min-w-0 flex-1',
-                    l.n <= readN && 'text-muted-foreground'
-                  )}
-                >
-                  {l.text}
-                </span>
-                <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums">
-                  {ago(l.atMs)}
-                </span>
-              </div>
-            ))
+            notices
+              .slice(0, 50)
+              .map(({ row, count, all }) => (
+                <Notice key={row.n} l={row} count={count} onDismiss={() => dismiss(all.map((l) => l.n))} />
+              ))
           )}
         </Section>
       </div>

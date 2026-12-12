@@ -1,7 +1,8 @@
 // The sessions list's logic, moved as is from defaults/mods/sessions: the
 // groups and their order, whose a session is, its name and what it waits on.
 import type { CoreMethods } from '@/core/methods.gen';
-import type { Run, Task } from '@/core/store';
+import type { Project, Run, Task } from '@/core/store';
+import { nameOfTask, sessionName } from '../../lib/names.ts';
 
 export type Session = CoreMethods['session.list']['result']['sessions'][number] & {
   /** Set by the app's mirror on a teammate's session (`model::teammates`). */
@@ -53,6 +54,8 @@ export type RowModel = {
   task: Task | null;
   /** The run this session is the agent of (own sessions only). */
   run: Run | null;
+  /** The project it works in, by name: its run's, else the one its folder is in. */
+  project: string | null;
 };
 
 /** Where clicking a row goes: `show(view, args)`. */
@@ -73,7 +76,26 @@ export function openTarget(m: Pick<RowModel, 's' | 'task' | 'run'>): Target | nu
 }
 
 /** Everything a row shows, worked out once per list change. */
-export function rowsOf(sessions: Session[], terminals: Terminal[], tasks: Task[], runs: Run[]): RowModel[] {
+/** The project a folder is in: the deepest whose path holds it. */
+export function projectOf(cwd: string | null | undefined, projects: Pick<Project, 'id' | 'name' | 'path'>[]) {
+  if (!cwd) return null;
+  let best: (typeof projects)[number] | null = null;
+  for (const p of projects) {
+    if (!p.path) continue;
+    const inside = cwd === p.path || cwd.startsWith(`${p.path.replace(/\/+$/, '')}/`);
+    if (inside && (!best || p.path.length > (best.path?.length ?? 0))) best = p;
+  }
+  return best;
+}
+
+export function rowsOf(
+  sessions: Session[],
+  terminals: Terminal[],
+  tasks: Task[],
+  runs: Run[],
+  projects: Pick<Project, 'id' | 'name' | 'path'>[] = []
+): RowModel[] {
+  const projectName = new Map(projects.map((p) => [p.id, p.name ?? p.id]));
   const names = new Map(terminals.map((t) => [t.id, t.name || t.argv.join(' ')]));
   const taskById = new Map(tasks.map((t) => [t.id, t]));
   const runBySession = new Map<string, Run>();
@@ -82,22 +104,23 @@ export function rowsOf(sessions: Session[], terminals: Terminal[], tasks: Task[]
   }
   return [...sessions]
     .sort((a, b) => groupOf(a) - groupOf(b) || (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0))
-    .map((s) => {
+    .map((s): RowModel => {
       const other = theirs(s);
       const task = other && s.task ? (taskById.get(s.task) ?? null) : null;
       // An agent run's session goes by its task's title, not the run's id.
       const run = other ? undefined : runBySession.get(s.id);
       const runTask = run ? (taskById.get(run.task) ?? null) : null;
-      const plain =
-        s.label || s.status?.message || (s.terminal ? names.get(s.terminal) : null) || s.client || s.id;
-      const title =
-        other && !s.label && task
-          ? String(task.fields.title ?? task.id)
-          : runTask
-            ? String(runTask.fields.title ?? runTask.id)
-            : plain;
+      // Never the id: a session goes by its task, else its program, folder
+      // and words, else its terminal's name.
+      const shell = s.terminal ? names.get(s.terminal) : null;
+      const bare = !s.client && !s.label && !s.purpose && !s.status?.message;
+      const plain = (bare && shell) || sessionName(s);
+      const title = other && !s.label && task ? nameOfTask(task) : runTask ? nameOfTask(runTask) : plain;
       const said = runTask && s.status?.message ? s.status.message : null;
-      return { s, title, said, task, run: run ?? null };
+      const project = run
+        ? (projectName.get(run.project) ?? null)
+        : (projectOf(s.cwd, projects)?.name ?? null);
+      return { s, title, said, task, run: run ?? null, project };
     });
 }
 
