@@ -7,6 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useSyncExternalStore } from 'react';
 
 import { inTauri, whenProjects } from '@/core/store';
+import { resetMade } from '@/onboarding/made';
 import { welcomeOnLaunch, type Step } from '@/onboarding/model';
 
 type Welcome = { open: boolean; step: Step };
@@ -35,8 +36,9 @@ export function startWelcome(step?: Step) {
     .catch(() => {});
 }
 
-/** Shows the welcome again, from its first page (Settings › Welcome). */
+/** Runs setup again, from its first page (Settings › Setup). */
 export function openWelcome() {
+  resetMade();
   set({ open: true, step: 'welcome' });
 }
 

@@ -4,16 +4,19 @@
 //! folder, `settings` is `app-core`'s settings.json, `terminals` streams a
 //! terminal's output on its own connection, `updates` is the 1.0.2
 //! updater, `hub` lists and installs what dispatch.foo/hub reviewed, `onboarding` is the
-//! first-run welcome's host side. The webview is hidden until its first view with data is laid
+//! first-run welcome's host side, `coach` its spotlight over macOS's prompts and `setup` what it
+//! offers to import. The webview is hidden until its first view with data is laid
 //! out, so the window never shows a blank or half-drawn page.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod coach;
 mod feed;
 mod hub;
 mod onboarding;
 mod panels;
 mod settings;
+mod setup;
 mod terminals;
 mod updates;
 
@@ -175,6 +178,7 @@ fn main() {
             app.manage(settings::Prefs::new(&home));
             app.manage(hub::Hub { home: home.clone() });
             app.manage(onboarding::Onboarding::new(&home, core_bin.clone()));
+            app.manage(coach::Spec::default());
             app.manage(terminals::Terminals::default());
             app.manage(updates::Updates::new(core_bin.clone()));
             updates::schedule(&handle);
@@ -207,6 +211,14 @@ fn main() {
             onboarding::agents_install,
             onboarding::pick_folder,
             onboarding::notify_test,
+            coach::permissions_status,
+            coach::permission_request,
+            coach::settings_open,
+            coach::coach_show,
+            coach::coach_hide,
+            coach::coach_spec,
+            coach::coach_frame,
+            onboarding::setup_scan,
             panels::panel_files,
             panels::panel_source,
             settings::settings_get,

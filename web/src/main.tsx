@@ -17,20 +17,34 @@ import { Shell } from './shell/Shell';
 import { startPins } from './shell/pins';
 import { startTheme } from './shell/theme';
 
+// The setup coach's own window (src/onboarding/Coach.tsx) is this page too,
+// at #coach: no core, no shell.
+const coach = location.hash === '#coach';
+
 // The start-up timeline (printed with DISPATCH_TIMING): script, snapshot, interactive.
-const mark = (what: string) => inTauri && void invoke('ready', { what });
+const mark = (what: string) => inTauri && !coach && void invoke('ready', { what });
 mark('script');
 startTheme();
-startPins();
-// The first view's chunks start loading now, beside the snapshot, instead of
-// one by one when React first meets them.
-const first = panel(initialView()) ?? panel('overseer');
-if (first) {
-  void first.preload();
-  if (first.sides) panels.filter((p) => p.place !== 'main').forEach((p) => void p.preload());
+if (coach) {
+  void import('./onboarding/Coach').then(({ default: Coach }) =>
+    createRoot(document.getElementById('root')!).render(<Coach />)
+  );
+} else {
+  start();
 }
-// Listen first, then render: the first frame already has the snapshot.
-void connect().then(() => {
-  mark('snapshot');
-  createRoot(document.getElementById('root')!).render(<Shell />);
-});
+
+function start() {
+  startPins();
+  // The first view's chunks start loading now, beside the snapshot, instead of
+  // one by one when React first meets them.
+  const first = panel(initialView()) ?? panel('overseer');
+  if (first) {
+    void first.preload();
+    if (first.sides) panels.filter((p) => p.place !== 'main').forEach((p) => void p.preload());
+  }
+  // Listen first, then render: the first frame already has the snapshot.
+  void connect().then(() => {
+    mark('snapshot');
+    createRoot(document.getElementById('root')!).render(<Shell />);
+  });
+}

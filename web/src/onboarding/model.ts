@@ -1,15 +1,27 @@
-// The welcome's logic, kept pure so `node --test` covers it: the steps in
-// order, what each agent's `mcp status` row says, where macOS shows its
-// notification prompt relative to the window, and the prompt an agent gets to
-// bring the person's work in.
+// Setup's logic, kept pure so `node --test` covers it: the steps in order,
+// what each agent's `mcp status` row says, what the spotlight coach says for
+// each permission, which found repositories the last step ticks, and what
+// the Overseer is then asked about them.
 
-export const STEPS = ['splash', 'welcome', 'look', 'agents', 'work', 'phone', 'done'] as const;
+export const STEPS = ['splash', 'welcome', 'look', 'agents', 'permissions', 'phone', 'bring'] as const;
 export type Step = (typeof STEPS)[number];
 
-/** The steps the dots count: the splash and the welcome are before them. */
-export const COUNTED: Step[] = ['look', 'agents', 'work', 'phone', 'done'];
+/** The steps the progress rail lists: the splash and the welcome are before them. */
+export const COUNTED: Step[] = ['look', 'agents', 'permissions', 'phone', 'bring'];
 
-export const isStep = (v: unknown): v is Step => typeof v === 'string' && (STEPS as readonly string[]).includes(v);
+/** Each counted step's name in the rail. */
+export const STEP_NAMES: Record<Step, string> = {
+  splash: '',
+  welcome: '',
+  look: 'Look',
+  agents: 'Agents',
+  permissions: 'Permissions',
+  phone: 'iPhone',
+  bring: 'Your work',
+};
+
+export const isStep = (v: unknown): v is Step =>
+  typeof v === 'string' && (STEPS as readonly string[]).includes(v);
 
 export function nextStep(s: Step): Step {
   return STEPS[Math.min(STEPS.indexOf(s) + 1, STEPS.length - 1)];
@@ -53,39 +65,153 @@ export function allInstalled(rows: AgentRow[]): boolean {
   return here.length > 0 && here.every((r) => r.state === 'installed');
 }
 
-export type Box = { x: number; y: number; width: number; height: number };
+// —— Permissions and the coach ——
 
-/** The banner macOS shows a new app's first notification in: the screen's top
- *  right, under the menu bar, 344 by 64 points. */
-export function bannerOnScreen(screenWidth: number, menuBar = 24): Box {
-  return { x: screenWidth - 16 - 344, y: menuBar + 10, width: 344, height: 64 };
+/** The macOS permissions Dispatch uses. */
+export type Permission = 'notifications' | 'full-disk-access';
+export type Grant = 'granted' | 'denied' | 'not_determined' | 'unknown';
+/** `responsible`: the app macOS checks Full Disk Access against. Not
+ *  `own` when something else started Dispatch (a terminal, Claude Code). */
+export type Permissions = {
+  notifications: Grant;
+  fullDiskAccess: Grant;
+  bundleId: string | null;
+  responsible?: { own: boolean; name: string; path: string } | null;
+};
+
+/** What the coach window shows: where its hole goes and what to click. */
+export type CoachSpec = {
+  kind: Permission;
+  /** `banner`: macOS's prompt at the screen's top right; `settings`: the System Settings window. */
+  target: 'banner' | 'settings';
+  /** What to click, as steps: each is a few words, the last the switch itself. */
+  clicks: string[];
+  detail: string;
+};
+
+export function grantOf(p: Permissions, kind: Permission): Grant {
+  return kind === 'notifications' ? p.notifications : p.fullDiskAccess;
 }
 
-/** Where the spotlight goes, in the window's own coordinates: on the banner
- *  when it is over the window, else the window's nearest corner to it.
- *  `inside` says which, so the caption can say where to look. */
-export function spotlight(
-  banner: Box,
-  win: { x: number; y: number; width: number; height: number },
-  margin = 48
-): { x: number; y: number; inside: boolean } {
-  const cx = banner.x + banner.width / 2 - win.x;
-  const cy = banner.y + banner.height / 2 - win.y;
-  const x = Math.min(Math.max(cx, margin), win.width - margin);
-  const y = Math.min(Math.max(cy, margin), win.height - margin);
-  return { x, y, inside: x === cx && y === cy };
+/** What the coach says, and where it points, for a permission as it reads
+ *  now. `checks` names the app macOS checks when that is not Dispatch. */
+export function coachFor(kind: Permission, now: Grant, checks?: string): CoachSpec {
+  if (kind === 'notifications') {
+    return now === 'not_determined' || now === 'unknown'
+      ? {
+          kind,
+          target: 'banner',
+          clicks: ['Options', 'Allow'],
+          detail: 'Top right of your screen',
+        }
+      : {
+          kind,
+          target: 'settings',
+          clicks: ['Allow notifications'],
+          detail: '',
+        };
+  }
+  if (checks) {
+    return {
+      kind,
+      target: 'settings',
+      clicks: [checks, 'Turn it on'],
+      detail: `macOS checks ${checks}, not Dispatch`,
+    };
+  }
+  return {
+    kind,
+    target: 'settings',
+    clicks: ['Dispatch', 'Turn it on'],
+    detail: 'Not listed? Click +. Asked to quit? Later.',
+  };
 }
 
-/** What an agent is asked, to bring the person's work into Dispatch. */
-export function agentPrompt(): string {
+/** Whether a folder is one macOS guards (Documents, Desktop, Downloads,
+ *  iCloud Drive): agents working there need Full Disk Access. */
+export function isGuarded(path: string): boolean {
+  return /^\/Users\/[^/]+\/(Documents|Desktop|Downloads|Library\/Mobile Documents)(\/|$)/.test(path);
+}
+
+/** A permission is needed when it is not granted; Full Disk Access only
+ *  when a project sits where macOS guards files. */
+export function needed(kind: Permission, now: Grant, guardedProjects: number): boolean {
+  if (now === 'granted') return false;
+  return kind === 'notifications' || guardedProjects > 0;
+}
+
+// —— Import your setup ——
+
+/** One repository the scan found (`setup_scan`). */
+export type Repo = {
+  path: string;
+  name: string;
+  sources: ('folder' | 'claude' | 'home')[];
+  activeMs: number;
+  board: boolean;
+  guarded: boolean;
+};
+export type Mcp = { name: string; scope: string };
+export type AgentSetup = { found: boolean; model: string | null; mcp: Mcp[]; rules: number };
+export type Scan = {
+  repos: Repo[];
+  claude: AgentSetup;
+  codex: AgentSetup;
+  homes: { path: string; projects: string[] }[];
+};
+
+/** One repository the last step lists: ticked ones are added at the end. */
+export type Pick = Repo & { why: string; checked: boolean };
+export type Proposal = { summary: string; picks: Pick[] };
+
+const DAY = 86_400_000;
+
+/** Why the disk alone suggests a repository, in a few words. */
+function diskWhy(r: Repo, now: number): string {
+  if (r.sources.includes('home')) return 'In your earlier Dispatch';
+  if (r.board) return 'Has a Dispatch board to bring over';
+  const days = Math.floor((now - r.activeMs) / DAY);
+  const when = r.activeMs === 0 ? null : days < 1 ? 'today' : days < 2 ? 'yesterday' : `${days} days ago`;
+  if (r.sources.includes('claude')) return when ? `Claude Code, last used ${when}` : 'Used with Claude Code';
+  return when ? `Changed ${when}` : 'A git repository';
+}
+
+/** Every repository not added yet, ticked when worked in within two weeks,
+ *  used with Claude Code, or in an earlier Dispatch. */
+export function diskProposal(scan: Scan, added: readonly string[], now = Date.now()): Proposal {
+  const have = new Set(added);
+  const picks = scan.repos
+    .filter((r) => !have.has(r.path))
+    .map((r) => ({
+      ...r,
+      why: diskWhy(r, now),
+      checked:
+        r.sources.includes('home') || r.board || r.sources.includes('claude') || now - r.activeMs < 14 * DAY,
+    }));
+  const n = picks.filter((p) => p.checked).length;
+  return {
+    summary: n
+      ? `${n} of ${picks.length} repositories look active.`
+      : 'Nothing here looks active. Pick any to add.',
+    picks,
+  };
+}
+
+/** What the Overseer is told once setup adds the ticked projects: what was
+ *  added and what else this Mac has, and to bring in the open work in them
+ *  as tasks, proposing before it creates any and changing no repository. */
+export function bringPrompt(scan: Scan, added: readonly Pick[]): string {
+  const line = (r: Pick) =>
+    `- ${r.name} (${r.path}${r.board ? '; its earlier Dispatch board was copied in' : ''})`;
+  const mcp = (a: AgentSetup) => (a.mcp.length ? [...new Set(a.mcp.map((m) => m.name))].join(', ') : 'none');
   return [
-    'Bring my work into Dispatch, the task board on this Mac. Its CLI is `dispatch-core` (`dispatch-core help` lists every command).',
+    'Setup: help me bring my existing work into Dispatch. I just added these projects:',
+    ...added.map(line),
     '',
-    '1. Find the code projects I work on: git repositories under ~/Sites, ~/Code, ~/Projects, ~/src and ~/Developer. List them and ask me which to add.',
-    '2. Add each one I choose: `dispatch-core project add <folder>`.',
-    '3. In each added project, find open work: GitHub issues (`gh issue list`), TODO.md files and FIXME notes. Show me the list, then create the ones I keep with `dispatch-core task create "<title>" --project <folder> --body "<details and a link>"`.',
+    `Claude Code: ${scan.claude.found ? `model ${scan.claude.model ?? 'default'}, MCP servers: ${mcp(scan.claude)}` : 'not set up'}.`,
+    `Codex: ${scan.codex.found ? `model ${scan.codex.model ?? 'default'}, MCP servers: ${mcp(scan.codex)}` : 'not set up'}.`,
     '',
-    'Change nothing in the repositories themselves.',
+    'For each project, find the open work: GitHub issues and pull requests (gh), TODO or roadmap files, and what the last two weeks of commits left half done. Then propose a short list of tasks per project, most useful first. Create the ones I keep. Read only: do not change the repositories.',
   ].join('\n');
 }
 
@@ -93,7 +219,10 @@ export function agentPrompt(): string {
  *  existing install (the core already has projects) is marked seen without
  *  showing it; a new one shows it. `projects` is null when the core never
  *  answered, which reads as new. */
-export function welcomeOnLaunch(done: boolean, projects: readonly unknown[] | null): 'none' | 'skip' | 'show' {
+export function welcomeOnLaunch(
+  done: boolean,
+  projects: readonly unknown[] | null
+): 'none' | 'skip' | 'show' {
   if (done) return 'none';
   return projects && projects.length > 0 ? 'skip' : 'show';
 }

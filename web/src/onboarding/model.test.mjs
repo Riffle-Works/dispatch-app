@@ -3,21 +3,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  agentPrompt,
   agentRows,
   allInstalled,
-  bannerOnScreen,
+  coachFor,
+  COUNTED,
+  diskProposal,
+  bringPrompt,
+  isGuarded,
   isStep,
+  needed,
   nextStep,
   prevStep,
-  spotlight,
   welcomeOnLaunch,
 } from './model.ts';
 
-test('steps run splash to done, and back stops at the welcome', () => {
+test('steps run splash to bringing your work, last, and back stops at the welcome', () => {
   assert.equal(nextStep('splash'), 'welcome');
-  assert.equal(nextStep('phone'), 'done');
-  assert.equal(nextStep('done'), 'done');
+  assert.deepEqual(COUNTED, ['look', 'agents', 'permissions', 'phone', 'bring']);
+  assert.equal(nextStep('phone'), 'bring');
+  assert.equal(nextStep('bring'), 'bring');
   assert.equal(prevStep('look'), 'welcome');
   assert.equal(prevStep('welcome'), 'welcome');
   assert.ok(isStep('agents'));
@@ -47,23 +51,81 @@ test('an agent reads as installed only with this core, and missing ones do not c
   assert.equal(allInstalled(agentRows([row('cursor')])), false, 'nothing found is not installed');
 });
 
-test('the spotlight sits on the banner when the window covers it', () => {
-  const banner = bannerOnScreen(1440);
-  assert.deepEqual(banner, { x: 1080, y: 34, width: 344, height: 64 });
-  const full = spotlight(banner, { x: 0, y: 0, width: 1440, height: 900 });
-  assert.deepEqual(full, { x: 1252, y: 66, inside: true });
+test('the coach points at the prompt until it was answered, then at System Settings', () => {
+  for (const g of ['not_determined', 'unknown']) {
+    const c = coachFor('notifications', g);
+    assert.equal(c.target, 'banner');
+    assert.deepEqual(c.clicks, ['Options', 'Allow']);
+  }
+  assert.equal(coachFor('notifications', 'denied').target, 'settings');
+  const disk = coachFor('full-disk-access', 'denied');
+  assert.equal(disk.target, 'settings');
+  assert.match(disk.detail, /Later/, 'says not to quit and reopen mid-setup');
+  const other = coachFor('full-disk-access', 'denied', 'Terminal');
+  assert.deepEqual(other.clicks, ['Terminal', 'Turn it on'], 'points at the app macOS checks');
 });
 
-test('the spotlight takes the window corner nearest the banner when it is off the window', () => {
-  const banner = bannerOnScreen(1440);
-  const left = spotlight(banner, { x: 100, y: 200, width: 800, height: 600 });
-  assert.deepEqual(left, { x: 752, y: 48, inside: false });
+test('Full Disk Access is needed only for a project in a guarded folder', () => {
+  assert.ok(isGuarded('/Users/w/Documents/notes'));
+  assert.ok(isGuarded('/Users/w/Library/Mobile Documents/com~apple~CloudDocs/x'));
+  assert.ok(!isGuarded('/Users/w/Sites/app'));
+  assert.ok(!isGuarded('/Users/w/DocumentsArchive/app'));
+  assert.equal(needed('full-disk-access', 'denied', 0), false);
+  assert.equal(needed('full-disk-access', 'denied', 1), true);
+  assert.equal(needed('notifications', 'not_determined', 0), true);
+  assert.equal(needed('notifications', 'granted', 0), false);
 });
 
-test('the agent prompt names the commands it can run', () => {
-  const p = agentPrompt();
-  assert.match(p, /dispatch-core project add/);
-  assert.match(p, /dispatch-core task create/);
+const NOW = 1_800_000_000_000;
+const DAY = 86_400_000;
+const repo = (name, more = {}) => ({
+  path: `/Users/w/Sites/${name}`,
+  name,
+  sources: ['folder'],
+  activeMs: NOW - 40 * DAY,
+  board: false,
+  guarded: false,
+  ...more,
+});
+const scan = {
+  repos: [
+    repo('active', { activeMs: NOW - 2 * DAY }),
+    repo('old'),
+    repo('claude', { sources: ['claude'] }),
+    repo('board', { board: true }),
+    repo('added', { activeMs: NOW }),
+  ],
+  claude: { found: true, model: 'opus', mcp: [{ name: 'posthog', scope: 'user' }], rules: 3 },
+  codex: { found: false, model: null, mcp: [], rules: 0 },
+  homes: [{ path: '/Users/w/.dispatch', projects: ['/Users/w/Sites/board'] }],
+};
+const added = ['/Users/w/Sites/added'];
+
+test('the disk proposes recent, Claude Code and board repositories, never one already added', () => {
+  const p = diskProposal(scan, added, NOW);
+  assert.deepEqual(
+    p.picks.map((x) => [x.name, x.checked]),
+    [
+      ['active', true],
+      ['old', false],
+      ['claude', true],
+      ['board', true],
+    ]
+  );
+  assert.equal(p.picks[0].why, 'Changed 2 days ago');
+  assert.equal(p.picks[3].why, 'Has a Dispatch board to bring over');
+});
+
+test('the Overseer is told the added projects, to find their open work, and to ask first', () => {
+  const picks = diskProposal(scan, added, NOW).picks.filter((p) => p.checked);
+  const t = bringPrompt(scan, picks);
+  assert.match(t, /^Setup: help me bring my existing work into Dispatch/);
+  assert.match(t, /- active \(\/Users\/w\/Sites\/active\)/);
+  assert.match(t, /- board \(\/Users\/w\/Sites\/board; its earlier Dispatch board was copied in\)/);
+  assert.doesNotMatch(t, /Sites\/old/);
+  assert.match(t, /posthog/);
+  assert.match(t, /Create the ones I keep/);
+  assert.match(t, /do not change the repositories/);
 });
 
 test('the welcome greets a new install only, and an upgrade with projects skips it', () => {

@@ -123,6 +123,12 @@ pub async fn agents_install(o: State<'_, Onboarding>) -> Result<Value, String> {
     .await?
 }
 
+/// What setup's import step can bring in (`setup.rs`), read-only.
+#[tauri::command]
+pub async fn setup_scan() -> Result<crate::setup::Scan, String> {
+    blocking(crate::setup::scan_here).await?
+}
+
 /// The folder the person picks in the system's panel, if any.
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {

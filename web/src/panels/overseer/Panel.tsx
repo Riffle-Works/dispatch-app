@@ -18,6 +18,15 @@ import { Markdown } from '@/components/Markdown';
 import { call, type Line, useCoreState, useOverseer } from '@/core/store';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
+import { usePanelArgs } from '@/shell/nav';
+import {
+  CHOICES,
+  choiceForConversation,
+  choiceOf,
+  openParams,
+  storeChoice,
+  storedChoice,
+} from '@/shell/overseer-choice';
 import { IconButton } from '@/ui/ai/icon-button';
 import { PillButton } from '@/ui/ai/pill';
 import { PromptBar } from '@/ui/ai/prompt-bar';
@@ -26,13 +35,7 @@ import { ToolChip } from '@/ui/ai/tool-chips';
 import { Button } from '@/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
-const MODELS = [
-  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
-  { id: 'default', label: "Agent's default" },
-];
-const modelLabel = (id?: string | null) => MODELS.find((m) => m.id === id)?.label ?? id ?? '';
+const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
 const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release?', 'What landed today?'];
 
 type Entry =
@@ -151,19 +154,12 @@ function SideToggle({ side }: { side: 'left' | 'right' }) {
   );
 }
 
+/** The agent and model the next conversation opens with (setup's choice, or the menu's). */
 function useModel() {
-  const [model, setModel] = useState(() => {
-    try {
-      return localStorage.getItem('overseer.modelId') ?? MODELS[0].id;
-    } catch {
-      return MODELS[0].id;
-    }
-  });
+  const [model, setModel] = useState(() => storedChoice().id);
   const choose = (id: string) => {
     setModel(id);
-    try {
-      localStorage.setItem('overseer.modelId', id);
-    } catch {}
+    storeChoice(id);
   };
   return [model, choose] as const;
 }
@@ -174,6 +170,11 @@ export default function Overseer() {
   const frame = useFrame();
   const [draft, setDraft] = useState('');
   const [model, setModel] = useModel();
+  // `show('overseer', { draft })` puts words in the box (setup's first prompt).
+  const args = usePanelArgs<{ draft?: string }>('overseer');
+  useEffect(() => {
+    if (args.draft) setDraft(args.draft);
+  }, [args]);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [atEnd, setAtEnd] = useState(true);
@@ -182,6 +183,7 @@ export default function Overseer() {
   const c = o.conversation;
   const open = c !== null && c.state !== 'ended';
   const thinking = c?.state === 'thinking';
+  const switching = open && c !== null && choiceForConversation(c.agent, c.model).id !== choiceOf(model).id;
 
   // Stays on the newest line unless the person scrolled up to read.
   useLayoutEffect(() => {
@@ -199,11 +201,14 @@ export default function Overseer() {
     setAtEnd(true);
     try {
       let conv = c;
+      // Another model picked mid-conversation: this one ends and the message
+      // starts a new conversation on it (a conversation keeps its model).
+      if (conv !== null && conv.state !== 'ended' && switching) {
+        await call('overseer.end', { conversation: conv.id });
+        conv = null;
+      }
       if (conv === null || conv.state === 'ended') {
-        conv = await call(
-          'overseer.open',
-          model === 'default' ? { agent: 'claude' } : { agent: 'claude', model }
-        );
+        conv = await call('overseer.open', openParams(choiceOf(model)));
       }
       await call('overseer.say', { text: t, conversation: conv.id });
     } catch (e) {
@@ -223,7 +228,7 @@ export default function Overseer() {
       >
         {open && c && (
           <span className="text-muted-foreground font-book truncate text-[12px] tabular-nums">
-            {modelLabel(c.model)}
+            {choiceForConversation(c.agent, c.model).label}
             {c.spentUsd > 0 && ` · $${c.spentUsd.toFixed(2)}`}
           </span>
         )}
@@ -320,11 +325,15 @@ export default function Overseer() {
               onSubmit={() => void send()}
               disabled={sending}
               placeholder={
-                thinking ? 'Working · what you send goes when it finishes' : 'Ask, or tell it what to do'
+                switching
+                  ? `Sending starts a new conversation on ${choiceOf(model).label}`
+                  : thinking
+                    ? 'Working · what you send goes when it finishes'
+                    : 'Ask, or tell it what to do'
               }
               ariaLabel="Message the Overseer"
               models={MODELS}
-              modelId={open ? (c?.model ?? model) : model}
+              modelId={model}
               onModelChange={setModel}
             />
           </div>

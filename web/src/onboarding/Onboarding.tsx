@@ -1,8 +1,9 @@
-// The first-run welcome, over the whole window: a splash, then one page per
-// step (how it looks, agents and notifications, bringing work in, the phone,
-// the keys). Every step can be skipped; finishing or skipping writes the
-// `onboarded` flag (`closeWelcome`). Modeled on Rex's first run.
-import { ArrowLeftIcon } from 'lucide-react';
+// Setup, over the whole window: a splash and a welcome, then a page per step
+// with the steps listed down the left (what is done, where you are), and
+// Back, Skip and Continue under each. Every step can be skipped; finishing
+// or skipping writes the `onboarded` flag (`closeWelcome`) and lands in the
+// Overseer with a first prompt in its box. Modeled on Rex's first run.
+import { ArrowLeftIcon, CheckIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { cn } from '@/lib/utils';
@@ -10,83 +11,207 @@ import { show } from '@/shell/nav';
 import { closeWelcome } from '@/shell/welcome';
 import { Button } from '@/ui/button';
 
+import { handOff, Import } from './Import';
 import logo from './logo.png';
-import { COUNTED, nextStep, prevStep, type Step } from './model';
-import { Agents, Done, Look, Phone, Work } from './steps';
+import { type Made, madeNow, useMade } from './made';
+import { COUNTED, nextStep, prevStep, STEP_NAMES, type Step } from './model';
+import { Permissions } from './Permissions';
+import { Agents, Look, Phone } from './steps';
 
 const SPLASH_MS = 1400;
 
-const PAGES: Record<Exclude<Step, 'splash' | 'welcome'>, { title: string; line: string; body: () => ReactNode }> = {
-  look: { title: 'Make it yours', line: 'Change these any time in Settings.', body: () => <Look /> },
-  agents: {
-    title: 'Agents and permissions',
-    line: 'One click each. Nothing else on your Mac changes.',
-    body: () => <Agents />,
-  },
-  work: {
-    title: 'Bring your work',
-    line: 'Add the folders you work in, connect Linear, or let an agent do it.',
-    body: () => <Work />,
-  },
-  phone: {
-    title: 'Dispatch on your iPhone',
-    line: 'See what your agents need and answer them from anywhere.',
-    body: () => <Phone />,
-  },
-  done: { title: 'You’re all set', line: 'Three things to know.', body: () => <Done /> },
+type Page = { title: string; line?: string; wide?: boolean };
+
+const PAGES: Record<Exclude<Step, 'splash' | 'welcome'>, Page> = {
+  look: { title: 'Look' },
+  agents: { title: 'Connect your agents' },
+  permissions: { title: 'Permissions' },
+  phone: { title: 'Your iPhone', line: 'Answer agents from anywhere.' },
+  bring: { title: 'Bring your work', line: 'Your Overseer turns open work into tasks.', wide: true },
 };
+
+/** Whether a step's work is done, for the tick beside it in the list. */
+function finished(step: Step, made: Made): boolean {
+  if (step === 'agents') return made.agents;
+  if (step === 'permissions') return made.notifications;
+  return false;
+}
 
 export default function Onboarding({ first }: { first: Step }) {
   const [step, setStep] = useState<Step>(first);
-  const finish = () => {
+  const [seen, setSeen] = useState<Set<Step>>(() => new Set([first]));
+  const made = useMade();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const go = (s: Step) => {
+    setStep(s);
+    setSeen((v) => new Set(v).add(s));
+  };
+  const ticked = made.proposal?.picks.filter((p) => p.checked).length ?? 0;
+  // Adds the ticked projects and starts the Overseer on them; stays here
+  // only if something failed, so the person sees what.
+  const finish = async () => {
+    setBusy(true);
+    setFailed(null);
+    const err = await handOff();
+    setBusy(false);
+    if (err && !madeNow().added.length) return setFailed(err);
     closeWelcome();
     show('overseer');
   };
 
-  if (step === 'splash') return <Splash onDone={() => setStep('welcome')} />;
+  if (step === 'splash') return <Splash onDone={() => go('welcome')} />;
 
   return (
-    <div className="bg-frame fixed inset-0 z-50 flex flex-col" role="dialog" aria-label="Welcome to Dispatch">
-      {/* The traffic lights sit here; the strip moves the window. */}
-      <div data-tauri-drag-region className="h-10 shrink-0" />
+    <div className="bg-frame fixed inset-0 z-50 flex" role="dialog" aria-label="Set up Dispatch">
       {step === 'welcome' ? (
-        <Welcome onStart={() => setStep('look')} onSkip={closeWelcome} />
+        <div className="flex flex-1 flex-col">
+          {/* The traffic lights sit here; the strip moves the window. */}
+          <div data-tauri-drag-region className="h-10 shrink-0" />
+          <Welcome onStart={() => go('look')} onSkip={closeWelcome} />
+        </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div
-              key={step}
-              className="animate-in fade-in slide-in-from-bottom-1 mx-auto flex max-w-[560px] flex-col px-6 pt-[6vh] pb-6 duration-300"
-            >
-              <Dots step={step} />
-              <h1 className="mt-5 text-[22px] font-semibold tracking-[-0.01em]">{PAGES[step].title}</h1>
-              <p className="text-muted-foreground font-book mt-1 text-[13px]">{PAGES[step].line}</p>
-              <div className="mt-6">{PAGES[step].body()}</div>
+          <Rail step={step} seen={seen} onGo={go} />
+          <main className="flex min-w-0 flex-1 flex-col">
+            <div data-tauri-drag-region className="h-10 shrink-0" />
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div
+                key={step}
+                className={cn(
+                  'animate-in fade-in slide-in-from-bottom-1 mx-auto flex flex-col px-10 pt-[5vh] pb-6 duration-300',
+                  PAGES[step].wide ? 'max-w-[880px]' : 'max-w-[640px]'
+                )}
+              >
+                <div className="text-muted-foreground text-[11.5px] font-medium tabular-nums">
+                  Step {COUNTED.indexOf(step) + 1} of {COUNTED.length}
+                </div>
+                <h1 className="mt-1.5 text-[24px] font-semibold tracking-[-0.015em]">{PAGES[step].title}</h1>
+                {PAGES[step].line && (
+                  <p className="text-muted-foreground font-book mt-1 text-[13px]">{PAGES[step].line}</p>
+                )}
+                <div className="mt-6">
+                  <Body step={step} />
+                </div>
+              </div>
             </div>
-          </div>
-          <footer className="mx-auto flex w-full max-w-[560px] shrink-0 items-center gap-2 px-6 pt-2 pb-8">
-            <Button variant="ghost" size="icon" aria-label="Back" onClick={() => setStep(prevStep(step))}>
-              <ArrowLeftIcon />
-            </Button>
-            <div className="flex-1" />
-            {step === 'done' ? (
-              <Button size="lg" onClick={finish}>
-                Start using Dispatch
+            <footer
+              className={cn(
+                'mx-auto flex w-full shrink-0 items-center gap-2 px-10 pt-2 pb-7',
+                PAGES[step].wide ? 'max-w-[880px]' : 'max-w-[640px]'
+              )}
+            >
+              <Button variant="ghost" size="lg" onClick={() => go(prevStep(step))}>
+                <ArrowLeftIcon />
+                Back
               </Button>
-            ) : (
-              <>
-                <Button variant="ghost" size="lg" onClick={closeWelcome}>
-                  Skip setup
-                </Button>
-                <Button size="lg" onClick={() => setStep(nextStep(step))}>
-                  Continue
-                </Button>
-              </>
-            )}
-          </footer>
+              <div className="flex-1" />
+              {step === 'bring' ? (
+                <>
+                  {failed && (
+                    <span className="text-red font-book max-w-[360px] truncate text-[11.5px]" title={failed}>
+                      {failed}
+                    </span>
+                  )}
+                  <Button size="lg" disabled={busy} onClick={() => void finish()}>
+                    {ticked ? `Add ${ticked} and open the Overseer` : 'Open the Overseer'}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="ghost" size="lg" onClick={() => go(nextStep(step))}>
+                    Skip
+                  </Button>
+                  <Button size="lg" className="min-w-[112px]" onClick={() => go(nextStep(step))}>
+                    Continue
+                  </Button>
+                </>
+              )}
+            </footer>
+          </main>
         </>
       )}
     </div>
+  );
+}
+
+function Body({ step }: { step: Step }): ReactNode {
+  switch (step) {
+    case 'look':
+      return <Look />;
+    case 'agents':
+      return <Agents />;
+    case 'permissions':
+      return <Permissions />;
+    case 'phone':
+      return <Phone />;
+    case 'bring':
+      return <Import />;
+    default:
+      return null;
+  }
+}
+
+/** The steps down the left: done ones ticked, this one marked, any one
+ *  already seen a click away. "Skip setup" ends it from anywhere. */
+function Rail({ step, seen, onGo }: { step: Step; seen: Set<Step>; onGo: (s: Step) => void }) {
+  const made = useMade();
+  const at = COUNTED.indexOf(step);
+  return (
+    <aside className="border-border-subtle flex w-[216px] shrink-0 flex-col border-r-[0.5px] px-3 pb-5">
+      <div data-tauri-drag-region className="h-12 shrink-0" />
+      <div className="flex items-center gap-2 px-2 pb-4">
+        <img src={logo} alt="" width={20} height={20} draggable={false} />
+        <span className="text-[13px] font-semibold">Set up Dispatch</span>
+      </div>
+      <nav className="flex flex-col gap-px" aria-label="Setup steps">
+        {COUNTED.map((s, i) => {
+          const done = i < at && finished(s, made);
+          const here = s === step;
+          return (
+            <button
+              key={s}
+              type="button"
+              disabled={!seen.has(s) && i > at}
+              onClick={() => onGo(s)}
+              aria-current={here ? 'step' : undefined}
+              className={cn(
+                'flex h-8 items-center gap-2.5 rounded-[6px] px-2 text-left text-[12.5px] transition-colors',
+                here
+                  ? 'bg-surface-active text-foreground font-medium'
+                  : 'text-muted-foreground hover:bg-surface-secondary',
+                'disabled:hover:bg-transparent disabled:opacity-60'
+              )}
+            >
+              <span
+                className={cn(
+                  'flex size-[18px] shrink-0 items-center justify-center rounded-full text-[10.5px] font-semibold tabular-nums',
+                  done
+                    ? 'bg-primary text-primary-foreground'
+                    : here
+                      ? 'ring-primary text-primary ring-[1.5px]'
+                      : 'ring-border-strong ring-1'
+                )}
+              >
+                {done ? <CheckIcon className="size-3" strokeWidth={3} /> : i + 1}
+              </span>
+              {STEP_NAMES[s]}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="mt-auto px-2">
+        <div className="bg-border-subtle h-1 overflow-hidden rounded-full">
+          <div
+            className="bg-primary h-full rounded-full transition-all duration-500"
+            style={{ width: `${((at + 1) / COUNTED.length) * 100}%` }}
+          />
+        </div>
+        <Button variant="ghost" size="sm" className="mt-3 -ml-2" onClick={closeWelcome}>
+          Skip setup
+        </Button>
+      </div>
+    </aside>
   );
 }
 
@@ -107,18 +232,11 @@ function Splash({ onDone }: { onDone: () => void }) {
       data-tauri-drag-region
       className="fixed inset-0 z-50 flex items-center justify-center"
       style={{
-        background:
-          'radial-gradient(120% 90% at 50% 15%, #60a5fa 0%, var(--accent) 45%, #1e3a8a 100%)',
+        background: 'radial-gradient(120% 90% at 50% 15%, #60a5fa 0%, var(--accent) 45%, #1e3a8a 100%)',
       }}
       onClick={onDone}
     >
-      <img
-        src={logo}
-        alt="Dispatch"
-        width={88}
-        height={88}
-        draggable={false}
-      />
+      <img src={logo} alt="Dispatch" width={88} height={88} draggable={false} />
     </div>
   );
 }
@@ -129,31 +247,15 @@ function Welcome({ onStart, onSkip }: { onStart: () => void; onSkip: () => void 
       <img src={logo} alt="" width={52} height={52} draggable={false} />
       <h1 className="mt-6 text-[26px] font-semibold tracking-[-0.015em]">Get started with Dispatch</h1>
       <p className="text-muted-foreground font-book mt-2 max-w-[400px] text-[14px] leading-[1.5]">
-        Hand your agents work, see what they did, and step in only when they need you.
+        Agents do the work. You decide.
       </p>
       <Button size="lg" className="mt-8 w-[220px]" onClick={onStart}>
         Continue
       </Button>
       <Button variant="ghost" size="sm" className="mt-2" onClick={onSkip}>
-        Skip for now
+        Skip setup
       </Button>
-    </div>
-  );
-}
-
-function Dots({ step }: { step: Step }) {
-  const at = COUNTED.indexOf(step);
-  return (
-    <div className="flex gap-1.5" aria-label={`Step ${at + 1} of ${COUNTED.length}`}>
-      {COUNTED.map((s, i) => (
-        <span
-          key={s}
-          className={cn(
-            'h-1 rounded-full transition-all duration-300',
-            i === at ? 'bg-primary w-5' : i < at ? 'bg-primary/40 w-1.5' : 'bg-border-strong w-1.5'
-          )}
-        />
-      ))}
+      <p className="text-muted-foreground font-book mt-10 text-[11.5px]">About 2 minutes</p>
     </div>
   );
 }
