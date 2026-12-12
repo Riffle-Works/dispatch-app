@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useNavigation } from 'expo-router';
-import { ArrowUp } from 'lucide-react-native';
+import ArrowUp from 'lucide-react-native/icons/arrow-up';
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
