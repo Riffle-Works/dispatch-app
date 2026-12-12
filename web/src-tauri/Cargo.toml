@@ -18,14 +18,26 @@ tauri-build = { version = "=2.7.5", features = [] }
 core-client = { path = "../../crates/core-client" }
 model = { path = "../../crates/model" }
 app-core = { path = "../../crates/app-core" }
-tauri = { version = "=2.12.6", features = [] }
+# macos-private-api: the setup coach's window is see-through.
+tauri = { version = "=2.12.6", features = ["macos-private-api"] }
 # The welcome's folder picker and its first notification (Rust side only).
 tauri-plugin-dialog = "=2.8.4"
 tauri-plugin-notification = "=2.8.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+# The setup coach: permissions macOS tracks, and where System Settings' window is.
+libc = "0.2"
+
 # The updater (crates/dispatch-app/src/update.rs) downloads into a temp folder.
 tempfile = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSDictionary", "NSError", "NSString", "NSValue"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationSettings"] }
 
 [[bin]]
 name = "dispatch-app"

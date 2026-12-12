@@ -10,7 +10,11 @@
 //! launch_options, panel_files, panel_source, settings_get, settings_set,
 //! ready, bench_report, terminal_attach, terminal_call, terminal_detach,
 //! onboarding_state, onboarding_set, agents_status, agents_install,
-//! pick_folder (`DISPATCH_WEB_PICK` names the folder), notify_test;
+//! pick_folder (`DISPATCH_WEB_PICK` names the folder), notify_test, setup_scan
+//! (src-tauri's own `setup.rs`; `DISPATCH_WEB_HOME` scans a scratch home), the
+//! coach's permissions_status (`DISPATCH_WEB_PERMS`, JSON), permission_request,
+//! settings_open and coach_* (no overlay window in a browser);
+//! `DISPATCH_WEB_OVERSEER_PROGRAM`/`_SCRIPT` make overseer.open run a fake agent;
 //! core://state, core://lists, core://overseer, core://flagged, core://event,
 //! panels://changed, settings://changed, terminal://output, terminal://closed).
 //! Keep the two in step. The webview side is `web/src/dev/bridge.ts`, which
@@ -25,6 +29,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
+
+#[path = "../../src-tauri/src/setup.rs"]
+mod setup;
 
 use app_core::home::AppHome;
 use core_client::{Client, CorePaths, Notification};
@@ -326,10 +333,19 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
                 return Err(format!("the core has no method `{method}`"));
             }
             let client = b.feed.client().ok_or("no core is connected")?;
-            let params = match arg("params") {
+            let mut params = match arg("params") {
                 Value::Null => json!({}),
                 p => p,
             };
+            // Screenshots: the Overseer runs a scripted fake agent, no model.
+            if method == "overseer.open"
+                && let Ok(program) = std::env::var("DISPATCH_WEB_OVERSEER_PROGRAM")
+            {
+                params["program"] = json!(program);
+                if let Ok(script) = std::env::var("DISPATCH_WEB_OVERSEER_SCRIPT") {
+                    params["env"] = json!({ "DISPATCH_FAKE_SCRIPT": script });
+                }
+            }
             let out = client.call(&method, &params).map_err(|e| e.to_string());
             if method.starts_with("overseer.") {
                 b.feed.reread_overseer();
@@ -439,6 +455,22 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
             .map(Value::String)
             .map_err(|_| "dev-bridge: set DISPATCH_WEB_PICK to the folder to pick".to_owned()),
         "notify_test" => Ok(Value::Null),
+        "setup_scan" => {
+            let scan = match std::env::var_os("DISPATCH_WEB_HOME") {
+                Some(h) => Ok(setup::scan(Path::new(&h), None)),
+                None => setup::scan_here(),
+            }?;
+            serde_json::to_value(scan).map_err(|e| e.to_string())
+        }
+        "permissions_status" => Ok(std::env::var("DISPATCH_WEB_PERMS")
+            .ok()
+            .and_then(|p| serde_json::from_str(&p).ok())
+            .unwrap_or_else(|| {
+                json!({ "notifications": "not_determined", "fullDiskAccess": "denied", "bundleId": null })
+            })),
+        "permission_request" => Ok(json!("not_determined")),
+        "settings_open" | "coach_show" | "coach_hide" => Ok(Value::Null),
+        "coach_spec" | "coach_frame" => Ok(Value::Null),
         "ready" | "bench_report" => {
             println!("dev-bridge: {name} {args}");
             Ok(Value::Null)

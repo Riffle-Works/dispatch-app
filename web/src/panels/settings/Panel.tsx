@@ -44,12 +44,18 @@ const PAGES: Page[] = [
   { id: 'appearance', title: 'Appearance', icon: PaletteIcon, group: 'General', embeds: 'customize-look' },
   { id: 'sidebar', title: 'Sidebar', icon: PanelLeftIcon, group: 'General' },
   { id: 'keys', title: 'Keys', icon: KeyboardIcon, group: 'General' },
-  { id: 'welcome', title: 'Welcome', icon: SunriseIcon, group: 'General' },
+  { id: 'welcome', title: 'Setup', icon: SunriseIcon, group: 'General' },
   { id: 'overseer', title: 'Overseer', icon: BotIcon, group: 'Work' },
   { id: 'projects', title: 'Projects', icon: FolderKanbanIcon, group: 'Work' },
   { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
   { id: 'iphone', title: 'iPhone', icon: SmartphoneIcon, group: 'Connections' },
-  { id: 'customize', title: 'Change with an agent', icon: SparklesIcon, group: 'Customize', embeds: 'customize' },
+  {
+    id: 'customize',
+    title: 'Change with an agent',
+    icon: SparklesIcon,
+    group: 'Customize',
+    embeds: 'customize',
+  },
   { id: 'files', title: 'Your files', icon: FolderIcon, group: 'Customize', embeds: 'customize-files' },
   { id: 'live', title: 'Live changes', icon: ActivityIcon, group: 'Customize', embeds: 'customize-live' },
   { id: 'hub', title: 'Hub', icon: PackageIcon, group: 'Customize', embeds: 'hub' },
@@ -74,8 +80,7 @@ export default function Settings() {
   // The page picked here, until a later `show('settings', { section })` names
   // another (each call passes a new args object).
   const [picked, setPicked] = useState<{ id: string; from: Args } | null>(null);
-  const id =
-    picked && (picked.from === args || !args.section) ? picked.id : (args.section ?? 'appearance');
+  const id = picked && (picked.from === args || !args.section) ? picked.id : (args.section ?? 'appearance');
   const page = PAGES.find((p) => p.id === id && (!p.embeds || panel(p.embeds))) ?? PAGES[0];
 
   // What needs a look in Customize: files that don't load, changes that failed.
@@ -150,9 +155,12 @@ export default function Settings() {
 function Welcome() {
   return (
     <Section id="welcome">
-      <Row label="Show the welcome again" about="Look, agents, notifications, your work and the iPhone, a page each.">
+      <Row
+        label="Run setup again"
+        about="Agents, permissions, bringing in your projects and the iPhone. Nothing you set up already is undone."
+      >
         <Button size="sm" variant="outline" onClick={openWelcome}>
-          Show
+          Run setup
         </Button>
       </Row>
     </Section>

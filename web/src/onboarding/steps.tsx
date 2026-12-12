@@ -1,27 +1,34 @@
-// The welcome's pages. Each does its one thing with the core or the host
-// right here (install agents, ask for notifications, add a folder, pair a
-// phone), so "Continue" never waits on anything.
+// Setup's pages, and the card and row they are built from. Each does its one
+// thing with the core or the host right here (install agents, pair a phone,
+// hand the Overseer a first prompt), so "Continue" never waits on anything.
+// The import and permission pages are `Import.tsx` and `Permissions.tsx`.
 import { invoke } from '@tauri-apps/api/core';
-import { BellIcon, CheckIcon, CopyIcon, FolderPlusIcon, PlugIcon, SmartphoneIcon } from 'lucide-react';
+import { BotIcon, CheckIcon, PlugIcon, SmartphoneIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { Qr } from '@/components/Qr';
 import type { CoreMethods } from '@/core/methods.gen';
-import { call, useCore, useCoreState, useProjects } from '@/core/store';
+import { call, useCoreState } from '@/core/store';
 import { cn } from '@/lib/utils';
-import { Linear } from '@/panels/settings/Linear';
 import { why } from '@/panels/settings/parts';
-import { type Appearance, type Density, setAppearance, setDensity, useAppearance, useDensity } from '@/shell/theme';
+import {
+  type Appearance,
+  type Density,
+  setAppearance,
+  setDensity,
+  useAppearance,
+  useDensity,
+} from '@/shell/theme';
 import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
-import { Kbd } from '@/ui/kbd';
+import { storeChoice, storedChoice } from '@/shell/overseer-choice';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 
-import { type AgentRow, type AgentStatus, agentPrompt, agentRows, allInstalled } from './model';
-import { Spotlight } from './Spotlight';
+import { setMade, useMade } from './made';
+import { type AgentRow, type AgentStatus, agentRows, allInstalled, type Scan } from './model';
 
-/** A page's card: the one box on it. */
-function Card({ children, className }: { children: ReactNode; className?: string }) {
+/** A page's card: a box of rows. */
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
       className={cn(
@@ -35,7 +42,7 @@ function Card({ children, className }: { children: ReactNode; className?: string
 }
 
 /** A row in a card: an icon, a label and a line, and its control on the right. */
-function Item({
+export function Item({
   icon,
   label,
   badge,
@@ -63,7 +70,9 @@ function Item({
             {label}
             {badge}
           </div>
-          {about && <div className="text-muted-foreground font-book mt-0.5 text-[12px] leading-[1.45]">{about}</div>}
+          {about && (
+            <div className="text-muted-foreground font-book mt-0.5 text-[12px] leading-[1.45]">{about}</div>
+          )}
         </div>
         {children && <div className="flex shrink-0 items-center gap-1.5 self-center">{children}</div>}
       </div>
@@ -73,7 +82,7 @@ function Item({
 }
 
 /** The green "done" a one-click button turns into. */
-function Doneness({ children }: { children: ReactNode }) {
+export function Doneness({ children }: { children: ReactNode }) {
   return (
     <span className="text-green inline-flex h-7 items-center gap-1 px-1 text-[12px] font-medium">
       <CheckIcon className="size-3.5" />
@@ -169,23 +178,32 @@ export function Look() {
   );
 }
 
-// —— Agents and notifications ——
+// —— Agents ——
 
 const STATE_WORDS: Record<AgentRow['state'], string> = {
   installed: 'Installed',
   stale: 'Needs updating',
-  found: 'Found',
-  missing: 'Not found',
+  found: 'Ready to install',
+  missing: 'Not on this Mac',
+};
+
+const ABOUT: Record<string, string> = {
+  'claude-code': 'Anthropic’s coding agent in your terminal.',
+  codex: 'OpenAI’s coding agent.',
+  cursor: 'The editor’s agent.',
+  'claude-desktop': 'The Claude app’s chats.',
 };
 
 export function Agents() {
   const [rows, setRows] = useState<AgentRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [spot, setSpot] = useState(false);
-  const [allowed, setAllowed] = useState(false);
 
-  const take = (r: { clients: AgentStatus[] }) => setRows(agentRows(r.clients));
+  const take = (r: { clients: AgentStatus[] }) => {
+    const next = agentRows(r.clients);
+    setRows(next);
+    setMade({ agents: allInstalled(next) });
+  };
   useEffect(() => {
     invoke<{ clients: AgentStatus[] }>('agents_status')
       .then(take)
@@ -203,11 +221,6 @@ export function Agents() {
     setBusy(false);
   };
 
-  const grant = () => {
-    void invoke('notify_test').catch(() => {});
-    setSpot(true);
-  };
-
   const done = rows !== null && allInstalled(rows);
   const none = rows !== null && rows.every((r) => r.state === 'missing');
   return (
@@ -215,181 +228,128 @@ export function Agents() {
       <Card>
         <Item
           icon={<PlugIcon />}
-          label="Dispatch in your agents"
+          label="Dispatch in every agent"
           badge={
             <Badge variant="secondary" className="text-primary h-5 px-1.5 text-[11px]">
               Recommended
             </Badge>
           }
-          about="Gives each agent here Dispatch's tools: take work, ask for work, mail each other."
-          below={
-            rows && (
-              <div className="mt-3 ml-11 flex flex-wrap gap-x-4 gap-y-1.5">
-                {rows.map((r) => (
-                  <span
-                    key={r.client}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 text-[12px]',
-                      r.state === 'missing' ? 'text-muted-foreground font-book' : 'text-(--text-secondary)'
-                    )}
-                  >
-                    {r.state === 'installed' ? (
-                      <CheckIcon className="text-green size-3" />
-                    ) : (
-                      <span
-                        className={cn(
-                          'size-1.5 rounded-full',
-                          r.state === 'missing' ? 'bg-border-strong' : 'bg-primary'
-                        )}
-                      />
-                    )}
-                    {r.title}
-                    <span className="text-muted-foreground font-book">{STATE_WORDS[r.state]}</span>
-                  </span>
-                ))}
-              </div>
-            )
-          }
+          about="One click adds Dispatch’s tools to each agent below: take work, ask you questions, hand off to each other."
         >
           {done ? (
-            <Doneness>Installed</Doneness>
+            <Doneness>All installed</Doneness>
           ) : (
-            <Button size="sm" disabled={busy || none || rows === null} onClick={() => void install()}>
-              {busy ? 'Installing…' : 'Install'}
+            <Button disabled={busy || none || rows === null} onClick={() => void install()}>
+              {busy ? 'Installing…' : 'Install everywhere'}
             </Button>
           )}
         </Item>
+        {(rows ?? []).map((r) => (
+          <Item
+            key={r.client}
+            label={<span className={cn(r.state === 'missing' && 'text-muted-foreground')}>{r.title}</span>}
+            about={ABOUT[r.client]}
+          >
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[12px]',
+                r.state === 'installed'
+                  ? 'text-green'
+                  : r.state === 'missing'
+                    ? 'text-muted-foreground font-book'
+                    : 'text-(--text-secondary)'
+              )}
+            >
+              {r.state === 'installed' ? (
+                <CheckIcon className="size-3.5" />
+              ) : (
+                <span
+                  className={cn(
+                    'size-1.5 rounded-full',
+                    r.state === 'missing' ? 'bg-border-strong' : 'bg-primary'
+                  )}
+                />
+              )}
+              {STATE_WORDS[r.state]}
+            </span>
+          </Item>
+        ))}
         {(error || none) && (
-          <div className={cn('font-book px-4 py-2 text-[12px]', error ? 'text-red' : 'text-muted-foreground')}>
-            {error ?? 'No agent found on this Mac. Install Claude Code, Codex or Cursor, then come back from Settings.'}
+          <div
+            className={cn('font-book px-4 py-2 text-[12px]', error ? 'text-red' : 'text-muted-foreground')}
+          >
+            {error ??
+              'No agent found on this Mac. Install Claude Code, Codex or Cursor, then run setup again from Settings.'}
           </div>
         )}
       </Card>
-      <Card>
-        <Item
-          icon={<BellIcon />}
-          label="Notifications"
-          about="So Dispatch can tell you when an agent needs you."
-        >
-          {allowed ? (
-            <Doneness>Allowed</Doneness>
-          ) : (
-            <Button size="sm" variant="outline" onClick={grant}>
-              Grant…
-            </Button>
-          )}
-        </Item>
-      </Card>
-      {spot && (
-        <Spotlight
-          onClose={(ok) => {
-            setSpot(false);
-            if (ok) setAllowed(true);
-          }}
-        />
-      )}
+      <Runs rows={rows} />
+      <p className="text-muted-foreground font-book px-1 text-[11.5px] leading-[1.5]">
+        Each agent’s own config gets one entry named dispatch. Remove it any time with{' '}
+        <span className="font-mono">dispatch-core mcp remove</span>.
+      </p>
     </div>
   );
 }
 
-// —— Bring your work ——
-
-export function Work() {
-  const projects = useProjects();
-  const live = useCoreState().state === 'connected';
-  const willing = useCore((s) => s.overseer.willing);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  const add = async () => {
-    setNote(null);
-    const folder = await invoke<string | null>('pick_folder').catch((e) => {
-      setNote({ text: why(e), error: true });
-      return null;
-    });
-    if (!folder) return;
-    setBusy('add');
-    try {
-      const r = await call('project.add', { path: folder });
-      // The core's notice (checks, landing) is for Settings, not a first run.
-      setNote({ text: `${r.name} is added` });
-    } catch (e) {
-      setNote({ text: why(e), error: true });
-    }
-    setBusy(null);
+/** Which agent the Overseer runs on: Claude Code or Codex, each on the
+ *  model its own config names. Only agents found here are offered; with
+ *  one, it is chosen. */
+function Runs({ rows }: { rows: AgentRow[] | null }) {
+  const made = useMade();
+  const [choice, setChoice] = useState(() => storedChoice().agent);
+  useEffect(() => {
+    if (!made.scan)
+      void invoke<Scan>('setup_scan')
+        .then((scan) => setMade({ scan }))
+        .catch(() => {});
+  }, [made.scan]);
+  const here = (client: string) => rows?.some((r) => r.client === client && r.state !== 'missing') ?? false;
+  const options = (
+    [
+      ['claude', 'Claude Code', here('claude-code'), made.scan?.claude.model],
+      ['codex', 'Codex', here('codex'), made.scan?.codex.model],
+    ] as const
+  ).filter(([, , found]) => found);
+  const pick = (agent: 'claude' | 'codex') => {
+    setChoice(agent);
+    storeChoice(`${agent}:default`);
   };
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(agentPrompt());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setNote({ text: 'Could not copy; select the prompt instead', error: true });
-    }
-  };
-
-  const ask = async () => {
-    setBusy('ask');
-    try {
-      await call('overseer.say', { text: agentPrompt() });
-      setNote({ text: 'The Overseer has it. You will see its questions when you start.' });
-    } catch (e) {
-      setNote({ text: why(e), error: true });
-    }
-    setBusy(null);
-  };
-
+  // One agent here: that is the choice, asked or not.
+  useEffect(() => {
+    if (options.length === 1 && options[0][0] !== choice) pick(options[0][0]);
+  });
+  if (!options.length) return null;
   return (
-    <div className="flex flex-col gap-3">
-      <Card>
-        <Item
-          icon={<FolderPlusIcon />}
-          label="Projects"
-          about={
-            projects.length
-              ? projects.map((p) => p.name ?? p.id).join(', ')
-              : 'A project is a folder your agents work in, usually a git repository.'
-          }
-        >
-          <Button size="sm" disabled={!live || busy === 'add'} onClick={() => void add()}>
-            {busy === 'add' ? 'Adding…' : 'Add a folder…'}
-          </Button>
-        </Item>
-        {note && (
-          <div className={cn('font-book px-4 py-2 text-[12px]', note.error ? 'text-red' : 'text-green')} role="status">
-            {note.text}
-          </div>
-        )}
-      </Card>
-      {/* Settings' own Linear page; its rows' top rule is the card's edge here. */}
-      <Card className="px-2 py-0.5 [&_section>div:last-child]:border-t-0">
-        <Linear projects={projects} live={live} />
-      </Card>
-      <Card>
-        <Item
-          label="Or let an agent do it"
-          about="It finds your repositories, asks which to add, then brings in their open issues and TODOs."
-          below={
-            <>
-              <pre className="bg-surface-secondary text-muted-foreground mt-3 max-h-28 overflow-y-auto rounded-[6px] p-2.5 font-mono text-[11px] leading-[1.5] whitespace-pre-wrap select-text">
-                {agentPrompt()}
-              </pre>
-              <div className="mt-2.5 flex justify-end gap-1.5">
-                <Button size="sm" variant="outline" onClick={() => void copy()}>
-                  {copied ? <CheckIcon /> : <CopyIcon />}
-                  {copied ? 'Copied' : 'Copy prompt'}
-                </Button>
-                <Button size="sm" disabled={!live || willing === false || busy === 'ask'} onClick={() => void ask()}>
-                  {busy === 'ask' ? 'Sending…' : 'Ask the Overseer'}
-                </Button>
-              </div>
-            </>
-          }
-        />
-      </Card>
-    </div>
+    <Card>
+      <Item
+        icon={<BotIcon />}
+        label="Your Overseer runs on"
+        about="It plans, writes tasks and sends agents. It uses your own default model; switch any time from its message box."
+        below={
+          <ToggleGroup
+            value={[choice]}
+            onValueChange={(v) => v[0] && pick(v[0] as 'claude' | 'codex')}
+            aria-label="The Overseer's agent"
+            spacing={2}
+            className="mt-3 ml-11"
+          >
+            {options.map(([agent, title, , model]) => (
+              <ToggleGroupItem
+                key={agent}
+                value={agent}
+                className="data-pressed:ring-primary h-auto min-w-[168px] flex-col items-start gap-0.5 rounded-[8px] px-3 py-2 data-pressed:bg-transparent data-pressed:ring-2"
+              >
+                <span className="text-[12.5px] font-medium">{title}</span>
+                <span className="text-muted-foreground font-book text-[11px]">
+                  {model ? `Your default: ${model}` : 'Its default model'}
+                </span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        }
+      />
+    </Card>
   );
 }
 
@@ -455,8 +415,8 @@ export function Phone() {
             <>
               <div className="text-[13px] font-medium">Scan with the Dispatch app</div>
               <p className="text-muted-foreground font-book mt-1 text-[12px] leading-[1.5]">
-                Open Dispatch on the iPhone and choose Use the camera. Check it shows this key before you tap Pair:{' '}
-                <span className="text-foreground font-mono tabular-nums">{code.fingerprint}</span>
+                Open Dispatch on the iPhone and choose Use the camera. Check it shows this key before you tap
+                Pair: <span className="text-foreground font-mono tabular-nums">{code.fingerprint}</span>
               </p>
               <Button size="xs" variant="ghost" className="mt-2 -ml-2" onClick={() => setCode(null)}>
                 Hide code
@@ -476,30 +436,6 @@ export function Phone() {
           {error && <p className="text-red font-book mt-2 text-[12px]">{error}</p>}
         </div>
       </div>
-    </Card>
-  );
-}
-
-// —— All set ——
-
-const KEYS: [string[], string, string][] = [
-  [['⌘', 'K'], 'Go to anything', 'Every view, project and command.'],
-  [['⌘', '1–9'], 'Your pinned views', 'Overseer, Issues and My week to start. Pin others in Settings › Sidebar.'],
-  [['⌘', '1'], 'Talk to the Overseer', 'Say what you want done. It writes the tasks and sends the agents.'],
-];
-
-export function Done() {
-  return (
-    <Card>
-      {KEYS.map(([keys, label, about]) => (
-        <Item key={label} label={label} about={about}>
-          {keys.map((k) => (
-            <Kbd key={k} className="h-6 min-w-6 px-1.5 text-[12px]">
-              {k}
-            </Kbd>
-          ))}
-        </Item>
-      ))}
     </Card>
   );
 }
