@@ -17,12 +17,14 @@ import { Sidebar } from '@/shell/Sidebar';
 import { type Frame, FrameContext } from '@/shell/frame';
 import { forceTheme } from '@/shell/theme';
 import { show, useView } from '@/shell/nav';
+import { useTaskModal } from '@/shell/task-modal';
 import { startWelcome, useWelcome } from '@/shell/welcome';
 import { isStep } from '@/onboarding/model';
 import { Toaster } from '@/ui/sonner';
 
 const FilePanel = lazy(() => import('@/shell/file-panels'));
 const Palette = lazy(() => import('@/shell/Palette'));
+const TaskModal = lazy(() => import('@/shell/TaskModal'));
 const Onboarding = lazy(() => import('@/onboarding/Onboarding'));
 
 export { useFrame } from '@/shell/frame';
@@ -87,6 +89,11 @@ export function Shell() {
   // ⌘K; the palette's chunk loads the first time it opens.
   const [palette, setPalette] = useState<boolean | null>(null);
   const welcome = useWelcome();
+  // Loaded on the first task opened, then kept mounted so it can animate closed.
+  const taskRef = useTaskModal();
+  const taskSeen = useRef(false);
+  if (taskRef) taskSeen.current = true;
+  const taskOpen = taskSeen.current;
 
   const fileName = view.startsWith('file:') ? view.slice(5) : view;
   const file = files.find((f) => f.name === fileName);
@@ -217,6 +224,11 @@ export function Shell() {
       {welcome.open && (
         <Suspense fallback={<div className="bg-frame fixed inset-0 z-50" />}>
           <Onboarding first={welcome.step} />
+        </Suspense>
+      )}
+      {taskOpen && (
+        <Suspense fallback={null}>
+          <TaskModal />
         </Suspense>
       )}
       <Toaster position="bottom-right" />

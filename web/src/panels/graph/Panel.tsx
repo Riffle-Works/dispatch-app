@@ -14,7 +14,6 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
-import { panel } from '@/shell/registry';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 
@@ -32,6 +31,7 @@ import {
   NO_INITIATIVE,
   UNIT,
 } from './model';
+import { openTaskModal } from '@/shell/task-modal';
 
 type ScopeKind = 'workspace' | CardLevel;
 type Scope = { kind: ScopeKind; id: string | null };
@@ -78,10 +78,9 @@ function levelsOf(scope: Scope, hasInitiatives: boolean): Level[] {
   return all.slice(Math.max(0, all.indexOf(first)));
 }
 
-/** Opens a task or container: its own panel when there is one, else the Board's sheet. */
+/** Opens a task or container in the task modal. */
 function openTask(project: string, id: string) {
-  if (panel('task') !== undefined) show('task', { project, id });
-  else show('board', { project, task: id });
+  openTaskModal(project, id);
 }
 
 /** Reads a scope's graph (and the whole board's, for names and parents), again whenever the

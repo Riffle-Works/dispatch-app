@@ -31,7 +31,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import { labelColor } from '@/components/colors';
-import { TaskSheet } from './TaskSheet';
+import { openTaskModal } from '@/shell/task-modal';
 
 type Mode = 'list' | 'columns';
 type Args = {
@@ -98,10 +98,22 @@ export default function Board() {
   const [words, setWords] = useSaved('words', '', args);
   const [prio, setPrio] = useSaved('priority', 'any', args);
   const [label, setLabel] = useSaved('label', 'any', args);
-  const [openId, setOpenId] = useState<string | null>(args.task ?? null);
+  // A task opens in the task modal; `show('board', { task })` still opens one.
+  const openId = useCallback(
+    (id: string) => {
+      const t = all.find((x) => x.id === id);
+      if (t) openTaskModal(t.project, t.id);
+    },
+    [all]
+  );
+  const asked = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (args.task) setOpenId(args.task);
-  }, [args]);
+    if (!args.task || asked.current === args.task) return;
+    const t = all.find((x) => x.id === args.task);
+    if (!t) return;
+    asked.current = args.task;
+    openTaskModal(t.project, t.id);
+  }, [args.task, all]);
   // Typing stays at one frame; the 1,000-row filter follows a beat behind.
   const query = useDeferredValue(words.trim().toLowerCase());
 
@@ -122,7 +134,6 @@ export default function Board() {
     [mine, prio, label, query]
   );
   const groups = useMemo(() => groupByStatus(tasks), [tasks]);
-  const open = openId ? (all.find((t) => t.id === openId) ?? null) : null;
   const seenRef = useRef({ list: false, columns: false });
   seenRef.current[mode === 'columns' ? 'columns' : 'list'] = true;
   const seen = seenRef.current;
@@ -230,17 +241,16 @@ export default function Board() {
         <>
           {seen.list && (
             <Activity mode={mode === 'list' ? 'visible' : 'hidden'}>
-              <ListLayout groups={groups} onOpen={setOpenId} />
+              <ListLayout groups={groups} onOpen={openId} />
             </Activity>
           )}
           {seen.columns && (
             <Activity mode={mode === 'columns' ? 'visible' : 'hidden'}>
-              <ColumnsLayout groups={groups} onOpen={setOpenId} />
+              <ColumnsLayout groups={groups} onOpen={openId} />
             </Activity>
           )}
         </>
       )}
-      <TaskSheet task={open} projectName={project?.name ?? ''} onClose={() => setOpenId(null)} />
     </div>
   );
 }

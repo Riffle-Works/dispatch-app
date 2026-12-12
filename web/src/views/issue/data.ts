@@ -7,11 +7,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { STATUS_ORDER } from '@/components/task-glyphs';
 import type { CoreMethods } from '@/core/methods.gen';
 import { call, type Task, useCoreEvent, useProjects, useTasks } from '@/core/store';
-import { show } from '@/shell/nav';
 import type { PropertyOption } from '@/ui/properties';
 
 import type { Change, Thread } from './activity';
 import { byOrder, issueParent, kindOf, members, milestoneOf, moveToMilestone, moveToProject, projectOf, reorder } from './place';
+import { openTaskModal } from '@/shell/task-modal';
 
 export type Reactions = Record<string, string[]>;
 
@@ -293,7 +293,7 @@ export function useIssueActions(data: IssueData | null): IssueActions {
       },
       archive: async (archived) => set({ archivedAt: archived ? new Date().toISOString() : null }),
       remove: async (task) => void (await call('task.remove', { project, id: (task ?? t)?.id ?? id })),
-      open: (other) => show('task', { project, id: other }),
+      open: (other) => openTaskModal(project, other),
     }),
     [set, project, id, t, siblings]
   );

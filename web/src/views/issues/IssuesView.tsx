@@ -9,7 +9,6 @@ import { Empty } from '@/components/Empty';
 import { STATUS_ORDER } from '@/components/task-glyphs';
 import { useProjects } from '@/core/store';
 import { show } from '@/shell/nav';
-import { panel } from '@/shell/registry';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import { useLabelOptions, useMilestoneOptions, usePeopleOptions } from '@/ui/properties';
@@ -20,13 +19,13 @@ import { IssueBoard } from './IssueBoard';
 import { IssueContext, type IssueCtx, type Place } from './IssueRow';
 import { IssueList } from './IssueList';
 import { type Change, childProgress, columnsField, type Drop, dropChanges, sections as toSections, uid } from './model';
+import { openTaskModal } from '@/shell/task-modal';
 
 const ALL = 'all';
 
-/** Opens an issue: the task panel when there is one, else the Board's sheet. */
+/** Opens an issue in the task modal. */
 function openIssue(t: Issue) {
-  if (panel('task') !== undefined) show('task', { project: t.project, id: t.id });
-  else show('board', { project: t.project, task: t.id });
+  openTaskModal(t.project, t.id);
 }
 
 const rank = (s: string) => {
