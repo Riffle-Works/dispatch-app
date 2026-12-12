@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useRef } from 'react';
+
+import { store } from './cache';
+import type { Attention, NextTask, Project, Run } from './core';
+import { ATTENTION_EVENTS } from './decisions';
+import { useLive, useStored, useStoreKey } from './live';
+import { useRemote } from './remote';
+import type { CoreClient } from './rpc';
+import { applyRunEvent } from './runs';
+import {
+  missingTitles,
+  type TitledRun,
+  type Titles,
+  titleFromTask,
+  titleKey,
+  withTitles,
+} from './titles';
+
+// The queries more than one screen reads, each in the shared store once:
+// the runs (Runs, Review and a run's own screen), what waits on you (the
+// tab badge and Needs you), the projects and the tasks ready to start.
+
+/** Ready tasks a project offers; the phone starts the next few. */
+export const READY_LIMIT = 6;
+
+/** A task ready to start, with the project it is in. */
+export type ReadyTask = NextTask & { project: string; projectName: string };
+
+const loadRuns = (c: CoreClient) =>
+  c.call('run.list', { all: true }).then((r) => r.runs);
+
+/** Every run, kept current by the events that carry one. */
+export function useRuns() {
+  return useLive<Run[]>('runs', loadRuns, ['run.changed', 'run.started'], {
+    apply: applyRunEvent,
+  });
+}
+
+const loadProjects = (c: CoreClient) =>
+  c.call('project.list', {}).then((r) => r.projects);
+
+export function useProjects() {
+  return useLive<Project[]>('projects', loadProjects, ['project.changed']);
+}
+
+const loadAttention = (c: CoreClient) => c.call('overseer.attention', {});
+
+/** What waits on you: one read for the badge and the Needs you list. */
+export function useAttention() {
+  return useLive<Attention>('attention', loadAttention, ATTENTION_EVENTS);
+}
+
+/** The best next tasks of every project, best first. The projects come
+ *  from the store when it has them, so the reads are one round, not two. */
+export function useReady() {
+  const projectsKey = useStoreKey('projects');
+  const load = async (c: CoreClient): Promise<ReadyTask[]> => {
+    const projects =
+      store.get<Project[]>(projectsKey) ??
+      (await store.load(projectsKey, () => loadProjects(c)));
+    const lists = await Promise.all(
+      projects.map((p) =>
+        c
+          .call('task.next', { project: p.id, limit: READY_LIMIT })
+          .then((r) =>
+            r.tasks.map((t) => ({ ...t, project: p.id, projectName: p.name }))
+          )
+          .catch(() => [] as ReadyTask[])
+      )
+    );
+    return lists.flat().sort((a, b) => b.score - a.score);
+  };
+  return useLive<ReadyTask[]>('ready', load, [
+    'task.created',
+    'task.changed',
+    'run.started',
+  ]);
+}
+
+/** Calls at once while reading titles a list has never shown. */
+const TITLE_READS = 8;
+
+/**
+ * `runs` with their task titles and project names. Titles come from the
+ * store; the ones never seen are read with `task.get`, a few at a time, and
+ * the rows show the task id until theirs lands.
+ */
+export function useTitled(runs: readonly Run[] | undefined): TitledRun[] {
+  const { client, status } = useRemote();
+  const key = useStoreKey('titles');
+  const titles = useStored<Titles>('titles');
+  const projects = useProjects().data;
+  const asking = useRef(new Set<string>());
+
+  const ready = status.kind === 'ready';
+  useEffect(() => {
+    if (!ready || client === null || runs === undefined) return;
+    const wanted = missingTitles(runs, titles).filter(
+      (m) => !asking.current.has(titleKey(m.project, m.task))
+    );
+    if (wanted.length === 0) return;
+    for (const m of wanted) asking.current.add(titleKey(m.project, m.task));
+    void (async () => {
+      for (let i = 0; i < wanted.length; i += TITLE_READS) {
+        const batch = wanted.slice(i, i + TITLE_READS);
+        const read = await Promise.all(
+          batch.map((m) =>
+            client
+              .call('task.get', { project: m.project, id: m.task })
+              .then(
+                (t) =>
+                  [
+                    titleKey(m.project, m.task),
+                    titleFromTask(t, m.task),
+                  ] as const
+              )
+              .catch(() => null)
+          )
+        );
+        const found = read.filter((r) => r !== null);
+        if (found.length > 0)
+          store.set(key, {
+            ...(store.get<Titles>(key) ?? {}),
+            ...Object.fromEntries(found),
+          });
+      }
+    })().finally(() => {
+      for (const m of wanted)
+        asking.current.delete(titleKey(m.project, m.task));
+    });
+  }, [ready, client, runs, titles, key]);
+
+  return useMemo(
+    () => withTitles(runs ?? [], titles, projects),
+    [runs, titles, projects]
+  );
+}

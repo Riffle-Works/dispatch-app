@@ -1,66 +1,114 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
+import { store } from './cache';
 import type { CoreEvent } from './core';
 import { useRemote } from './remote';
 import type { CoreClient } from './rpc';
 
 export interface Live<T> {
+  /** The latest answer, or the last launch's until the first one lands. */
   data: T | undefined;
   error: string | null;
-  loading: boolean;
+  /** True only while a pull to refresh waits, so background reads never
+   *  spin the list. */
+  refreshing: boolean;
   refresh: () => Promise<void>;
 }
 
+export interface LiveOptions<T> {
+  /** Only events this accepts lead to a read. */
+  when?: (event: CoreEvent) => boolean;
+  /** Applies an event to the data without a read; undefined when it cannot,
+   *  and a read follows. */
+  apply?: (data: T, event: CoreEvent) => T | undefined;
+}
+
+/** The store key of a query on the Mac in use: each Mac's data is its own. */
+export function useStoreKey(name: string): string {
+  const { paired } = useRemote();
+  return `${paired?.daemonId ?? 'none'}/${name}`;
+}
+
+/** What the store keeps under `name` for the Mac in use, as it changes. */
+export function useStored<T>(name: string): T | undefined {
+  const key = useStoreKey(name);
+  return useSyncExternalStore(
+    useCallback(
+      (onChange: () => void) => store.subscribe(key, onChange),
+      [key]
+    ),
+    () => store.get<T>(key)
+  );
+}
+
 /**
- * Data read through the tunnel, refetched whenever the core says one of
- * `events` happened (or, with `when`, one of them that matters here). The
- * phone treats events as "go refetch", never applies them as a diff, so a
- * burst of them collapses into one request.
+ * One query of the core's, kept in the shared store under `name`: every
+ * screen that names it shares the answer and the request in flight, and the
+ * last answer draws at once on the next launch. Read again when the link
+ * becomes ready and when one of `events` happens; with `apply`, an event
+ * that carries what changed updates the data in place instead.
  */
 export function useLive<T>(
+  name: string,
   load: (client: CoreClient) => Promise<T>,
   events: readonly string[],
-  key: string = '',
-  when?: (event: CoreEvent) => boolean
+  options: LiveOptions<T> = {}
 ): Live<T> {
   const { client, status, subscribe } = useRemote();
-  const [data, setData] = useState<T | undefined>(undefined);
+  const key = useStoreKey(name);
+  const data = useStored<T>(name);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const loadRef = useRef(load);
   loadRef.current = load;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const whenRef = useRef(when);
-  whenRef.current = when;
 
-  const refresh = useCallback(async () => {
+  const read = useCallback(async () => {
     if (client === null) return;
-    setLoading(true);
     try {
-      setData(await loadRef.current(client));
+      await store.load(key, () => loadRef.current(client));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
     }
-  }, [client]);
+  }, [client, key]);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await read();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [read]);
 
   const ready = status.kind === 'ready';
   useEffect(() => {
-    if (ready) void refresh();
-  }, [ready, refresh, key]);
+    if (ready) void read();
+  }, [ready, read]);
 
   const eventKey = events.join(',');
   useEffect(() => {
     const wanted = new Set(eventKey.split(','));
     const off = subscribe((event) => {
       if (!wanted.has(event.type)) return;
-      if (whenRef.current !== undefined && !whenRef.current(event)) return;
+      const { when, apply } = optionsRef.current;
+      if (when !== undefined && !when(event)) return;
+      if (apply !== undefined && store.update<T>(key, (d) => apply(d, event)))
+        return;
       if (pending.current !== null) return;
+      // A burst of events collapses into one read.
       pending.current = setTimeout(() => {
         pending.current = null;
-        void refresh();
+        void read();
       }, 250);
     });
     return () => {
@@ -68,7 +116,7 @@ export function useLive<T>(
       if (pending.current !== null) clearTimeout(pending.current);
       pending.current = null;
     };
-  }, [eventKey, refresh, subscribe]);
+  }, [eventKey, key, read, subscribe]);
 
-  return { data, error, loading, refresh };
+  return { data, error, refreshing, refresh };
 }

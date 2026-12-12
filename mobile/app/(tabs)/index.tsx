@@ -1,18 +1,20 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { FlatList, RefreshControl, TextInput } from 'react-native';
-
-import type { Waiting } from '../../src/core';
+import { memo, useCallback, useMemo, useState } from 'react';
 import {
-  type Answer,
-  ATTENTION_EVENTS,
-  decisionCard,
-} from '../../src/decisions';
-import { useLive } from '../../src/live';
+  FlatList,
+  type ListRenderItem,
+  RefreshControl,
+  TextInput,
+} from 'react-native';
+
+import { store } from '../../src/cache';
+import type { Attention, Waiting } from '../../src/core';
+import { type Answer, decisionCard } from '../../src/decisions';
+import { useStoreKey } from '../../src/live';
 import { useMark, useRenderCount } from '../../src/perf';
+import { useAttention } from '../../src/queries';
 import { useRemote } from '../../src/remote';
-import type { CoreClient } from '../../src/rpc';
 import { radius, useColours } from '../../src/theme';
 import {
   agoMs,
@@ -33,17 +35,14 @@ import {
 // Overseer makes. What each card shows and sends comes from
 // src/decisions.ts.
 
-const load = (client: CoreClient) =>
-  client
-    .call('overseer.attention', {})
-    .then((r) => r.items.slice().sort((a, b) => b.atMs - a.atMs));
+type AnswerFn = (item: Waiting, reply: Answer) => Promise<void>;
 
-function Decision({
+const Decision = memo(function Decision({
   item,
   answer,
 }: {
   item: Waiting;
-  answer: (item: Waiting, reply: Answer) => Promise<void>;
+  answer: AnswerFn;
 }) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
@@ -129,30 +128,48 @@ function Decision({
       )}
     </Card>
   );
-}
+});
+
+const itemKey = (w: Waiting) => `${w.kind}:${w.item}`;
 
 export default function NeedsYou() {
   const { client } = useRemote();
-  const live = useLive(load, ATTENTION_EVENTS);
-  const items = live.data ?? [];
+  const live = useAttention();
+  const key = useStoreKey('attention');
+  const items = useMemo(
+    () => live.data?.items.slice().sort((a, b) => b.atMs - a.atMs) ?? [],
+    [live.data]
+  );
   useMark('needs-you', live.data !== undefined);
 
-  const answer = async (item: Waiting, reply: Answer) => {
-    if (client === null) throw new Error('Not connected');
-    await client.call('overseer.answer', {
-      item: item.item,
-      choice: reply.choice,
-      ...(reply.body === undefined ? {} : { body: reply.body }),
-    });
-    await live.refresh();
-  };
+  // An answered card leaves the list at once; the read the core's events
+  // set off confirms it.
+  const answer = useCallback<AnswerFn>(
+    async (item, reply) => {
+      if (client === null) throw new Error('Not connected');
+      await client.call('overseer.answer', {
+        item: item.item,
+        choice: reply.choice,
+        ...(reply.body === undefined ? {} : { body: reply.body }),
+      });
+      store.update<Attention>(key, (a) => ({
+        ...a,
+        items: a.items.filter((w) => w.item !== item.item),
+      }));
+    },
+    [client, key]
+  );
+  const renderItem = useCallback<ListRenderItem<Waiting>>(
+    ({ item }) => <Decision item={item} answer={answer} />,
+    [answer]
+  );
 
   return (
     <FlatList
       data={items}
-      keyExtractor={(w) => `${w.kind}:${w.item}`}
+      keyExtractor={itemKey}
       ListHeaderComponent={<ConnectionNotice />}
-      renderItem={({ item }) => <Decision item={item} answer={answer} />}
+      renderItem={renderItem}
       ListEmptyComponent={
         live.data === undefined ? undefined : (
           <Empty>
@@ -163,7 +180,7 @@ export default function NeedsYou() {
       }
       refreshControl={
         <RefreshControl
-          refreshing={live.loading}
+          refreshing={live.refreshing}
           onRefresh={() => void live.refresh()}
         />
       }

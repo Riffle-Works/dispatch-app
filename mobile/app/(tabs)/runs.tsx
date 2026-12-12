@@ -1,23 +1,27 @@
 import * as Haptics from 'expo-haptics';
 import { router, useNavigation } from 'expo-router';
-import { useLayoutEffect, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
+  type ListRenderItem,
   Pressable,
   RefreshControl,
   Text,
   View,
 } from 'react-native';
 
-import type { NextTask } from '../../src/core';
-import { useLive } from '../../src/live';
 import { mark, useMark, useRenderCount } from '../../src/perf';
+import {
+  type ReadyTask,
+  useReady,
+  useRuns,
+  useTitled,
+} from '../../src/queries';
 import { useRemote } from '../../src/remote';
-import type { CoreClient } from '../../src/rpc';
 import { byRecency, isLive, runStatus, stateText } from '../../src/runs';
 import { font, useColours } from '../../src/theme';
-import { type TitledRun, withTitles } from '../../src/titles';
+import { sameRow, type TitledRun } from '../../src/titles';
 import {
   agoMs,
   Body,
@@ -38,58 +42,40 @@ import {
  *  few, the board is where the queue gets sorted. */
 const READY_SHOWN = 5;
 
-/** A task ready to start, with the project it is in. */
-type ReadyTask = NextTask & { project: string; projectName: string };
+/** Runs listed; older ones are on the Mac. */
+const RUNS_SHOWN = 50;
 
-const loadRuns = async (client: CoreClient) => {
-  const { runs } = await client.call('run.list', { all: true });
-  return withTitles(client, runs.slice().sort(byRecency).slice(0, 50));
+const openRun = (id: string) => {
+  mark(`run-tap:${id}`);
+  router.push({ pathname: '/run/[id]', params: { id } });
 };
 
-/** The best next tasks of every project, best first. */
-const loadReady = async (client: CoreClient): Promise<ReadyTask[]> => {
-  const { projects } = await client.call('project.list', {});
-  const lists = await Promise.all(
-    projects.map((p) =>
-      client
-        .call('task.next', { project: p.id, limit: READY_SHOWN + 1 })
-        .then((r) =>
-          r.tasks.map((t) => ({ ...t, project: p.id, projectName: p.name }))
-        )
-        .catch(() => [] as ReadyTask[])
-    )
-  );
-  return lists.flat().sort((a, b) => b.score - a.score);
-};
+const RunRow = memo(
+  function RunRow({ run }: { run: TitledRun }) {
+    useRenderCount('run-row');
+    return (
+      <Pressable onPress={() => openRun(run.id)}>
+        <Card>
+          <TitleRow title={run.title} right={<Chip {...runStatus(run)} />} />
+          <Body muted={!isLive(run)} lines={2}>
+            {stateText(run)}
+          </Body>
+          <Meta>{agoMs(run.updatedAtMs)}</Meta>
+        </Card>
+      </Pressable>
+    );
+  },
+  (a, b) => sameRow(a.run, b.run)
+);
 
-function RunRow({ run }: { run: TitledRun }) {
-  useRenderCount('run-row');
-  return (
-    <Pressable
-      onPress={() => {
-        mark(`run-tap:${run.id}`);
-        router.push({ pathname: '/run/[id]', params: { id: run.id } });
-      }}
-    >
-      <Card>
-        <TitleRow title={run.title} right={<Chip {...runStatus(run)} />} />
-        <Body muted={!isLive(run)} lines={2}>
-          {stateText(run)}
-        </Body>
-        <Meta>{agoMs(run.updatedAtMs)}</Meta>
-      </Card>
-    </Pressable>
-  );
-}
-
-function ReadyRow({
+const ReadyRow = memo(function ReadyRow({
   task,
   starting,
   onStart,
 }: {
   task: ReadyTask;
   starting: boolean;
-  onStart: () => void;
+  onStart: (task: ReadyTask) => void;
 }) {
   return (
     <Card>
@@ -99,26 +85,34 @@ function ReadyRow({
           <Button
             label={starting ? 'Starting…' : 'Start'}
             disabled={starting}
-            onPress={onStart}
+            onPress={() => onStart(task)}
           />
         }
       />
       <Meta>{`${task.projectName} · ${task.id}`}</Meta>
     </Card>
   );
-}
+});
+
+const renderRun: ListRenderItem<TitledRun> = ({ item }) => (
+  <RunRow run={item} />
+);
+const runKey = (r: TitledRun) => r.id;
 
 export default function Runs() {
   const c = useColours();
   const navigation = useNavigation();
   const { client } = useRemote();
-  const live = useLive(loadRuns, ['run.changed', 'run.started']);
-  const ready = useLive(loadReady, [
-    'task.created',
-    'task.changed',
-    'run.started',
-  ]);
+  const all = useRuns();
+  const ready = useReady();
   const [starting, setStarting] = useState<string | null>(null);
+
+  const newest = useMemo(
+    () => all.data?.slice().sort(byRecency).slice(0, RUNS_SHOWN),
+    [all.data]
+  );
+  const runs = useTitled(newest);
+  useMark('runs', all.data !== undefined && ready.data !== undefined);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -139,78 +133,94 @@ export default function Runs() {
 
   // One tap starts an agent on the Mac, so the button is the only target:
   // a row tap while scrolling must not.
-  const start = async (task: ReadyTask) => {
-    if (client === null || starting !== null) return;
-    setStarting(task.id);
-    try {
-      const run = await client.call('run.start', {
-        project: task.project,
-        task: task.id,
-      });
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.push({ pathname: '/run/[id]', params: { id: run.id } });
-    } catch (err) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      Alert.alert(
-        'Could not start it',
-        err instanceof Error ? err.message : String(err)
-      );
-    } finally {
-      setStarting(null);
-      void ready.refresh();
-    }
-  };
+  const refreshReady = ready.refresh;
+  const start = useCallback(
+    async (task: ReadyTask) => {
+      if (client === null) return;
+      setStarting((now) => now ?? task.id);
+      try {
+        const run = await client.call('run.start', {
+          project: task.project,
+          task: task.id,
+        });
+        void Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success
+        );
+        router.push({ pathname: '/run/[id]', params: { id: run.id } });
+      } catch (err) {
+        void Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Warning
+        );
+        Alert.alert(
+          'Could not start it',
+          err instanceof Error ? err.message : String(err)
+        );
+      } finally {
+        setStarting(null);
+        void refreshReady();
+      }
+    },
+    [client, refreshReady]
+  );
+  const onStart = useCallback(
+    (task: ReadyTask) => {
+      if (starting === null) void start(task);
+    },
+    [start, starting]
+  );
 
   const queue = ready.data ?? [];
   const more = queue.length - READY_SHOWN;
-  const runs = live.data ?? [];
-  useMark('runs', live.data !== undefined && ready.data !== undefined);
+
+  const header = (
+    <View>
+      <ConnectionNotice />
+      {queue.length === 0 ? null : (
+        <>
+          <SectionLabel>Ready to start</SectionLabel>
+          {queue.slice(0, READY_SHOWN).map((task) => (
+            <ReadyRow
+              key={`${task.project}/${task.id}`}
+              task={task}
+              starting={starting === task.id}
+              onStart={onStart}
+            />
+          ))}
+          {more > 0 ? (
+            <View style={{ marginHorizontal: 18, marginTop: 10 }}>
+              <Meta>{`${more} more ready on your Mac`}</Meta>
+            </View>
+          ) : null}
+          {runs.length === 0 ? null : <SectionLabel>Runs</SectionLabel>}
+        </>
+      )}
+    </View>
+  );
 
   return (
     <FlatList
       data={runs}
-      keyExtractor={(r) => r.id}
-      ListHeaderComponent={
-        <View>
-          <ConnectionNotice />
-          {queue.length === 0 ? null : (
-            <>
-              <SectionLabel>Ready to start</SectionLabel>
-              {queue.slice(0, READY_SHOWN).map((task) => (
-                <ReadyRow
-                  key={`${task.project}/${task.id}`}
-                  task={task}
-                  starting={starting === task.id}
-                  onStart={() => void start(task)}
-                />
-              ))}
-              {more > 0 ? (
-                <View style={{ marginHorizontal: 18, marginTop: 10 }}>
-                  <Meta>{`${more} more ready on your Mac`}</Meta>
-                </View>
-              ) : null}
-              {runs.length === 0 ? null : <SectionLabel>Runs</SectionLabel>}
-            </>
-          )}
-        </View>
-      }
-      renderItem={({ item }) => <RunRow run={item} />}
+      keyExtractor={runKey}
+      renderItem={renderRun}
+      ListHeaderComponent={header}
       ListEmptyComponent={
-        live.data === undefined || queue.length > 0 ? undefined : (
+        all.data === undefined || queue.length > 0 ? undefined : (
           <Empty>
-            {live.error ?? 'No runs yet. Tap New to write a task and start it.'}
+            {all.error ?? 'No runs yet. Tap New to write a task and start it.'}
           </Empty>
         )
       }
       refreshControl={
         <RefreshControl
-          refreshing={live.loading}
+          refreshing={all.refreshing}
           onRefresh={() => {
-            void live.refresh();
+            void all.refresh();
             void ready.refresh();
           }}
         />
       }
+      initialNumToRender={8}
+      windowSize={7}
       contentContainerStyle={{ paddingBottom: 24 }}
     />
   );

@@ -1,4 +1,4 @@
-import type { Run, RunState } from './core';
+import type { CoreEvent, Run, RunState } from './core';
 import type { Tone } from './theme';
 
 // A run's state in words and colours, from the core's state words. Pure, so
@@ -110,4 +110,22 @@ export function runStatus(run: Run): RunStatus {
 export function titleOf(fields: Record<string, unknown>, id: string): string {
   const title = fields.title;
   return typeof title === 'string' && title.trim() !== '' ? title : id;
+}
+
+/** A run as an event carries it, replacing the one with its id. Same
+ *  answer however often it is applied, as every screen reading the runs
+ *  applies it. */
+export function applyRunEvent(
+  runs: readonly Run[],
+  event: CoreEvent
+): Run[] | undefined {
+  const run = event.run;
+  if (typeof run !== 'object' || run === null || typeof run.id !== 'string')
+    return undefined;
+  const at = runs.findIndex((r) => r.id === run.id);
+  if (at === -1) return [run, ...runs];
+  if (runs[at] === run) return runs as Run[];
+  const next = runs.slice();
+  next[at] = run;
+  return next;
 }
