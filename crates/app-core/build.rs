@@ -40,6 +40,30 @@ fn main() {
     out.push_str("];\n");
     let dest = Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("shipped.rs");
     std::fs::write(dest, out).expect("write shipped.rs");
+    window_panels();
+}
+
+/// The window's own panels (`web/src/panels/<name>/` with a `meta.ts`), as
+/// `WINDOW_PANELS`: a panel file of one of these names replaces it, so the
+/// hub never installs one.
+fn window_panels() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/panels");
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .map(|r| {
+            r.filter_map(Result::ok)
+                .filter(|e| e.path().join("meta.ts").is_file())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    let dest = Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("window_panels.rs");
+    std::fs::write(
+        dest,
+        format!("/// The window's own panels, by name.\npub const WINDOW_PANELS: &[&str] = &{names:?};\n"),
+    )
+    .expect("write window_panels.rs");
 }
 
 fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {

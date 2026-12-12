@@ -17,6 +17,8 @@ use crate::AppHome;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+include!(concat!(env!("OUT_DIR"), "/window_panels.rs"));
+
 /// The reviewed list, as dispatch.foo publishes it.
 pub const INDEX_URL: &str = "https://dispatch.foo/hub/index.json";
 /// Where a commit's tarball comes from: `<base>/<owner>/<name>/tar.gz/<commit>`.
@@ -29,7 +31,10 @@ const MOST_ARCHIVE: u64 = 200 * 1024 * 1024;
 /// The largest file shown as text in a preview.
 const MOST_TEXT: u64 = 256 * 1024;
 /// File kinds a mod may carry.
-const KINDS: &[&str] = &["js", "json", "md", "txt", "svg", "png", "css"];
+const KINDS: &[&str] = &["tsx", "jsx", "js", "json", "md", "txt", "svg", "png", "css"];
+/// What makes a folder a panel: the window loads the first of these it finds
+/// in `panels/<name>/`, as it does for a panel the person writes.
+pub const PANEL_FILES: [&str; 3] = ["panel.tsx", "panel.jsx", "panel.js"];
 
 /// What a hub entry is, and so where it installs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -288,8 +293,11 @@ fn unpack(gz: &[u8], e: &Entry, to: &Path) -> Result<(), String> {
         ));
     }
     if e.kind == Kind::Panel {
-        if !to.join("main.js").is_file() {
-            return Err(format!("`{}` has no main.js", e.path));
+        if !PANEL_FILES.iter().any(|f| to.join(f).is_file()) {
+            return Err(format!(
+                "`{}` has no panel.tsx; a hub panel is a folder holding one",
+                e.path
+            ));
         }
     } else {
         let text = fs::read_to_string(to.join(file_name(e))).map_err(|e| e.to_string())?;
@@ -357,6 +365,16 @@ fn take_file(from: &Path, to: &Path, name: &str, budget: &mut (usize, u64)) -> R
     }
     fs::copy(from, to).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// What the window can put to use: panels. It has no themes or layouts for
+/// the hub's to join (`dispatch-app hub` still installs them).
+pub fn window_installs(e: &Entry) -> Result<(), String> {
+    if e.kind == Kind::Panel {
+        Ok(())
+    } else {
+        Err(format!("this window can’t use hub {}s yet", kind_word(e.kind)))
+    }
 }
 
 /// A kind in words.
@@ -439,10 +457,11 @@ fn save_ledger(home: &AppHome, ledger: &BTreeMap<String, Entry>) -> Result<(), S
     fs::write(ledger_path(home), text + "\n").map_err(|e| e.to_string())
 }
 
-/// Where an entry lives once installed.
+/// Where an entry lives once installed. A panel goes where the window looks
+/// for panel files, so it shows as soon as it is written.
 pub fn place(home: &AppHome, e: &Entry) -> PathBuf {
     match e.kind {
-        Kind::Panel => home.root.join("mods").join(&e.id),
+        Kind::Panel => home.root.join("panels").join(&e.id),
         Kind::Theme => home.root.join("themes").join(file_name(e)),
         Kind::Layout => home.root.join("layouts").join(file_name(e)),
     }
@@ -456,7 +475,8 @@ pub fn install(home: &AppHome, e: &Entry) -> Result<PathBuf, String> {
         Kind::Theme => format!("themes/{}.json", e.id),
         Kind::Layout => format!("layouts/{}.json", e.id),
     };
-    if crate::shipped::file(&shipped).is_some() {
+    let window = e.kind == Kind::Panel && WINDOW_PANELS.contains(&e.id.as_str());
+    if window || crate::shipped::file(&shipped).is_some() {
         return Err(format!(
             "`{}` is the name of a {} Dispatch ships; the hub never replaces one",
             e.id,
@@ -465,6 +485,8 @@ pub fn install(home: &AppHome, e: &Entry) -> Result<PathBuf, String> {
     }
     let dest = place(home, e);
     let mut ledger = installed(home);
+    // What the hub installed as this id before panels were files, if anything.
+    let old = ledger.contains_key(&e.id).then(|| legacy(home, e)).flatten();
     match ledger.get(&e.id) {
         Some(old) if place(home, old) != dest => {
             return Err(format!(
@@ -473,7 +495,8 @@ pub fn install(home: &AppHome, e: &Entry) -> Result<PathBuf, String> {
                 e.id
             ));
         }
-        None if dest.exists() => {
+        // The hub never put anything here, or only an old GPUI mod elsewhere.
+        hub if dest.exists() && (hub.is_none() || old.is_some()) => {
             return Err(format!(
                 "{} already exists and is yours, not the hub's; rename or remove it first",
                 dest.display()
@@ -497,6 +520,9 @@ pub fn install(home: &AppHome, e: &Entry) -> Result<PathBuf, String> {
         let _ = fs::remove_file(&dest);
     }
     fs::rename(&staged, &dest).map_err(|e| e.to_string())?;
+    if let Some(old) = old {
+        fs::remove_dir_all(old).map_err(|e| e.to_string())?;
+    }
     ledger.insert(e.id.clone(), e.clone());
     save_ledger(home, &ledger)?;
     Ok(dest)
@@ -508,7 +534,8 @@ pub fn remove(home: &AppHome, id: &str) -> Result<PathBuf, String> {
     let e = ledger
         .remove(id)
         .ok_or_else(|| format!("the hub did not install `{id}` here"))?;
-    let dest = place(home, &e);
+    // An old GPUI install is the hub's; a panel file of that name is not.
+    let dest = legacy(home, &e).unwrap_or_else(|| place(home, &e));
     if dest.is_dir() {
         fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
     } else if dest.exists() {
@@ -516,6 +543,14 @@ pub fn remove(home: &AppHome, id: &str) -> Result<PathBuf, String> {
     }
     save_ledger(home, &ledger)?;
     Ok(dest)
+}
+
+/// A panel the hub installed before the window loaded panel files: a GPUI
+/// mod in `mods/<id>/` (it holds `main.js`), which no window loads now.
+/// Only asked of an entry in the ledger, so the folder is the hub's.
+fn legacy(home: &AppHome, e: &Entry) -> Option<PathBuf> {
+    let old = home.root.join("mods").join(&e.id);
+    (e.kind == Kind::Panel && old.join("main.js").is_file()).then_some(old)
 }
 
 /// The list with what is installed here marked, for `hub list` and the panel.
@@ -596,6 +631,25 @@ mod tests {
             path: path.into(),
             added: None,
         }
+    }
+
+    #[test]
+    fn the_window_takes_new_panels_only() {
+        assert!(WINDOW_PANELS.contains(&"overseer"));
+        assert!(WINDOW_PANELS.contains(&"hub"));
+        assert!(window_installs(&entry(Kind::Panel, "hub/today")).is_ok());
+        assert!(window_installs(&entry(Kind::Theme, "hub/warm.json")).is_err());
+        assert!(window_installs(&entry(Kind::Layout, "hub/left.json")).is_err());
+
+        // A panel named like one the window ships would replace it.
+        let home = AppHome {
+            root: tempfile::tempdir().unwrap().keep(),
+        };
+        let mut e = entry(Kind::Panel, "hub/issues");
+        e.id = "issues".into();
+        let err = install(&home, &e).unwrap_err();
+        assert!(err.contains("Dispatch ships"), "{err}");
+        assert!(!home.root.join("panels/issues").exists());
     }
 
     #[test]

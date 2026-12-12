@@ -2,7 +2,8 @@
 //! `dispatch-app hub`), off the main thread, since each step runs `curl`.
 //! The webview cannot fetch dispatch.foo itself (no CORS) and must not write
 //! the app folder, so all four steps are here. It installs and removes
-//! panels only, so it writes only under the app folder's `mods/`.
+//! panels only, as panel files (`panels/<id>/panel.tsx`, see `panels.rs`),
+//! so an installed panel shows in the sidebar as soon as it is written.
 
 use app_core::home::AppHome;
 use app_core::hub;
@@ -48,20 +49,6 @@ pub async fn hub_preview(hub: State<'_, Hub>, id: String) -> Result<Value, Strin
     .await
 }
 
-/// What this window installs: panels, into the app folder's `mods/`. The
-/// hub's themes and layouts are the GPUI window's and would go elsewhere.
-pub fn installable(e: &hub::Entry) -> Result<(), String> {
-    if e.kind == hub::Kind::Panel {
-        Ok(())
-    } else {
-        Err(format!(
-            "this window installs only panels from the hub; `{}` is a {}",
-            e.id,
-            hub::kind_word(e.kind)
-        ))
-    }
-}
-
 /// Installs the entry at `commit` (the one previewed); returns where it went.
 #[tauri::command]
 pub async fn hub_install(
@@ -71,7 +58,7 @@ pub async fn hub_install(
 ) -> Result<String, String> {
     off(&hub, move |home| {
         let e = hub::find_pinned(&id, commit.as_deref())?;
-        installable(&e)?;
+        hub::window_installs(&e)?;
         hub::install(home, &e)?;
         Ok(shown_place(home, &e))
     })
@@ -83,7 +70,7 @@ pub async fn hub_install(
 pub async fn hub_remove(hub: State<'_, Hub>, id: String) -> Result<String, String> {
     off(&hub, move |home| {
         if let Some(e) = hub::installed(home).get(&id) {
-            installable(e)?;
+            hub::window_installs(e)?;
         }
         let p = hub::remove(home, &id)?;
         Ok(p.display().to_string())

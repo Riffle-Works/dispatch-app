@@ -5,6 +5,7 @@
 #   node web/scripts/shots.cjs <dir>    then take screenshots with Playwright
 # CORE_BIN: the core program (default ../dispatch-core/target/debug/dispatch-core).
 # BASE: where everything scratch lives (default /tmp/dispatch-web-dev). Never your real core.
+# WEB_PORT, DISPATCH_BRIDGE_PORT: the UI's and the bridge's ports (5179, 5180).
 set -eu
 web=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$web")
@@ -22,7 +23,7 @@ fi
 (cd "$web/dev-bridge" && cargo build -q)
 "$web/dev-bridge/target/debug/dispatch-dev-bridge" > "$BASE/bridge.log" 2>&1 &
 cd "$web"
-VITE_DISPATCH_BRIDGE=http://127.0.0.1:${DISPATCH_BRIDGE_PORT:-5180} pnpm exec vite --host 127.0.0.1 > "$BASE/vite.log" 2>&1 &
+VITE_DISPATCH_BRIDGE=http://127.0.0.1:${DISPATCH_BRIDGE_PORT:-5180} pnpm exec vite --host 127.0.0.1 --port "${WEB_PORT:-5179}" > "$BASE/vite.log" 2>&1 &
 sleep 2
-echo "core $DISPATCH_SESSION in $DISPATCH_CORE_HOME; bridge :${DISPATCH_BRIDGE_PORT:-5180}; UI http://127.0.0.1:5179/?view=board"
+echo "core $DISPATCH_SESSION in $DISPATCH_CORE_HOME; bridge :${DISPATCH_BRIDGE_PORT:-5180}; UI http://127.0.0.1:${WEB_PORT:-5179}/?view=board"
 echo "logs: $BASE/bridge.log $BASE/vite.log; stop: pkill -f dispatch-dev-bridge; pkill -f vite; $DISPATCH_CORE_BIN core stop"
