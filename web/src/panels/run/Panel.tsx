@@ -17,6 +17,8 @@ import { useFrame } from '@/shell/frame';
 import { PromptBar } from '@/ui/ai/prompt-bar';
 import { Button } from '@/ui/button';
 
+import { clientName, plainTodo, taskName } from '@/lib/names';
+
 import { useDiff, useRunLog } from './data';
 import { rows as toRows } from './log';
 import { LogView } from './LogView';
@@ -73,7 +75,7 @@ function Waiting({ it, onReply }: { it: Item; onReply: (it: Item) => void }) {
         <Icon className="size-3" />
         {itemLabel(it)}
       </div>
-      <p className="font-book text-[13px] leading-snug [overflow-wrap:anywhere]">{it.asked?.text ?? it.todo}</p>
+      <p className="font-book text-[13px] leading-snug [overflow-wrap:anywhere]">{it.asked?.text ?? plainTodo(it.todo, it.names)}</p>
       <div className="flex flex-wrap gap-1">
         {it.choices.map((c, i) => (
           <Button
@@ -112,7 +114,12 @@ export default function RunPage() {
   const r: Run | undefined = runs.find((x) => x.id === at.run);
   const theirs = r ? undefined : teammates.find((s) => s.run === at.run);
   const task = tasks.find((t) => t.id === (r?.task ?? theirs?.task) && (!r || t.project === r.project));
-  const title = String(task?.fields.title ?? theirs?.label ?? r?.task ?? at.run ?? 'Run');
+  const title =
+    (task && taskName(task.key, typeof task.fields.title === 'string' ? task.fields.title : null)) ||
+    theirs?.label ||
+    'A task';
+  // The run goes by its agent: `Claude Code`, or a teammate's.
+  const agent = clientName(r?.agent ?? theirs?.client) ?? 'Run';
   const project = projects.find((p) => p.id === (r?.project ?? task?.project));
   const state = r?.state ?? (theirs ? (theirs.state === 'ended' || theirs.state === 'done' ? 'closed' : 'working') : '');
   const live = RUN_LIVE.has(state);
@@ -192,7 +199,9 @@ export default function RunPage() {
               <span className="truncate">{title}</span>
             )}
             <span aria-hidden>›</span>
-            <span className="text-foreground font-book shrink-0 tabular-nums">{at.run}</span>
+            <span className="text-foreground font-book shrink-0" title={at.run}>
+              {agent}
+            </span>
           </nav>
         ) : (
           <div className="truncate pl-1 font-medium">Run</div>

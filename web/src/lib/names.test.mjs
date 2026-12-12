@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { choiceLabel, collapse, gateSays, legacyLive, sessionName, taskName } from './names.ts';
+import { choiceLabel, collapse, gateSays, legacyLive, plainTodo, sessionName, taskName } from './names.ts';
 
 test('a session goes by its program, folder and words, never its id', () => {
   const s = {
@@ -54,4 +54,19 @@ test('old id-only report lines about sessions and runs drop out of notifications
   assert.equal(legacyLive('Session claude-ai-c8f309 ended.'), false);
   assert.equal(legacyLive('Run r-c96e60d7 on task t-30046c1c (project p-939854) failed.'), false);
   assert.equal(legacyLive('Device dev-1 left team acme.'), true);
+});
+
+test("an item's line reads without ids", () => {
+  const todo =
+    'Run r-6b81c984 on task STO-4 (project p-b9043e) passed its checks and has no pull request. Answer: merge, or dismiss.';
+  assert.equal(
+    plainTodo(todo, { key: 'STO-4', title: 'Add a receipt email', project: 'Storefront web' }),
+    'The run on STO-4 Add a receipt email in Storefront web passed its checks and has no pull request.'
+  );
+  // Without names, the ids go and the words stay.
+  assert.equal(
+    plainTodo('Run r-6b81c984 on task t-5653de29 (project p-b9043e) failed.'),
+    'The run on the task failed.'
+  );
+  assert.equal(plainTodo('May I push to main?'), 'May I push to main?');
 });

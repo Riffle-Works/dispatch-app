@@ -6,7 +6,7 @@ import { ArrowUpRightIcon, CheckIcon, ClockIcon, SquarePlusIcon } from 'lucide-r
 import { memo, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import { call, type Project, useList, useProjects } from '@/core/store';
+import { call, type Project, useList, useProjects, useTaskKeys } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
 import { IconButton } from '@/ui/ai/icon-button';
@@ -146,6 +146,7 @@ export const FollowupRow = memo(function FollowupRow({
   indent?: 0 | 1;
 }) {
   const projects = useProjects();
+  const keys = useTaskKeys();
   const [leaving, setLeaving] = useState(false);
   const snoozed = stateNow(f) === 'snoozed';
   const done = () => {
@@ -180,7 +181,11 @@ export const FollowupRow = memo(function FollowupRow({
       title={
         <span className="flex min-w-0 items-baseline gap-2" title={f.body ?? f.title}>
           <span className="truncate">{f.title}</span>
-          {f.task && <span className="text-muted-foreground font-book shrink-0 font-mono text-[11px]">{f.task}</span>}
+          {f.task && keys.has(f.task) && (
+            <span className="text-muted-foreground font-book shrink-0 font-mono text-[11px]" title={f.task}>
+              {keys.get(f.task)}
+            </span>
+          )}
         </span>
       }
       trailing={

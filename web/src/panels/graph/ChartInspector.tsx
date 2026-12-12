@@ -88,7 +88,7 @@ function TaskRow({
   const body = (
     <>
       {task === undefined ? <span className="size-3.5 shrink-0" /> : <StatusGlyph status={task.status} className="size-3.5" />}
-      <span className="text-muted-foreground shrink-0 font-mono text-[10.5px]">{id}</span>
+      {task?.key && <span className="text-muted-foreground shrink-0 font-mono text-[10.5px]">{task.key}</span>}
       <span className={cn('min-w-0 flex-1 truncate', task === undefined && 'text-muted-foreground italic')}>
         {task?.title ?? 'Not on this chart'}
       </span>
@@ -262,7 +262,7 @@ export function TaskInspector({
       kicker={task.milestoneTitle}
       title={
         <>
-          <span className="text-muted-foreground font-mono text-[12px] font-normal">{id}</span> {task.title}
+          {task.key && <span className="text-muted-foreground font-mono text-[12px] font-normal">{task.key}</span>} {task.title}
         </>
       }
       meta={

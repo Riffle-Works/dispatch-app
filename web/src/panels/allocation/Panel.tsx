@@ -11,12 +11,14 @@ import { memo, useState } from 'react';
 import { Empty } from '@/components/Empty';
 import {
   day,
+  keyCell,
   openTask,
   person as name,
   ProjectSelect,
   pts,
   usePlanning,
   useProjectPick,
+  useTaskKeys,
 } from '@/components/planning';
 import { StatusGlyph, statusLabel } from '@/components/task-glyphs';
 import type { CoreMethods } from '@/core/methods.gen';
@@ -233,12 +235,13 @@ const ProjectPreview = memo(function ProjectPreview({ p, project }: { p: PlanPro
 });
 
 const ActionRow = memo(function ActionRow({ a, project }: { a: Action; project: string }) {
+  const keys = useTaskKeys();
   const to = a.toStatus ?? a.fromStatus;
   return (
     <ListRow
       role="listitem"
       className="h-8 px-2"
-      id={<span className="text-[12px]">{a.task}</span>}
+      id={keyCell(keys, a.task)}
       status={<StatusGlyph status={a.fromStatus} />}
       title={a.title}
       onClick={() => openTask(project, a.task)}
@@ -296,6 +299,7 @@ const Load = memo(function Load({ p }: { p: Person }) {
 });
 
 const RunBlock = memo(function RunBlock({ r, project }: { r: RunRecord; project: string }) {
+  const keys = useTaskKeys();
   return (
     <div className="pb-1">
       <div className="flex h-7 items-center gap-2.5 px-2 text-[12px]">
@@ -313,7 +317,7 @@ const RunBlock = memo(function RunBlock({ r, project }: { r: RunRecord; project:
           key={i.task}
           role="listitem"
           className="h-7 px-2 pl-6"
-          id={<span className="text-[12px]">{i.task}</span>}
+          id={keyCell(keys, i.task)}
           title={<span className="font-normal">{i.title}</span>}
           onClick={() => openTask(project, i.task)}
           trailing={

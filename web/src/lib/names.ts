@@ -155,6 +155,25 @@ export function collapse<T>(rows: T[], keyOf: (r: T) => string, atOf: (r: T) => 
   return [...out.values()];
 }
 
+/** A core item's line (`Run r-1 on task APP-3 (project p-1) passed its checks.
+ *  Answer: merge, or dismiss.`) as a person reads it: the task by key and title,
+ *  the project by name, no ids, and no answer list (its buttons say that). */
+export function plainTodo(
+  text: string,
+  names?: { key?: string | null; title?: string | null; project?: string | null } | null
+): string {
+  const task = taskName(names?.key, names?.title);
+  return text
+    .replace(/\s*Answer: [^.]*\.?\s*$/, '')
+    .replace(/\b[Rr]un r-[\w-]+/g, 'The run')
+    .replace(/\btask (?:[A-Z][A-Z0-9]*-\d+|t-[\w-]+)/g, task ?? 'the task')
+    .replace(/\s*\(project p-[\w-]+\)/g, names?.project ? ` in ${names.project}` : '')
+    .replace(/\b(?:project|session|item) [a-z]-[0-9a-f]{4,}\b\s*/g, '')
+    .replace(/\b[a-z]-[0-9a-f]{6,}\b/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 /** Which old report lines (written before reports carried refs) still say
  *  something: a session going quiet or ending is the Sessions page's now, and
  *  a run's report is Needs you's while it waits and nothing once it doesn't. */

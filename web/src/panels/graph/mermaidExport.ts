@@ -32,6 +32,7 @@ export function tasksToMermaid(
     title: string;
     tasks: readonly {
       id: string;
+      key?: string | null;
       title: string;
       blockedBy: readonly string[];
     }[];
@@ -43,7 +44,7 @@ export function tasksToMermaid(
     lines.push(`  subgraph ${nodeId(milestone.id)}[${label(milestone.title)}]`);
     for (const task of milestone.tasks) {
       lines.push(
-        `    ${nodeId(task.id)}[${label(`${task.id} ${task.title}`)}]`
+        `    ${nodeId(task.id)}[${label(task.key ? `${task.key} ${task.title}` : task.title)}]`
       );
     }
     lines.push('  end');

@@ -4,7 +4,7 @@
 // refetches: data streams in, so a panel reads local state and never spins.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import type { CoreMethod, CoreMethods } from './methods.gen';
 
@@ -133,6 +133,24 @@ export function useList<T = unknown>(name: ListName): T[] {
 export const useProjects = () => useList<Project>('projects');
 export const useTasks = () => useList<Task>('tasks');
 export const useRuns = () => useList<Run>('runs');
+
+// One map per task list, however many rows ask for it.
+const keysOf = new WeakMap<object, ReadonlyMap<string, string>>();
+
+/** Each task's key (`APP-3`) by id, so a row can show it instead of the id. */
+export function useTaskKeys(): ReadonlyMap<string, string> {
+  const tasks = useTasks();
+  return useMemo(() => {
+    let m = keysOf.get(tasks);
+    if (m === undefined) {
+      const made = new Map<string, string>();
+      for (const t of tasks) if (t.key) made.set(t.id, t.key);
+      keysOf.set(tasks, (m = made));
+    }
+    return m;
+  }, [tasks]);
+}
+
 export const useOverseer = () => useCore((s) => s.overseer);
 export const useCoreState = () => useCore((s) => s.core);
 

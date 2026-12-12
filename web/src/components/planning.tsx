@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { call, type Project, useCoreEvent, useProjects } from '@/core/store';
+export { useTaskKeys } from '@/core/store';
 import type { CoreMethod, CoreMethods } from '@/core/methods.gen';
 import { cn } from '@/lib/utils';
 import { panel } from '@/shell/registry';
@@ -72,6 +73,16 @@ export function Meter({ completed, scope, className }: { completed: number; scop
     </span>
   );
 }
+
+/** A row's key cell: the task's key, its id only in the hover; nothing without a key. */
+export const keyCell = (keys: ReadonlyMap<string, string>, id: string) => {
+  const k = keys.get(id);
+  return k === undefined ? undefined : (
+    <span className="text-[12px]" title={id}>
+      {k}
+    </span>
+  );
+};
 
 /** Opens a task or container in the task modal, over the page you are on. */
 export function openTask(project: string, id: string) {
