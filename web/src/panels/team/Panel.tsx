@@ -38,6 +38,7 @@ import { panels } from '@/shell/registry';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { Button } from '@/ui/button';
 import { InputGroup, InputGroupInput } from '@/ui/input-group';
+import { openTaskModal } from '@/shell/task-modal';
 
 type Session = {
   id: string;
@@ -73,10 +74,9 @@ const LATEST = 160;
 
 const has = (name: string) => panels.some((p) => p.name === name);
 
-/** Opens a task: its own page when the window has one, else the Board with it open. */
+/** Opens a task in the task modal. */
 function openTask(t: Task) {
-  if (has('task')) show('task', { project: t.project, id: t.id });
-  else show('board', { project: t.project, task: t.id });
+  openTaskModal(t.project, t.id);
 }
 
 function rank(state?: string | null) {

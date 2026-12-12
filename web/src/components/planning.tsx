@@ -7,9 +7,9 @@ import { useEffect, useRef, useState } from 'react';
 import { call, type Project, useCoreEvent, useProjects } from '@/core/store';
 import type { CoreMethod, CoreMethods } from '@/core/methods.gen';
 import { cn } from '@/lib/utils';
-import { show } from '@/shell/nav';
 import { panel } from '@/shell/registry';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { openTaskModal } from '@/shell/task-modal';
 
 export type Standing = 'overdue' | 'on_track' | 'empty' | 'complete' | 'unscheduled' | 'at_risk';
 
@@ -73,10 +73,9 @@ export function Meter({ completed, scope, className }: { completed: number; scop
   );
 }
 
-/** Opens a task or container: its own panel when there is one, else the Board's sheet. */
+/** Opens a task or container in the task modal, over the page you are on. */
 export function openTask(project: string, id: string) {
-  if (panel('task') !== undefined) show('task', { project, id });
-  else show('board', { project, task: id });
+  openTaskModal(project, id);
 }
 
 /** The dispatch project a planning panel reads: `args.project`, else the last one picked
