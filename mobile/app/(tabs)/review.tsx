@@ -1,10 +1,16 @@
 import { router } from 'expo-router';
-import { FlatList, Pressable, RefreshControl } from 'react-native';
+import { memo, useMemo } from 'react';
+import {
+  FlatList,
+  type ListRenderItem,
+  Pressable,
+  RefreshControl,
+} from 'react-native';
 
-import { useLive } from '../../src/live';
-import type { CoreClient } from '../../src/rpc';
+import { useMark } from '../../src/perf';
+import { useRuns, useTitled } from '../../src/queries';
 import { awaitsReview, runStatus, stateText } from '../../src/runs';
-import { withTitles } from '../../src/titles';
+import { sameRow, type TitledRun } from '../../src/titles';
 import {
   agoMs,
   Body,
@@ -18,40 +24,54 @@ import {
 
 // The runs waiting on a review: ready to merge, a pull request open, or
 // checks that failed. Opening one shows its diff with Merge and Send back.
+// The list is the Runs tab's, filtered: one read serves both.
 
-const load = async (client: CoreClient) => {
-  const { runs } = await client.call('run.list', { all: true });
-  return withTitles(
-    client,
-    runs.filter(awaitsReview).sort((a, b) => b.updatedAtMs - a.updatedAtMs)
-  );
-};
+const ReviewRow = memo(
+  function ReviewRow({ run }: { run: TitledRun }) {
+    return (
+      <Pressable
+        onPress={() =>
+          router.push({ pathname: '/run/[id]', params: { id: run.id } })
+        }
+      >
+        <Card>
+          <TitleRow title={run.title} right={<Chip {...runStatus(run)} />} />
+          {run.state === 'ready' ? (
+            <Meta>Finished {agoMs(run.updatedAtMs)}</Meta>
+          ) : (
+            <Body muted lines={3}>
+              {stateText(run)}
+            </Body>
+          )}
+        </Card>
+      </Pressable>
+    );
+  },
+  (a, b) => sameRow(a.run, b.run)
+);
+
+const renderRun: ListRenderItem<TitledRun> = ({ item }) => (
+  <ReviewRow run={item} />
+);
+const runKey = (r: TitledRun) => r.id;
 
 export default function Review() {
-  const live = useLive(load, ['run.changed']);
+  const live = useRuns();
+  const waiting = useMemo(
+    () =>
+      live.data
+        ?.filter(awaitsReview)
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs),
+    [live.data]
+  );
+  const runs = useTitled(waiting);
+  useMark('review', live.data !== undefined);
   return (
     <FlatList
-      data={live.data ?? []}
-      keyExtractor={(run) => run.id}
+      data={runs}
+      keyExtractor={runKey}
+      renderItem={renderRun}
       ListHeaderComponent={<ConnectionNotice />}
-      renderItem={({ item: run }) => (
-        <Pressable
-          onPress={() =>
-            router.push({ pathname: '/run/[id]', params: { id: run.id } })
-          }
-        >
-          <Card>
-            <TitleRow title={run.title} right={<Chip {...runStatus(run)} />} />
-            {run.state === 'ready' ? (
-              <Meta>Finished {agoMs(run.updatedAtMs)}</Meta>
-            ) : (
-              <Body muted lines={3}>
-                {stateText(run)}
-              </Body>
-            )}
-          </Card>
-        </Pressable>
-      )}
       ListEmptyComponent={
         live.data === undefined ? undefined : (
           <Empty>{live.error ?? 'Nothing to review.'}</Empty>
@@ -59,10 +79,12 @@ export default function Review() {
       }
       refreshControl={
         <RefreshControl
-          refreshing={live.loading}
+          refreshing={live.refreshing}
           onRefresh={() => void live.refresh()}
         />
       }
+      initialNumToRender={8}
+      windowSize={7}
       contentContainerStyle={{ paddingBottom: 24 }}
     />
   );

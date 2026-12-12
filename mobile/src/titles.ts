@@ -1,71 +1,67 @@
-import type { Run } from './core';
-import type { CoreClient } from './rpc';
+import type { Project, Run } from './core';
 import { titleOf } from './runs';
 
 // Runs name their task by id; the screens show its title. Titles barely
-// change, so each is read once per connection with `task.get` and kept.
+// change, so each is read once with `task.get` and kept in the store across
+// launches: a list draws with every title it ever showed, and only a task
+// never seen before costs a call.
 
-const cache = new WeakMap<CoreClient, Map<string, Promise<string>>>();
+/** Titles by `project/task`. */
+export type Titles = Record<string, string>;
 
-/** The title of one task, read once per connection. Its id on failure. */
-export function taskTitle(
-  client: CoreClient,
-  project: string,
-  task: string
-): Promise<string> {
-  let known = cache.get(client);
-  if (known === undefined) {
-    known = new Map();
-    cache.set(client, known);
-  }
-  const key = `${project}/${task}`;
-  let title = known.get(key);
-  if (title === undefined) {
-    title = client
-      .call('task.get', { project, id: task })
-      .then((t) => titleOf(t.fields, task))
-      .catch(() => {
-        known.delete(key);
-        return task;
-      });
-    known.set(key, title);
-  }
-  return title;
-}
-
-const names = new WeakMap<CoreClient, Promise<Map<string, string>>>();
-
-/** A project's name, read once per connection; its id when unknown. */
-export async function projectName(
-  client: CoreClient,
-  project: string
-): Promise<string> {
-  let all = names.get(client);
-  if (all === undefined) {
-    all = client
-      .call('project.list', {})
-      .then((r) => new Map(r.projects.map((p) => [p.id, p.name])))
-      .catch(() => new Map<string, string>());
-    names.set(client, all);
-  }
-  return (await all).get(project) ?? project;
-}
+export const titleKey = (project: string, task: string) => `${project}/${task}`;
 
 /** A run with its task's title and its project's name. */
 export type TitledRun = Run & { title: string; projectName: string };
 
-/** Each run with its task's title and project's name, in the same order. */
-export async function withTitles(
-  client: CoreClient,
-  runs: Run[]
-): Promise<TitledRun[]> {
-  const [titles, projects] = await Promise.all([
-    Promise.all(runs.map((r) => taskTitle(client, r.project, r.task))),
-    Promise.all(runs.map((r) => projectName(client, r.project))),
-  ]);
-  return runs.map((r, i) => ({
+/** Each run with its title and project name, its ids while unknown. */
+export function withTitles(
+  runs: readonly Run[],
+  titles: Titles | undefined,
+  projects: readonly Project[] | undefined
+): TitledRun[] {
+  const names = new Map((projects ?? []).map((p) => [p.id, p.name]));
+  return runs.map((r) => ({
     ...r,
-    title: titles[i] ?? r.task,
-    projectName: projects[i] ?? r.project,
+    title: titles?.[titleKey(r.project, r.task)] ?? r.task,
+    projectName: names.get(r.project) ?? r.project,
   }));
+}
+
+/** The tasks among `runs` with no title yet, each once. */
+export function missingTitles(
+  runs: readonly Run[],
+  titles: Titles | undefined
+): { project: string; task: string }[] {
+  const seen = new Set<string>();
+  const missing: { project: string; task: string }[] = [];
+  for (const r of runs) {
+    const key = titleKey(r.project, r.task);
+    if (titles?.[key] !== undefined || seen.has(key)) continue;
+    seen.add(key);
+    missing.push({ project: r.project, task: r.task });
+  }
+  return missing;
+}
+
+/** A task's title as `task.get` gives it; its id when it has none. */
+export function titleFromTask(
+  task: { fields: Record<string, unknown> },
+  id: string
+): string {
+  return titleOf(task.fields, id);
+}
+
+/** Whether a row drawn for `a` reads the same for `b`, so a list can keep
+ *  the row when only another run changed. */
+export function sameRow(a: TitledRun, b: TitledRun): boolean {
+  return (
+    a.id === b.id &&
+    a.title === b.title &&
+    a.projectName === b.projectName &&
+    a.state === b.state &&
+    a.reason === b.reason &&
+    a.updatedAtMs === b.updatedAtMs &&
+    a.pr?.number === b.pr?.number
+  );
 }

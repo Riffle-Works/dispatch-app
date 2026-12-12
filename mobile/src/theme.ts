@@ -14,13 +14,16 @@ export function useColours(): Colours {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-/** Font families, one per weight (see src/fonts.ts). */
+/** The desktop's typefaces, Geist and Geist Mono, by PostScript name: iOS
+ *  picks a custom font by name, not by fontWeight, so each weight the app
+ *  uses is its own. The files are built into the app (expo-font in
+ *  app.json), so the first frame already has them. */
 export const font = {
-  regular: 'Geist_400Regular',
-  medium: 'Geist_500Medium',
-  semibold: 'Geist_600SemiBold',
-  mono: 'GeistMono_400Regular',
-  monoMedium: 'GeistMono_500Medium',
+  regular: 'Geist-Regular',
+  medium: 'Geist-Medium',
+  semibold: 'Geist-SemiBold',
+  mono: 'GeistMono-Regular',
+  monoMedium: 'GeistMono-Medium',
 } as const;
 
 /** Type sizes. The desktop's 13.5px body is too small to read at arm's

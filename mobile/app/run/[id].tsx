@@ -1,10 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, RefreshControl, ScrollView } from 'react-native';
 
-import type { Diff, LogEntry } from '../../src/core';
-import { useLive } from '../../src/live';
+import { store } from '../../src/cache';
+import type { Diff, LogEntry, Run } from '../../src/core';
+import { useLive, useStored, useStoreKey } from '../../src/live';
+import { useMark } from '../../src/perf';
+import { useTitled } from '../../src/queries';
 import { useRemote } from '../../src/remote';
 import type { CoreClient } from '../../src/rpc';
 import {
@@ -14,7 +17,6 @@ import {
   runStatus,
   stateText,
 } from '../../src/runs';
-import { type TitledRun, withTitles } from '../../src/titles';
 import {
   Body,
   Button,
@@ -33,10 +35,8 @@ import {
 const LOG_LINES = 80;
 const DIFF_CHARS = 20_000;
 
-interface RunData {
-  run: TitledRun;
-  diff: Diff | null;
-}
+/** Whether a run in this state has a diff worth showing. */
+const showsDiff = (run: Run) => awaitsReview(run) || run.state === 'landed';
 
 /** One log line, as the run's activity reads at a glance. */
 function line(entry: LogEntry): string | null {
@@ -119,31 +119,53 @@ export default function RunScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = async (c: CoreClient): Promise<RunData> => {
-    const [run] = await withTitles(c, [await c.call('run.get', { run: id })]);
-    if (run === undefined) throw new Error('No such run.');
-    const diff =
-      awaitsReview(run) || run.state === 'landed'
+  // The runs list already has this run: draw it at once, then read it fresh.
+  const listed = useStored<Run[]>('runs')?.find((r) => r.id === id);
+  const runKey = useStoreKey(`run:${id}`);
+  const live = useLive<Run>(
+    `run:${id}`,
+    (c) => c.call('run.get', { run: id }),
+    ['run.changed'],
+    {
+      when: (event) => event.run?.id === id,
+      apply: (_, event) => event.run,
+    }
+  );
+  const fresh = live.data ?? listed;
+  const freshRef = useRef(fresh);
+  freshRef.current = fresh;
+  // The diff is read beside the run, never after it: git on the Mac is the
+  // slowest read here, and the rest of the screen does not wait for it.
+  const diffLive = useLive<Diff | null>(
+    `diff:${id}`,
+    async (c) => {
+      const run = freshRef.current ?? (await c.call('run.get', { run: id }));
+      return showsDiff(run)
         ? await c.call('run.diff', { run: id }).catch(() => null)
         : null;
-    return { run, diff };
-  };
-  const live = useLive(
-    load,
+    },
     ['run.changed'],
-    id,
-    (event) => event.run?.id === id
+    { when: (event) => event.run?.id === id }
   );
+  const one = useMemo(
+    () => (fresh === undefined ? undefined : [fresh]),
+    [fresh]
+  );
+  const run = useTitled(one)[0];
   const log = useRunLog(id);
+  useMark(`run-shown:${id}`, run !== undefined);
 
   const act = async (what: (c: CoreClient) => Promise<unknown>) => {
     if (client === null) return;
     setBusy(true);
     setError(null);
     try {
-      await what(client);
+      const next = await what(client);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await live.refresh();
+      // Each action answers with the run as it now is.
+      if (next !== null && typeof next === 'object' && 'state' in next)
+        store.set(runKey, next as Run);
+      else await live.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -177,15 +199,17 @@ export default function RunScreen() {
       'plain-text'
     );
 
-  const run = live.data?.run;
-  const diff = live.data?.diff ?? null;
+  const diff = diffLive.data ?? null;
 
   return (
     <ScrollView
       refreshControl={
         <RefreshControl
-          refreshing={live.loading}
-          onRefresh={() => void live.refresh()}
+          refreshing={live.refreshing}
+          onRefresh={() => {
+            void live.refresh();
+            void diffLive.refresh();
+          }}
         />
       }
       contentContainerStyle={{ paddingBottom: 32 }}

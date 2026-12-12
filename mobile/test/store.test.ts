@@ -1,0 +1,140 @@
+import { describe, expect, test } from 'bun:test';
+
+import type { Run } from '../src/core';
+import { applyRunEvent } from '../src/runs';
+import { type Disk, Store } from '../src/store';
+import { missingTitles, sameRow, withTitles } from '../src/titles';
+
+function memoryDisk(start: Record<string, string> = {}) {
+  const files = new Map(Object.entries(start));
+  const disk: Disk = {
+    read: (key) => files.get(key) ?? null,
+    write: (key, text) => {
+      files.set(key, text);
+    },
+  };
+  return { disk, files };
+}
+
+const run = (id: string, over: Partial<Run> = {}): Run => ({
+  id,
+  project: 'p-1',
+  task: `t-${id}`,
+  agent: 'claude',
+  state: 'working',
+  costUsd: 0,
+  turns: 0,
+  createdAtMs: 1,
+  updatedAtMs: 1,
+  ...over,
+});
+
+describe('the store', () => {
+  test('draws the last launch’s data before any read', () => {
+    const { disk } = memoryDisk({ 'mac/runs': JSON.stringify([run('a')]) });
+    const store = new Store(disk);
+    expect(store.get<Run[]>('mac/runs')?.[0]?.id).toBe('a');
+  });
+
+  test('a second reader joins the read in flight', async () => {
+    const store = new Store();
+    let calls = 0;
+    const load = () => {
+      calls++;
+      return new Promise<number>((r) => setTimeout(() => r(7), 5));
+    };
+    const [a, b] = await Promise.all([
+      store.load('k', load),
+      store.load('k', load),
+    ]);
+    expect([a, b, calls]).toEqual([7, 7, 1]);
+    expect(store.get('k')).toBe(7);
+  });
+
+  test('a change applied during a read is not undone by it', async () => {
+    const store = new Store();
+    store.set('k', 1);
+    const read = store.load(
+      'k',
+      () => new Promise<number>((r) => setTimeout(() => r(2), 5))
+    );
+    store.set('k', 3);
+    await read;
+    expect(store.get('k')).toBe(3);
+  });
+
+  test('tells readers of a change, and writes it to disk on flush', () => {
+    const { disk, files } = memoryDisk();
+    const store = new Store(disk);
+    let heard = 0;
+    store.subscribe('k', () => heard++);
+    store.set('k', { n: 1 });
+    expect(heard).toBe(1);
+    store.flush();
+    expect(files.get('k')).toBe('{"n":1}');
+  });
+
+  test('an unreadable file is no data, not a crash', () => {
+    const { disk } = memoryDisk({ k: '{not json' });
+    expect(new Store(disk).get('k')).toBeUndefined();
+  });
+
+  test('update leaves data it cannot change alone', () => {
+    const store = new Store();
+    expect(store.update('k', () => 1)).toBe(false);
+    store.set('k', 1);
+    expect(store.update<number>('k', () => undefined)).toBe(false);
+    expect(store.update<number>('k', (n) => n + 1)).toBe(true);
+    expect(store.get('k')).toBe(2);
+  });
+});
+
+describe('a run event', () => {
+  test('replaces the run with its id', () => {
+    const runs = [run('a'), run('b')];
+    const next = applyRunEvent(runs, {
+      seq: 1,
+      type: 'run.changed',
+      run: run('b', { state: 'ready' }),
+    });
+    expect(next?.map((r) => r.state)).toEqual(['working', 'ready']);
+  });
+
+  test('puts a new run first, once however often it is applied', () => {
+    const event = { seq: 1, type: 'run.started', run: run('c') };
+    const once = applyRunEvent([run('a')], event) ?? [];
+    const twice = applyRunEvent(once, event) ?? [];
+    expect(twice.map((r) => r.id)).toEqual(['c', 'a']);
+  });
+
+  test('without a run, asks for a read', () => {
+    expect(applyRunEvent([run('a')], { seq: 1, type: 'run.changed' })).toBe(
+      undefined
+    );
+  });
+});
+
+describe('titles', () => {
+  test('asks only for tasks never seen, each once', () => {
+    const runs = [run('a'), run('b'), run('c', { task: 't-a' })];
+    expect(missingTitles(runs, { 'p-1/t-a': 'Known' })).toEqual([
+      { project: 'p-1', task: 't-b' },
+    ]);
+  });
+
+  test('a run shows its task id until its title is known', () => {
+    const [shown] = withTitles([run('a')], undefined, [
+      { id: 'p-1', name: 'perf', path: '/x' },
+    ]);
+    expect(shown?.title).toBe('t-a');
+    expect(shown?.projectName).toBe('perf');
+  });
+
+  test('a row redraws only when what it shows changed', () => {
+    const [a] = withTitles([run('a')], {}, []);
+    const [b] = withTitles([run('a', { costUsd: 3 })], {}, []);
+    const [c] = withTitles([run('a', { state: 'ready' })], {}, []);
+    expect(sameRow(a!, b!)).toBe(true);
+    expect(sameRow(a!, c!)).toBe(false);
+  });
+});

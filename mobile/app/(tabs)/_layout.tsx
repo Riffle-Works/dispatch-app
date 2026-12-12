@@ -1,17 +1,14 @@
 import { Tabs } from 'expo-router';
-import {
-  CirclePlay,
-  GitPullRequest,
-  Inbox,
-  Laptop,
-  type LucideIcon,
-  Sparkles,
-} from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
+// One file per icon: the package's index pulls in every icon it has.
+import CirclePlay from 'lucide-react-native/icons/circle-play';
+import GitPullRequest from 'lucide-react-native/icons/git-pull-request';
+import Inbox from 'lucide-react-native/icons/inbox';
+import Laptop from 'lucide-react-native/icons/laptop';
+import Sparkles from 'lucide-react-native/icons/sparkles';
 import type { ColorValue } from 'react-native';
 
-import { ATTENTION_EVENTS } from '../../src/decisions';
-import { useLive } from '../../src/live';
-import type { CoreClient } from '../../src/rpc';
+import { useAttention } from '../../src/queries';
 import { font, size, useColours } from '../../src/theme';
 
 /** A tab's Lucide icon, the Mac app's icon set, at the tab bar's tint. */
@@ -21,14 +18,12 @@ const icon =
     <Glyph color={String(color)} size={22} strokeWidth={1.75} />
   );
 
-const countOpen = (client: CoreClient) =>
-  client.call('overseer.attention', {}).then((r) => r.items.length);
-
 export default function TabsLayout() {
   const c = useColours();
   // The Needs you count as the tab's badge, in amber: waiting on you.
-  const open = useLive(countOpen, ATTENTION_EVENTS);
-  const badge = (open.data ?? 0) > 0 ? open.data : undefined;
+  // The same read as the Needs you list, so opening the app costs one.
+  const open = useAttention().data?.items.length ?? 0;
+  const badge = open > 0 ? open : undefined;
   return (
     <Tabs
       screenOptions={{

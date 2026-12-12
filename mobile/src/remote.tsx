@@ -31,6 +31,7 @@ import {
   type RemoteStatus,
   toBase64Url,
 } from './relay';
+import { mark } from './perf';
 import { CoreClient } from './rpc';
 
 // The one link to the paired Mac. Every call to the Dispatch core and the
@@ -113,6 +114,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       const mac = activeMac(stored);
       if (mac !== null) setConnection(connectionFor(mac));
       setLoaded(true);
+      mark('keychain');
     });
   }, []);
 
@@ -136,6 +138,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
     });
     const onStatus = (next: RemoteStatus) => {
       setStatus(next);
+      if (next.kind === 'ready') mark('relay-ready');
       if (next.kind === 'ready')
         void client.call('events.subscribe', { snapshot: false }).catch(() => {
           // A refused or lost subscribe only costs live updates; pulling
