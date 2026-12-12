@@ -1081,6 +1081,8 @@ export interface CoreMethods {
           machine: string;
           project: string;
         } | null;
+        repo?: string | null;
+        subdir?: string | null;
       }>;
       terminals: Array<{
         id: string;
@@ -1187,6 +1189,7 @@ export interface CoreMethods {
             ahead: number;
             fetchError?: string | null;
           } | null;
+          subdir?: string | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
         phase?: "work" | "review" | "fix" | "answer" | null;
@@ -3836,6 +3839,22 @@ export interface CoreMethods {
       updatedAtMs: number;
     };
   };
+  /** Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line. */
+  "overseer.ask": {
+    params: {
+      project: string;
+      text: string;
+      wait?: boolean | null;
+      timeoutMs?: number | null;
+    };
+    result: {
+      conversation: string;
+      project: string;
+      reply?: string | null;
+      gate?: string | null;
+      pending: boolean;
+    };
+  };
   /** What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. */
   "overseer.attention": {
     params: Record<string, never>;
@@ -5740,6 +5759,24 @@ export interface CoreMethods {
       file: string;
     };
   };
+  /** The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each. */
+  "project.workspaces": {
+    params: {
+      path: string;
+    };
+    result: {
+      root: string;
+      subdir?: string | null;
+      project?: string | null;
+      members: Array<{
+        path: string;
+        subdir: string;
+        name: string;
+        tools: Array<"pnpm" | "npm" | "cargo" | "moon">;
+        project?: string | null;
+      }>;
+    };
+  };
   /** The reactions on a task, comment or update, and who made each. */
   "reaction.list": {
     params: {
@@ -5833,6 +5870,7 @@ export interface CoreMethods {
           ahead: number;
           fetchError?: string | null;
         } | null;
+        subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -5948,6 +5986,7 @@ export interface CoreMethods {
           ahead: number;
           fetchError?: string | null;
         } | null;
+        subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -6069,6 +6108,7 @@ export interface CoreMethods {
             ahead: number;
             fetchError?: string | null;
           } | null;
+          subdir?: string | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
         phase?: "work" | "review" | "fix" | "answer" | null;
@@ -6201,6 +6241,7 @@ export interface CoreMethods {
             ahead: number;
             fetchError?: string | null;
           } | null;
+          subdir?: string | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
         phase?: "work" | "review" | "fix" | "answer" | null;
@@ -6333,6 +6374,7 @@ export interface CoreMethods {
           ahead: number;
           fetchError?: string | null;
         } | null;
+        subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -6486,6 +6528,7 @@ export interface CoreMethods {
           ahead: number;
           fetchError?: string | null;
         } | null;
+        subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -6602,6 +6645,7 @@ export interface CoreMethods {
           ahead: number;
           fetchError?: string | null;
         } | null;
+        subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -6727,6 +6771,7 @@ export interface CoreMethods {
           ahead: number;
           fetchError?: string | null;
         } | null;
+        subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -6843,6 +6888,7 @@ export interface CoreMethods {
           ahead: number;
           fetchError?: string | null;
         } | null;
+        subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       phase?: "work" | "review" | "fix" | "answer" | null;
@@ -9545,40 +9591,6 @@ export interface CoreMethods {
         bytes: number;
       }>;
       totalBytes: number;
-    };
-  };
-  /** Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line. */
-  "overseer.ask": {
-    params: {
-      project: string;
-      text: string;
-      wait?: boolean | null;
-      timeoutMs?: number | null;
-    };
-    result: {
-      conversation: string;
-      project: string;
-      reply?: string | null;
-      gate?: string | null;
-      pending: boolean;
-    };
-  };
-  /** The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each. */
-  "project.workspaces": {
-    params: {
-      path: string;
-    };
-    result: {
-      root: string;
-      subdir?: string | null;
-      project?: string | null;
-      members: Array<{
-        path: string;
-        subdir: string;
-        name: string;
-        tools: Array<"pnpm" | "npm" | "cargo" | "moon">;
-        project?: string | null;
-      }>;
     };
   };
 }
