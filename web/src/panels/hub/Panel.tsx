@@ -1,10 +1,12 @@
 // The Hub: panels, themes and layouts other people made, as dispatch.foo
 // lists them after review (defaults/mods/hub). Preview downloads a mod at the
 // exact commit it is pinned to and shows every file's code; only then does
-// Install put it in the app folder. The host does the network and the files
-// (`hub_list`, `hub_preview`, `hub_install`, `hub_remove`, from
-// crates/dispatch-app/src/hub.rs); `dispatch-app hub` does the same from a
-// terminal.
+// Install put it in the app folder. A panel is a folder holding `panel.tsx`
+// and installs as a panel file (`panels/<id>/`, see shell/file-panels.tsx),
+// so it joins the sidebar under Your panels at once. This window has no
+// themes or layouts, so it only shows those. The host does the network and
+// the files (`hub_list`, `hub_preview`, `hub_install`, `hub_remove`, from
+// crates/app-core/src/hub.rs).
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeftIcon, RefreshCwIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -12,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Empty } from '@/components/Empty';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
+import { show } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
@@ -95,7 +98,7 @@ export default function Hub() {
     if (place === undefined) return;
     setPreview(null);
     await refresh();
-    setNote({ text: `${e.name} is installed in ${place}`, tone: 'ok' });
+    setNote({ text: `${e.name} is in the sidebar`, tone: 'ok' });
   };
   const remove = async (e: Entry) => {
     const gone = await step(`Removing ${e.name}`, () => invoke<string>('hub_remove', { id: e.id }));
@@ -167,7 +170,14 @@ export default function Hub() {
                 <Empty className="py-3">No mods yet.</Empty>
               )}
               {shown.map((e) => (
-                <Row key={e.id} e={e} busy={!!busy} onPreview={() => void open(e)} onRemove={() => void remove(e)} />
+                <Row
+                  key={e.id}
+                  e={e}
+                  busy={!!busy}
+                  onPreview={() => void open(e)}
+                  onOpen={() => show(`file:${e.id}`)}
+                  onRemove={() => void remove(e)}
+                />
               ))}
             </div>
           </div>
@@ -177,7 +187,19 @@ export default function Hub() {
   );
 }
 
-function Row({ e, busy, onPreview, onRemove }: { e: Entry; busy: boolean; onPreview: () => void; onRemove: () => void }) {
+function Row({
+  e,
+  busy,
+  onPreview,
+  onOpen,
+  onRemove,
+}: {
+  e: Entry;
+  busy: boolean;
+  onPreview: () => void;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
   return (
     <div data-hub-row={e.id} className="group flex min-h-11 items-center gap-4 px-2 py-2">
       <div className="min-w-0 flex-1">
@@ -192,9 +214,16 @@ function Row({ e, busy, onPreview, onRemove }: { e: Entry; busy: boolean; onPrev
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {e.installed ? (
-          <Button size="xs" variant="ghost" disabled={busy} onClick={onRemove}>
-            Remove
-          </Button>
+          <>
+            {e.kind === 'panel' && (
+              <Button size="xs" variant="outline" onClick={onOpen}>
+                Open
+              </Button>
+            )}
+            <Button size="xs" variant="ghost" disabled={busy} onClick={onRemove}>
+              Remove
+            </Button>
+          </>
         ) : (
           <Button size="xs" variant="outline" disabled={busy} onClick={onPreview}>
             Preview
@@ -225,7 +254,13 @@ function PreviewPage({
         <span className="font-mono text-[12px]">
           {e.repo}@{e.commit.slice(0, 7)}
         </span>
-        . It installs to <span className="font-mono text-[12px]">{p.place}</span> in your app folder.
+        .
+        {e.kind === 'panel' && (
+          <>
+            {' '}
+            It installs to <span className="font-mono text-[12px]">{p.place}</span> in your app folder.
+          </>
+        )}
       </p>
       <p className="border-state-waiting-edge bg-state-waiting-surface rounded-[6px] border-[0.5px] px-2.5 py-2 text-[12px] leading-[1.45]">
         This code runs inside Dispatch with the same access as its own panels: your projects, your board and the
@@ -238,7 +273,7 @@ function PreviewPage({
           </Button>
         ) : (
           <span className="text-muted-foreground font-book text-[12px]">
-            Hub {e.kind}s are for the previous window; this one installs panels only.
+            This window can’t use hub {e.kind}s yet.
           </span>
         )}
         <Button size="sm" variant="ghost" nativeButton={false} render={<a href={github} target="_blank" rel="noreferrer" />}>

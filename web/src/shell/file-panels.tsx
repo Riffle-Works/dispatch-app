@@ -8,13 +8,15 @@
 // compile keeps the last good panel and says why above it.
 //
 // What a panel file may import is the table below: React, `dispatch` (the
-// core's data and calls) and `@dispatch/ui` (the kit). Nothing else resolves.
+// core's data and calls, and `show` to open a panel) and `@dispatch/ui` (the
+// kit). Nothing else resolves. A panel from the Hub is one of these files too.
 import { invoke } from '@tauri-apps/api/core';
 import * as React from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { Component, type ComponentType, type ReactNode, useEffect, useState } from 'react';
 
 import * as store from '@/core/store';
+import { show } from '@/shell/nav';
 import * as kit from '@/shell/panel-kit';
 
 const MODULES: Record<string, unknown> = {
@@ -30,6 +32,7 @@ const MODULES: Record<string, unknown> = {
     useOverseer: store.useOverseer,
     useCoreState: store.useCoreState,
     useCoreEvent: store.useCoreEvent,
+    show,
   },
   '@dispatch/ui': kit,
 };

@@ -262,18 +262,6 @@ fn stamps(dir: &Path) -> BTreeMap<String, u128> {
 /// The Hub panel's steps, as `src-tauri/src/hub.rs` serves them.
 fn hub_command(home: &AppHome, name: &str, arg: &dyn Fn(&str) -> Value) -> Result<Value, String> {
     use app_core::hub as mods;
-    // As the host: panels only, so it writes only under the app folder's `mods/`.
-    let panel_only = |e: &mods::Entry| {
-        if e.kind == mods::Kind::Panel {
-            Ok(())
-        } else {
-            Err(format!(
-                "this window installs only panels from the hub; `{}` is a {}",
-                e.id,
-                mods::kind_word(e.kind)
-            ))
-        }
-    };
     let id = arg("id").as_str().unwrap_or_default().to_owned();
     let place = |e: &mods::Entry| {
         let p = mods::place(home, e);
@@ -289,13 +277,16 @@ fn hub_command(home: &AppHome, name: &str, arg: &dyn Fn(&str) -> Value) -> Resul
         }
         "hub_install" => {
             let e = mods::find_pinned(&id, arg("commit").as_str())?;
-            panel_only(&e)?;
+            mods::window_installs(&e)?;
             mods::install(home, &e)?;
             Ok(Value::String(place(&e)))
         }
-        _ => Ok(Value::String(
-            mods::remove(home, &id)?.display().to_string(),
-        )),
+        _ => {
+            if let Some(e) = mods::installed(home).get(&id) {
+                mods::window_installs(e)?;
+            }
+            Ok(Value::String(mods::remove(home, &id)?.display().to_string()))
+        }
     }
 }
 
