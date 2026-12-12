@@ -171,23 +171,44 @@ function Welcome() {
   );
 }
 
+/** A workspace member of a repo just added (`project.workspaces`). */
+type Member = { path: string; subdir: string; name: string; project?: string };
+
 function Projects({ live }: { live: boolean }) {
   const projects = useProjects();
   const [path, setPath] = useState('');
   const [busy, setBusy] = useState(false);
+  const [members, setMembers] = useState<Member[]>([]);
   const [note, say] = useNote();
+  const addFolder = async (p: string, name?: string) => {
+    const r = await call('project.add', name ? { path: p, name } : { path: p });
+    say(r.notice ?? `${r.name} is added`);
+    return r;
+  };
   const add = async () => {
     const p = path.trim();
     if (!p) return;
     setBusy(true);
     try {
-      const r = await call('project.add', { path: p });
+      const r = await addFolder(p);
       setPath('');
-      say(r.notice ?? `${r.name} is added`);
+      // A monorepo: offer each workspace member as its own project.
+      const ws = (await call('project.workspaces', { path: r.path } as never).catch(() => null)) as {
+        members: Member[];
+      } | null;
+      setMembers((ws?.members ?? []).filter((m) => !m.project && m.path !== r.path));
     } catch (e) {
       say(why(e), 'error');
     }
     setBusy(false);
+  };
+  const addMember = async (m: Member) => {
+    try {
+      await addFolder(m.path, projects.some((p) => p.name === m.name) ? m.subdir.replace(/\//g, '-') : m.name);
+      setMembers((all) => all.filter((x) => x.path !== m.path));
+    } catch (e) {
+      say(why(e), 'error');
+    }
   };
   return (
     <Section id="projects" aside={note}>
@@ -195,6 +216,13 @@ function Projects({ live }: { live: boolean }) {
         <Row key={p.id} label={p.name ?? p.id} about={typeof p.path === 'string' ? p.path : undefined}>
           <Button size="xs" variant="ghost" onClick={() => show('board', { project: p.id })}>
             Issues
+          </Button>
+        </Row>
+      ))}
+      {members.map((m) => (
+        <Row key={m.path} label={m.subdir} about="Workspace">
+          <Button size="xs" variant="outline" disabled={!live} onClick={() => void addMember(m)}>
+            Add
           </Button>
         </Row>
       ))}

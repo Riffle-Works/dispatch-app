@@ -4,7 +4,7 @@
 // task})` opens it with any of them set (the sidebar's projects, Going out's
 // runs). Both layouts are virtualized: 1,000 tasks cost what 30 do.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ColumnsIcon, ListIcon, SearchIcon } from 'lucide-react';
+import { ColumnsIcon, ListIcon, SearchIcon, SparklesIcon } from 'lucide-react';
 import { Activity, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
@@ -19,14 +19,16 @@ import {
 import { type Task, useProjects, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
-import { usePanelArgs } from '@/shell/nav';
+import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { GroupHeader } from '@/ui/ai/group-header';
+import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
 import { LabelPill } from '@/ui/ai/pill';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import { labelColor } from '@/components/colors';
 import { TaskSheet } from './TaskSheet';
@@ -199,6 +201,21 @@ export default function Board() {
                 <ColumnsIcon />
               </ToggleGroupItem>
             </ToggleGroup>
+            {project && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <IconButton
+                      label={`${project.name ?? project.id}'s Overseer`}
+                      onClick={() => show('overseer', { project: project.id })}
+                    />
+                  }
+                >
+                  <SparklesIcon />
+                </TooltipTrigger>
+                <TooltipContent>{project.name ?? project.id}'s Overseer</TooltipContent>
+              </Tooltip>
+            )}
           </>
         )}
       </PanelHeader>

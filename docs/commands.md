@@ -176,6 +176,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
 | `overseer.answerRequest` | `request`: string, `outcome`: string, `task?`: string, `why?`: string, `title?`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `blockedBy?`: array, `writes?`: array, `dispatch?`: object | Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread. |
+| `overseer.ask` | `project`: string, `text`: string, `wait?`: boolean, `timeoutMs?`: integer | Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line. |
 | `overseer.attention` |  | What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. |
 | `overseer.cap` | `usd?`: number | Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. |
 | `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
@@ -252,6 +253,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `project.share` | `project`: string, `team`: string | Share a project into a team: its board moves, sealed, to the team's home. |
 | `project.statuses.get` | `project`: string | The project's statuses in order, with each one's type, colour and description. |
 | `project.statuses.set` | `project`: string, `statuses`: array | Set the project's statuses: names, types, order, colours and descriptions. |
+| `project.workspaces` | `path`: string | The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each. |
 | `reaction.list` | `project`: string, `target`: string | The reactions on a task, comment or update, and who made each. |
 | `reaction.toggle` | `project`: string, `target`: string, `emoji`: string | React to a task, comment or update with an emoji; the same again takes it back. |
 | `run.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the run's agent wants to make. |
