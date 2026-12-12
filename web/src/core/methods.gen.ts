@@ -1340,7 +1340,7 @@ export interface CoreMethods {
           removed?: boolean;
         };
       }>;
-      followups?: Array<{
+      followups: Array<{
         id: string;
         title: string;
         body?: string | null;
@@ -1550,7 +1550,7 @@ export interface CoreMethods {
       open: number;
     };
   };
-  /** Make a follow-up a task in a project. The follow-up is tied to the task and marked done. */
+  /** Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`. */
   "followup.promote": {
     params: {
       id: string;
@@ -1834,6 +1834,29 @@ export interface CoreMethods {
       } | null;
     };
   };
+  /** Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing. */
+  "import.csv": {
+    params: {
+      project: string;
+      file: string;
+      dryRun?: boolean;
+    };
+    result: {
+      counts: {
+        [k: string]: {
+          linear: number;
+          present: number;
+          planned: number;
+        };
+      };
+      applied: {
+        done: number;
+        errors: Array<string>;
+      };
+      skipped: Array<string>;
+      remaining: number;
+    };
+  };
   /** Initiatives nested up to five levels, each with its projects and the progress of every task under it. */
   "initiative.tree": {
     params: {
@@ -1904,6 +1927,10 @@ export interface CoreMethods {
           pushComments?: boolean;
           createLabels?: boolean;
           containers?: boolean;
+          stateTypes?: Array<{
+            name: string;
+            type: string;
+          }>;
         };
         intervalSec: number;
         reviewPulls?: boolean;
@@ -1985,6 +2012,10 @@ export interface CoreMethods {
             pushComments?: boolean;
             createLabels?: boolean;
             containers?: boolean;
+            stateTypes?: Array<{
+              name: string;
+              type: string;
+            }>;
           };
           intervalSec: number;
           reviewPulls?: boolean;
@@ -2065,6 +2096,10 @@ export interface CoreMethods {
             pushComments?: boolean;
             createLabels?: boolean;
             containers?: boolean;
+            stateTypes?: Array<{
+              name: string;
+              type: string;
+            }>;
           };
           intervalSec: number;
           reviewPulls?: boolean;
@@ -2337,6 +2372,75 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing. */
+  "linear.cutover": {
+    params: {
+      project: string;
+      dryRun?: boolean;
+    };
+    result: {
+      dryRun: boolean;
+      imported?: {
+        counts: {
+          [k: string]: {
+            linear: number;
+            present: number;
+            planned: number;
+          };
+        };
+        applied: {
+          done: number;
+          errors: Array<string>;
+        };
+        skipped: Array<string>;
+        truncated: Array<string>;
+        remaining: number;
+        sync: {
+          baseline: boolean;
+          pulled: number;
+          pushed: number;
+          createdLocal: number;
+          createdRemote: number;
+          commentsPulled: number;
+          commentsPushed: number;
+          conflicts: Array<{
+            task: string;
+            field: string;
+            kept: string;
+            atMs: number;
+          }>;
+          unmapped: Array<{
+            task: string;
+            field: string;
+            value: string;
+            direction: string;
+          }>;
+          errors: Array<string>;
+          rateLimited: boolean;
+          changed?: Array<string>;
+          asPerson?: number;
+          createdLabels?: Array<string>;
+          containers?: {
+            baseline: boolean;
+            pulled: number;
+            pushed: number;
+            createdLocal: number;
+            createdRemote: number;
+            errors: Array<string>;
+          } | null;
+        };
+      } | null;
+      counts: {
+        [k: string]: {
+          linear: number;
+          present: number;
+          planned: number;
+        };
+      };
+      frozen: boolean;
+      held?: string | null;
+    };
+  };
   /** Send tasks that are not in Linear yet: the ones named, or every one that qualifies. */
   "linear.export": {
     params: {
@@ -2416,44 +2520,60 @@ export interface CoreMethods {
       } | null;
     };
   };
-  /** Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new. */
+  /** Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new. */
   "linear.import": {
     params: {
       project: string;
     };
     result: {
-      baseline: boolean;
-      pulled: number;
-      pushed: number;
-      createdLocal: number;
-      createdRemote: number;
-      commentsPulled: number;
-      commentsPushed: number;
-      conflicts: Array<{
-        task: string;
-        field: string;
-        kept: string;
-        atMs: number;
-      }>;
-      unmapped: Array<{
-        task: string;
-        field: string;
-        value: string;
-        direction: string;
-      }>;
-      errors: Array<string>;
-      rateLimited: boolean;
-      changed?: Array<string>;
-      asPerson?: number;
-      createdLabels?: Array<string>;
-      containers?: {
+      counts: {
+        [k: string]: {
+          linear: number;
+          present: number;
+          planned: number;
+        };
+      };
+      applied: {
+        done: number;
+        errors: Array<string>;
+      };
+      skipped: Array<string>;
+      truncated: Array<string>;
+      remaining: number;
+      sync: {
         baseline: boolean;
         pulled: number;
         pushed: number;
         createdLocal: number;
         createdRemote: number;
+        commentsPulled: number;
+        commentsPushed: number;
+        conflicts: Array<{
+          task: string;
+          field: string;
+          kept: string;
+          atMs: number;
+        }>;
+        unmapped: Array<{
+          task: string;
+          field: string;
+          value: string;
+          direction: string;
+        }>;
         errors: Array<string>;
-      } | null;
+        rateLimited: boolean;
+        changed?: Array<string>;
+        asPerson?: number;
+        createdLabels?: Array<string>;
+        containers?: {
+          baseline: boolean;
+          pulled: number;
+          pushed: number;
+          createdLocal: number;
+          createdRemote: number;
+          errors: Array<string>;
+        } | null;
+      };
     };
   };
   /** Read a Linear issue by key: its fields, comments and the states it can move to. */
@@ -2472,6 +2592,7 @@ export interface CoreMethods {
           [k: string]: unknown;
         };
         archived: boolean;
+        truncated?: Array<string>;
       };
       comments: Array<{
         id: string;
@@ -2479,8 +2600,23 @@ export interface CoreMethods {
         author: string;
       }>;
       states: Array<string>;
+      keys?: {
+        [k: string]: string;
+      };
       untrusted: boolean;
     };
+  };
+  /** The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it. */
+  "linear.open": {
+    params: {
+      url: string;
+      project?: string | null;
+    };
+    result: {
+      project: string;
+      task: string;
+      key: string;
+    } | null;
   };
   /** Search the connected Linear team's issues by text (at most 25). */
   "linear.search": {
@@ -2498,6 +2634,7 @@ export interface CoreMethods {
           [k: string]: unknown;
         };
         archived: boolean;
+        truncated?: Array<string>;
       }>;
       untrusted: boolean;
     };
@@ -2587,6 +2724,7 @@ export interface CoreMethods {
         [k: string]: unknown;
       };
       archived: boolean;
+      truncated?: Array<string>;
     };
   };
   /** The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id). */
@@ -3605,6 +3743,7 @@ export interface CoreMethods {
       to?: Array<string> | null;
       body?: string | null;
       why?: string | null;
+      paths?: Array<string> | null;
     };
     result: {
       id: string;
@@ -3755,6 +3894,27 @@ export interface CoreMethods {
         nudged: boolean;
         atMs: number;
       }>;
+    };
+  };
+  /** Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work. */
+  "overseer.cleanWorktrees": {
+    params: {
+      project: string;
+      paths: Array<string>;
+      why?: string | null;
+    };
+    result: {
+      id: string;
+      kind: string;
+      summary: string;
+      state: string;
+      gate?: string | null;
+      outcome?: string | null;
+      done: boolean;
+      queued: boolean;
+      consent?: string | null;
+      tasks: Array<string>;
+      runs: Array<string>;
     };
   };
   /** Open tasks that declare paths a claim already writes. */
@@ -4092,6 +4252,7 @@ export interface CoreMethods {
       };
       model?: string | null;
       cwd: string;
+      skills: Array<string>;
     };
   };
   /** Name the core whose Overseer acts for everyone on a project. */
@@ -5375,7 +5536,7 @@ export interface CoreMethods {
       }>;
     };
   };
-  /** Unregister a project. Its folder is left untouched. */
+  /** Unregister a project. Its folder is left untouched; its open follow-ups are dropped. */
   "project.remove": {
     params: {
       project: string;
@@ -6998,6 +7159,40 @@ export interface CoreMethods {
       tags?: Array<string>;
     };
   };
+  /** Turn messages in Slack channels into triage tasks in a project. */
+  "slack.connect": {
+    params: {
+      project: string;
+      appToken: string;
+      channels: Array<string>;
+    };
+    result: {
+      connected: boolean;
+      project?: string | null;
+      channels: Array<string>;
+      state?: string | null;
+    };
+  };
+  /** Stop the Slack gateway and forget its token. */
+  "slack.disconnect": {
+    params: Record<string, never>;
+    result: {
+      connected: boolean;
+      project?: string | null;
+      channels: Array<string>;
+      state?: string | null;
+    };
+  };
+  /** Whether the Slack gateway is set up, and how its connection stands. */
+  "slack.status": {
+    params: Record<string, never>;
+    result: {
+      connected: boolean;
+      project?: string | null;
+      channels: Array<string>;
+      state?: string | null;
+    };
+  };
   /** Stop this core syncing the project. */
   "sync.release": {
     params: {
@@ -8454,6 +8649,58 @@ export interface CoreMethods {
       bytes: number;
     };
   };
+  /** Act with a personal API token from now on, on this connection. */
+  "token.auth": {
+    params: {
+      token: string;
+    };
+    result: {
+      tier: string;
+      scope: "read" | "write";
+    };
+  };
+  /** Make a personal API token for a script or another tool. */
+  "token.create": {
+    params: {
+      name: string;
+      scope: "read" | "write";
+      expiresDays?: number | null;
+    };
+    result: {
+      token: string;
+      id: number;
+      name: string;
+      scope: "read" | "write";
+      createdMs: number;
+      expiresMs?: number | null;
+      revokedMs?: number | null;
+      usedMs?: number | null;
+    };
+  };
+  /** List personal API tokens: never their secrets. */
+  "token.list": {
+    params: Record<string, never>;
+    result: {
+      tokens: Array<{
+        id: number;
+        name: string;
+        scope: "read" | "write";
+        createdMs: number;
+        expiresMs?: number | null;
+        revokedMs?: number | null;
+        usedMs?: number | null;
+      }>;
+    };
+  };
+  /** Revoke a personal API token. Connections using it are refused from their next call. */
+  "token.revoke": {
+    params: {
+      id: number;
+    };
+    result: {
+      revoked: boolean;
+    };
+  };
   /** Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant. */
   "triage.applySuggestion": {
     params: {
@@ -8823,6 +9070,136 @@ export interface CoreMethods {
       name: string;
       value: unknown;
       updatedMs: number;
+    };
+  };
+  /** Post a project's events to a URL as they happen, signed. */
+  "webhook.add": {
+    params: {
+      project: string;
+      url: string;
+      events?: Array<string> | null;
+    };
+    result: {
+      secret: string;
+      id: number;
+      project: string;
+      url: string;
+      events: Array<string>;
+      createdMs: number;
+    };
+  };
+  /** A webhook's latest deliveries: what was sent, how it went, when it is tried next. */
+  "webhook.deliveries": {
+    params: {
+      id: number;
+    };
+    result: {
+      deliveries: Array<{
+        id: number;
+        hook: number;
+        kind: string;
+        state: string;
+        attempts: number;
+        nextMs?: number | null;
+        status?: number | null;
+        error?: string | null;
+      }>;
+    };
+  };
+  /** List a project's webhooks: never their secrets. */
+  "webhook.list": {
+    params: {
+      project: string;
+    };
+    result: {
+      hooks: Array<{
+        id: number;
+        project: string;
+        url: string;
+        events: Array<string>;
+        createdMs: number;
+      }>;
+    };
+  };
+  /** Remove a webhook and its queued deliveries. */
+  "webhook.remove": {
+    params: {
+      id: number;
+    };
+    result: {
+      removed: boolean;
+    };
+  };
+  /** Clean up worktrees now: remove those whose work is done (merged, landed or cancelled, with nothing uncommitted or unpushed) and delete build output in idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what would go and frees nothing; pass that list as `only` to clean just it. A session (the Overseer) may only dry-run it. */
+  "worktrees.clean": {
+    params: {
+      dryRun?: boolean;
+      only?: Array<string> | null;
+    };
+    result: {
+      dryRun: boolean;
+      items: Array<{
+        path: string;
+        origin: "run" | "project";
+        project: string;
+        branch?: string | null;
+        run?: string | null;
+        action: string;
+        why: string;
+        flagged: boolean;
+        bytes: number;
+        dirs: Array<string>;
+        idleHours: number;
+        error?: string | null;
+      }>;
+      freedBytes: number;
+    };
+  };
+  /** Change the worktree cleanup settings; each one given replaces the stored one. */
+  "worktrees.configure": {
+    params: {
+      cleanup?: "on-land" | "after-days" | "never" | null;
+      afterDays?: number | null;
+      pruneBuildOutput?: boolean | null;
+      projects?: boolean | null;
+    };
+    result: {
+      cleanup: "on-land" | "after-days" | "never";
+      afterDays: number;
+      pruneBuildOutput: boolean;
+      projects: boolean;
+    };
+  };
+  /** When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`. */
+  "worktrees.settings": {
+    params: Record<string, never>;
+    result: {
+      cleanup: "on-land" | "after-days" | "never";
+      afterDays: number;
+      pruneBuildOutput: boolean;
+      projects: boolean;
+    };
+  };
+  /** Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build). */
+  "worktrees.usage": {
+    params: Record<string, never>;
+    result: {
+      worktrees: Array<{
+        path: string;
+        origin: "run" | "project";
+        project: string;
+        branch?: string | null;
+        run?: string | null;
+        bytes: number;
+        buildBytes: number;
+        idleHours: number;
+      }>;
+      kinds: Array<{
+        kind: string;
+        count: number;
+        bytes: number;
+      }>;
+      totalBytes: number;
     };
   };
 }

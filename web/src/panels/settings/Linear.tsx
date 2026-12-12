@@ -222,7 +222,7 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
                     onClick={() =>
                       void act(p.id, 'Importing', async () => {
                         const r = await call('linear.import', { project: p.id });
-                        return `Imported ${r.createdLocal} issues into ${nameOf(p)}`;
+                        return `Imported ${r.sync.createdLocal} issues into ${nameOf(p)}`;
                       })
                     }
                   >
