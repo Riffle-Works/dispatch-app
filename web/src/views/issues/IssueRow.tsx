@@ -1,12 +1,12 @@
 // One issue, as a list row and as a board card. Every property cell is a U0
 // picker; right-click is U0's property menu. Rows drag (HTML5 drag and drop:
 // the window has `dragDropEnabled: false`) and take drops above or below.
-import { ChevronRightIcon, CopyIcon, ExternalLinkIcon } from 'lucide-react';
-import { createContext, memo, useContext, type DragEvent, type ReactNode } from 'react';
+import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIcon } from 'lucide-react';
+import { createContext, memo, useContext, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 
-import { useProjects } from '@/core/store';
+import { useProjects, useRuns } from '@/core/store';
 import { cn } from '@/lib/utils';
-import { ContextMenuItem } from '@/ui/context-menu';
+import { ContextMenuItem, ContextMenuShortcut } from '@/ui/context-menu';
 import {
   AssigneePicker,
   DatePicker,
@@ -24,6 +24,7 @@ import {
   statusSection,
   type PropertyOption,
 } from '@/ui/properties';
+import { runAction, runActionLabel } from '@/views/issue/run-action';
 
 import type { Issue } from './data';
 import { type Change, type Display, type Row, sameRowProps, type Section, uid } from './model';
@@ -46,6 +47,8 @@ export interface IssueCtx {
   progress: Map<string, { total: number; done: number }>;
   edit: (index: number, change: Change) => void;
   open: (t: Issue) => void;
+  /** Opens its live run, else starts one (`d` on a focused row). */
+  dispatch: (t: Issue) => void;
   toggleFold: (id: string) => void;
   dragStart: (index: number, place: Place) => void;
   drop: (place: Place, at: number) => void;
@@ -128,6 +131,21 @@ export const DROP_INTO = 'data-[drop=into]:bg-surface-hover';
 
 // ---------------------------------------------------------------- the menu
 
+/** Dispatch, or Open run when one is live. Mounted only while the menu is
+ *  open, so the rows themselves do not re-render on every run change. */
+function DispatchItem({ t }: { t: Issue }) {
+  const ctx = useIssues();
+  const action = runAction(useRuns(), t);
+  if (action.kind === 'none') return null;
+  return (
+    <ContextMenuItem onClick={() => ctx.dispatch(t)}>
+      {action.kind === 'open' ? <ArrowUpRightIcon /> : <PlayIcon />}
+      {runActionLabel(action)}
+      <ContextMenuShortcut>D</ContextMenuShortcut>
+    </ContextMenuItem>
+  );
+}
+
 function IssueMenu({ row, children }: { row: Row<Issue>; children: React.ReactElement }) {
   const ctx = useIssues();
   const t = row.task;
@@ -149,6 +167,7 @@ function IssueMenu({ row, children }: { row: Row<Issue>; children: React.ReactEl
       ]}
       actions={
         <>
+          <DispatchItem t={t} />
           <ContextMenuItem onClick={() => ctx.open(t)}>
             <ExternalLinkIcon />
             Open
@@ -238,6 +257,16 @@ function Progress({ t }: { t: Issue }) {
 
 // ---------------------------------------------------------------- the row
 
+/** A focused row's or card's keys: Enter opens it, `d` dispatches it (Linear-style). */
+function rowKey(e: KeyboardEvent<HTMLElement>, t: Issue, ctx: IssueCtx) {
+  if (e.currentTarget !== e.target) return;
+  if (e.key === 'Enter') ctx.open(t);
+  else if (e.key === 'd' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    ctx.dispatch(t);
+  }
+}
+
 export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>; place: Place }) {
   const ctx = useIssues();
   const t = row.task;
@@ -258,7 +287,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
           if ((e.target as HTMLElement).closest('button,[role=menu],input')) return;
           ctx.open(t);
         }}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget === e.target && ctx.open(t)}
+        onKeyDown={(e) => rowKey(e, t, ctx)}
         className={cn(
           'group/row hover:bg-surface-hover focus-visible:bg-surface-hover flex h-9 cursor-default items-center gap-1.5 rounded-control pr-2 pl-1 outline-none',
           DROP_LINE
@@ -322,7 +351,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
           if ((e.target as HTMLElement).closest('button,[role=menu],input')) return;
           ctx.open(t);
         }}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget === e.target && ctx.open(t)}
+        onKeyDown={(e) => rowKey(e, t, ctx)}
         className={cn(
           'bg-card hover:bg-surface-hover border-border flex cursor-default flex-col gap-1 rounded-card border-[0.5px] px-2.5 pt-2 pb-1.5 shadow-xs outline-none [content-visibility:auto] [contain-intrinsic-size:auto_76px] focus-visible:ring-2 focus-visible:ring-ring',
           DROP_LINE

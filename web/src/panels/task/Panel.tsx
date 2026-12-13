@@ -8,7 +8,7 @@ import { useCoreState } from '@/core/store';
 import { useFrame } from '@/shell/frame';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
-import { IssueCopyActions, IssueMoreActions, useIssue, useIssueActions } from '@/views/issue';
+import { DispatchButton, IssueCopyActions, IssueMoreActions, useIssue, useIssueActions } from '@/views/issue';
 
 import { TaskCrumbs, TaskDetail } from './Detail';
 
@@ -48,6 +48,7 @@ export default function TaskPage() {
         {data ? <TaskCrumbs data={data} /> : <div className="truncate pl-1 font-medium">Task</div>}
         <div className="flex-1" />
         {t?.pending && <span className="text-muted-foreground font-book text-[12px]">Not yet synced</span>}
+        {data && <DispatchButton task={data.task} />}
         {data && <IssueCopyActions data={data} />}
         {data && (
           <IssueMoreActions

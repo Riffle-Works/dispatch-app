@@ -12,6 +12,8 @@ import { show } from '@/shell/nav';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import { useLabelOptions, useMilestoneOptions, usePeopleOptions } from '@/ui/properties';
+import { dispatchOrOpen } from '@/views/issue/DispatchButton';
+import { failureText } from '@/views/issue/run-action';
 
 import { type Issue, setTask, useDisplay, useFolded, useIssueQuery, applyChange } from './data';
 import { DisplayPopover } from './DisplayPopover';
@@ -127,6 +129,10 @@ export function IssuesView({
         void write(t, change);
       },
       open: openIssue,
+      dispatch: (t) => {
+        setError(null);
+        dispatchOrOpen(t).catch((e: unknown) => setError(failureText(e)));
+      },
       toggleFold,
       dragStart: (index, place) => (dragging.current = { index, place }),
       drop: (place, at) => {
