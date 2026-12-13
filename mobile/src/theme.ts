@@ -22,13 +22,33 @@ export const radius = {
  *  gap above a section. */
 export const space = {
   gutter: 16,
-  row: 14,
-  section: 26,
+  row: 10,
+  section: 22,
 } as const;
 export type { Colours };
 
-export function useColours(): Colours {
-  return useColorScheme() === 'dark' ? dark : light;
+/** The phone's own surfaces over the Mac's colours: one flat page
+ *  (#fcfcfc / #0a0a0a), cards a step above it, and the floating tab bar's
+ *  translucent fill. */
+const phoneLight = {
+  ...light,
+  bg: '#fcfcfc',
+  surface: '#ffffff',
+  glass: 'rgba(255, 255, 255, 0.86)',
+  shadow: '#000000',
+} as const;
+const phoneDark = {
+  ...dark,
+  bg: '#0a0a0a',
+  surface: '#111111',
+  glass: 'rgba(30, 30, 32, 0.84)',
+  shadow: '#000000',
+} as const;
+
+export type PhoneColours = Colours & { glass: string; shadow: string };
+
+export function useColours(): PhoneColours {
+  return useColorScheme() === 'dark' ? phoneDark : phoneLight;
 }
 
 /** The desktop's typefaces, Geist and Geist Mono, by PostScript name: iOS
@@ -43,16 +63,27 @@ export const font = {
   monoMedium: 'GeistMono-Medium',
 } as const;
 
-/** Type sizes. The desktop's 13.5px body is too small to read at arm's
- * length, so the phone runs a step or two larger on the same ratios. */
+/** Type sizes, Linear's phone scale: 11, 13, 14, 16, 18 and 22, each with
+ *  its line height in `leading`. */
 export const size = {
-  caption: 12,
+  caption: 11,
   small: 13,
+  callout: 14,
   body: 16,
-  heading: 17,
-  title: 24,
-  large: 32,
-  mono: 12.5,
+  heading: 18,
+  title: 22,
+  mono: 13,
+} as const;
+
+/** The line height for each size in `size`. */
+export const leading = {
+  caption: 14,
+  small: 17,
+  callout: 19,
+  body: 23,
+  heading: 23,
+  title: 28,
+  mono: 18,
 } as const;
 
 /**

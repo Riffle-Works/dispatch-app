@@ -19,24 +19,23 @@ import {
   type DecisionCard,
   decisionCard,
 } from '../../src/decisions';
-import { since, waitingGlyph } from '../../src/glyph';
+import { since } from '../../src/glyph';
 import { useStoreKey } from '../../src/live';
 import { useMark, useRenderCount } from '../../src/perf';
-import { useAttention } from '../../src/queries';
+import { useAttention, useTaskTitles } from '../../src/queries';
 import { useRemote } from '../../src/remote';
-import { font, radius, size, useColours } from '../../src/theme';
+import { font, leading, radius, size, useColours } from '../../src/theme';
+import { titleKey } from '../../src/titles';
 import {
-  Body,
   Button,
   Card,
   ConnectionNotice,
   Empty,
-  IconButton,
   ScreenHeader,
   Stacked,
-  StatusGlyph,
   styles,
   TabScreen,
+  useTabClearance,
 } from '../../src/ui';
 
 // Everything waiting on this person, as the core lists it: a tool call to
@@ -47,7 +46,7 @@ import {
 
 type AnswerFn = (item: Waiting, reply: Answer) => Promise<void>;
 
-/** The small word over a decision: what kind of ask it is. */
+/** The small uppercase word over a decision: what kind of ask it is. */
 const EYEBROW: Record<DecisionCard['kind'], string> = {
   approval: 'Approval',
   action: 'Overseer',
@@ -57,9 +56,11 @@ const EYEBROW: Record<DecisionCard['kind'], string> = {
 
 const Decision = memo(function Decision({
   item,
+  taskTitle,
   answer,
 }: {
   item: Waiting;
+  taskTitle: string | null;
   answer: AnswerFn;
 }) {
   const [busy, setBusy] = useState(false);
@@ -67,7 +68,7 @@ const Decision = memo(function Decision({
   const [error, setError] = useState<string | null>(null);
   const c = useColours();
   useRenderCount('decision');
-  const card = decisionCard(item);
+  const card = decisionCard(item, taskTitle);
 
   const send = async (reply: Answer) => {
     setBusy(true);
@@ -90,15 +91,32 @@ const Decision = memo(function Decision({
   return (
     <Card>
       <View style={s.head}>
-        <StatusGlyph kind={waitingGlyph(item.kind)} size={14} />
         <Text style={[s.eyebrow, { color: c.text3 }]}>
-          {EYEBROW[card.kind]}
+          {EYEBROW[card.kind].toUpperCase()}
         </Text>
-        <Text style={[s.eyebrow, { color: c.text4 }]}>{since(item.atMs)}</Text>
+        <Text style={[s.when, { color: c.text4 }]}>{since(item.atMs)}</Text>
       </View>
       <Text style={[s.question, { color: c.text }]}>{card.title}</Text>
-      {card.body === '' ? null : <Body>{card.body}</Body>}
-      {card.code === null ? null : <Body mono>{card.code}</Body>}
+      {card.body === '' ? null : (
+        <Text numberOfLines={4} style={[s.body, { color: c.text2 }]}>
+          {card.body}
+        </Text>
+      )}
+      {card.code === null ? null : (
+        <Text
+          numberOfLines={4}
+          style={[
+            s.code,
+            {
+              color: c.text2,
+              backgroundColor: c.sunken,
+              borderColor: c.divider,
+            },
+          ]}
+        >
+          {card.code}
+        </Text>
+      )}
       {card.freeText ? (
         <TextInput
           value={text}
@@ -120,7 +138,7 @@ const Decision = memo(function Decision({
       {error === null ? null : (
         <Text style={[styles.meta, { color: c.red }]}>{error}</Text>
       )}
-      {primary.length + plain.length === 0 && !card.freeText ? null : (
+      {card.actions.length === 0 && !card.freeText ? null : (
         <Stacked>
           {primary.map((action) => (
             <Button
@@ -150,33 +168,28 @@ const Decision = memo(function Decision({
               onPress={() => void send(action.answer)}
             />
           ))}
+          {danger.map((action) => (
+            <Button
+              key={action.label}
+              label={action.label}
+              variant="destructive"
+              size="large"
+              disabled={busy}
+              onPress={() => void send(action.answer)}
+            />
+          ))}
         </Stacked>
       )}
-      {runId === null && danger.length === 0 ? null : (
+      {runId === null ? null : (
         <View style={s.foot}>
-          {runId === null ? (
-            <View />
-          ) : (
-            <Button
-              label="Open run"
-              size="small"
-              onPress={() =>
-                router.push({ pathname: '/run/[id]', params: { id: runId } })
-              }
-            />
-          )}
-          <View style={s.quiet}>
-            {danger.map((action) => (
-              <Button
-                key={action.label}
-                label={action.label}
-                variant="destructive"
-                size="small"
-                disabled={busy}
-                onPress={() => void send(action.answer)}
-              />
-            ))}
-          </View>
+          <Button
+            label="Open run"
+            variant="link"
+            size="small"
+            onPress={() =>
+              router.push({ pathname: '/run/[id]', params: { id: runId } })
+            }
+          />
         </View>
       )}
     </Card>
@@ -184,6 +197,7 @@ const Decision = memo(function Decision({
 });
 
 const openMac = () => router.push('/mac');
+const MAC = [{ Icon: Laptop, label: 'Mac', onPress: openMac }];
 
 const itemKey = (w: Waiting) => `${w.kind}:${w.item}`;
 
@@ -196,6 +210,18 @@ export default function NeedsYou() {
     [live.data]
   );
   useMark('needs-you', live.data !== undefined);
+  const clearance = useTabClearance();
+  // The tasks the cards are about, by title: the core's own lines name ids.
+  const refs = useMemo(
+    () =>
+      items.flatMap((w) =>
+        typeof w.project === 'string' && typeof w.task === 'string'
+          ? [{ project: w.project, task: w.task }]
+          : []
+      ),
+    [items]
+  );
+  const titles = useTaskTitles(refs);
 
   // An answered card leaves the list at once; the read the core's events
   // set off confirms it.
@@ -215,8 +241,18 @@ export default function NeedsYou() {
     [client, key]
   );
   const renderItem = useCallback<ListRenderItem<Waiting>>(
-    ({ item }) => <Decision item={item} answer={answer} />,
-    [answer]
+    ({ item }) => (
+      <Decision
+        item={item}
+        taskTitle={
+          typeof item.project === 'string' && typeof item.task === 'string'
+            ? (titles?.[titleKey(item.project, item.task)] ?? null)
+            : null
+        }
+        answer={answer}
+      />
+    ),
+    [answer, titles]
   );
 
   return (
@@ -226,10 +262,7 @@ export default function NeedsYou() {
         keyExtractor={itemKey}
         ListHeaderComponent={
           <>
-            <ScreenHeader
-              title="Needs you"
-              right={<IconButton Icon={Laptop} label="Mac" onPress={openMac} />}
-            />
+            <ScreenHeader title="Needs you" actions={MAC} />
             <ConnectionNotice />
           </>
         }
@@ -245,32 +278,53 @@ export default function NeedsYou() {
             onRefresh={() => void live.refresh()}
           />
         }
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: clearance }}
       />
     </TabScreen>
   );
 }
 
 const s = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  eyebrow: { fontFamily: font.medium, fontSize: size.small },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  eyebrow: {
+    flex: 1,
+    fontFamily: font.medium,
+    fontSize: size.caption,
+    lineHeight: leading.caption,
+    letterSpacing: 0.8,
+  },
+  when: {
+    fontFamily: font.regular,
+    fontSize: size.caption,
+    lineHeight: leading.caption,
+  },
   question: {
     fontFamily: font.semibold,
-    fontSize: size.heading + 1,
-    lineHeight: 24,
+    fontSize: size.heading,
+    lineHeight: leading.heading,
     letterSpacing: -0.2,
+  },
+  body: {
+    fontFamily: font.regular,
+    fontSize: size.callout,
+    lineHeight: leading.callout,
+  },
+  code: {
+    fontFamily: font.mono,
+    fontSize: size.mono,
+    lineHeight: leading.mono,
+    borderRadius: radius.input,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    overflow: 'hidden',
   },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.input,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    minHeight: 48,
+    minHeight: 44,
   },
-  foot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  quiet: { flexDirection: 'row', gap: 4 },
+  foot: { alignItems: 'center', marginTop: -4, marginBottom: -6 },
 });

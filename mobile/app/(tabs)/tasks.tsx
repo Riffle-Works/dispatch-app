@@ -1,11 +1,9 @@
 import { type Href, router } from 'expo-router';
-import type { LucideIcon } from 'lucide-react-native';
-import FileText from 'lucide-react-native/icons/file-text';
-import Flag from 'lucide-react-native/icons/flag';
+import Ellipsis from 'lucide-react-native/icons/ellipsis';
 import Plus from 'lucide-react-native/icons/plus';
-import SquareKanban from 'lucide-react-native/icons/square-kanban';
 import { memo, useMemo, useState } from 'react';
 import {
+  ActionSheetIOS,
   RefreshControl,
   ScrollView,
   SectionList,
@@ -22,23 +20,44 @@ import {
   ConnectionNotice,
   Empty,
   FilterPill,
-  IconButton,
+  type HeaderAction,
   ListRow,
   ScreenHeader,
   SectionLabel,
   StatusGlyph,
   TabScreen,
+  useTabClearance,
 } from '../../src/ui';
 
 // Every project's open tasks, most urgent first, grouped by project or
 // narrowed to one. A row opens the task. The header leads to the board,
-// milestones, docs and a new task.
+// milestones, docs (behind ⋯) and a new task.
 
-const LINKS: { label: string; href: Href; Icon: LucideIcon }[] = [
-  { label: 'Board', href: '/board', Icon: SquareKanban },
-  { label: 'Milestones', href: '/milestones', Icon: Flag },
-  { label: 'Docs', href: '/docs', Icon: FileText },
-  { label: 'New task', href: '/task/new', Icon: Plus },
+/** The pages behind the header's ⋯. */
+const MORE: { label: string; href: Href }[] = [
+  { label: 'Board', href: '/board' },
+  { label: 'Milestones', href: '/milestones' },
+  { label: 'Docs', href: '/docs' },
+];
+
+const newTask = () => router.push('/task/new');
+
+/** The ⋯ menu: an iOS action sheet of the pages a tap away. */
+const openMore = () =>
+  ActionSheetIOS.showActionSheetWithOptions(
+    {
+      options: [...MORE.map((m) => m.label), 'Cancel'],
+      cancelButtonIndex: MORE.length,
+    },
+    (i) => {
+      const picked = MORE[i];
+      if (picked !== undefined) router.push(picked.href);
+    }
+  );
+
+const ACTIONS: HeaderAction[] = [
+  { Icon: Plus, label: 'New task', onPress: newTask },
+  { Icon: Ellipsis, label: 'More', onPress: openMore },
 ];
 
 const openTask = (row: TaskRow) =>
@@ -59,10 +78,7 @@ const TaskRowView = memo(function TaskRowView({
       leading={<StatusGlyph kind={taskGlyph(row.status, statuses)} />}
       title={row.title}
       keyLabel={row.key}
-      meta={[
-        statusLabel(row.status),
-        row.priority === 'none' ? null : statusLabel(row.priority),
-      ]}
+      meta={[row.priority === 'none' ? null : statusLabel(row.priority)]}
       trailing={sinceIso(row.updated)}
       onPress={() => openTask(row)}
     />
@@ -72,12 +88,17 @@ const TaskRowView = memo(function TaskRowView({
 export default function Tasks() {
   const live = useOpenTasks();
   const [only, setOnly] = useState<string | null>(null);
+  const clearance = useTabClearance();
 
   const lists = useMemo(() => live.data ?? [], [live.data]);
   // A project picked and since removed shows them all again.
   const picked = lists.some((l) => l.project.id === only) ? only : null;
   const sections = useMemo(
-    () => byProject(openTasks(lists, picked), lists.map((l) => l.project)),
+    () =>
+      byProject(
+        openTasks(lists, picked),
+        lists.map((l) => l.project)
+      ),
     [lists, picked]
   );
   const statusesOf = useMemo(
@@ -108,19 +129,7 @@ export default function Tasks() {
       </ScrollView>
     );
 
-  const header = (
-    <ScreenHeader
-      title="Tasks"
-      right={LINKS.map(({ label, href, Icon }) => (
-        <IconButton
-          key={label}
-          Icon={Icon}
-          label={label}
-          onPress={() => router.push(href)}
-        />
-      ))}
-    />
-  );
+  const header = <ScreenHeader title="Tasks" actions={ACTIONS} />;
 
   return (
     <TabScreen>
@@ -135,7 +144,13 @@ export default function Tasks() {
         )}
         renderSectionHeader={({ section }) =>
           lists.length < 2 || picked !== null ? null : (
-            <SectionLabel>{section.title}</SectionLabel>
+            <SectionLabel
+              count={section.data.length}
+              onAdd={newTask}
+              addLabel="New task"
+            >
+              {section.title}
+            </SectionLabel>
           )
         }
         stickySectionHeadersEnabled={false}
@@ -150,12 +165,7 @@ export default function Tasks() {
           live.data === undefined ? undefined : (
             <Empty
               {...(live.error === null
-                ? {
-                    action: {
-                      label: 'New task',
-                      onPress: () => router.push('/task/new'),
-                    },
-                  }
+                ? { action: { label: 'New task', onPress: newTask } }
                 : {})}
             >
               {live.error ?? 'No open tasks.'}
@@ -169,12 +179,12 @@ export default function Tasks() {
           />
         }
         initialNumToRender={10}
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: clearance }}
       />
     </TabScreen>
   );
 }
 
 const s = StyleSheet.create({
-  filter: { gap: 4, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 4 },
+  filter: { gap: 4, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 6 },
 });

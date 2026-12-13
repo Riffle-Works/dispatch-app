@@ -9,6 +9,7 @@ import {
   canMerge,
   canStop,
   isLive,
+  isSettled,
   runStatus,
   stateText,
   titleOf,
@@ -68,6 +69,14 @@ describe('runs', () => {
     expect(awaitsReview(run({ state: 'checks-failed' }))).toBe(true);
     expect(awaitsReview(run({ state: 'landed' }))).toBe(false);
     expect(awaitsReview(run({ state: 'working' }))).toBe(false);
+  });
+
+  test('only merged, closed and stopped runs fade as settled', () => {
+    expect(isSettled(run({ state: 'landed' }))).toBe(true);
+    expect(isSettled(run({ state: 'closed' }))).toBe(true);
+    expect(isSettled(run({ state: 'stopped' }))).toBe(true);
+    expect(isSettled(run({ state: 'failed' }))).toBe(false);
+    expect(isSettled(run({}))).toBe(false);
   });
 
   test('merge applies to ready runs and open pull requests only', () => {

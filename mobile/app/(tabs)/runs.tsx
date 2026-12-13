@@ -19,19 +19,19 @@ import {
   useTitled,
 } from '../../src/queries';
 import { useRemote } from '../../src/remote';
-import { awaitsReview, byRecency, isLive, stateText } from '../../src/runs';
+import { awaitsReview, byRecency, isSettled, stateText } from '../../src/runs';
 import { sameRow, type TitledRun } from '../../src/titles';
 import {
   Button,
   ConnectionNotice,
   Empty,
-  IconButton,
   ListRow,
   Meta,
   ScreenHeader,
   SectionLabel,
   StatusGlyph,
   TabScreen,
+  useTabClearance,
 } from '../../src/ui';
 
 // Starting and watching work. Runs waiting on a review come first (ready to
@@ -59,7 +59,7 @@ const RunRow = memo(
         title={run.title}
         meta={[stateText(run), run.projectName]}
         trailing={since(run.updatedAtMs)}
-        muted={!isLive(run) && !awaitsReview(run)}
+        muted={isSettled(run)}
         onPress={() => openRun(run.id)}
       />
     );
@@ -100,8 +100,11 @@ const runKey = (r: TitledRun) => r.id;
 
 const newTask = () => router.push('/task/new');
 
+const NEW_TASK = [{ Icon: Plus, label: 'New task', onPress: newTask }];
+
 export default function Runs() {
   const { client } = useRemote();
+  const clearance = useTabClearance();
   const all = useRuns();
   const ready = useReady();
   const [starting, setStarting] = useState<string | null>(null);
@@ -161,14 +164,11 @@ export default function Runs() {
 
   const header = (
     <View>
-      <ScreenHeader
-        title="Runs"
-        right={<IconButton Icon={Plus} label="New task" onPress={newTask} />}
-      />
+      <ScreenHeader title="Runs" actions={NEW_TASK} />
       <ConnectionNotice />
       {review.length === 0 ? null : (
         <>
-          <SectionLabel>To review</SectionLabel>
+          <SectionLabel count={review.length}>To review</SectionLabel>
           {review.map((run) => (
             <RunRow key={run.id} run={run} />
           ))}
@@ -176,7 +176,13 @@ export default function Runs() {
       )}
       {queue.length === 0 ? null : (
         <>
-          <SectionLabel>Ready</SectionLabel>
+          <SectionLabel
+            count={queue.length}
+            onAdd={newTask}
+            addLabel="New task"
+          >
+            Ready
+          </SectionLabel>
           {queue.slice(0, READY_SHOWN).map((task) => (
             <ReadyRow
               key={`${task.project}/${task.id}`}
@@ -186,14 +192,14 @@ export default function Runs() {
             />
           ))}
           {more > 0 ? (
-            <View style={{ marginHorizontal: 20, marginTop: 10 }}>
+            <View style={{ marginHorizontal: 20, marginTop: 4 }}>
               <Meta>{`${more} more on your Mac`}</Meta>
             </View>
           ) : null}
         </>
       )}
       {runs.length === 0 || queue.length + review.length === 0 ? null : (
-        <SectionLabel>Runs</SectionLabel>
+        <SectionLabel count={runs.length}>Runs</SectionLabel>
       )}
     </View>
   );
@@ -228,7 +234,7 @@ export default function Runs() {
         }
         initialNumToRender={8}
         windowSize={7}
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: clearance }}
       />
     </TabScreen>
   );

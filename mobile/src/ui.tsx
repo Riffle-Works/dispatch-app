@@ -1,8 +1,15 @@
 import { router } from 'expo-router';
 import type { LucideIcon } from 'lucide-react-native';
-import { Children, isValidElement, type ReactNode } from 'react';
+import {
+  Children,
+  isValidElement,
+  type ReactNode,
+  useEffect,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -16,6 +23,7 @@ import { type GlyphKind, glyphTone } from './glyph';
 import { useRemote } from './remote';
 import {
   font,
+  leading,
   radius,
   size,
   space,
@@ -25,9 +33,9 @@ import {
 } from './theme';
 
 // The app's building blocks, drawn with the Mac app's colours (src/theme.ts)
-// in the shapes of an iOS app: plain rows on hairlines for lists, inset
-// groups for settings-like sections, pills for buttons and properties, and
-// one status glyph shared by tasks and runs.
+// in the shapes of Linear's and T3 Code's phone apps: one flat page, dense
+// one-line rows for lists, cards only for decisions and grouped settings,
+// one capsule of header actions, and one status glyph for tasks and runs.
 
 const HAIR = StyleSheet.hairlineWidth;
 
@@ -349,9 +357,7 @@ export function FilterPill({
       ]}
     >
       {glyph === undefined ? null : <StatusGlyph kind={glyph} size={14} />}
-      <Text
-        style={[styles.filterText, { color: selected ? c.text : c.text3 }]}
-      >
+      <Text style={[styles.filterText, { color: selected ? c.text : c.text3 }]}>
         {label}
       </Text>
       {count === undefined ? null : (
@@ -361,12 +367,13 @@ export function FilterPill({
   );
 }
 
-export type ButtonVariant = 'primary' | 'secondary' | 'destructive';
+export type ButtonVariant = 'primary' | 'secondary' | 'destructive' | 'link';
 
 /**
  * The one button: a pill. Primary fills with ink, secondary is outlined,
- * destructive is red words with no edge. `large` runs the width of its
- * column, for a sheet's main actions; `small` fits a row's trailing edge.
+ * destructive is red words with no edge, link is muted words. `large` runs
+ * the width of its column at 44pt, for a card's actions; `small` fits a
+ * row's trailing edge.
  */
 export function Button({
   label,
@@ -387,7 +394,9 @@ export function Button({
       ? c.textInv
       : variant === 'destructive'
         ? c.red
-        : c.text;
+        : variant === 'link'
+          ? c.text3
+          : c.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -423,45 +432,56 @@ export function Button({
   );
 }
 
-/** A round icon button for a screen's header: new, board, docs. */
-export function IconButton({
-  Icon,
-  label,
-  onPress,
-}: {
+/** One action in a screen header's capsule. */
+export interface HeaderAction {
   Icon: LucideIcon;
   label: string;
   onPress: () => void;
+}
+
+/** A screen header's actions side by side in one capsule, as Linear groups
+ *  them, instead of a circle each. */
+export function ActionCapsule({
+  actions,
+}: {
+  actions: readonly HeaderAction[];
 }) {
   const c = useColours();
+  if (actions.length === 0) return null;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={4}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.iconButton,
-        {
-          backgroundColor: c.surface,
-          borderColor: c.border,
-          opacity: pressed ? 0.6 : 1,
-        },
+    <View
+      style={[
+        styles.capsule,
+        { backgroundColor: c.surface, borderColor: c.border },
       ]}
     >
-      <Icon color={c.text} size={19} strokeWidth={1.75} />
-    </Pressable>
+      {actions.map(({ Icon, label, onPress }) => (
+        <Pressable
+          key={label}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          hitSlop={4}
+          onPress={onPress}
+          style={({ pressed }) => [
+            styles.capsuleButton,
+            { opacity: pressed ? 0.5 : 1 },
+          ]}
+        >
+          <Icon color={c.text} size={18} strokeWidth={1.75} />
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
-/** A tab's own header: a large left-aligned title under the status bar,
- *  with round buttons on its right. Tabs draw this instead of a nav bar. */
+/** A tab's own header: a compact title at the top left and one capsule of
+ *  actions on its right. Tabs draw this instead of a nav bar. */
 export function ScreenHeader({
   title,
-  right,
+  actions = [],
 }: {
   title: string;
-  right?: ReactNode;
+  actions?: readonly HeaderAction[];
 }) {
   const c = useColours();
   return (
@@ -473,11 +493,42 @@ export function ScreenHeader({
       >
         {title}
       </Text>
-      {right === undefined ? null : (
-        <View style={styles.headActions}>{right}</View>
-      )}
+      <ActionCapsule actions={actions} />
     </View>
   );
+}
+
+/** The floating tab bar's height. */
+export const TAB_BAR_HEIGHT = 56;
+
+/** How far the floating tab bar floats above the screen's bottom edge:
+ *  just over the home indicator, or a small gap without one. */
+export function tabBarBottom(safeBottom: number): number {
+  return Math.max(safeBottom - 6, 10);
+}
+
+/** How far a tab's content must end above the screen's bottom edge so the
+ *  floating tab bar never covers it. */
+export function useTabClearance(): number {
+  const insets = useSafeAreaInsets();
+  return tabBarBottom(insets.bottom) + TAB_BAR_HEIGHT + 16;
+}
+
+/** Whether the keyboard is up: the floating tab bar hides under it, and
+ *  the Overseer's composer sits on it instead of above the bar. */
+export function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', () => setShown(true));
+    const hide = Keyboard.addListener('keyboardWillHide', () =>
+      setShown(false)
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return shown;
 }
 
 /** A tab's page: the screen's background from under the status bar down,
@@ -493,9 +544,9 @@ export function TabScreen({ children }: { children: ReactNode }) {
 }
 
 /**
- * One row of a list: a leading glyph, a title (one or two lines), a small
- * gray second line, and a trailing time or control. A task key leads the
- * second line in mono. The hairline under it starts where the text does.
+ * One row of a list, T3 and Linear style: a leading glyph, a one-line title
+ * with its time on the right, and an optional one-line gray meta line led
+ * by a task key in mono. A control (Start, Move) sits at the row's end.
  */
 export function ListRow({
   leading,
@@ -504,57 +555,53 @@ export function ListRow({
   meta,
   trailing,
   onPress,
-  titleLines = 2,
   muted = false,
 }: {
   leading?: ReactNode;
   title: string;
   keyLabel?: string | null;
   meta?: readonly (string | null | undefined | false)[];
+  /** A time for the title's line, or a control for the row's end. */
   trailing?: ReactNode;
   onPress?: () => void;
-  titleLines?: number;
+  /** Only for what is settled for good: merged, closed, stopped. */
   muted?: boolean;
 }) {
   const c = useColours();
   const parts = (meta ?? []).filter(
     (part): part is string => typeof part === 'string' && part !== ''
   );
-  const hasKey =
-    keyLabel !== undefined && keyLabel !== null && keyLabel !== '';
+  const hasKey = keyLabel !== undefined && keyLabel !== null && keyLabel !== '';
   const second =
     !hasKey && parts.length === 0 ? null : (
       <Text numberOfLines={1} style={[styles.rowMeta, { color: c.text3 }]}>
         {hasKey ? <Text style={styles.rowKey}>{keyLabel}</Text> : null}
-        {hasKey && parts.length > 0 ? '  ·  ' : ''}
-        {parts.join('  ·  ')}
+        {hasKey && parts.length > 0 ? '  ' : ''}
+        {parts.join(' · ')}
       </Text>
     );
-  const end =
-    typeof trailing === 'string' ? (
-      trailing === '' ? null : (
-        <Text style={[styles.rowTime, { color: c.text4 }]}>{trailing}</Text>
-      )
-    ) : (
-      (trailing ?? null)
-    );
+  const time = typeof trailing === 'string' ? trailing : '';
+  const control = typeof trailing === 'string' ? null : (trailing ?? null);
   const inner = (
     <>
       {leading === undefined ? null : (
         <View style={styles.rowLead}>{leading}</View>
       )}
-      <View style={[styles.rowMain, { borderBottomColor: c.divider }]}>
-        <View style={styles.rowText}>
+      <View style={styles.rowText}>
+        <View style={styles.rowTop}>
           <Text
-            numberOfLines={titleLines}
+            numberOfLines={1}
             style={[styles.rowTitle, { color: muted ? c.text3 : c.text }]}
           >
             {title}
           </Text>
-          {second}
+          {time === '' ? null : (
+            <Text style={[styles.rowTime, { color: c.text4 }]}>{time}</Text>
+          )}
         </View>
-        {end === null ? null : <View style={styles.rowTrail}>{end}</View>}
+        {second}
       </View>
+      {control === null ? null : <View style={styles.rowTrail}>{control}</View>}
     </>
   );
   if (onPress === undefined) return <View style={styles.row}>{inner}</View>;
@@ -670,10 +717,7 @@ export function GroupRow({
         )}
       </View>
       {value === undefined ? null : (
-        <Text
-          numberOfLines={1}
-          style={[styles.groupValue, { color: c.text3 }]}
-        >
+        <Text numberOfLines={1} style={[styles.groupValue, { color: c.text3 }]}>
           {value}
         </Text>
       )}
@@ -717,19 +761,42 @@ export function TitleRow({
   );
 }
 
-/** A small heading over a list's rows, with something on its right. */
+/** A small muted heading over a list's rows: its name, how many, and a
+ *  "+" or something else on its right, as Linear's groups read. */
 export function SectionLabel({
   children,
+  count,
+  onAdd,
+  addLabel = 'New',
   right,
 }: {
   children: ReactNode;
+  count?: number;
+  onAdd?: () => void;
+  addLabel?: string;
   right?: ReactNode;
 }) {
   const c = useColours();
   return (
     <View style={styles.sectionHead}>
-      <Text style={[styles.section, { color: c.text3 }]}>{children}</Text>
+      <Text style={[styles.section, { color: c.text3 }]}>
+        {children}
+        {count === undefined ? null : (
+          <Text style={{ color: c.text4 }}>{`  ${count}`}</Text>
+        )}
+      </Text>
       {right ?? null}
+      {onAdd === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={addLabel}
+          hitSlop={10}
+          onPress={onAdd}
+          style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+        >
+          <Text style={[styles.sectionAdd, { color: c.text3 }]}>+</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -833,46 +900,64 @@ export const styles = StyleSheet.create({
   card: {
     borderRadius: radius.sheet,
     borderWidth: HAIR,
-    padding: 18,
+    padding: 16,
     marginHorizontal: space.gutter,
     marginTop: 12,
-    gap: 12,
+    gap: 10,
     overflow: 'hidden',
   },
   title: {
     fontFamily: font.semibold,
     fontSize: size.heading,
-    lineHeight: 23,
+    lineHeight: leading.heading,
     letterSpacing: -0.2,
   },
-  detailHead: { marginHorizontal: space.gutter + 4, marginTop: 8, gap: 6 },
-  eyebrow: { fontFamily: font.mono, fontSize: size.small },
+  detailHead: { marginHorizontal: space.gutter + 4, marginTop: 8, gap: 4 },
+  eyebrow: {
+    fontFamily: font.mono,
+    fontSize: size.small,
+    lineHeight: leading.small,
+  },
   detailTitle: {
     fontFamily: font.semibold,
     fontSize: size.title,
-    lineHeight: 30,
-    letterSpacing: -0.4,
+    lineHeight: leading.title,
+    letterSpacing: -0.3,
   },
-  body: { fontFamily: font.regular, fontSize: size.body, lineHeight: 23 },
-  meta: { fontFamily: font.regular, fontSize: size.small, lineHeight: 18 },
+  body: {
+    fontFamily: font.regular,
+    fontSize: size.body,
+    lineHeight: leading.body,
+  },
+  meta: {
+    fontFamily: font.regular,
+    fontSize: size.small,
+    lineHeight: leading.small,
+  },
   mono: {
     fontFamily: font.mono,
     fontSize: size.mono,
-    lineHeight: 18,
+    lineHeight: leading.mono,
     borderRadius: radius.input,
     borderWidth: HAIR,
     paddingHorizontal: 12,
     paddingVertical: 10,
     overflow: 'hidden',
   },
-  section: { fontFamily: font.medium, fontSize: size.small },
+  section: {
+    flex: 1,
+    fontFamily: font.medium,
+    fontSize: size.small,
+    lineHeight: leading.small,
+  },
+  sectionAdd: { fontFamily: font.regular, fontSize: 20, lineHeight: 20 },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
     marginHorizontal: space.gutter + 4,
     marginTop: space.section,
-    marginBottom: 2,
+    marginBottom: 4,
   },
   buttons: {
     flexDirection: 'row',
@@ -880,24 +965,34 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  stacked: { gap: 8, marginTop: 4 },
+  stacked: { gap: 8, marginTop: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   button: {
     borderRadius: radius.pill,
     borderWidth: 1,
-    minHeight: 38,
+    minHeight: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
   },
-  buttonLarge: { alignSelf: 'stretch', minHeight: 48 },
-  buttonSmall: { minHeight: 30, paddingHorizontal: 13 },
-  buttonText: { fontFamily: font.medium, fontSize: size.body - 1 },
-  iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  buttonLarge: { alignSelf: 'stretch', minHeight: 44 },
+  buttonSmall: { minHeight: 30, paddingHorizontal: 12 },
+  buttonText: {
+    fontFamily: font.medium,
+    fontSize: size.callout + 1,
+    lineHeight: leading.callout,
+  },
+  capsule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 36,
+    paddingHorizontal: 4,
+    borderRadius: radius.pill,
     borderWidth: HAIR,
+  },
+  capsuleButton: {
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -918,7 +1013,7 @@ export const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
     marginHorizontal: space.gutter,
-    marginTop: 16,
+    marginTop: 14,
   },
   filter: {
     flexDirection: 'row',
@@ -926,52 +1021,56 @@ export const styles = StyleSheet.create({
     gap: 6,
     borderRadius: radius.pill,
     borderWidth: HAIR,
-    paddingHorizontal: 13,
-    height: 34,
+    paddingHorizontal: 12,
+    height: 30,
   },
-  filterText: { fontFamily: font.medium, fontSize: size.small + 1 },
+  filterText: { fontFamily: font.medium, fontSize: size.callout },
   dot: { width: 7, height: 7, borderRadius: 4 },
   screenHead: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    minHeight: 52,
     paddingHorizontal: space.gutter + 4,
-    paddingTop: 10,
-    paddingBottom: 6,
+    paddingTop: 6,
+    paddingBottom: 4,
   },
-  headActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   large: {
     flex: 1,
     fontFamily: font.semibold,
-    fontSize: size.large,
-    letterSpacing: -0.8,
+    fontSize: size.title,
+    lineHeight: leading.title,
+    letterSpacing: -0.4,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingLeft: space.gutter + 4,
-  },
-  rowLead: { width: 18, paddingTop: space.row + 2.5, marginRight: 13 },
-  rowMain: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
+    gap: 12,
+    paddingHorizontal: space.gutter + 4,
     paddingVertical: space.row,
-    paddingRight: space.gutter + 4,
-    borderBottomWidth: HAIR,
   },
-  rowText: { flex: 1, gap: 3 },
+  rowLead: { width: 16, paddingTop: (leading.body - 16) / 2 },
+  rowText: { flex: 1, gap: 1 },
+  rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   rowTitle: {
+    flex: 1,
     fontFamily: font.medium,
     fontSize: size.body,
-    lineHeight: 21,
+    lineHeight: leading.body,
     letterSpacing: -0.1,
   },
-  rowMeta: { fontFamily: font.regular, fontSize: size.small },
-  rowKey: { fontFamily: font.mono, fontSize: size.mono },
-  rowTrail: { minHeight: 21, justifyContent: 'center' },
-  rowTime: { fontFamily: font.regular, fontSize: size.small },
+  rowMeta: {
+    fontFamily: font.regular,
+    fontSize: size.small,
+    lineHeight: leading.small,
+  },
+  rowKey: { fontFamily: font.mono, fontSize: size.small - 1 },
+  rowTrail: { alignSelf: 'center' },
+  rowTime: {
+    fontFamily: font.regular,
+    fontSize: size.small,
+    lineHeight: leading.small,
+  },
   groupWrap: { marginHorizontal: space.gutter, marginTop: 22 },
   groupHead: {
     flexDirection: 'row',
@@ -980,28 +1079,36 @@ export const styles = StyleSheet.create({
     marginHorizontal: 4,
     marginBottom: 8,
   },
-  groupTitle: { fontFamily: font.medium, fontSize: size.small },
-  group: { borderRadius: radius.group, borderWidth: HAIR, overflow: 'hidden' },
+  groupTitle: {
+    fontFamily: font.medium,
+    fontSize: size.small,
+    lineHeight: leading.small,
+  },
+  group: { borderRadius: radius.sheet, borderWidth: HAIR, overflow: 'hidden' },
   groupRule: { height: HAIR, marginLeft: 16 },
   groupRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 50,
+    minHeight: 48,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 11,
   },
-  groupLabel: { fontFamily: font.regular, fontSize: size.body },
-  groupMono: { fontFamily: font.mono, fontSize: size.mono + 0.5 },
+  groupLabel: {
+    fontFamily: font.regular,
+    fontSize: size.body,
+    lineHeight: leading.body,
+  },
+  groupMono: { fontFamily: font.mono, fontSize: size.mono },
   groupValue: {
     fontFamily: font.regular,
-    fontSize: size.body - 1,
+    fontSize: size.callout,
     maxWidth: '55%',
   },
   groupFoot: {
     fontFamily: font.regular,
     fontSize: size.small,
-    lineHeight: 18,
+    lineHeight: leading.small,
     marginHorizontal: 4,
     marginTop: 8,
   },
@@ -1014,11 +1121,15 @@ export const styles = StyleSheet.create({
     marginBottom: 4,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: radius.group,
+    borderRadius: radius.sheet,
     borderWidth: HAIR,
   },
   noticeDot: { marginHorizontal: 4 },
-  noticeTitle: { fontFamily: font.medium, fontSize: size.body - 1 },
+  noticeTitle: {
+    fontFamily: font.medium,
+    fontSize: size.callout + 1,
+    lineHeight: leading.callout,
+  },
   empty: {
     alignItems: 'center',
     gap: 14,
@@ -1027,7 +1138,8 @@ export const styles = StyleSheet.create({
   },
   emptyText: {
     fontFamily: font.regular,
-    fontSize: size.body,
+    fontSize: size.callout + 1,
+    lineHeight: leading.callout,
     textAlign: 'center',
   },
 });
