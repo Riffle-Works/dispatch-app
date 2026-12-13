@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { Waiting } from '../src/core';
-import { askerOf, decisionCard } from '../src/decisions';
+import { askerOf, decisionCard, shortPaths } from '../src/decisions';
 
 // Items as `overseer.attention` lists them (dispatch-core flag.rs).
 function waiting(over: Partial<Waiting>): Waiting {
@@ -31,7 +31,7 @@ describe('a tool approval card', () => {
     expect(card.freeText).toBe(false);
     expect(card.actions.map((a) => [a.label, a.answer.choice, a.tone])).toEqual(
       [
-        ['Allow', 'approve', 'primary'],
+        ['Allow once', 'approve', 'primary'],
         ['Allow for run', 'approve-session', 'plain'],
         ['Deny', 'deny', 'danger'],
       ]
@@ -40,7 +40,44 @@ describe('a tool approval card', () => {
 
   test('offers only what the gate offers', () => {
     const card = decisionCard(waiting({ choices: ['approve', 'deny'] }));
-    expect(card.actions.map((a) => a.label)).toEqual(['Allow', 'Deny']);
+    expect(card.actions.map((a) => a.label)).toEqual(['Allow once', 'Deny']);
+  });
+
+  test('names the task and shortens paths inside the run’s worktree', () => {
+    const card = decisionCard(
+      waiting({
+        asked: {
+          source: 'run',
+          tool: 'Edit',
+          text: '/Users/me/.dispatch/worktrees/r-7/src/app.ts',
+        },
+      }),
+      'Fix login'
+    );
+    expect(card.body).toBe('Fix login');
+    expect(card.code).toBe('src/app.ts');
+  });
+});
+
+describe('shortPaths', () => {
+  test('drops everything up to and including /worktrees/<id>/', () => {
+    expect(
+      shortPaths('cat /Users/me/.dispatch/worktrees/r-1a2b/mobile/src/ui.tsx')
+    ).toBe('cat mobile/src/ui.tsx');
+    expect(
+      shortPaths(
+        'diff /x/worktrees/r-1/a.ts "/x/worktrees/r-1/b c.ts" /x/worktrees/r-2/'
+      )
+    ).toBe('diff a.ts "b c.ts" .');
+  });
+
+  test('the worktree itself reads as `.`', () => {
+    expect(shortPaths('cd /Users/me/worktrees/r-9 && ls')).toBe('cd . && ls');
+  });
+
+  test('leaves other paths and text alone', () => {
+    expect(shortPaths('ls /tmp/worktree/a')).toBe('ls /tmp/worktree/a');
+    expect(shortPaths('pnpm test')).toBe('pnpm test');
   });
 });
 
@@ -99,6 +136,7 @@ describe('a run waiting on the person', () => {
     );
     expect(card.kind).toBe('run');
     expect(card.title).toBe('Ready to merge');
+    expect(card.body).toBe('');
     expect(card.actions.map((a) => a.label)).toEqual(['Merge', 'Dismiss']);
     expect(card.runId).toBe('r-7');
   });

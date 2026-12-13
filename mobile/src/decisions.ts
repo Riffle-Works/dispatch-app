@@ -41,6 +41,13 @@ export interface DecisionCard {
   runId: string | null;
 }
 
+/** Words for a tool approval's choices: how long the allowance lasts. */
+const APPROVAL_LABEL: Record<string, string> = {
+  approve: 'Allow once',
+  allow: 'Allow once',
+  'approve-session': 'Allow for run',
+};
+
 /** Words for a choice word the core uses. */
 const LABEL: Record<string, string> = {
   approve: 'Allow',
@@ -59,8 +66,12 @@ const LABEL: Record<string, string> = {
 const PRIMARY = new Set(['approve', 'allow', 'confirm', 'merge', 'grant']);
 const DANGER = new Set(['deny', 'cancel']);
 
-function label(choice: string): string {
-  return LABEL[choice] ?? choice.charAt(0).toUpperCase() + choice.slice(1);
+function label(choice: string, approval = false): string {
+  return (
+    (approval ? APPROVAL_LABEL[choice] : undefined) ??
+    LABEL[choice] ??
+    choice.charAt(0).toUpperCase() + choice.slice(1)
+  );
 }
 
 function tone(choice: string): DecisionAction['tone'] {
@@ -89,19 +100,43 @@ export function askerOf(item: Waiting): string {
   return 'A session';
 }
 
-function choices(item: Waiting, skip: ReadonlySet<string> = new Set()) {
+function choices(
+  item: Waiting,
+  skip: ReadonlySet<string> = new Set(),
+  approval = false
+) {
   return item.choices
     .filter((c) => !skip.has(c))
     .map((choice) => ({
-      label: label(choice),
+      label: label(choice, approval),
       tone: tone(choice),
       answer: { choice },
     }));
 }
 
-export function decisionCard(item: Waiting): DecisionCard {
+// Anything up to and including a run's `/worktrees/<id>/`, the root of the
+// checkout an agent works in.
+const IN_WORKTREE = /[^\s'"`]*\/worktrees\/[^\s/'"`]+\/(?=[^\s'"`])/g;
+const WORKTREE_ROOT = /[^\s'"`]*\/worktrees\/[^\s/'"`]+\/?/g;
+
+/** A command or path with each absolute path inside a run's worktree made
+ *  relative to it: `/Users/me/.dispatch/worktrees/r-1/src/a.ts` reads
+ *  `src/a.ts`, and the worktree itself reads `.`. */
+export function shortPaths(text: string): string {
+  return text.replace(IN_WORKTREE, '').replace(WORKTREE_ROOT, '.');
+}
+
+/**
+ * The card for one item. `taskTitle` is the title of the task it is about,
+ * when known: the core's own `todo` line names ids, never shown.
+ */
+export function decisionCard(
+  item: Waiting,
+  taskTitle: string | null = null
+): DecisionCard {
   const runId = item.run ?? null;
   const asked = item.asked?.text ?? '';
+  const about = taskTitle ?? '';
 
   if (item.kind === 'gate') {
     const tool = item.asked?.tool ?? null;
@@ -109,9 +144,9 @@ export function decisionCard(item: Waiting): DecisionCard {
       return {
         kind: 'approval',
         title: `Allow ${tool}?`,
-        body: '',
-        code: asked === '' ? null : asked,
-        actions: choices(item),
+        body: about,
+        code: asked === '' ? null : shortPaths(asked),
+        actions: choices(item, new Set(), true),
         freeText: false,
         runId,
       };
@@ -120,7 +155,7 @@ export function decisionCard(item: Waiting): DecisionCard {
     return {
       kind: action ? 'action' : 'question',
       title: action ? 'The Overseer wants to' : `${askerOf(item)} asks`,
-      body: asked === '' ? item.todo : asked,
+      body: asked === '' ? about : asked,
       code: null,
       actions: choices(item),
       freeText: false,
@@ -133,7 +168,7 @@ export function decisionCard(item: Waiting): DecisionCard {
     return {
       kind: 'question',
       title: `${askerOf(item)} asks`,
-      body: asked === '' ? item.todo : asked,
+      body: asked === '' ? about : asked,
       code: null,
       actions: [],
       freeText: true,
@@ -144,7 +179,7 @@ export function decisionCard(item: Waiting): DecisionCard {
   return {
     kind: 'run',
     title: RUN_TITLE[item.kind] ?? item.kind,
-    body: item.todo,
+    body: about,
     code: null,
     // Send back needs the reason in words; the run screen asks for it.
     actions: choices(item, new Set(['send-back'])),
