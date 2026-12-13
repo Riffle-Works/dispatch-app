@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 
+import { NotifySettings } from '../../src/notifySettings';
 import { statusText, useRemote } from '../../src/remote';
 import {
   Body,
@@ -14,7 +15,8 @@ import {
 } from '../../src/ui';
 
 // The Macs this phone is paired with: which one the app is talking to, a tap
-// to switch to another, pairing one more, and forgetting one.
+// to switch to another, pairing one more, forgetting one, and what to be
+// notified about.
 
 export default function Settings() {
   const { paired, macs, status, switchTo, forget, retry } = useRemote();
@@ -46,6 +48,8 @@ export default function Settings() {
           />
         </Row>
       </Card>
+
+      {paired === null ? null : <NotifySettings />}
 
       {macs.length < 2 ? null : (
         <Card>
