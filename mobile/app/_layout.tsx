@@ -2,6 +2,9 @@ import { Redirect, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 
+// Also defines the background check, which iOS may ask for before any
+// screen draws.
+import { NotificationWatcher } from '../src/notifications';
 import { mark } from '../src/perf';
 import { RemoteProvider, useRemote } from '../src/remote';
 import { font, useColours } from '../src/theme';
@@ -25,27 +28,30 @@ function Gate() {
   if (paired === null && segments[0] !== 'pair')
     return <Redirect href="/pair" />;
   return (
-    <Stack
-      screenOptions={{
-        contentStyle: { backgroundColor: c.bg },
-        headerStyle: { backgroundColor: c.bg },
-        headerShadowVisible: false,
-        headerTintColor: c.accentInk,
-        headerTitleStyle: { color: c.text, fontFamily: font.semibold },
-        headerBackButtonDisplayMode: 'minimal',
-      }}
-    >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="pair"
-        options={{ title: 'Pair with your Mac', presentation: 'modal' }}
-      />
-      <Stack.Screen name="run/[id]" options={{ title: 'Run' }} />
-      <Stack.Screen
-        name="task/new"
-        options={{ title: 'New task', presentation: 'modal' }}
-      />
-    </Stack>
+    <>
+      {paired === null ? null : <NotificationWatcher />}
+      <Stack
+        screenOptions={{
+          contentStyle: { backgroundColor: c.bg },
+          headerStyle: { backgroundColor: c.bg },
+          headerShadowVisible: false,
+          headerTintColor: c.accentInk,
+          headerTitleStyle: { color: c.text, fontFamily: font.semibold },
+          headerBackButtonDisplayMode: 'minimal',
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="pair"
+          options={{ title: 'Pair with your Mac', presentation: 'modal' }}
+        />
+        <Stack.Screen name="run/[id]" options={{ title: 'Run' }} />
+        <Stack.Screen
+          name="task/new"
+          options={{ title: 'New task', presentation: 'modal' }}
+        />
+      </Stack>
+    </>
   );
 }
 
