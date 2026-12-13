@@ -207,6 +207,11 @@ pub const RULES: &[Rule] = &[
         event: "overseer.line",
         op: Op::OverseerLine,
     },
+    // The webview shows the reply in progress itself; nothing to mirror.
+    Rule {
+        event: "overseer.typing",
+        op: Op::Nothing,
+    },
     Rule {
         event: "overseer.reported",
         op: Op::Nothing,

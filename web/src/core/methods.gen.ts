@@ -1177,7 +1177,7 @@ export interface CoreMethods {
         task: string;
         agent: string;
         adapter: "claude" | "codex" | "one-shot";
-        mode: "manual" | "acceptEdits" | "bypassPermissions";
+        mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
         worktree: {
           path: string;
           branch: string;
@@ -4336,7 +4336,7 @@ export interface CoreMethods {
       };
       phase: string;
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       program: string;
       template: Array<string>;
       prompt: string;
@@ -4405,6 +4405,15 @@ export interface CoreMethods {
       runs: Array<string>;
     };
   };
+  /** Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop. */
+  "overseer.next": {
+    params: {
+      timeoutMs?: number | null;
+    };
+    result: {
+      prompt?: string | null;
+    };
+  };
   /** Open a conversation with this machine's Overseer. */
   "overseer.open": {
     params: {
@@ -4465,6 +4474,7 @@ export interface CoreMethods {
       agentSession?: string | null;
       costUsd?: number | null;
       tokens?: number | null;
+      typing?: string | null;
     };
     result: {
       stop?: string | null;
@@ -5858,7 +5868,7 @@ export interface CoreMethods {
       task: string;
       agent: string;
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       worktree: {
         path: string;
         branch: string;
@@ -5974,7 +5984,7 @@ export interface CoreMethods {
       task: string;
       agent: string;
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       worktree: {
         path: string;
         branch: string;
@@ -6096,7 +6106,7 @@ export interface CoreMethods {
         task: string;
         agent: string;
         adapter: "claude" | "codex" | "one-shot";
-        mode: "manual" | "acceptEdits" | "bypassPermissions";
+        mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
         worktree: {
           path: string;
           branch: string;
@@ -6202,7 +6212,7 @@ export interface CoreMethods {
       };
       phase: "work" | "review" | "fix" | "answer";
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       program: string;
       template: Array<string>;
       prompt: string;
@@ -6229,7 +6239,7 @@ export interface CoreMethods {
         task: string;
         agent: string;
         adapter: "claude" | "codex" | "one-shot";
-        mode: "manual" | "acceptEdits" | "bypassPermissions";
+        mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
         worktree: {
           path: string;
           branch: string;
@@ -6362,7 +6372,7 @@ export interface CoreMethods {
       task: string;
       agent: string;
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       worktree: {
         path: string;
         branch: string;
@@ -6516,7 +6526,7 @@ export interface CoreMethods {
       task: string;
       agent: string;
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       worktree: {
         path: string;
         branch: string;
@@ -6633,7 +6643,7 @@ export interface CoreMethods {
       task: string;
       agent: string;
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       worktree: {
         path: string;
         branch: string;
@@ -6745,7 +6755,7 @@ export interface CoreMethods {
       task: string;
       agent?: string | null;
       program?: string | null;
-      mode?: "manual" | "acceptEdits" | "bypassPermissions" | null;
+      mode?: "auto" | "manual" | "acceptEdits" | "bypassPermissions" | null;
       maxUsd?: number | null;
       maxTurns?: number | null;
       model?: string | null;
@@ -6759,7 +6769,7 @@ export interface CoreMethods {
       task: string;
       agent: string;
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       worktree: {
         path: string;
         branch: string;
@@ -6876,7 +6886,7 @@ export interface CoreMethods {
       task: string;
       agent: string;
       adapter: "claude" | "codex" | "one-shot";
-      mode: "manual" | "acceptEdits" | "bypassPermissions";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       worktree: {
         path: string;
         branch: string;
