@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 
+import { nextSettled, refusalText, type SettledStatus } from './connection';
 import type { CoreEvent } from './core';
 import {
   activeMac,
@@ -52,6 +53,8 @@ interface RemoteValue {
   /** Every Mac this phone is paired with, the one in use among them. */
   macs: Paired[];
   status: RemoteStatus;
+  /** The last status that was not `connecting`, for this connection. */
+  settled: SettledStatus | null;
   client: CoreClient | null;
   /** Every event the core sends while connected. */
   subscribe(listener: (event: CoreEvent) => void): () => void;
@@ -70,7 +73,9 @@ const RemoteContext = createContext<RemoteValue | null>(null);
 const random = (length: number) => getRandomBytes(length);
 const socket = (url: string) => new WebSocket(url) as unknown as RelaySocket;
 
-async function readMacs(): Promise<MacList> {
+/** The paired Macs as the keychain holds them; the background check reads
+ *  them too. */
+export async function readMacs(): Promise<MacList> {
   return parseMacList(await SecureStore.getItemAsync(STORE_KEY));
 }
 
@@ -81,7 +86,8 @@ function writeMacs(list: MacList): Promise<void> {
   });
 }
 
-function connectionFor(
+/** A connection to a paired Mac, for the app and the background check. */
+export function connectionFor(
   paired: Paired,
   pairing?: { offerId: string; code: Uint8Array; name: string }
 ): RemoteConnection {
@@ -102,6 +108,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<MacList>(EMPTY);
   const paired = activeMac(list);
   const [status, setStatus] = useState<RemoteStatus>({ kind: 'stopped' });
+  const [settled, setSettled] = useState<SettledStatus | null>(null);
   const [connection, setConnection] = useState<RemoteConnection | null>(null);
   const listeners = useRef(new Set<(event: CoreEvent) => void>());
   // The latest list for callbacks that must not change identity.
@@ -136,8 +143,10 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
     const offEvents = client.onEvent((event) => {
       for (const listener of listeners.current) listener(event);
     });
+    setSettled(null);
     const onStatus = (next: RemoteStatus) => {
       setStatus(next);
+      setSettled((last) => nextSettled(last, next));
       if (next.kind === 'ready') mark('relay-ready');
       if (next.kind === 'ready')
         void client.call('events.subscribe', { snapshot: false }).catch(() => {
@@ -252,6 +261,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       paired,
       macs: list.macs,
       status,
+      settled,
       client,
       subscribe,
       pair,
@@ -264,6 +274,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       paired,
       list.macs,
       status,
+      settled,
       client,
       subscribe,
       pair,
@@ -283,19 +294,6 @@ export function useRemote(): RemoteValue {
   return value;
 }
 
-function refusalText(reason: string): string {
-  switch (reason) {
-    case 'pairing-expired':
-      return 'That code has expired or was already used. Show a new one on your Mac in Dispatch › Settings › iPhone.';
-    case 'unknown-device':
-      return 'Your Mac no longer knows this phone. Pair it again.';
-    case 'wrong-daemon':
-      return 'That code is for a different Mac.';
-    default:
-      return 'Your Mac refused the connection.';
-  }
-}
-
 /** One line for the connection, as a person reads it. */
 export function statusText(status: RemoteStatus): string {
   switch (status.kind) {
@@ -308,7 +306,7 @@ export function statusText(status: RemoteStatus): string {
     case 'refused':
       return refusalText(status.reason);
     case 'error':
-      return `Not connected: ${status.message}`;
+      return 'Can’t reach your Mac';
     case 'stopped':
       return 'Not connected';
   }
