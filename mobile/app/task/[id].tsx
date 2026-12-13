@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView } from 'react-native';
 
+import { Markdown } from '../../src/markdownView';
 import { useRuns } from '../../src/queries';
 import { runStatus, stateText } from '../../src/runs';
 import { pickStatus } from '../../src/statusPicker';
@@ -11,7 +12,6 @@ import { useStatuses, useTask } from '../../src/taskQueries';
 import { canStart, runsOf, taskName, textField } from '../../src/tasks';
 import {
   agoMs,
-  Body,
   Button,
   Card,
   Chip,
@@ -106,11 +106,13 @@ export default function TaskScreen() {
           </Card>
           {body === '' ? null : (
             <Card>
-              <Body>
-                {body.length > BODY_CHARS
-                  ? `${body.slice(0, BODY_CHARS)}\n\n… the rest is on your Mac`
-                  : body}
-              </Body>
+              <Markdown
+                text={
+                  body.length > BODY_CHARS
+                    ? `${body.slice(0, BODY_CHARS)}\n\n… the rest is on your Mac`
+                    : body
+                }
+              />
             </Card>
           )}
           {runs.length === 0 ? null : (
