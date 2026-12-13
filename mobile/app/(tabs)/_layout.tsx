@@ -5,6 +5,7 @@ import CirclePlay from 'lucide-react-native/icons/circle-play';
 import GitPullRequest from 'lucide-react-native/icons/git-pull-request';
 import Inbox from 'lucide-react-native/icons/inbox';
 import Laptop from 'lucide-react-native/icons/laptop';
+import ListTodo from 'lucide-react-native/icons/list-todo';
 import Sparkles from 'lucide-react-native/icons/sparkles';
 import type { ColorValue } from 'react-native';
 
@@ -58,6 +59,10 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="runs"
         options={{ title: 'Runs', tabBarIcon: icon(CirclePlay) }}
+      />
+      <Tabs.Screen
+        name="tasks"
+        options={{ title: 'Tasks', tabBarIcon: icon(ListTodo) }}
       />
       <Tabs.Screen
         name="overseer"

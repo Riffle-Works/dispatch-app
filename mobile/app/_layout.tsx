@@ -45,6 +45,8 @@ function Gate() {
         name="task/new"
         options={{ title: 'New task', presentation: 'modal' }}
       />
+      <Stack.Screen name="task/[id]" options={{ title: 'Task' }} />
+      <Stack.Screen name="board" options={{ title: 'Board' }} />
     </Stack>
   );
 }
