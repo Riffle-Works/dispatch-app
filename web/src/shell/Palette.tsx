@@ -1,15 +1,17 @@
 // ⌘K: jump to any panel (the sidebar shows only a few), a project's board or a
 // task, or switch the appearance.
 // What GPUI's topbar search did, as Linear's command menu. Loaded on first use.
-import { MonitorIcon, MoonIcon, PinIcon, PinOffIcon, SunIcon } from 'lucide-react';
+import { ArrowUpRightIcon, MonitorIcon, MoonIcon, PinIcon, PinOffIcon, PlayIcon, SunIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { useEffect, useMemo, useState } from 'react';
 
 import { labelColor } from '@/components/colors';
 import { StatusGlyph } from '@/components/task-glyphs';
-import { useProjects, useTasks } from '@/core/store';
-import { show } from '@/shell/nav';
+import { type Task, useProjects, useRuns, useTasks } from '@/core/store';
+import { show, usePanelArgs, useView } from '@/shell/nav';
 import { pin, unpin, usePins } from '@/shell/pins';
 import { mainPanels, panel, type PanelEntry, pinnable } from '@/shell/registry';
+import { useTaskModal } from '@/shell/task-modal';
 import { setAppearance } from '@/shell/theme';
 import {
   Command,
@@ -21,6 +23,28 @@ import {
   CommandShortcut,
 } from '@/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/ui/dialog';
+import { dispatchOrOpen } from '@/views/issue/DispatchButton';
+import { failureText, runAction, runActionLabel } from '@/views/issue/run-action';
+
+/** The task on screen: the task modal's, else the task page's (its last one when opened bare). */
+function useCurrentTask(tasks: Task[]): Task | null {
+  const modal = useTaskModal();
+  const view = useView();
+  const args = usePanelArgs<{ project?: string; id?: string }>('task');
+  let at: { project?: string; id?: string } | null = modal;
+  if (!at && view === 'task') {
+    at = args;
+    if (!at.id) {
+      try {
+        at = JSON.parse(localStorage.getItem('task.last') ?? '{}') as { project?: string; id?: string };
+      } catch {
+        at = null;
+      }
+    }
+  }
+  if (!at?.id) return null;
+  return tasks.find((t) => t.id === at.id && (!at.project || t.project === at.project)) ?? null;
+}
 
 export default function Palette({
   open,
@@ -32,6 +56,9 @@ export default function Palette({
   const projects = useProjects();
   const tasks = useTasks();
   const pins = usePins();
+  const runs = useRuns();
+  const current = useCurrentTask(tasks);
+  const action = current ? runAction(runs, current) : null;
   // Pin commands show once something is typed ("pin docs"), not on an empty menu.
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -59,6 +86,19 @@ export default function Palette({
           <CommandInput placeholder="Go to a panel, project or task…" value={q} onValueChange={setQ} />
           <CommandList className="max-h-[360px]">
             <CommandEmpty>Nothing matches.</CommandEmpty>
+            {current && action && action.kind !== 'none' && (
+              <CommandGroup heading="Task">
+                <CommandItem
+                  value={`${runActionLabel(action)} dispatch run ${String(current.fields.title ?? '')}`}
+                  onSelect={() => go(() => void dispatchOrOpen(current).catch((e: unknown) => toast.error(failureText(e))))}
+                >
+                  {action.kind === 'open' ? <ArrowUpRightIcon /> : <PlayIcon />}
+                  <span className="truncate">
+                    {runActionLabel(action)} {String(current.fields.title ?? '') || current.key || 'task'}
+                  </span>
+                </CommandItem>
+              </CommandGroup>
+            )}
             <CommandGroup heading="Go to">
               {pages.map((p) => {
                 const i = pins.indexOf(p.name);
