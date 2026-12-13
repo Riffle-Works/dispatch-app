@@ -186,12 +186,7 @@ export interface Container {
   due?: string | null;
   assessment: {
     status:
-      | 'overdue'
-      | 'on_track'
-      | 'empty'
-      | 'complete'
-      | 'unscheduled'
-      | 'at_risk';
+      'overdue' | 'on_track' | 'empty' | 'complete' | 'unscheduled' | 'at_risk';
     daysLeft?: number | null;
     reasons: string[];
     progress: { scope: number; completed: number; open: number };
@@ -324,4 +319,33 @@ export interface CoreEvent {
   run?: Run;
   conversation?: string | Conversation;
   [field: string]: unknown;
+}
+
+/**
+ * The event types the phone listens for, by name. `overseer.typing` is
+ * newer than the rest: an older core never sends it, and nothing waits on
+ * it.
+ */
+export type CoreEventType =
+  | 'run.changed'
+  | 'run.started'
+  | 'run.entry'
+  | 'task.created'
+  | 'task.changed'
+  | 'project.changed'
+  | 'doc.changed'
+  | 'message.sent'
+  | 'delivery.changed'
+  | 'overseer.flagged'
+  | 'overseer.action'
+  | 'overseer.line'
+  | 'overseer.changed'
+  | 'overseer.typing';
+
+/** `overseer.typing`: the whole reply the Overseer is writing now in
+ *  `conversation`; `text` is "" once nothing is. */
+export interface OverseerTypingEvent extends CoreEvent {
+  type: 'overseer.typing';
+  conversation: string;
+  text: string;
 }

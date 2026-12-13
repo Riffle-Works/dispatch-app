@@ -3,12 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Conversation, ConversationLine, Waiting } from './core';
 import { buildThread, current, type ThreadItem } from './overseer';
 import { useRemote } from './remote';
+import { lastAssistant, liveReply, reduceTyping, type Typing } from './typing';
 
 // One Overseer conversation through the tunnel: the core's newest open one
 // when the tab opens, or a new one once the person starts over. Its lines
 // are read again on `overseer.line` and `overseer.changed`; the Overseer's
 // own asks (a change it wants to make, a tool call it parks on) come from
-// `overseer.attention` and are answered with `overseer.answer`.
+// `overseer.attention` and are answered with `overseer.answer`. The reply
+// being written shows as it grows, from `overseer.typing` (src/typing.ts).
 
 export interface OverseerView {
   conversation: Conversation | undefined;
@@ -41,12 +43,16 @@ export function useOverseer(): OverseerView {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null);
+  const [typing, setTyping] = useState<Typing | null>(null);
   // A conversation belongs to one Mac: a new client starts from scratch.
   useEffect(() => {
     setConversation(undefined);
     setLines([]);
     setWaiting([]);
+    setTyping(null);
   }, [client]);
+  const lastRef = useRef(-1);
+  lastRef.current = lastAssistant(lines);
   const idRef = useRef<string | null>(null);
   idRef.current = conversation?.id ?? null;
 
@@ -88,6 +94,7 @@ export function useOverseer(): OverseerView {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const off = subscribe((event) => {
+      setTyping((now) => reduceTyping(now, event, lastRef.current));
       if (!OVERSEER_EVENTS.has(event.type) || pending.current !== null) return;
       pending.current = setTimeout(() => {
         pending.current = null;
@@ -121,6 +128,7 @@ export function useOverseer(): OverseerView {
     await client.call('overseer.end', { conversation: conversation.id });
     setConversation(undefined);
     setLines([]);
+    setTyping(null);
   }, [client, conversation]);
 
   const decide = useCallback(
@@ -138,8 +146,14 @@ export function useOverseer(): OverseerView {
   );
 
   const rows = useMemo(
-    () => buildThread(conversation, lines, waiting),
-    [conversation, lines, waiting]
+    () =>
+      buildThread(
+        conversation,
+        lines,
+        waiting,
+        liveReply(typing, conversation, lines)
+      ),
+    [conversation, lines, waiting, typing]
   );
 
   return {
