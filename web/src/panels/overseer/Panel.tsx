@@ -13,12 +13,13 @@ import {
   SquarePenIcon,
   WrenchIcon,
 } from 'lucide-react';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { Markdown } from '@/components/Markdown';
 import { labelColor } from '@/components/colors';
 import { call, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
+import { keepSame } from '@/lib/same';
 import { cn } from '@/lib/utils';
 import { clientName, legacyLive, SESSION_STATE } from '@/lib/names';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -185,11 +186,12 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
 
 const Row = memo(function Row({
   e,
-  items,
+  live,
   onOpen,
 }: {
   e: Entry;
-  items: Item[];
+  /** For a card: what waits on it now (`useLiveItems`), or null once answered. */
+  live?: Item | null;
   onOpen?: (conversation: string) => void;
 }) {
   switch (e.kind) {
@@ -197,8 +199,7 @@ const Row = memo(function Row({
       return <Ask x={e.x} onOpen={onOpen} />;
     case 'card': {
       if (e.refs.kind === 'session') return <SessionReport refs={e.refs} />;
-      const live = items.find((i) => i.item === e.refs.item && i.kind === e.refs.kind) ?? null;
-      return <AttentionCard refs={e.refs} live={live} at={e.at} />;
+      return <AttentionCard refs={e.refs} live={live ?? null} at={e.at} />;
     }
     case 'you':
       return (
@@ -242,6 +243,21 @@ const Row = memo(function Row({
       return <div className="text-muted-foreground font-book self-start text-[12px]">{e.text}</div>;
   }
 });
+
+/** Each card's live item by entry key. Every Overseer read sends fresh
+ *  objects, so an item whose contents did not change keeps the object the
+ *  last render had (`keepSame`), and only the cards whose item moved redraw. */
+function useLiveItems(list: Entry[], items: Item[]): ReadonlyMap<string, Item | null> {
+  const kept = useRef<ReadonlyMap<string, Item | null>>(new Map());
+  return useMemo(() => {
+    const next = new Map<string, Item | null>();
+    for (const e of list) {
+      if (e.kind !== 'card' || e.refs.kind === 'session') continue;
+      next.set(e.key, items.find((i) => i.item === e.refs.item && i.kind === e.refs.kind) ?? null);
+    }
+    return (kept.current = keepSame(kept.current, next));
+  }, [list, items]);
+}
 
 /** The command that signs an agent in, run in a terminal the person sees. */
 const SIGN_IN: Record<string, string[]> = { claude: ['claude', 'auth', 'login'], codex: ['codex', 'login'] };
@@ -356,8 +372,9 @@ export default function Overseer() {
   }, [args, choose]);
   const lines = shown.lines;
   const list = useMemo(() => entries(lines, shown.scope === null), [lines, shown.scope]);
+  const live = useLiveItems(list, o.items);
   const c = shown.conversation;
-  const openConversation = (id: string) => shown.choose({ id });
+  const openConversation = useCallback((id: string) => choose({ id }), [choose]);
   const open = c !== null && c.state !== 'ended';
   const ended = c !== null && c.state === 'ended';
   const thinking = c?.state === 'thinking';
@@ -476,14 +493,11 @@ export default function Overseer() {
                 <div className="mt-auto" />
               )}
               {list.map((e) => (
-                <Row key={e.key} e={e} items={o.items} onOpen={openConversation} />
+                <Row key={e.key} e={e} live={live.get(e.key)} onOpen={openConversation} />
               ))}
               {/* The reply being written, until its line arrives. */}
               {shown.typing !== '' ? (
-                <Row
-                  e={{ key: 'typing', kind: 'says', text: shown.typing, at: Date.now(), writing: true }}
-                  items={o.items}
-                />
+                <Row e={{ key: 'typing', kind: 'says', text: shown.typing, at: Date.now(), writing: true }} />
               ) : (
                 thinking && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>
               )}

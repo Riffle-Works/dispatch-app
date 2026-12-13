@@ -7,6 +7,8 @@
 //! `overseer.changed`, `overseer.line` and `overseer.flagged` apply to it
 //! directly, so a line or a flag shows at once.
 
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 
 use crate::mirror::upsert;
@@ -29,7 +31,8 @@ pub struct Overseer {
 }
 
 /// Events after which the feed reads the Overseer again: they may add or
-/// answer what waits, start a conversation, or change who leads.
+/// answer what waits, start a conversation, or change who leads. A
+/// `run.changed` counts only when `RunMarks` says the run really moved.
 pub fn rereads_after(kind: &str) -> bool {
     kind.starts_with("overseer.")
         || matches!(
@@ -41,12 +44,21 @@ pub fn rereads_after(kind: &str) -> bool {
 /// Reads the Overseer whole through `call` (a core method by name). A read
 /// the core refuses leaves that part empty: no conversation is open, or this
 /// build of the core has no Overseer.
-pub fn read(call: impl Fn(&str) -> Option<Value>) -> Value {
-    let transcript = call("overseer.conversation").unwrap_or(Value::Null);
-    let attention = call("overseer.attention").unwrap_or(Value::Null);
-    let status = call("overseer.status").unwrap_or(Value::Null);
-    let leads = call("overseer.leads").unwrap_or(Value::Null);
-    let me = call("machine.whoami").unwrap_or(Value::Null);
+/// The five calls go out together: the client multiplexes them on one
+/// connection, so a read costs one round trip, not five.
+pub fn read(call: impl Fn(&str) -> Option<Value> + Sync) -> Value {
+    let [transcript, attention, status, leads, me] = std::thread::scope(|s| {
+        let methods = [
+            "overseer.conversation",
+            "overseer.attention",
+            "overseer.status",
+            "overseer.leads",
+            "machine.whoami",
+        ];
+        let call = &call;
+        let reads = methods.map(|m| s.spawn(move || call(m)));
+        reads.map(|r| r.join().ok().flatten().unwrap_or(Value::Null))
+    });
     json!({
         "conversation": transcript["conversation"],
         "lines": transcript["lines"].as_array().cloned().unwrap_or_default(),
@@ -55,6 +67,54 @@ pub fn read(call: impl Fn(&str) -> Option<Value>) -> Value {
         "leads": leads["projects"].as_array().cloned().unwrap_or_default(),
         "machine": me["id"],
     })
+}
+
+/// What of each run the Overseer's read depends on. `run.changed` comes on
+/// every turn as spend and tokens grow; what waits on the person (reviews,
+/// failures, pull requests, checks) only moves with the rest of the run, so
+/// only a change there reads the Overseer again.
+#[derive(Debug, Default)]
+pub struct RunMarks(HashMap<String, Value>);
+
+/// The run fields that change as an agent works without changing what waits.
+const BUSY_FIELDS: &[&str] = &[
+    "costUsd",
+    "turns",
+    "tokens",
+    "usage",
+    "updatedAtMs",
+    "writes",
+];
+
+impl RunMarks {
+    /// Whether a `run.changed` or `run.started` moved its run in a way the
+    /// Overseer may show. A run seen first, or without an id, counts.
+    pub fn moved(&mut self, params: &Value) -> bool {
+        let run = &params["run"];
+        let Some(id) = run["id"].as_str() else {
+            return true;
+        };
+        let mut mark = run.clone();
+        if let Some(fields) = mark.as_object_mut() {
+            for f in BUSY_FIELDS {
+                fields.remove(*f);
+            }
+        }
+        if self.0.get(id) == Some(&mark) {
+            return false;
+        }
+        self.0.insert(id.to_owned(), mark);
+        true
+    }
+}
+
+/// Whether one event reads the Overseer again (`rereads_after`, with a
+/// run's busy-work changes left out by `marks`).
+pub fn rereads(kind: &str, params: &Value, marks: &mut RunMarks) -> bool {
+    match kind {
+        "run.changed" | "run.started" => marks.moved(params),
+        _ => rereads_after(kind),
+    }
 }
 
 impl Overseer {
@@ -211,5 +271,22 @@ mod tests {
         assert_eq!(o.willing, json!(true));
         assert_eq!(o.leads, Vec::<Value>::new());
         assert!(o.machine.is_null());
+    }
+
+    #[test]
+    fn a_run_rereads_when_it_moves_but_not_as_it_spends() {
+        let mut marks = RunMarks::default();
+        let run = |state: &str, cost: f64| json!({"run": {"id": "r-1", "state": state, "costUsd": cost, "turns": 1}});
+        assert!(rereads("run.started", &run("working", 0.0), &mut marks));
+        assert!(!rereads("run.changed", &run("working", 0.5), &mut marks));
+        assert!(rereads("run.changed", &run("ready", 0.5), &mut marks));
+        assert!(!rereads("run.changed", &run("ready", 0.9), &mut marks));
+        assert!(rereads(
+            "run.changed",
+            &json!({"run": {"state": "x"}}),
+            &mut marks
+        ));
+        assert!(rereads("message.sent", &json!({}), &mut marks));
+        assert!(!rereads("task.changed", &json!({}), &mut marks));
     }
 }

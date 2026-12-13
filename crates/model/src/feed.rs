@@ -272,6 +272,7 @@ fn stream(
     }
     let mut stale = true;
     let mut quiet = true;
+    let mut marks = crate::overseer::RunMarks::default();
     let mut read_at = Instant::now();
     loop {
         if handle.resubscribe.swap(false, Ordering::SeqCst) {
@@ -307,7 +308,7 @@ fn stream(
         match notes.recv_timeout(wait) {
             Ok(Notification::Event { seq, kind, params }) => {
                 quiet = false;
-                stale |= crate::overseer::rereads_after(&kind);
+                stale |= crate::overseer::rereads(&kind, &params, &mut marks);
                 let reset = kind == "board.reset";
                 if !send(FeedMsg::Event { seq, kind, params }) {
                     return Ended::Listener;
