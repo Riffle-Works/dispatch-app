@@ -6,6 +6,7 @@
 //! The app owns the `Mirror` and applies events itself, so this file is
 //! transport only.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
@@ -74,9 +75,9 @@ pub struct FeedHandle {
     resubscribe: Arc<AtomicBool>,
     look_now: Arc<AtomicBool>,
     reread_overseer: Arc<AtomicBool>,
-    /// The runs whose logs mods asked for. Each is read with `run.log` on
-    /// every connection, and its new entries then stream on it.
-    follow: Arc<Mutex<std::collections::BTreeSet<String>>>,
+    /// The runs whose logs mods asked for, with how many ask. Each is read
+    /// with `run.log` on every connection, and its new entries then stream on it.
+    follow: Arc<Mutex<BTreeMap<String, usize>>>,
 }
 
 impl FeedHandle {
@@ -96,9 +97,33 @@ impl FeedHandle {
         self.reread_overseer.store(true, Ordering::SeqCst);
     }
 
-    /// Follows a run's log from now on: read soon, then streamed.
+    /// Follows a run's log from now on: read soon, then streamed. Each call
+    /// is one follower; `unfollow_run` ends it.
     pub fn follow_run(&self, run: &str) {
-        self.follow.lock().expect("lock").insert(run.to_owned());
+        *self
+            .follow
+            .lock()
+            .expect("lock")
+            .entry(run.to_owned())
+            .or_default() += 1;
+    }
+
+    /// Ends one follower of a run's log. Once none is left the app stops
+    /// telling the webview about it, and a new connection no longer reads it.
+    /// The core streams it on until the connection closes: it has no way to stop one.
+    pub fn unfollow_run(&self, run: &str) {
+        let mut follow = self.follow.lock().expect("lock");
+        if let Some(n) = follow.get_mut(run) {
+            *n -= 1;
+            if *n == 0 {
+                follow.remove(run);
+            }
+        }
+    }
+
+    /// Whether anyone follows a run's log now.
+    pub fn follows(&self, run: &str) -> bool {
+        self.follow.lock().expect("lock").contains_key(run)
     }
 
     /// Looks for a core now instead of at the next retry.
@@ -168,7 +193,10 @@ fn run(
         if !say(connected) {
             return;
         }
-        let why = stream(&client, handle, send);
+        // The runs read with `run.log` on this connection. Their entries
+        // stream until it closes, resubscribes included, so each is read once.
+        let mut following = BTreeSet::new();
+        let why = stream(&client, handle, send, &mut following);
         *handle.client.lock().expect("lock") = None;
         match why {
             Ended::Listener => return,
@@ -226,7 +254,12 @@ enum Ended {
 /// Subscribes and forwards until the connection closes, the app asks for a
 /// fresh snapshot, or nobody listens. The Overseer is read after the
 /// snapshot and again after events that may change it.
-fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) -> Ended {
+fn stream(
+    client: &Client,
+    handle: &FeedHandle,
+    send: &dyn Fn(FeedMsg) -> bool,
+    following: &mut BTreeSet<String>,
+) -> Ended {
     let Some(notes) = client.take_notifications() else {
         return Ended::Closed("the connection has no notification stream".into());
     };
@@ -239,8 +272,6 @@ fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) 
     }
     let mut stale = true;
     let mut quiet = true;
-    // The runs read with `run.log` on this connection; others are read below.
-    let mut following = std::collections::BTreeSet::new();
     let mut read_at = Instant::now();
     loop {
         if handle.resubscribe.swap(false, Ordering::SeqCst) {
@@ -258,7 +289,8 @@ fn stream(client: &Client, handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) 
             .follow
             .lock()
             .expect("lock")
-            .difference(&following)
+            .keys()
+            .filter(|r| !following.contains(*r))
             .cloned()
             .collect();
         for run in wanted {

@@ -7,7 +7,6 @@
 // core runs their agents: this view watches and writes, never takes over.
 // Same data and words as defaults/mods/team; `show('team', {session})`
 // opens a session's message box.
-import { invoke } from '@tauri-apps/api/core';
 import { CheckIcon, CircleAlertIcon } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 
@@ -29,7 +28,8 @@ import {
   useInbox,
   useTeam,
 } from '@/components/mail';
-import { call, onRunLog, type Task, useList, useTasks } from '@/core/store';
+import { applyRunLog } from '@/core/runlog';
+import { call, followRunLog, type Task, useList, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -443,31 +443,24 @@ function Inline({
   );
 }
 
-/** The latest thing a run did, as one line: its log's last entry with words. */
+/** The latest thing a run did, as one line: its log's last entry with words.
+ *  The log is followed while the row shows, and only new entries are read. */
 function useLatest(run: string | null | undefined, who: string | null | undefined) {
   const [line, setLine] = useState<string | null>(null);
   useEffect(() => {
     if (!run) return;
-    let live = true;
-    const read = () =>
-      invoke<{ entries?: { text?: string }[] }>('run_log', { run })
-        .then((log) => {
-          const entries = log?.entries ?? [];
-          for (let i = entries.length - 1; i >= 0; i--) {
-            const text = plain(entries[i].text ?? '', who);
-            if (text) {
-              if (live) setLine(text.length > LATEST ? `${text.slice(0, LATEST - 1)}…` : text);
-              return;
-            }
-          }
-        })
-        .catch(() => {});
-    read();
-    const off = onRunLog((r) => r === run && read());
-    return () => {
-      live = false;
-      off();
-    };
+    let log: { n?: number; text?: string }[] | null = null;
+    return followRunLog<{ n?: number; text?: string }>(run, (msg) => {
+      log = applyRunLog(log, msg);
+      const entries = log ?? [];
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const text = plain(entries[i].text ?? '', who);
+        if (text) {
+          setLine(text.length > LATEST ? `${text.slice(0, LATEST - 1)}…` : text);
+          return;
+        }
+      }
+    });
   }, [run, who]);
   return line;
 }

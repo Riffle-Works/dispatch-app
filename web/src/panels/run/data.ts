@@ -1,41 +1,46 @@
 // What the run page reads beyond the store: the run's log (`run_log`, then
-// `core://runlog` as it grows) and its diff (`run.diff`, again whenever the
-// run's state moves). Both keep showing the last data while reading again.
-import { invoke } from '@tauri-apps/api/core';
+// each new entry from `core://runlog`) and its diff (`run.diff`, again whenever
+// the run's state moves). Both keep showing the last data while reading again.
 import { useEffect, useRef, useState } from 'react';
 
-import { call, onRunLog, useCoreEvent } from '@/core/store';
+import { applyRunLog } from '@/core/runlog';
+import { call, followRunLog, useCoreEvent } from '@/core/store';
 
 import type { Entry } from './log';
 
 /** The run's log, oldest first; null until the first read. The Tauri host
- *  follows it (`run_log`); a host without that command (the dev bridge) is
- *  read with `run.log` again on each `run.` event. */
+ *  follows it while shown (`followRunLog`) and sends each new entry alone; a
+ *  host without `run_log` (the dev bridge) is read with `run.log` again on
+ *  each `run.` event. */
 export function useRunLog(id: string | undefined): Entry[] | null {
-  const [log, setLog] = useState<{ id: string; entries: Entry[] } | null>(null);
+  const [log, setLog] = useState<{ id: string; entries: Entry[] | null } | null>(null);
   const [tick, setTick] = useState(0);
   const direct = useRef(false);
   useEffect(() => {
     if (!id) return;
     let live = true;
-    const read = async () => {
-      if (!direct.current) {
-        try {
-          const entries = await invoke<Entry[] | null>('run_log', { run: id });
-          if (live && entries) setLog({ id, entries });
-          return;
-        } catch {
-          direct.current = true;
-        }
+    const readDirect = () =>
+      call('run.log', { run: id })
+        .then((answer) => live && setLog({ id, entries: answer.entries as Entry[] }))
+        .catch(() => {});
+    if (direct.current) {
+      readDirect();
+      return () => {
+        live = false;
+      };
+    }
+    setLog((l) => (l?.id === id ? l : { id, entries: null }));
+    const stop = followRunLog<Entry>(
+      id,
+      (msg) => setLog((l) => ({ id, entries: applyRunLog(l?.id === id ? l.entries : null, msg) })),
+      () => {
+        direct.current = true;
+        readDirect();
       }
-      const answer = await call('run.log', { run: id });
-      if (live) setLog({ id, entries: answer.entries as Entry[] });
-    };
-    read().catch(() => {});
-    const off = onRunLog((run) => run === id && void read().catch(() => {}));
+    );
     return () => {
       live = false;
-      off();
+      stop();
     };
   }, [id, tick]);
   useCoreEvent(['run.'], () => direct.current && setTick((n) => n + 1));
