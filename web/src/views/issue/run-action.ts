@@ -1,0 +1,51 @@
+// What a task's Dispatch control does, from the runs the store holds: open
+// the live run, start one, or nothing (a container, or a task that is done).
+// Pure (no imports), so `node --test` runs run-action.test.mjs.
+
+export interface RunLike {
+  id: string;
+  project: string;
+  task: string;
+  state: string;
+  updatedAtMs: number;
+}
+
+export interface TaskLike {
+  id: string;
+  project: string;
+  fields: Record<string, unknown>;
+}
+
+/** Run states with an agent or its checks still going: the run holds the task. */
+export const LIVE_RUN_STATES: ReadonlySet<string> = new Set(['starting', 'working', 'fixing', 'waiting', 'checking', 'reviewing']);
+
+const DONE: ReadonlySet<string> = new Set(['done', 'landed', 'canceled', 'dropped']);
+const CONTAINERS: ReadonlySet<string> = new Set(['project', 'milestone', 'initiative']);
+
+export type RunAction = { kind: 'open'; run: string } | { kind: 'dispatch' } | { kind: 'none' };
+
+/** The task's newest live run, or null. */
+export function liveRun<R extends RunLike>(runs: readonly R[], project: string, task: string): R | null {
+  let best: R | null = null;
+  for (const r of runs) {
+    if (r.project !== project || r.task !== task || !LIVE_RUN_STATES.has(r.state)) continue;
+    if (!best || r.updatedAtMs > best.updatedAtMs) best = r;
+  }
+  return best;
+}
+
+/** Open its live run; else dispatch, unless it is a container or done (as the phone's Start). */
+export function runAction(runs: readonly RunLike[], task: TaskLike): RunAction {
+  const live = liveRun(runs, task.project, task.id);
+  if (live) return { kind: 'open', run: live.id };
+  const kind = typeof task.fields.kind === 'string' && task.fields.kind ? task.fields.kind : 'task';
+  if (CONTAINERS.has(kind)) return { kind: 'none' };
+  if (DONE.has(String(task.fields.status ?? ''))) return { kind: 'none' };
+  return { kind: 'dispatch' };
+}
+
+/** The control's label for an action. */
+export const runActionLabel = (a: RunAction) => (a.kind === 'open' ? 'Open run' : 'Dispatch');
+
+/** A failure's words, as the core said them. */
+export const failureText = (e: unknown) => (e instanceof Error ? e.message : String(e));

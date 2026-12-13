@@ -6,7 +6,7 @@ import { SquareArrowOutUpRightIcon } from 'lucide-react';
 import { TaskCrumbs, TaskDetail } from '@/panels/task/Detail';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Dialog, DialogChrome, DialogContent, DialogTitle } from '@/ui/dialog';
-import { IssueCopyActions, IssueMoreActions, useIssue, useIssueActions } from '@/views/issue';
+import { DispatchButton, IssueCopyActions, IssueMoreActions, useIssue, useIssueActions } from '@/views/issue';
 
 import { show } from './nav';
 import { closeTaskModal, useTaskModal } from './task-modal';
@@ -23,6 +23,7 @@ export default function TaskModal() {
         <DialogChrome>
           {data ? <TaskCrumbs data={data} inModal /> : <span>Task</span>}
           <div className="flex-1" />
+          {data && <DispatchButton task={data.task} />}
           {data && <IssueCopyActions data={data} />}
           {data && <IssueMoreActions data={data} actions={actions} onDeleted={closeTaskModal} />}
           {at && (
