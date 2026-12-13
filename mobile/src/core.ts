@@ -77,7 +77,20 @@ export interface Project {
 export interface Task {
   project: string;
   id: string;
+  /** Its key, such as `DIS-123`; absent for a container or an old task. */
+  key?: string | null;
   fields: Record<string, unknown>;
+}
+
+/** One of a project's statuses, as `project.statuses.get` gives it. */
+export interface StatusDef {
+  name: string;
+  /** `triage`, `backlog`, `unstarted`, `started`, `completed` or
+   *  `canceled`. */
+  type: string;
+  color?: string | null;
+  description?: string | null;
+  position?: number | null;
 }
 
 export interface NextTask {
@@ -210,6 +223,10 @@ export interface Methods {
     result: { seq: number };
   };
   'project.list': { params: NoParams; result: { projects: Project[] } };
+  'project.statuses.get': {
+    params: { project: string };
+    result: { statuses: StatusDef[] };
+  };
   'task.list': {
     params: { project: string; all?: boolean };
     result: { tasks: Task[] };
