@@ -1,32 +1,41 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import Laptop from 'lucide-react-native/icons/laptop';
 import { memo, useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
   type ListRenderItem,
   RefreshControl,
+  StyleSheet,
+  Text,
   TextInput,
+  View,
 } from 'react-native';
 
 import { store } from '../../src/cache';
 import type { Attention, Waiting } from '../../src/core';
-import { type Answer, decisionCard } from '../../src/decisions';
+import {
+  type Answer,
+  type DecisionCard,
+  decisionCard,
+} from '../../src/decisions';
+import { since } from '../../src/glyph';
 import { useStoreKey } from '../../src/live';
 import { useMark, useRenderCount } from '../../src/perf';
-import { useAttention } from '../../src/queries';
+import { useAttention, useTaskTitles } from '../../src/queries';
 import { useRemote } from '../../src/remote';
-import { radius, useColours } from '../../src/theme';
+import { font, leading, radius, size, useColours } from '../../src/theme';
+import { titleKey } from '../../src/titles';
 import {
-  agoMs,
-  Body,
   Button,
   Card,
   ConnectionNotice,
   Empty,
-  Meta,
-  Row,
+  ScreenHeader,
+  Stacked,
   styles,
-  TitleRow,
+  TabScreen,
+  useTabClearance,
 } from '../../src/ui';
 
 // Everything waiting on this person, as the core lists it: a tool call to
@@ -37,19 +46,31 @@ import {
 
 type AnswerFn = (item: Waiting, reply: Answer) => Promise<void>;
 
+/** The small uppercase word over a decision: what kind of ask it is. */
+const EYEBROW: Record<DecisionCard['kind'], string> = {
+  approval: 'Approval',
+  action: 'Overseer',
+  question: 'Question',
+  run: 'Run',
+};
+
 const Decision = memo(function Decision({
   item,
+  taskTitle,
   answer,
 }: {
   item: Waiting;
+  taskTitle: string | null;
   answer: AnswerFn;
 }) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
   const c = useColours();
   useRenderCount('decision');
-  const card = decisionCard(item);
+  const card = decisionCard(item, taskTitle);
+  const cut = card.code !== null && !whole && isLong(card.code);
 
   const send = async (reply: Answer) => {
     setBusy(true);
@@ -64,71 +85,133 @@ const Decision = memo(function Decision({
     }
   };
 
+  const primary = card.actions.filter((a) => a.tone === 'primary');
+  const plain = card.actions.filter((a) => a.tone === 'plain');
+  const danger = card.actions.filter((a) => a.tone === 'danger');
+  const runId = card.runId;
+
   return (
-    <Card tone="amber">
-      <TitleRow title={card.title} right={<Meta>{agoMs(item.atMs)}</Meta>} />
-      {card.body === '' ? null : <Body>{card.body}</Body>}
-      {card.code === null ? null : <Body mono>{card.code}</Body>}
-      {card.actions.length === 0 ? null : (
-        <Row>
-          {card.actions.map((action) => (
+    <Card>
+      <View style={s.head}>
+        <Text style={[s.eyebrow, { color: c.text3 }]}>
+          {EYEBROW[card.kind].toUpperCase()}
+        </Text>
+        <Text style={[s.when, { color: c.text4 }]}>{since(item.atMs)}</Text>
+      </View>
+      <Text style={[s.question, { color: c.text }]}>{card.title}</Text>
+      {card.body === '' ? null : (
+        <Text numberOfLines={4} style={[s.body, { color: c.text2 }]}>
+          {card.body}
+        </Text>
+      )}
+      {card.code === null ? null : (
+        <Text
+          {...(cut ? { numberOfLines: 4 } : {})}
+          style={[
+            s.code,
+            {
+              color: c.text2,
+              backgroundColor: c.sunken,
+              borderColor: c.divider,
+            },
+          ]}
+        >
+          {card.code}
+        </Text>
+      )}
+      {cut ? (
+        <Button
+          label="Show all"
+          size="small"
+          onPress={() => setWhole(true)}
+        />
+      ) : null}
+      {card.freeText ? (
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          placeholder="Answer in your own words"
+          placeholderTextColor={c.text4}
+          multiline
+          style={[
+            styles.body,
+            s.input,
+            {
+              color: c.text,
+              backgroundColor: c.sunken,
+              borderColor: c.controlBorder,
+            },
+          ]}
+        />
+      ) : null}
+      {error === null ? null : (
+        <Text style={[styles.meta, { color: c.red }]}>{error}</Text>
+      )}
+      {card.actions.length === 0 && !card.freeText ? null : (
+        <Stacked>
+          {primary.map((action) => (
             <Button
               key={action.label}
               label={action.label}
-              tone={action.tone}
+              variant="primary"
+              size="large"
               disabled={busy}
               onPress={() => void send(action.answer)}
             />
           ))}
-        </Row>
-      )}
-      {card.freeText ? (
-        <>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Answer in your own words"
-            placeholderTextColor={c.text4}
-            multiline
-            style={[
-              styles.body,
-              {
-                color: c.text,
-                backgroundColor: c.surface,
-                borderColor: c.controlBorder,
-                borderWidth: 1,
-                borderRadius: radius.lg,
-                padding: 10,
-                minHeight: 44,
-              },
-            ]}
-          />
-          <Row>
+          {card.freeText ? (
             <Button
               label="Send"
-              tone="primary"
+              variant="primary"
+              size="large"
               disabled={busy || text.trim() === ''}
               onPress={() => void send({ choice: 'reply', body: text.trim() })}
             />
-          </Row>
-        </>
-      ) : null}
-      {error === null ? null : <Body>{error}</Body>}
-      {card.runId === null ? null : (
-        <Row>
+          ) : null}
+          {plain.map((action) => (
+            <Button
+              key={action.label}
+              label={action.label}
+              size="large"
+              disabled={busy}
+              onPress={() => void send(action.answer)}
+            />
+          ))}
+          {danger.map((action) => (
+            <Button
+              key={action.label}
+              label={action.label}
+              variant="destructive"
+              size="large"
+              disabled={busy}
+              onPress={() => void send(action.answer)}
+            />
+          ))}
+        </Stacked>
+      )}
+      {runId === null ? null : (
+        <View style={s.foot}>
           <Button
             label="Open run"
-            onPress={() => {
-              const id = card.runId;
-              if (id !== null)
-                router.push({ pathname: '/run/[id]', params: { id } });
-            }}
+            variant="link"
+            size="small"
+            onPress={() =>
+              router.push({ pathname: '/run/[id]', params: { id: runId } })
+            }
           />
-        </Row>
+        </View>
       )}
     </Card>
   );
 });
+
+/** Whether a command is too long for the card's four lines: then it shows
+ *  cut, with Show all, so nothing past the cut goes unseen. */
+const isLong = (code: string) =>
+  code.split('\n').length > 4 || code.length > 160;
+
+const openMac = () => router.push('/mac');
+const MAC = [{ Icon: Laptop, label: 'Mac', onPress: openMac }];
 
 const itemKey = (w: Waiting) => `${w.kind}:${w.item}`;
 
@@ -141,6 +224,18 @@ export default function NeedsYou() {
     [live.data]
   );
   useMark('needs-you', live.data !== undefined);
+  const clearance = useTabClearance();
+  // The tasks the cards are about, by title: the core's own lines name ids.
+  const refs = useMemo(
+    () =>
+      items.flatMap((w) =>
+        typeof w.project === 'string' && typeof w.task === 'string'
+          ? [{ project: w.project, task: w.task }]
+          : []
+      ),
+    [items]
+  );
+  const titles = useTaskTitles(refs);
 
   // An answered card leaves the list at once; the read the core's events
   // set off confirms it.
@@ -160,31 +255,90 @@ export default function NeedsYou() {
     [client, key]
   );
   const renderItem = useCallback<ListRenderItem<Waiting>>(
-    ({ item }) => <Decision item={item} answer={answer} />,
-    [answer]
+    ({ item }) => (
+      <Decision
+        item={item}
+        taskTitle={
+          typeof item.project === 'string' && typeof item.task === 'string'
+            ? (titles?.[titleKey(item.project, item.task)] ?? null)
+            : null
+        }
+        answer={answer}
+      />
+    ),
+    [answer, titles]
   );
 
   return (
-    <FlatList
-      data={items}
-      keyExtractor={itemKey}
-      ListHeaderComponent={<ConnectionNotice />}
-      renderItem={renderItem}
-      ListEmptyComponent={
-        live.data === undefined ? undefined : (
-          <Empty>
-            {live.error ??
-              'Nothing needs you. Agents will ask here when they do.'}
-          </Empty>
-        )
-      }
-      refreshControl={
-        <RefreshControl
-          refreshing={live.refreshing}
-          onRefresh={() => void live.refresh()}
-        />
-      }
-      contentContainerStyle={{ paddingBottom: 24 }}
-    />
+    <TabScreen>
+      <FlatList
+        data={items}
+        keyExtractor={itemKey}
+        ListHeaderComponent={
+          <>
+            <ScreenHeader title="Needs you" actions={MAC} />
+            <ConnectionNotice />
+          </>
+        }
+        renderItem={renderItem}
+        ListEmptyComponent={
+          live.data === undefined ? undefined : (
+            <Empty>{live.error ?? 'Nothing needs you.'}</Empty>
+          )
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={live.refreshing}
+            onRefresh={() => void live.refresh()}
+          />
+        }
+        contentContainerStyle={{ paddingBottom: clearance }}
+      />
+    </TabScreen>
   );
 }
+
+const s = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  eyebrow: {
+    flex: 1,
+    fontFamily: font.medium,
+    fontSize: size.caption,
+    lineHeight: leading.caption,
+    letterSpacing: 0.8,
+  },
+  when: {
+    fontFamily: font.regular,
+    fontSize: size.caption,
+    lineHeight: leading.caption,
+  },
+  question: {
+    fontFamily: font.semibold,
+    fontSize: size.heading,
+    lineHeight: leading.heading,
+    letterSpacing: -0.2,
+  },
+  body: {
+    fontFamily: font.regular,
+    fontSize: size.callout,
+    lineHeight: leading.callout,
+  },
+  code: {
+    fontFamily: font.mono,
+    fontSize: size.mono,
+    lineHeight: leading.mono,
+    borderRadius: radius.input,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    overflow: 'hidden',
+  },
+  input: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.input,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
+  },
+  foot: { alignItems: 'center', marginTop: -4, marginBottom: -6 },
+});

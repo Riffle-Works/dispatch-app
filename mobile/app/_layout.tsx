@@ -35,8 +35,13 @@ function Gate() {
           contentStyle: { backgroundColor: c.bg },
           headerStyle: { backgroundColor: c.bg },
           headerShadowVisible: false,
-          headerTintColor: c.accentInk,
-          headerTitleStyle: { color: c.text, fontFamily: font.semibold },
+          headerTintColor: c.text,
+          // Compact bars, never iOS's 34pt large titles.
+          headerTitleStyle: {
+            color: c.text,
+            fontFamily: font.semibold,
+            fontSize: 16,
+          },
           headerBackButtonDisplayMode: 'minimal',
         }}
       >
@@ -45,6 +50,7 @@ function Gate() {
           name="pair"
           options={{ title: 'Pair with your Mac', presentation: 'modal' }}
         />
+        <Stack.Screen name="mac" options={{ title: 'Mac' }} />
         <Stack.Screen name="run/[id]" options={{ title: 'Run' }} />
         <Stack.Screen name="milestones" options={{ title: 'Milestones' }} />
         <Stack.Screen name="milestone/[id]" options={{ title: 'Milestone' }} />

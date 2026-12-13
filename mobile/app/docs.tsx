@@ -1,23 +1,13 @@
 import { router } from 'expo-router';
+import FileText from 'lucide-react-native/icons/file-text';
 import { memo } from 'react';
-import {
-  FlatList,
-  type ListRenderItem,
-  Pressable,
-  RefreshControl,
-} from 'react-native';
+import { FlatList, type ListRenderItem, RefreshControl } from 'react-native';
 
 import { docChip, type DocRow } from '../src/docs';
+import { since } from '../src/glyph';
 import { useDocs, useProjects } from '../src/queries';
-import {
-  agoMs,
-  Card,
-  Chip,
-  ConnectionNotice,
-  Empty,
-  Meta,
-  TitleRow,
-} from '../src/ui';
+import { toneColours, useColours } from '../src/theme';
+import { ConnectionNotice, Empty, ListRow } from '../src/ui';
 
 // Every project's docs, the most recently changed first: each one's title,
 // its state and when it last changed. A row opens the doc to read.
@@ -29,24 +19,26 @@ const Row = memo(function Row({
   doc: DocRow;
   showProject: boolean;
 }) {
+  const c = useColours();
+  const chip = docChip(doc);
+  // A conflict or an unreviewed doc tints its icon; the rest stay gray.
+  const ink =
+    chip.tone === 'red' || chip.tone === 'amber'
+      ? toneColours(c, chip.tone).ink
+      : c.text3;
   return (
-    <Pressable
+    <ListRow
+      leading={<FileText color={ink} size={17} strokeWidth={1.6} />}
+      title={doc.title}
+      meta={[chip.label, showProject ? doc.projectName : null]}
+      trailing={since(doc.updatedMs)}
       onPress={() =>
         router.push({
           pathname: '/doc/[ref]',
           params: { ref: doc.handle, project: doc.project },
         })
       }
-    >
-      <Card>
-        <TitleRow title={doc.title} right={<Chip {...docChip(doc)} />} />
-        <Meta>
-          {showProject
-            ? `${doc.projectName} · ${agoMs(doc.updatedMs)}`
-            : agoMs(doc.updatedMs)}
-        </Meta>
-      </Card>
-    </Pressable>
+    />
   );
 });
 
@@ -63,6 +55,7 @@ export default function Docs() {
       data={live.data ?? []}
       keyExtractor={key}
       renderItem={render}
+      contentInsetAdjustmentBehavior="automatic"
       ListHeaderComponent={<ConnectionNotice />}
       ListEmptyComponent={
         live.data === undefined ? undefined : (
@@ -76,7 +69,7 @@ export default function Docs() {
         />
       }
       initialNumToRender={10}
-      contentContainerStyle={{ paddingBottom: 24 }}
+      contentContainerStyle={{ paddingBottom: 32 }}
     />
   );
 }

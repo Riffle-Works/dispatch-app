@@ -1,30 +1,34 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import Folder from 'lucide-react-native/icons/folder';
+import SignalHigh from 'lucide-react-native/icons/signal-high';
 import { useMemo } from 'react';
-import { Pressable, RefreshControl, ScrollView } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 
+import { runGlyph, since, taskGlyph } from '../../src/glyph';
 import { Markdown } from '../../src/markdownView';
-import { useRuns } from '../../src/queries';
-import { runStatus, stateText } from '../../src/runs';
+import { useProjects, useRuns } from '../../src/queries';
+import { stateText } from '../../src/runs';
 import { pickStatus } from '../../src/statusPicker';
-import { statusChip } from '../../src/statuses';
+import { statusLabel } from '../../src/statuses';
 import { useTaskActions } from '../../src/taskActions';
 import { useStatuses, useTask } from '../../src/taskQueries';
 import { canStart, runsOf, taskName, textField } from '../../src/tasks';
+import { space } from '../../src/theme';
 import {
-  agoMs,
   Button,
-  Card,
-  Chip,
   ConnectionNotice,
+  DetailTitle,
   Empty,
-  Meta,
-  Row,
-  SectionLabel,
-  TitleRow,
+  Group,
+  GroupRow,
+  Pill,
+  Pills,
+  StatusGlyph,
 } from '../../src/ui';
 
-// One task: its title, status and what it asks for, then its runs. Status
-// moves it on the board; Start sends an agent and opens the run.
+// One task, as Linear draws an issue: its key over its title, its
+// properties as pills (tap the status to move it), Start, what it asks for,
+// then its runs. Start sends an agent and opens the run.
 
 /** The description shown before "the rest is on your Mac". */
 const BODY_CHARS = 6000;
@@ -37,6 +41,7 @@ export default function TaskScreen() {
   const live = useTask(project, id);
   const statuses = useStatuses(project).data ?? [];
   const allRuns = useRuns();
+  const projectName = useProjects().data?.find((p) => p.id === project)?.name;
   const { busy, setStatus, start } = useTaskActions();
 
   const task = live.data;
@@ -72,40 +77,43 @@ export default function TaskScreen() {
       }
       contentContainerStyle={{ paddingBottom: 32 }}
     >
-      <Stack.Screen
-        options={{ title: task === undefined ? 'Task' : (task.key ?? 'Task') }}
-      />
+      <Stack.Screen options={{ title: '' }} />
       <ConnectionNotice />
       {task === undefined ? (
         live.error === null ? null : <Empty>{live.error}</Empty>
       ) : (
         <>
-          <Card>
-            <TitleRow
-              title={textField(task.fields, 'title') || taskName(task)}
-              right={<Chip {...statusChip(status, statuses)} />}
+          <DetailTitle
+            eyebrow={task.key ?? null}
+            title={textField(task.fields, 'title') || taskName(task)}
+          />
+          <Pills>
+            <Pill
+              glyph={taskGlyph(status, statuses)}
+              label={statusLabel(status) || 'No status'}
+              disabled={busy || statuses.length === 0}
+              onPress={move}
             />
             {priority === '' || priority === 'none' ? null : (
-              <Meta>{`${priority} priority`}</Meta>
+              <Pill Icon={SignalHigh} label={statusLabel(priority)} />
             )}
-            <Row>
-              {canStart(status, statuses, runs) ? (
-                <Button
-                  label={busy ? 'Starting…' : 'Start'}
-                  tone="primary"
-                  disabled={busy}
-                  onPress={startRun}
-                />
-              ) : null}
+            {projectName === undefined ? null : (
+              <Pill Icon={Folder} label={projectName} />
+            )}
+          </Pills>
+          {canStart(status, statuses, runs) ? (
+            <View style={{ marginHorizontal: space.gutter, marginTop: 16 }}>
               <Button
-                label="Move"
-                disabled={busy || statuses.length === 0}
-                onPress={move}
+                label={busy ? 'Starting…' : 'Start'}
+                variant="primary"
+                size="large"
+                disabled={busy}
+                onPress={startRun}
               />
-            </Row>
-          </Card>
+            </View>
+          ) : null}
           {body === '' ? null : (
-            <Card>
+            <View style={{ marginTop: 20, marginHorizontal: 4 }}>
               <Markdown
                 text={
                   body.length > BODY_CHARS
@@ -113,32 +121,25 @@ export default function TaskScreen() {
                     : body
                 }
               />
-            </Card>
+            </View>
           )}
           {runs.length === 0 ? null : (
-            <>
-              <SectionLabel>Runs</SectionLabel>
+            <Group title="Runs">
               {runs.map((run) => (
-                <Pressable
+                <GroupRow
                   key={run.id}
-                  accessibilityRole="button"
+                  leading={<StatusGlyph kind={runGlyph(run.state)} />}
+                  label={stateText(run)}
+                  value={`${run.agent} · ${since(run.updatedAtMs)}`}
                   onPress={() =>
                     router.push({
                       pathname: '/run/[id]',
                       params: { id: run.id },
                     })
                   }
-                >
-                  <Card>
-                    <TitleRow
-                      title={stateText(run)}
-                      right={<Chip {...runStatus(run)} />}
-                    />
-                    <Meta>{`${run.agent} · ${agoMs(run.updatedAtMs)}`}</Meta>
-                  </Card>
-                </Pressable>
+                />
               ))}
-            </>
+            </Group>
           )}
         </>
       )}

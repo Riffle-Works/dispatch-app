@@ -1,17 +1,54 @@
 import { useColorScheme } from 'react-native';
 
-import { type Colours, dark, light, radius } from './theme.gen';
+import { type Colours, dark, light, radius as macRadius } from './theme.gen';
 
 // The phone's design system: the desktop's colours (generated into
 // theme.gen.ts), Geist at a phone-sized scale, and the status tones of
 // docs/architecture.md §8.2. Screens read colours through useColours() and
 // never write a hex of their own.
 
-export { radius };
+/** Corner radii: the Mac's small ones for chips and code, plus the
+ *  phone's rounder shapes, inset groups, sheets and pills, as iOS draws
+ *  them. */
+export const radius = {
+  ...macRadius,
+  input: 12,
+  group: 14,
+  sheet: 20,
+  pill: 999,
+} as const;
+
+/** Spacing: the screen's side margin, a row's vertical padding, and the
+ *  gap above a section. */
+export const space = {
+  gutter: 16,
+  row: 10,
+  section: 22,
+} as const;
 export type { Colours };
 
-export function useColours(): Colours {
-  return useColorScheme() === 'dark' ? dark : light;
+/** The phone's own surfaces over the Mac's colours: one flat page
+ *  (#fcfcfc / #0a0a0a), cards a step above it, and the floating tab bar's
+ *  translucent fill. */
+const phoneLight = {
+  ...light,
+  bg: '#fcfcfc',
+  surface: '#ffffff',
+  glass: 'rgba(255, 255, 255, 0.86)',
+  shadow: '#000000',
+} as const;
+const phoneDark = {
+  ...dark,
+  bg: '#0a0a0a',
+  surface: '#111111',
+  glass: 'rgba(30, 30, 32, 0.84)',
+  shadow: '#000000',
+} as const;
+
+export type PhoneColours = Colours & { glass: string; shadow: string };
+
+export function useColours(): PhoneColours {
+  return useColorScheme() === 'dark' ? phoneDark : phoneLight;
 }
 
 /** The desktop's typefaces, Geist and Geist Mono, by PostScript name: iOS
@@ -26,16 +63,27 @@ export const font = {
   monoMedium: 'GeistMono-Medium',
 } as const;
 
-/** Type sizes. The desktop's 13.5px body is too small to read at arm's
- * length, so the phone runs a step or two larger on the same ratios. */
+/** Type sizes, Linear's phone scale: 11, 13, 14, 16, 18 and 22, each with
+ *  its line height in `leading`. */
 export const size = {
-  caption: 12,
+  caption: 11,
   small: 13,
-  body: 15,
-  heading: 17,
+  callout: 14,
+  body: 16,
+  heading: 18,
   title: 22,
-  large: 28,
-  mono: 12.5,
+  mono: 13,
+} as const;
+
+/** The line height for each size in `size`. */
+export const leading = {
+  caption: 14,
+  small: 17,
+  callout: 19,
+  body: 23,
+  heading: 23,
+  title: 28,
+  mono: 18,
 } as const;
 
 /**

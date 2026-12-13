@@ -177,7 +177,7 @@ export function notificationFor(
 
 /** The tab that lists a kind of news. */
 function routeOf(kind: NewsKind): string {
-  return kind === 'waiting' ? '/' : kind === 'failed' ? '/runs' : '/review';
+  return kind === 'waiting' ? '/' : '/runs';
 }
 
 /** Reads the stored keys; anything unreadable is a first look. */

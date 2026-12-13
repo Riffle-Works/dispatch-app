@@ -1,9 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { useNavigation } from 'expo-router';
 import ArrowUp from 'lucide-react-native/icons/arrow-up';
-import { useLayoutEffect, useRef, useState } from 'react';
+import SquarePen from 'lucide-react-native/icons/square-pen';
+import Wrench from 'lucide-react-native/icons/wrench';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Pressable,
@@ -15,33 +17,65 @@ import {
 
 import type { Waiting } from '../../src/core';
 import type { ThreadItem } from '../../src/overseer';
-import { font, radius, size, useColours } from '../../src/theme';
+import { font, leading, size, useColours } from '../../src/theme';
 import {
-  Body,
   Button,
   Card,
   ConnectionNotice,
   Empty,
-  Meta,
-  Row,
-  TitleRow,
+  ScreenHeader,
+  Stacked,
+  TabScreen,
+  useKeyboardShown,
+  useTabClearance,
 } from '../../src/ui';
 import { useOverseer } from '../../src/useOverseer';
 
 // The Overseer on the phone: the core's newest open conversation, its lines
 // as rows (src/overseer.ts), and a box to type in. What the Overseer wants
 // to do or run that waits on the person is a native card answered here;
-// its replies appear as the core records them. Dictation is the keyboard's
-// own microphone.
+// its replies appear as the core records them, and as they are written
+// when the core sends `overseer.typing`. Dictation is the keyboard's own
+// microphone.
 
 /** Words for the choices an Overseer's ask offers. */
 const CHOICE: Record<string, string> = {
-  approve: 'Allow',
-  allow: 'Allow',
+  approve: 'Allow once',
+  allow: 'Allow once',
+  'approve-session': 'Allow for run',
   confirm: 'Confirm',
   deny: 'Deny',
   cancel: 'Cancel',
 };
+
+/** A blinking caret at the end of the reply being written. */
+function Caret() {
+  const c = useColours();
+  const fade = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const blink = Animated.loop(
+      Animated.sequence([
+        Animated.timing(fade, {
+          toValue: 0.15,
+          duration: 450,
+          useNativeDriver: true,
+        }),
+        Animated.timing(fade, {
+          toValue: 1,
+          duration: 450,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    blink.start();
+    return () => blink.stop();
+  }, [fade]);
+  return (
+    <Animated.View
+      style={[s.caret, { backgroundColor: c.text3, opacity: fade }]}
+    />
+  );
+}
 
 function Line({
   item,
@@ -62,65 +96,103 @@ function Line({
       ) : (
         <Text style={[s.text, s.say, { color: c.text }]}>{item.text}</Text>
       );
+    case 'live':
+      return (
+        <View style={[s.say, s.live]}>
+          <Text style={[s.text, { color: c.text }]}>{item.text}</Text>
+          <Caret />
+        </View>
+      );
     case 'narration':
       return (
         <Text style={[s.text, s.say, { color: c.text2 }]}>{item.text}</Text>
       );
     case 'tool':
       return (
-        <Text numberOfLines={2} style={[s.tool, { color: c.text3 }]}>
-          › {item.text}
-        </Text>
+        <View style={s.tool}>
+          <Wrench color={c.text4} size={12} strokeWidth={1.75} />
+          <Text numberOfLines={1} style={[s.toolText, { color: c.text3 }]}>
+            {item.text}
+          </Text>
+        </View>
       );
     case 'confirm': {
       const busy = deciding === item.item.item;
-      const asked = item.item.asked?.text ?? item.item.todo;
+      const asked = item.item.asked?.text ?? '';
+      const deny = (choice: string) => choice === 'deny' || choice === 'cancel';
+      const yes = item.item.choices.filter((choice) => !deny(choice));
+      const no = item.item.choices.filter(deny);
       return (
-        <Card tone="amber">
-          <TitleRow
-            title={
-              item.tool === null
-                ? 'The Overseer wants to'
-                : `Allow ${item.tool}?`
-            }
-            right={null}
-          />
-          <Body mono={item.tool !== null}>{asked}</Body>
-          <Row>
-            {item.item.choices.map((choice) => (
+        <Card>
+          <View style={s.confirmHead}>
+            <Text style={[s.eyebrow, { color: c.text3 }]}>
+              {item.tool === null ? 'OVERSEER' : 'APPROVAL'}
+            </Text>
+            {busy ? <ActivityIndicator size="small" /> : null}
+          </View>
+          <Text style={[s.question, { color: c.text }]}>
+            {item.tool === null
+              ? 'The Overseer wants to'
+              : `Allow ${item.tool}?`}
+          </Text>
+          {asked === '' ? null : item.tool === null ? (
+            <Text numberOfLines={4} style={[s.body, { color: c.text2 }]}>
+              {asked}
+            </Text>
+          ) : (
+            <Text
+              numberOfLines={4}
+              style={[
+                s.code,
+                {
+                  color: c.text2,
+                  backgroundColor: c.sunken,
+                  borderColor: c.divider,
+                },
+              ]}
+            >
+              {asked}
+            </Text>
+          )}
+          <Stacked>
+            {yes.map((choice, i) => (
               <Button
                 key={choice}
                 label={CHOICE[choice] ?? choice}
-                tone={
-                  choice === 'deny' || choice === 'cancel'
-                    ? 'danger'
-                    : 'primary'
-                }
+                variant={i === 0 ? 'primary' : 'secondary'}
+                size="large"
                 disabled={deciding !== null}
                 onPress={() => decide(item.item, choice)}
               />
             ))}
-            {busy ? <ActivityIndicator /> : null}
-          </Row>
+            {no.map((choice) => (
+              <Button
+                key={choice}
+                label={CHOICE[choice] ?? choice}
+                variant="destructive"
+                size="large"
+                disabled={deciding !== null}
+                onPress={() => decide(item.item, choice)}
+              />
+            ))}
+          </Stacked>
         </Card>
       );
     }
     case 'pending':
       return (
         <View style={s.working}>
-          <ActivityIndicator size="small" color={c.blue} />
-          <Text style={[s.meta, { color: c.text3 }]}>Working…</Text>
+          <ActivityIndicator size="small" color={c.text3} />
+          <Text style={[s.meta, { color: c.text3 }]}>Thinking…</Text>
         </View>
       );
     case 'failed':
       return <Text style={[s.meta, { color: c.red }]}>{item.error}</Text>;
     case 'notice':
       return (
-        <View style={s.notice}>
-          <View style={[s.rule, { backgroundColor: c.border }]} />
-          <Text style={[s.meta, { color: c.text3 }]}>{item.text}</Text>
-          <View style={[s.rule, { backgroundColor: c.border }]} />
-        </View>
+        <Text numberOfLines={1} style={[s.notice, { color: c.text4 }]}>
+          {item.text}
+        </Text>
       );
   }
 }
@@ -128,7 +200,6 @@ function Line({
 export default function Overseer() {
   const view = useOverseer();
   const c = useColours();
-  const navigation = useNavigation();
   const fail = (err: unknown) => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setError(err instanceof Error ? err.message : String(err));
@@ -138,23 +209,8 @@ export default function Overseer() {
   const [error, setError] = useState<string | null>(null);
   const list = useRef<FlatList<ThreadItem>>(null);
   const rows = view.rows;
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () =>
-        view.conversation === undefined ? null : (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void view.startOver().catch(fail)}
-            style={{ paddingHorizontal: 16 }}
-          >
-            <Text style={{ color: c.accentInk, fontFamily: font.medium }}>
-              New
-            </Text>
-          </Pressable>
-        ),
-    });
-  }, [navigation, view.conversation, view.startOver, c.accentInk]);
+  const clearance = useTabClearance();
+  const keyboard = useKeyboardShown();
 
   const send = async () => {
     const line = text.trim();
@@ -185,59 +241,69 @@ export default function Overseer() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior="padding"
-      keyboardVerticalOffset={100}
-    >
-      <FlatList
-        ref={list}
-        data={rows}
-        keyExtractor={(item) => item.key}
-        ListHeaderComponent={<ConnectionNotice />}
-        renderItem={({ item }) => (
-          <View style={s.row}>
-            <Line item={item} deciding={view.deciding} decide={decide} />
-          </View>
-        )}
-        ListEmptyComponent={
-          view.loaded ? (
-            <Empty>
-              {view.error ??
-                'Ask the Overseer anything: what is stuck, what landed, what to start next.'}
-            </Empty>
-          ) : (
-            <ActivityIndicator style={{ marginTop: 48 }} />
-          )
-        }
-        onContentSizeChange={() =>
-          list.current?.scrollToEnd({ animated: true })
-        }
-        keyboardDismissMode="interactive"
-        contentContainerStyle={{ paddingBottom: 12 }}
-      />
-      {error === null ? null : (
-        <Text style={[s.meta, s.error, { color: c.red }]}>{error}</Text>
-      )}
-      <View
-        style={[
-          s.composer,
-          { backgroundColor: c.surface, borderColor: c.borderStrong },
-        ]}
-      >
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder={
+    <TabScreen>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScreenHeader
+          title="Overseer"
+          actions={
             view.conversation === undefined
-              ? 'Ask the Overseer…'
-              : 'Reply to the Overseer…'
+              ? []
+              : [
+                  {
+                    Icon: SquarePen,
+                    label: 'New conversation',
+                    onPress: () => void view.startOver().catch(fail),
+                  },
+                ]
           }
-          placeholderTextColor={c.text4}
-          multiline
-          style={[s.input, { color: c.text }]}
         />
-        {
+        <FlatList
+          ref={list}
+          data={rows}
+          keyExtractor={(item) => item.key}
+          ListHeaderComponent={<ConnectionNotice />}
+          renderItem={({ item }) => (
+            <View style={s.row}>
+              <Line item={item} deciding={view.deciding} decide={decide} />
+            </View>
+          )}
+          ListEmptyComponent={
+            view.loaded ? (
+              <Empty>{view.error ?? 'Ask the Overseer anything.'}</Empty>
+            ) : (
+              <ActivityIndicator style={{ marginTop: 48 }} />
+            )
+          }
+          onContentSizeChange={() =>
+            list.current?.scrollToEnd({ animated: true })
+          }
+          keyboardDismissMode="interactive"
+          contentContainerStyle={{ paddingBottom: 12 }}
+        />
+        {error === null ? null : (
+          <Text style={[s.meta, s.error, { color: c.red }]}>{error}</Text>
+        )}
+        <View
+          style={[
+            s.composer,
+            {
+              backgroundColor: c.surface,
+              borderColor: c.border,
+              shadowColor: c.shadow,
+              marginBottom: keyboard ? 8 : clearance - 8,
+            },
+          ]}
+        >
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder={
+              view.conversation === undefined ? 'Ask the Overseer…' : 'Reply…'
+            }
+            placeholderTextColor={c.text4}
+            multiline
+            style={[s.input, { color: c.text }]}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send"
@@ -246,80 +312,124 @@ export default function Overseer() {
             style={[
               s.send,
               {
-                backgroundColor: c.accent,
-                opacity: sending || text.trim() === '' ? 0.4 : 1,
+                backgroundColor: c.text,
+                opacity: sending || text.trim() === '' ? 0.25 : 1,
               },
             ]}
           >
-            <ArrowUp color={c.onAccent} size={18} strokeWidth={2.25} />
+            <ArrowUp color={c.textInv} size={18} strokeWidth={2.4} />
           </Pressable>
-        }
-      </View>
-    </KeyboardAvoidingView>
+        </View>
+      </KeyboardAvoidingView>
+    </TabScreen>
   );
 }
 
 const s = StyleSheet.create({
   row: { marginTop: 10 },
-  text: { fontFamily: font.regular, fontSize: size.body, lineHeight: 22 },
-  say: { marginHorizontal: 16 },
+  text: {
+    fontFamily: font.regular,
+    fontSize: size.body,
+    lineHeight: leading.body,
+  },
+  say: { marginHorizontal: 20 },
+  live: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' },
+  caret: { width: 2, height: 17, marginLeft: 2, marginBottom: 3 },
   bubble: {
     alignSelf: 'flex-end',
-    maxWidth: '82%',
+    maxWidth: '80%',
     marginHorizontal: 16,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 16,
-    borderBottomRightRadius: 4,
+    borderRadius: 20,
   },
-  tool: {
+  confirmHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  eyebrow: {
+    flex: 1,
+    fontFamily: font.medium,
+    fontSize: size.caption,
+    lineHeight: leading.caption,
+    letterSpacing: 0.8,
+  },
+  question: {
+    fontFamily: font.semibold,
+    fontSize: size.heading,
+    lineHeight: leading.heading,
+  },
+  body: {
+    fontFamily: font.regular,
+    fontSize: size.callout,
+    lineHeight: leading.callout,
+  },
+  code: {
     fontFamily: font.mono,
     fontSize: size.mono,
-    marginHorizontal: 16,
+    lineHeight: leading.mono,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    overflow: 'hidden',
+  },
+  tool: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginHorizontal: 20,
+    marginTop: -4,
+  },
+  toolText: {
+    flex: 1,
+    fontFamily: font.regular,
+    fontSize: size.small,
+    lineHeight: leading.small,
   },
   meta: {
     fontFamily: font.regular,
     fontSize: size.small,
-    marginHorizontal: 16,
+    lineHeight: leading.small,
+    marginHorizontal: 20,
   },
   working: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: 16,
+    marginHorizontal: 20,
   },
   notice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginHorizontal: 16,
+    fontFamily: font.regular,
+    fontSize: size.caption,
+    lineHeight: leading.caption,
+    marginHorizontal: 20,
+    marginTop: -4,
   },
-  rule: { flex: 1, height: StyleSheet.hairlineWidth },
   error: { marginBottom: 6 },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 8,
     marginHorizontal: 12,
-    marginBottom: 10,
-    paddingLeft: 14,
+    paddingLeft: 16,
     paddingRight: 6,
     paddingVertical: 6,
-    borderWidth: 1,
-    borderRadius: radius.xl * 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 27,
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 4 },
   },
   input: {
     flex: 1,
     fontFamily: font.regular,
     fontSize: size.body,
-    maxHeight: 120,
-    paddingTop: 8,
-    paddingBottom: 8,
+    maxHeight: 140,
+    paddingTop: 10,
+    paddingBottom: 10,
   },
   send: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },

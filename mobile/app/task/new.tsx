@@ -6,6 +6,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -13,14 +14,13 @@ import {
 import type { Project } from '../../src/core';
 import { useRemote } from '../../src/remote';
 import { draftFromParams, taskFromText } from '../../src/tasks';
-import { font, radius, size, useColours } from '../../src/theme';
+import { font, radius, size, space, useColours } from '../../src/theme';
 import {
-  Body,
   Button,
   ConnectionNotice,
+  FilterPill,
   Meta,
-  Row,
-  SectionLabel,
+  Stacked,
 } from '../../src/ui';
 
 // A task typed on the phone: the first line is its title, the rest its
@@ -95,7 +95,7 @@ export default function NewTask() {
           .catch((err: unknown) => {
             // The task is saved either way; say so rather than lose it.
             throw new Error(
-              `Saved as ${made.id}, but it did not start: ${err instanceof Error ? err.message : String(err)}`
+              `Saved, but it did not start: ${err instanceof Error ? err.message : String(err)}`
             );
           });
         void Haptics.notificationAsync(
@@ -130,19 +130,20 @@ export default function NewTask() {
       >
         <ConnectionNotice />
         {projects.length < 2 ? null : (
-          <>
-            <SectionLabel>Project</SectionLabel>
-            <View style={[s.body, s.projects]}>
-              {projects.map((p) => (
-                <Button
-                  key={p.id}
-                  label={p.name}
-                  tone={p.id === project ? 'primary' : 'plain'}
-                  onPress={() => setProject(p.id)}
-                />
-              ))}
-            </View>
-          </>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.projects}
+          >
+            {projects.map((p) => (
+              <FilterPill
+                key={p.id}
+                label={p.name}
+                selected={p.id === project}
+                onPress={() => setProject(p.id)}
+              />
+            ))}
+          </ScrollView>
         )}
         <View style={s.body}>
           <TextInput
@@ -168,23 +169,25 @@ export default function NewTask() {
               },
             ]}
           />
-          <Meta>
-            The first line is the title. It goes on the board ready to start.
-          </Meta>
-          {error === null ? null : <Body>{error}</Body>}
-          <Row>
+          <Meta>The first line is the title.</Meta>
+          {error === null ? null : (
+            <Text style={[s.error, { color: c.red }]}>{error}</Text>
+          )}
+          <Stacked>
             <Button
               label={busy === 'start' ? 'Starting…' : 'Save and start'}
-              tone="primary"
+              variant="primary"
+              size="large"
               disabled={disabled}
               onPress={() => void save(true)}
             />
             <Button
               label={busy === 'save' ? 'Saving…' : 'Save'}
+              size="large"
               disabled={disabled}
               onPress={() => void save(false)}
             />
-          </Row>
+          </Stacked>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -192,15 +195,16 @@ export default function NewTask() {
 }
 
 const s = StyleSheet.create({
-  body: { marginHorizontal: 16, marginTop: 12, gap: 10 },
-  projects: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
+  body: { marginHorizontal: space.gutter, marginTop: 12, gap: 12 },
+  projects: { gap: 4, paddingHorizontal: space.gutter - 2, paddingTop: 12 },
   input: {
-    minHeight: 180,
+    minHeight: 200,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.xl,
-    padding: 14,
+    borderRadius: radius.group,
+    padding: 16,
     fontFamily: font.regular,
     fontSize: size.body,
-    lineHeight: 21,
+    lineHeight: 23,
   },
+  error: { fontFamily: font.regular, fontSize: size.small, lineHeight: 18 },
 });

@@ -83,21 +83,21 @@ export function useReady() {
 const TITLE_READS = 8;
 
 /**
- * `runs` with their task titles and project names. Titles come from the
- * store; the ones never seen are read with `task.get`, a few at a time, and
- * the rows show the task id until theirs lands.
+ * The titles of the tasks `refs` name, by `titleKey`. Titles come from the
+ * store; the ones never seen are read with `task.get`, a few at a time.
  */
-export function useTitled(runs: readonly Run[] | undefined): TitledRun[] {
+export function useTaskTitles(
+  refs: readonly { project: string; task: string }[] | undefined
+): Titles | undefined {
   const { client, status } = useRemote();
   const key = useStoreKey('titles');
   const titles = useStored<Titles>('titles');
-  const projects = useProjects().data;
   const asking = useRef(new Set<string>());
 
   const ready = status.kind === 'ready';
   useEffect(() => {
-    if (!ready || client === null || runs === undefined) return;
-    const wanted = missingTitles(runs, titles).filter(
+    if (!ready || client === null || refs === undefined) return;
+    const wanted = missingTitles(refs, titles).filter(
       (m) => !asking.current.has(titleKey(m.project, m.task))
     );
     if (wanted.length === 0) return;
@@ -110,11 +110,7 @@ export function useTitled(runs: readonly Run[] | undefined): TitledRun[] {
             client
               .call('task.get', { project: m.project, id: m.task })
               .then(
-                (t) =>
-                  [
-                    titleKey(m.project, m.task),
-                    titleFromTask(t, m.task),
-                  ] as const
+                (t) => [titleKey(m.project, m.task), titleFromTask(t)] as const
               )
               .catch(() => null)
           )
@@ -130,8 +126,16 @@ export function useTitled(runs: readonly Run[] | undefined): TitledRun[] {
       for (const m of wanted)
         asking.current.delete(titleKey(m.project, m.task));
     });
-  }, [ready, client, runs, titles, key]);
+  }, [ready, client, refs, titles, key]);
 
+  return titles;
+}
+
+/** `runs` with their task titles and project names; "Untitled task" until a
+ *  title lands. */
+export function useTitled(runs: readonly Run[] | undefined): TitledRun[] {
+  const titles = useTaskTitles(runs);
+  const projects = useProjects().data;
   return useMemo(
     () => withTitles(runs ?? [], titles, projects),
     [runs, titles, projects]

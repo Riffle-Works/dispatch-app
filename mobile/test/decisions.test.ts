@@ -31,7 +31,7 @@ describe('a tool approval card', () => {
     expect(card.freeText).toBe(false);
     expect(card.actions.map((a) => [a.label, a.answer.choice, a.tone])).toEqual(
       [
-        ['Allow', 'approve', 'primary'],
+        ['Allow once', 'approve', 'primary'],
         ['Allow for run', 'approve-session', 'plain'],
         ['Deny', 'deny', 'danger'],
       ]
@@ -40,7 +40,22 @@ describe('a tool approval card', () => {
 
   test('offers only what the gate offers', () => {
     const card = decisionCard(waiting({ choices: ['approve', 'deny'] }));
-    expect(card.actions.map((a) => a.label)).toEqual(['Allow', 'Deny']);
+    expect(card.actions.map((a) => a.label)).toEqual(['Allow once', 'Deny']);
+  });
+
+  test('names the task and shows the command exactly', () => {
+    const card = decisionCard(
+      waiting({
+        asked: {
+          source: 'run',
+          tool: 'Edit',
+          text: '/Users/me/.dispatch/worktrees/r-7/src/app.ts',
+        },
+      }),
+      'Fix login'
+    );
+    expect(card.body).toBe('Fix login');
+    expect(card.code).toBe('/Users/me/.dispatch/worktrees/r-7/src/app.ts');
   });
 });
 
@@ -99,6 +114,7 @@ describe('a run waiting on the person', () => {
     );
     expect(card.kind).toBe('run');
     expect(card.title).toBe('Ready to merge');
+    expect(card.body).toBe('');
     expect(card.actions.map((a) => a.label)).toEqual(['Merge', 'Dismiss']);
     expect(card.runId).toBe('r-7');
   });

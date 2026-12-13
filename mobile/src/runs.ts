@@ -25,6 +25,11 @@ export const awaitsReview = (run: Run): boolean =>
   run.state === 'pr-open' ||
   run.state === 'checks-failed';
 
+/** Settled for good, so its row can fade: merged, closed or stopped. A
+ *  failed run still wants a look, so it stays in full ink. */
+export const isSettled = (run: Run): boolean =>
+  run.state === 'landed' || run.state === 'closed' || run.state === 'stopped';
+
 /** Whether Merge applies: ready with no pull request, or one that is open. */
 export const canMerge = (run: Run): boolean =>
   run.state === 'ready' || run.state === 'pr-open';

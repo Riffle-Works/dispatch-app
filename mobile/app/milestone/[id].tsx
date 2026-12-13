@@ -1,7 +1,8 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 
 import type { Container, MilestoneChild } from '../../src/core';
+import { phaseGlyph } from '../../src/glyph';
 import { useLive, useStored } from '../../src/live';
 import {
   byWave,
@@ -13,21 +14,23 @@ import {
   standingChip,
 } from '../../src/milestones';
 import { ProgressBar } from '../../src/progressBar';
+import { space } from '../../src/theme';
 import {
-  Body,
   Button,
-  Card,
-  Chip,
   ConnectionNotice,
+  DetailTitle,
   Empty,
+  ListRow,
   Meta,
-  Row,
+  Pill,
+  Pills,
   SectionLabel,
-  TitleRow,
+  StatusGlyph,
 } from '../../src/ui';
 
-// One milestone: its standing and how much is done, then its tasks wave by
-// wave, each with its phase. A task opens the task; Run opens its latest run.
+// One milestone: its title, standing and how much is done, then its tasks
+// wave by wave, each with its phase. A task opens the task; Run opens its
+// latest run.
 
 interface MilestoneRead {
   /** The milestone as `planning.progress` shows it; null if it has none. */
@@ -35,7 +38,9 @@ interface MilestoneRead {
   children: MilestoneChild[];
 }
 
-function ChildCard({
+/** One task of the milestone: its glyph, title and phase; Run opens its
+ *  latest run. */
+function ChildRow({
   child,
   project,
 }: {
@@ -44,28 +49,28 @@ function ChildCard({
 }) {
   const run = child.run ?? null;
   return (
-    <Pressable
+    <ListRow
+      leading={<StatusGlyph kind={phaseGlyph(child)} />}
+      title={child.title}
+      meta={[phaseChip(child).label]}
+      trailing={
+        run === null ? undefined : (
+          <Button
+            label="Run"
+            size="small"
+            onPress={() =>
+              router.push({ pathname: '/run/[id]', params: { id: run } })
+            }
+          />
+        )
+      }
       onPress={() =>
         router.push({
           pathname: '/task/[id]',
           params: { id: child.id, project },
         })
       }
-    >
-      <Card>
-        <TitleRow title={child.title} right={<Chip {...phaseChip(child)} />} />
-        {run === null ? null : (
-          <Row>
-            <Button
-              label="Run"
-              onPress={() =>
-                router.push({ pathname: '/run/[id]', params: { id: run } })
-              }
-            />
-          </Row>
-        )}
-      </Card>
-    </Pressable>
+    />
   );
 }
 
@@ -107,29 +112,33 @@ export default function MilestoneScreen() {
       }
       contentContainerStyle={{ paddingBottom: 32 }}
     >
-      <Stack.Screen options={{ title: container?.title ?? 'Milestone' }} />
+      <Stack.Screen options={{ title: '' }} />
       <ConnectionNotice />
       {container === null ? null : (
-        <Card>
-          <TitleRow
-            title={progressLine(container)}
-            right={<Chip {...standingChip(container)} />}
-          />
-          <ProgressBar
-            value={doneFraction(container)}
-            tone={standingChip(container).tone}
-          />
-          {reasonsText(container) === null ? null : (
-            <Meta>{reasonsText(container)}</Meta>
-          )}
-        </Card>
+        <>
+          <DetailTitle title={container.title} />
+          <Pills>
+            <Pill
+              tone={standingChip(container).tone}
+              label={standingChip(container).label}
+            />
+            <Pill label={progressLine(container)} />
+          </Pills>
+          <View style={{ marginHorizontal: space.gutter + 4, marginTop: 16 }}>
+            <ProgressBar
+              value={doneFraction(container)}
+              tone={standingChip(container).tone}
+            />
+            {reasonsText(container) === null ? null : (
+              <View style={{ marginTop: 10 }}>
+                <Meta>{reasonsText(container)}</Meta>
+              </View>
+            )}
+          </View>
+        </>
       )}
       {children === undefined ? (
-        live.error === null ? null : (
-          <Card>
-            <Body>{live.error}</Body>
-          </Card>
-        )
+        live.error === null ? null : <Empty>{live.error}</Empty>
       ) : children.length === 0 ? (
         <Empty>No tasks yet.</Empty>
       ) : (
@@ -137,7 +146,7 @@ export default function MilestoneScreen() {
           <View key={wave}>
             <SectionLabel>{`Wave ${wave + 1}`}</SectionLabel>
             {tasks.map((child) => (
-              <ChildCard key={child.id} child={child} project={project} />
+              <ChildRow key={child.id} child={child} project={project} />
             ))}
           </View>
         ))

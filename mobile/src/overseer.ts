@@ -15,6 +15,8 @@ export type ThreadItem =
   /** A change or tool call of the Overseer's that waits on this person,
    *  answered with `overseer.answer`. */
   | { key: string; kind: 'confirm'; item: Waiting; tool: string | null }
+  /** The reply being written now, from `overseer.typing` (src/typing.ts). */
+  | { key: string; kind: 'live'; text: string }
   | { key: string; kind: 'pending' };
 
 /** Whether something waiting on the person is the Overseer's own: a gate
@@ -47,12 +49,13 @@ function row(line: ConversationLine): ThreadItem | null {
   }
 }
 
-/** The rows for a conversation: its lines, the Overseer's open asks, and a
- *  working row while a turn runs. */
+/** The rows for a conversation: its lines, the Overseer's open asks, and,
+ *  while a turn runs, the reply as it is written (`live`) or a working row. */
 export function buildThread(
   conversation: Conversation | undefined,
   lines: readonly ConversationLine[],
-  waiting: readonly Waiting[]
+  waiting: readonly Waiting[],
+  live: string | null = null
 ): ThreadItem[] {
   const rows = lines.flatMap((l) => {
     const r = row(l);
@@ -67,7 +70,11 @@ export function buildThread(
     });
   }
   if (conversation?.state === 'thinking')
-    rows.push({ key: 'pending', kind: 'pending' });
+    rows.push(
+      live === null
+        ? { key: 'pending', kind: 'pending' }
+        : { key: 'live', kind: 'live', text: live }
+    );
   return rows;
 }
 
