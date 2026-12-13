@@ -66,9 +66,11 @@ const Decision = memo(function Decision({
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
   const c = useColours();
   useRenderCount('decision');
   const card = decisionCard(item, taskTitle);
+  const cut = card.code !== null && !whole && isLong(card.code);
 
   const send = async (reply: Answer) => {
     setBusy(true);
@@ -104,7 +106,7 @@ const Decision = memo(function Decision({
       )}
       {card.code === null ? null : (
         <Text
-          numberOfLines={4}
+          {...(cut ? { numberOfLines: 4 } : {})}
           style={[
             s.code,
             {
@@ -117,6 +119,13 @@ const Decision = memo(function Decision({
           {card.code}
         </Text>
       )}
+      {cut ? (
+        <Button
+          label="Show all"
+          size="small"
+          onPress={() => setWhole(true)}
+        />
+      ) : null}
       {card.freeText ? (
         <TextInput
           value={text}
@@ -195,6 +204,11 @@ const Decision = memo(function Decision({
     </Card>
   );
 });
+
+/** Whether a command is too long for the card's four lines: then it shows
+ *  cut, with Show all, so nothing past the cut goes unseen. */
+const isLong = (code: string) =>
+  code.split('\n').length > 4 || code.length > 160;
 
 const openMac = () => router.push('/mac');
 const MAC = [{ Icon: Laptop, label: 'Mac', onPress: openMac }];

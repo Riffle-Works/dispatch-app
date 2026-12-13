@@ -16,7 +16,6 @@ import {
 } from 'react-native';
 
 import type { Waiting } from '../../src/core';
-import { shortPaths } from '../../src/decisions';
 import type { ThreadItem } from '../../src/overseer';
 import { font, leading, size, useColours } from '../../src/theme';
 import {
@@ -113,7 +112,7 @@ function Line({
         <View style={s.tool}>
           <Wrench color={c.text4} size={12} strokeWidth={1.75} />
           <Text numberOfLines={1} style={[s.toolText, { color: c.text3 }]}>
-            {shortPaths(item.text)}
+            {item.text}
           </Text>
         </View>
       );
@@ -152,7 +151,7 @@ function Line({
                 },
               ]}
             >
-              {shortPaths(asked)}
+              {asked}
             </Text>
           )}
           <Stacked>
