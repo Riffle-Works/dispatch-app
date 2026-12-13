@@ -1,12 +1,11 @@
-import { type Href, router, useNavigation } from 'expo-router';
+import { type Href, router } from 'expo-router';
 import type { LucideIcon } from 'lucide-react-native';
 import FileText from 'lucide-react-native/icons/file-text';
 import Flag from 'lucide-react-native/icons/flag';
 import Plus from 'lucide-react-native/icons/plus';
 import SquareKanban from 'lucide-react-native/icons/square-kanban';
-import { memo, useLayoutEffect, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
-  Pressable,
   RefreshControl,
   ScrollView,
   SectionList,
@@ -15,20 +14,20 @@ import {
 } from 'react-native';
 
 import type { StatusDef } from '../../src/core';
-import { statusChip } from '../../src/statuses';
+import { sinceIso, taskGlyph } from '../../src/glyph';
+import { statusLabel } from '../../src/statuses';
 import { useOpenTasks } from '../../src/taskQueries';
 import { byProject, openTasks, type TaskRow } from '../../src/tasks';
-import { useColours } from '../../src/theme';
 import {
-  ago,
-  Button,
-  Card,
-  Chip,
   ConnectionNotice,
   Empty,
-  Meta,
+  FilterPill,
+  IconButton,
+  ListRow,
+  ScreenHeader,
   SectionLabel,
-  TitleRow,
+  StatusGlyph,
+  TabScreen,
 } from '../../src/ui';
 
 // Every project's open tasks, most urgent first, grouped by project or
@@ -56,51 +55,23 @@ const TaskRowView = memo(function TaskRowView({
   statuses: readonly StatusDef[];
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={() => openTask(row)}>
-      <Card>
-        <TitleRow
-          title={row.title}
-          right={<Chip {...statusChip(row.status, statuses)} />}
-        />
-        <Meta>
-          {[
-            row.key,
-            row.priority === 'none' ? null : row.priority,
-            row.updated === '' ? null : ago(row.updated),
-          ]
-            .filter((part) => part !== null)
-            .join(' · ')}
-        </Meta>
-      </Card>
-    </Pressable>
+    <ListRow
+      leading={<StatusGlyph kind={taskGlyph(row.status, statuses)} />}
+      title={row.title}
+      keyLabel={row.key}
+      meta={[
+        statusLabel(row.status),
+        row.priority === 'none' ? null : statusLabel(row.priority),
+      ]}
+      trailing={sinceIso(row.updated)}
+      onPress={() => openTask(row)}
+    />
   );
 });
 
 export default function Tasks() {
-  const c = useColours();
-  const navigation = useNavigation();
   const live = useOpenTasks();
   const [only, setOnly] = useState<string | null>(null);
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () => (
-        <View style={s.header}>
-          {LINKS.map(({ label, href, Icon }) => (
-            <Pressable
-              key={label}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              hitSlop={6}
-              onPress={() => router.push(href)}
-            >
-              <Icon color={c.accentInk} size={22} strokeWidth={1.75} />
-            </Pressable>
-          ))}
-        </View>
-      ),
-    });
-  }, [navigation, c.accentInk]);
 
   const lists = useMemo(() => live.data ?? [], [live.data]);
   // A project picked and since removed shows them all again.
@@ -121,59 +92,89 @@ export default function Tasks() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={s.filter}
       >
-        <Button
+        <FilterPill
           label="All"
-          tone={picked === null ? 'primary' : 'plain'}
+          selected={picked === null}
           onPress={() => setOnly(null)}
         />
         {lists.map(({ project }) => (
-          <Button
+          <FilterPill
             key={project.id}
             label={project.name}
-            tone={picked === project.id ? 'primary' : 'plain'}
+            selected={picked === project.id}
             onPress={() => setOnly(project.id)}
           />
         ))}
       </ScrollView>
     );
 
-  return (
-    <SectionList
-      sections={sections}
-      keyExtractor={(row) => `${row.project}/${row.id}`}
-      renderItem={({ item }) => (
-        <TaskRowView row={item} statuses={statusesOf.get(item.project) ?? []} />
-      )}
-      renderSectionHeader={({ section }) =>
-        lists.length < 2 || picked !== null ? null : (
-          <SectionLabel>{section.title}</SectionLabel>
-        )
-      }
-      stickySectionHeadersEnabled={false}
-      ListHeaderComponent={
-        <View>
-          <ConnectionNotice />
-          {filter}
-        </View>
-      }
-      ListEmptyComponent={
-        live.data === undefined ? undefined : (
-          <Empty>{live.error ?? 'No open tasks.'}</Empty>
-        )
-      }
-      refreshControl={
-        <RefreshControl
-          refreshing={live.refreshing}
-          onRefresh={() => void live.refresh()}
+  const header = (
+    <ScreenHeader
+      title="Tasks"
+      right={LINKS.map(({ label, href, Icon }) => (
+        <IconButton
+          key={label}
+          Icon={Icon}
+          label={label}
+          onPress={() => router.push(href)}
         />
-      }
-      initialNumToRender={10}
-      contentContainerStyle={{ paddingBottom: 24 }}
+      ))}
     />
+  );
+
+  return (
+    <TabScreen>
+      <SectionList
+        sections={sections}
+        keyExtractor={(row) => `${row.project}/${row.id}`}
+        renderItem={({ item }) => (
+          <TaskRowView
+            row={item}
+            statuses={statusesOf.get(item.project) ?? []}
+          />
+        )}
+        renderSectionHeader={({ section }) =>
+          lists.length < 2 || picked !== null ? null : (
+            <SectionLabel>{section.title}</SectionLabel>
+          )
+        }
+        stickySectionHeadersEnabled={false}
+        ListHeaderComponent={
+          <View>
+            {header}
+            <ConnectionNotice />
+            {filter}
+          </View>
+        }
+        ListEmptyComponent={
+          live.data === undefined ? undefined : (
+            <Empty
+              {...(live.error === null
+                ? {
+                    action: {
+                      label: 'New task',
+                      onPress: () => router.push('/task/new'),
+                    },
+                  }
+                : {})}
+            >
+              {live.error ?? 'No open tasks.'}
+            </Empty>
+          )
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={live.refreshing}
+            onRefresh={() => void live.refresh()}
+          />
+        }
+        initialNumToRender={10}
+        contentContainerStyle={{ paddingBottom: 32 }}
+      />
+    </TabScreen>
   );
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: 'row', gap: 18, paddingHorizontal: 16 },
-  filter: { gap: 8, paddingHorizontal: 16, paddingTop: 8 },
+  filter: { gap: 4, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 4 },
 });

@@ -1,13 +1,30 @@
 import { useColorScheme } from 'react-native';
 
-import { type Colours, dark, light, radius } from './theme.gen';
+import { type Colours, dark, light, radius as macRadius } from './theme.gen';
 
 // The phone's design system: the desktop's colours (generated into
 // theme.gen.ts), Geist at a phone-sized scale, and the status tones of
 // docs/architecture.md §8.2. Screens read colours through useColours() and
 // never write a hex of their own.
 
-export { radius };
+/** Corner radii: the Mac's small ones for chips and code, plus the
+ *  phone's rounder shapes, inset groups, sheets and pills, as iOS draws
+ *  them. */
+export const radius = {
+  ...macRadius,
+  input: 12,
+  group: 14,
+  sheet: 20,
+  pill: 999,
+} as const;
+
+/** Spacing: the screen's side margin, a row's vertical padding, and the
+ *  gap above a section. */
+export const space = {
+  gutter: 16,
+  row: 14,
+  section: 26,
+} as const;
 export type { Colours };
 
 export function useColours(): Colours {
@@ -31,10 +48,10 @@ export const font = {
 export const size = {
   caption: 12,
   small: 13,
-  body: 15,
+  body: 16,
   heading: 17,
-  title: 22,
-  large: 28,
+  title: 24,
+  large: 32,
   mono: 12.5,
 } as const;
 

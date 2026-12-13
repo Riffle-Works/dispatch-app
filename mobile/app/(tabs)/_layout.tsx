@@ -10,13 +10,13 @@ import Sparkles from 'lucide-react-native/icons/sparkles';
 import type { ColorValue } from 'react-native';
 
 import { useAttention } from '../../src/queries';
-import { font, size, useColours } from '../../src/theme';
+import { font, useColours } from '../../src/theme';
 
 /** A tab's Lucide icon, the Mac app's icon set, at the tab bar's tint. */
 const icon =
   (Glyph: LucideIcon) =>
   ({ color }: { color: ColorValue }) => (
-    <Glyph color={String(color)} size={22} strokeWidth={1.75} />
+    <Glyph color={String(color)} size={23} strokeWidth={1.6} />
   );
 
 export default function TabsLayout() {
@@ -28,19 +28,18 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
+        // Each tab draws its own large title (ScreenHeader in src/ui.tsx).
+        headerShown: false,
         sceneStyle: { backgroundColor: c.bg },
-        headerStyle: { backgroundColor: c.bg },
-        headerShadowVisible: false,
-        headerTitleAlign: 'left',
-        headerTitleStyle: {
-          color: c.text,
-          fontFamily: font.semibold,
-          fontSize: size.title,
+        tabBarStyle: {
+          backgroundColor: c.bg,
+          borderTopWidth: 0,
+          elevation: 0,
+          shadowOpacity: 0,
         },
-        tabBarStyle: { backgroundColor: c.bgSide, borderTopColor: c.border },
-        tabBarActiveTintColor: c.accentInk,
+        tabBarActiveTintColor: c.text,
         tabBarInactiveTintColor: c.text3,
-        tabBarLabelStyle: { fontFamily: font.medium },
+        tabBarLabelStyle: { fontFamily: font.medium, fontSize: 10.5 },
       }}
     >
       <Tabs.Screen

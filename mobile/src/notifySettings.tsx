@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Switch } from 'react-native';
 
 import { backgroundAvailable } from './background';
 import { resetNews } from './news';
 import { askPermission, usePermission } from './notifications';
 import type { NotifyPrefs } from './prefs';
 import { updatePrefs, usePrefs } from './settings';
-import { font, size, useColours } from './theme';
-import { Body, Button, Card, Row, Title } from './ui';
+import { useColours } from './theme';
+import { Group, GroupRow } from './ui';
 
-// The Mac tab's notification settings: the master switch (which asks iOS
-// for permission), one switch per kind, and the background check.
+// The Mac tab's notification settings, as one inset group: the master
+// switch (which asks iOS for permission), one switch per kind, and the
+// background check.
 
-/** A labelled switch, with an optional line under the label. */
+/** A group row with a switch on its right. */
 function Toggle({
   label,
   detail,
@@ -26,20 +27,18 @@ function Toggle({
 }) {
   const c = useColours();
   return (
-    <View style={s.toggle}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[s.label, { color: c.text }]}>{label}</Text>
-        {detail === undefined ? null : (
-          <Text style={[s.detail, { color: c.text3 }]}>{detail}</Text>
-        )}
-      </View>
-      <Switch
-        accessibilityLabel={label}
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ true: c.accent, false: c.surface3 }}
-      />
-    </View>
+    <GroupRow
+      label={label}
+      {...(detail === undefined ? {} : { detail })}
+      right={
+        <Switch
+          accessibilityLabel={label}
+          value={value}
+          onValueChange={onChange}
+          trackColor={{ true: c.accent, false: c.surface3 }}
+        />
+      }
+    />
   );
 }
 
@@ -63,63 +62,55 @@ export function NotifySettings() {
   }, []);
   const blocked = permission === 'denied';
   return (
-    <Card>
-      <Title>Notifications</Title>
+    <Group
+      title="Notifications"
+      {...(blocked ? { footer: 'Off in iOS Settings.' } : {})}
+    >
       <Toggle
         label="Notify me"
         value={n.enabled && !blocked}
         onChange={(on) => (on ? void turnOn() : set({ enabled: false }))}
       />
       {blocked ? (
-        <>
-          <Body muted>Off in iOS Settings.</Body>
-          <Row>
-            <Button
-              label="Open Settings"
-              onPress={() => void Linking.openSettings()}
-            />
-          </Row>
-        </>
-      ) : n.enabled ? (
-        <>
-          <Toggle
-            label="Waiting on you"
-            value={n.waiting}
-            onChange={(waiting) => set({ waiting })}
-          />
-          <Toggle
-            label="Run failed"
-            value={n.failed}
-            onChange={(failed) => set({ failed })}
-          />
-          <Toggle
-            label="Ready to merge"
-            value={n.ready}
-            onChange={(ready) => set({ ready })}
-          />
-          <Toggle
-            label="Check while closed"
-            detail={
-              canWake
-                ? 'Every 15 minutes at most, when iOS allows.'
-                : 'Background App Refresh is off for Dispatch.'
-            }
-            value={n.background}
-            onChange={(background) => set({ background })}
-          />
-        </>
+        <GroupRow
+          label="Open Settings"
+          tone="accent"
+          onPress={() => void Linking.openSettings()}
+        />
       ) : null}
-    </Card>
+      {!blocked && n.enabled ? (
+        <Toggle
+          label="Waiting on you"
+          value={n.waiting}
+          onChange={(waiting) => set({ waiting })}
+        />
+      ) : null}
+      {!blocked && n.enabled ? (
+        <Toggle
+          label="Run failed"
+          value={n.failed}
+          onChange={(failed) => set({ failed })}
+        />
+      ) : null}
+      {!blocked && n.enabled ? (
+        <Toggle
+          label="Ready to merge"
+          value={n.ready}
+          onChange={(ready) => set({ ready })}
+        />
+      ) : null}
+      {!blocked && n.enabled ? (
+        <Toggle
+          label="Check while closed"
+          detail={
+            canWake
+              ? 'Every 15 minutes at most, when iOS allows.'
+              : 'Background App Refresh is off for Dispatch.'
+          }
+          value={n.background}
+          onChange={(background) => set({ background })}
+        />
+      ) : null}
+    </Group>
   );
 }
-
-const s = StyleSheet.create({
-  toggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 4,
-  },
-  label: { fontFamily: font.medium, fontSize: size.body },
-  detail: { fontFamily: font.regular, fontSize: size.small },
-});

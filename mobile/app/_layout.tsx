@@ -27,6 +27,14 @@ function Gate() {
   // Nothing but pairing until this phone has a Mac.
   if (paired === null && segments[0] !== 'pair')
     return <Redirect href="/pair" />;
+  // A list one level down (board, milestones, docs) opens on a large title
+  // that folds into the bar as it scrolls, as iOS lists do.
+  const largeTitle = {
+    headerLargeTitle: true,
+    headerLargeTitleShadowVisible: false,
+    headerLargeStyle: { backgroundColor: c.bg },
+    headerLargeTitleStyle: { color: c.text, fontFamily: font.semibold },
+  } as const;
   return (
     <>
       {paired === null ? null : <NotificationWatcher />}
@@ -35,7 +43,7 @@ function Gate() {
           contentStyle: { backgroundColor: c.bg },
           headerStyle: { backgroundColor: c.bg },
           headerShadowVisible: false,
-          headerTintColor: c.accentInk,
+          headerTintColor: c.text,
           headerTitleStyle: { color: c.text, fontFamily: font.semibold },
           headerBackButtonDisplayMode: 'minimal',
         }}
@@ -46,16 +54,22 @@ function Gate() {
           options={{ title: 'Pair with your Mac', presentation: 'modal' }}
         />
         <Stack.Screen name="run/[id]" options={{ title: 'Run' }} />
-        <Stack.Screen name="milestones" options={{ title: 'Milestones' }} />
+        <Stack.Screen
+          name="milestones"
+          options={{ title: 'Milestones', ...largeTitle }}
+        />
         <Stack.Screen name="milestone/[id]" options={{ title: 'Milestone' }} />
-        <Stack.Screen name="docs" options={{ title: 'Docs' }} />
+        <Stack.Screen name="docs" options={{ title: 'Docs', ...largeTitle }} />
         <Stack.Screen name="doc/[ref]" options={{ title: 'Doc' }} />
         <Stack.Screen
           name="task/new"
           options={{ title: 'New task', presentation: 'modal' }}
         />
         <Stack.Screen name="task/[id]" options={{ title: 'Task' }} />
-        <Stack.Screen name="board" options={{ title: 'Board' }} />
+        <Stack.Screen
+          name="board"
+          options={{ title: 'Board', ...largeTitle }}
+        />
       </Stack>
     </>
   );

@@ -1,11 +1,6 @@
 import { router } from 'expo-router';
 import { memo } from 'react';
-import {
-  FlatList,
-  type ListRenderItem,
-  Pressable,
-  RefreshControl,
-} from 'react-native';
+import { FlatList, type ListRenderItem, RefreshControl } from 'react-native';
 
 import {
   doneFraction,
@@ -13,19 +8,17 @@ import {
   progressLine,
   standingChip,
 } from '../src/milestones';
-import { ProgressBar } from '../src/progressBar';
 import { useMilestones, useProjects } from '../src/queries';
 import {
-  Card,
   Chip,
   ConnectionNotice,
   Empty,
-  Meta,
-  TitleRow,
+  ListRow,
+  ProgressRing,
 } from '../src/ui';
 
-// Every project's milestones, what needs a look first: each one's standing,
-// how much is done and the days left. A row opens the milestone's tasks.
+// Every project's milestones, what needs a look first: a ring of how much
+// is done, its standing and the days left. A row opens the milestone.
 
 const Row = memo(function Row({
   item,
@@ -36,24 +29,18 @@ const Row = memo(function Row({
 }) {
   const standing = standingChip(item);
   return (
-    <Pressable
+    <ListRow
+      leading={<ProgressRing value={doneFraction(item)} tone={standing.tone} />}
+      title={item.title}
+      meta={[progressLine(item), showProject ? item.projectName : null]}
+      trailing={<Chip {...standing} />}
       onPress={() =>
         router.push({
           pathname: '/milestone/[id]',
           params: { id: item.id, project: item.project },
         })
       }
-    >
-      <Card>
-        <TitleRow title={item.title} right={<Chip {...standing} />} />
-        <ProgressBar value={doneFraction(item)} tone={standing.tone} />
-        <Meta>
-          {showProject
-            ? `${item.projectName} · ${progressLine(item)}`
-            : progressLine(item)}
-        </Meta>
-      </Card>
-    </Pressable>
+    />
   );
 });
 
@@ -70,6 +57,7 @@ export default function Milestones() {
       data={live.data ?? []}
       keyExtractor={key}
       renderItem={render}
+      contentInsetAdjustmentBehavior="automatic"
       ListHeaderComponent={<ConnectionNotice />}
       ListEmptyComponent={
         live.data === undefined ? undefined : (
@@ -82,7 +70,7 @@ export default function Milestones() {
           onRefresh={() => void live.refresh()}
         />
       }
-      contentContainerStyle={{ paddingBottom: 24 }}
+      contentContainerStyle={{ paddingBottom: 32 }}
     />
   );
 }

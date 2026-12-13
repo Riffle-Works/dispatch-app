@@ -7,12 +7,11 @@ import { useLive, useStored } from '../../src/live';
 import { Markdown } from '../../src/markdownView';
 import {
   agoMs,
-  Body,
-  Card,
-  Chip,
   ConnectionNotice,
+  DetailTitle,
   Empty,
-  Meta,
+  Pill,
+  Pills,
 } from '../../src/ui';
 
 // One doc to read: its state and when it last changed, then its text drawn
@@ -55,32 +54,23 @@ export default function DocScreen() {
       }
       contentContainerStyle={{ paddingBottom: 32 }}
     >
-      <Stack.Screen options={{ title: title ?? 'Doc' }} />
+      <Stack.Screen options={{ title: '' }} />
       <ConnectionNotice />
+      {title === undefined ? null : (
+        <DetailTitle eyebrow={listed?.projectName ?? null} title={title} />
+      )}
       {doc === undefined ? null : (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            marginHorizontal: 16,
-            marginTop: 12,
-          }}
-        >
-          <Chip {...docChip(doc)} />
-          <Meta>{agoMs(doc.updatedMs)}</Meta>
-        </View>
+        <Pills>
+          <Pill {...docChip(doc)} />
+          <Pill label={agoMs(doc.updatedMs)} />
+        </Pills>
       )}
       {text === undefined ? (
-        live.error === null ? null : (
-          <Card>
-            <Body>{live.error}</Body>
-          </Card>
-        )
+        live.error === null ? null : <Empty>{live.error}</Empty>
       ) : text.trim() === '' ? (
         <Empty>Empty.</Empty>
       ) : (
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: 20, marginHorizontal: 4 }}>
           <Markdown text={text} />
         </View>
       )}

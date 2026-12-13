@@ -1,97 +1,94 @@
 import { router } from 'expo-router';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import Check from 'lucide-react-native/icons/check';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 
 import { NotifySettings } from '../../src/notifySettings';
 import { statusText, useRemote } from '../../src/remote';
+import { useColours } from '../../src/theme';
 import {
-  Body,
-  Button,
-  Card,
-  Chip,
+  Group,
+  GroupRow,
   Meta,
-  Row,
-  Title,
-  TitleRow,
+  ScreenHeader,
+  TabScreen,
 } from '../../src/ui';
 
 // The Macs this phone is paired with: which one the app is talking to, a tap
 // to switch to another, pairing one more, forgetting one, and what to be
-// notified about.
+// notified about. Inset groups, as iOS settings are.
+
+const ENCRYPTED =
+  'End-to-end encrypted: the relay never sees what your phone and Mac say.';
+
+/** What Forget does, under its row. */
+const forgetNote = (more: boolean) =>
+  `Removes its keys from this phone${more ? ' and switches to your next Mac' : ''}. Also run \`dispatch-core phone revoke\` on the Mac.`;
 
 export default function Settings() {
   const { paired, macs, status, switchTo, forget, retry } = useRemote();
+  const c = useColours();
   const connected = status.kind === 'ready';
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-      <Card>
-        <TitleRow
-          title={paired?.daemonName ?? 'No Mac paired'}
-          right={
-            paired === null ? null : (
-              <Chip
-                label={connected ? 'Connected' : 'Offline'}
-                tone={connected ? 'green' : 'amber'}
-              />
-            )
-          }
-        />
-        <Meta>{statusText(status)}</Meta>
-        <Body muted>
-          Requests go through the relay encrypted end to end. The relay sees
-          only that your phone and Mac are talking, never what they say.
-        </Body>
-        <Row>
-          <Button label="Reconnect" onPress={retry} />
-          <Button
+    <TabScreen>
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        <ScreenHeader title="Mac" />
+        <Group footer={ENCRYPTED}>
+          <GroupRow
+            label={paired?.daemonName ?? 'No Mac paired'}
+            detail={statusText(status)}
+            right={
+              paired === null ? null : (
+                <View style={s.state}>
+                  <View
+                    style={[
+                      s.dot,
+                      { backgroundColor: connected ? c.green : c.amber },
+                    ]}
+                  />
+                  <Meta>{connected ? 'Connected' : 'Offline'}</Meta>
+                </View>
+              )
+            }
+          />
+          <GroupRow label="Reconnect" tone="accent" onPress={retry} />
+          <GroupRow
             label="Pair another Mac"
+            tone="accent"
             onPress={() => router.push('/pair')}
           />
-        </Row>
-      </Card>
+        </Group>
 
-      {paired === null ? null : <NotifySettings />}
+        {paired === null ? null : <NotifySettings />}
 
-      {macs.length < 2 ? null : (
-        <Card>
-          <Title>Your Macs</Title>
-          <Meta>Tap one to switch. Each keeps its own keys.</Meta>
-          {macs.map((mac) => {
-            const current = mac.daemonId === paired?.daemonId;
-            return (
-              <Pressable
-                key={mac.daemonId}
-                accessibilityRole="button"
-                accessibilityState={{ selected: current }}
-                disabled={current}
-                onPress={() => void switchTo(mac.daemonId)}
-              >
-                <View style={{ paddingVertical: 8 }}>
-                  <TitleRow
-                    title={mac.daemonName}
-                    right={
-                      current ? <Chip label="In use" tone="accent" /> : null
-                    }
-                  />
-                </View>
-              </Pressable>
-            );
-          })}
-        </Card>
-      )}
+        {macs.length < 2 ? null : (
+          <Group title="Your Macs" footer="Each keeps its own keys.">
+            {macs.map((mac) => {
+              const current = mac.daemonId === paired?.daemonId;
+              return (
+                <GroupRow
+                  key={mac.daemonId}
+                  label={mac.daemonName}
+                  {...(current
+                    ? {}
+                    : { onPress: () => void switchTo(mac.daemonId) })}
+                  right={
+                    current ? (
+                      <Check color={c.accentInk} size={18} strokeWidth={2} />
+                    ) : null
+                  }
+                />
+              );
+            })}
+          </Group>
+        )}
 
-      {paired === null ? null : (
-        <Card>
-          <Title>Forget {paired.daemonName}</Title>
-          <Body muted>
-            Removes its keys from this phone
-            {macs.length > 1 ? ' and switches to your next Mac' : ''}. Unpair
-            the phone on the Mac too (`dispatch-core phone revoke`), so it stops
-            trusting this phone.
-          </Body>
-          <Row>
-            <Button
-              label="Forget"
-              tone="danger"
+        {paired === null ? null : (
+          <Group
+            footer={forgetNote(macs.length > 1)}
+          >
+            <GroupRow
+              label={`Forget ${paired.daemonName}`}
+              tone="destructive"
               onPress={() =>
                 Alert.alert(`Forget ${paired.daemonName}?`, undefined, [
                   { text: 'Not now', style: 'cancel' },
@@ -103,9 +100,14 @@ export default function Settings() {
                 ])
               }
             />
-          </Row>
-        </Card>
-      )}
-    </ScrollView>
+          </Group>
+        )}
+      </ScrollView>
+    </TabScreen>
   );
 }
+
+const s = StyleSheet.create({
+  state: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+});

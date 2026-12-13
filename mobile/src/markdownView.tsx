@@ -162,22 +162,22 @@ export function Markdown({ text, color }: { text: string; color?: string }) {
 const HAIR = StyleSheet.hairlineWidth;
 
 const s = StyleSheet.create({
-  blocks: { gap: 8, marginHorizontal: 16 },
-  text: { fontFamily: font.regular, fontSize: size.body, lineHeight: 22 },
-  heading: { fontFamily: font.semibold, lineHeight: 24, marginTop: 6 },
+  blocks: { gap: 10, marginHorizontal: 16 },
+  text: { fontFamily: font.regular, fontSize: size.body, lineHeight: 24 },
+  heading: { fontFamily: font.semibold, lineHeight: 25, marginTop: 8 },
   item: { flexDirection: 'row', gap: 8 },
   marker: { minWidth: 14 },
-  code: { borderRadius: radius.sm, flexGrow: 0 },
+  code: { borderRadius: radius.input, flexGrow: 0 },
   codeText: {
     fontFamily: font.mono,
     fontSize: size.mono,
     lineHeight: 18,
-    padding: 10,
+    padding: 12,
   },
   quote: { borderLeftWidth: 3, paddingLeft: 10 },
   table: {
     borderWidth: HAIR,
-    borderRadius: radius.sm,
+    borderRadius: radius.input,
     overflow: 'hidden',
   },
   tableRow: { flexDirection: 'row' },

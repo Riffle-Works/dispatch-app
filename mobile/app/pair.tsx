@@ -2,14 +2,14 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { offerKind } from '../src/macs';
 import { readPairingText, urlFromParams } from '../src/pairing';
 import { fingerprintOf, type PairingOffer, toBase64Url } from '../src/relay';
 import { useRemote } from '../src/remote';
-import { font, radius, useColours } from '../src/theme';
-import { Body, Button, Card, Row, Title } from '../src/ui';
+import { font, radius, size, useColours } from '../src/theme';
+import { Body, Button, Card, Stacked, Title } from '../src/ui';
 
 // Pairing: the Mac shows a QR code (Settings › iPhone, or `dispatch-core
 // phone pair`), the phone
@@ -78,7 +78,7 @@ export default function PairScreen() {
       }
     );
     return (
-      <ScrollView>
+      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <Card>
           <Title>Pair with {offer.name}?</Title>
           <Body muted>
@@ -111,7 +111,9 @@ export default function PairScreen() {
               already knows; switch between them in the Mac tab.
             </Body>
           )}
-          <Body muted>Name this phone</Body>
+          <Text style={[styles.label, { color: c.text3 }]}>
+            Name this phone
+          </Text>
           <TextInput
             value={deviceName}
             onChangeText={setDeviceName}
@@ -120,35 +122,36 @@ export default function PairScreen() {
             autoCorrect={false}
           />
           {error === null ? null : <Body>{error}</Body>}
-          <Row>
+          <Stacked>
             <Button
               label={busy ? 'Pairing…' : 'Pair'}
-              tone="primary"
+              variant="primary"
+              size="large"
               disabled={busy}
               onPress={() => void confirm()}
             />
             <Button
               label="Cancel"
+              size="large"
               disabled={busy}
               onPress={() => {
                 setOffer(null);
                 scanned.current = false;
               }}
             />
-          </Row>
+          </Stacked>
         </Card>
       </ScrollView>
     );
   }
 
   return (
-    <ScrollView>
+    <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
       <Card>
         <Title>Scan the code on your Mac</Title>
         <Body muted>
-          On your Mac, open Dispatch › Settings › iPhone and choose Show pairing
-          code (or run `dispatch-core phone pair`), then point the camera at the
-          code (or paste its link below).
+          On your Mac: Dispatch › Settings › iPhone › Show pairing code, or run
+          `dispatch-core phone pair`.
         </Body>
         {permission?.granted === true ? (
           <View style={styles.camera}>
@@ -165,20 +168,21 @@ export default function PairScreen() {
             />
           </View>
         ) : (
-          <Row>
+          <Stacked>
             <Button
               label="Use the camera"
-              tone="primary"
+              variant="primary"
+              size="large"
               onPress={() => void requestPermission()}
             />
-          </Row>
+          </Stacked>
         )}
         {permission?.canAskAgain === false && permission.granted !== true ? (
           <Body muted>Camera access is off for Dispatch in Settings.</Body>
         ) : null}
       </Card>
       <Card>
-        <Title>Or paste the pairing link</Title>
+        <Title>Or paste the link</Title>
         <TextInput
           value={pasted}
           onChangeText={setPasted}
@@ -188,9 +192,9 @@ export default function PairScreen() {
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <Row>
-          <Button label="Continue" onPress={() => read(pasted)} />
-        </Row>
+        <Stacked>
+          <Button label="Continue" size="large" onPress={() => read(pasted)} />
+        </Stacked>
         {error === null ? null : <Body>{error}</Body>}
       </Card>
     </ScrollView>
@@ -198,18 +202,19 @@ export default function PairScreen() {
 }
 
 const styles = StyleSheet.create({
+  label: { fontFamily: font.medium, fontSize: size.small },
   camera: {
-    height: 280,
-    borderRadius: radius.xl,
+    height: 300,
+    borderRadius: radius.group,
     overflow: 'hidden',
     marginTop: 4,
   },
   input: {
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.input,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontFamily: font.regular,
-    fontSize: 15,
+    fontSize: size.body,
   },
 });

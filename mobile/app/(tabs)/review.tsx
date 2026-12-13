@@ -1,25 +1,19 @@
 import { router } from 'expo-router';
 import { memo, useMemo } from 'react';
-import {
-  FlatList,
-  type ListRenderItem,
-  Pressable,
-  RefreshControl,
-} from 'react-native';
+import { FlatList, type ListRenderItem, RefreshControl } from 'react-native';
 
+import { runGlyph, since } from '../../src/glyph';
 import { useMark } from '../../src/perf';
 import { useRuns, useTitled } from '../../src/queries';
-import { awaitsReview, runStatus, stateText } from '../../src/runs';
+import { awaitsReview, stateText } from '../../src/runs';
 import { sameRow, type TitledRun } from '../../src/titles';
 import {
-  agoMs,
-  Body,
-  Card,
-  Chip,
   ConnectionNotice,
   Empty,
-  Meta,
-  TitleRow,
+  ListRow,
+  ScreenHeader,
+  StatusGlyph,
+  TabScreen,
 } from '../../src/ui';
 
 // The runs waiting on a review: ready to merge, a pull request open, or
@@ -29,22 +23,15 @@ import {
 const ReviewRow = memo(
   function ReviewRow({ run }: { run: TitledRun }) {
     return (
-      <Pressable
+      <ListRow
+        leading={<StatusGlyph kind={runGlyph(run.state)} />}
+        title={run.title}
+        meta={[stateText(run), run.projectName]}
+        trailing={since(run.updatedAtMs)}
         onPress={() =>
           router.push({ pathname: '/run/[id]', params: { id: run.id } })
         }
-      >
-        <Card>
-          <TitleRow title={run.title} right={<Chip {...runStatus(run)} />} />
-          {run.state === 'ready' ? (
-            <Meta>Finished {agoMs(run.updatedAtMs)}</Meta>
-          ) : (
-            <Body muted lines={3}>
-              {stateText(run)}
-            </Body>
-          )}
-        </Card>
-      </Pressable>
+      />
     );
   },
   (a, b) => sameRow(a.run, b.run)
@@ -67,25 +54,32 @@ export default function Review() {
   const runs = useTitled(waiting);
   useMark('review', live.data !== undefined);
   return (
-    <FlatList
-      data={runs}
-      keyExtractor={runKey}
-      renderItem={renderRun}
-      ListHeaderComponent={<ConnectionNotice />}
-      ListEmptyComponent={
-        live.data === undefined ? undefined : (
-          <Empty>{live.error ?? 'Nothing to review.'}</Empty>
-        )
-      }
-      refreshControl={
-        <RefreshControl
-          refreshing={live.refreshing}
-          onRefresh={() => void live.refresh()}
-        />
-      }
-      initialNumToRender={8}
-      windowSize={7}
-      contentContainerStyle={{ paddingBottom: 24 }}
-    />
+    <TabScreen>
+      <FlatList
+        data={runs}
+        keyExtractor={runKey}
+        renderItem={renderRun}
+        ListHeaderComponent={
+          <>
+            <ScreenHeader title="Review" />
+            <ConnectionNotice />
+          </>
+        }
+        ListEmptyComponent={
+          live.data === undefined ? undefined : (
+            <Empty>{live.error ?? 'Nothing to review.'}</Empty>
+          )
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={live.refreshing}
+            onRefresh={() => void live.refresh()}
+          />
+        }
+        initialNumToRender={8}
+        windowSize={7}
+        contentContainerStyle={{ paddingBottom: 32 }}
+      />
+    </TabScreen>
   );
 }

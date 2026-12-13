@@ -1,10 +1,22 @@
 import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, RefreshControl, ScrollView } from 'react-native';
+import Bot from 'lucide-react-native/icons/bot';
+import FileText from 'lucide-react-native/icons/file-text';
+import GitPullRequest from 'lucide-react-native/icons/git-pull-request';
+import {
+  Alert,
+  Linking,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { store } from '../../src/cache';
 import type { Diff, LogEntry, Run } from '../../src/core';
+import { runGlyph } from '../../src/glyph';
 import { useLive, useStored, useStoreKey } from '../../src/live';
 import { useMark } from '../../src/perf';
 import { useTitled } from '../../src/queries';
@@ -17,15 +29,20 @@ import {
   runStatus,
   stateText,
 } from '../../src/runs';
+import { font, size, space, useColours } from '../../src/theme';
 import {
   Body,
   Button,
-  Card,
-  Chip,
   ConnectionNotice,
+  DetailTitle,
+  Empty,
+  Group,
+  GroupRow,
+  Pill,
+  Pills,
   Row,
-  Title,
-  TitleRow,
+  SectionLabel,
+  StatusGlyph,
 } from '../../src/ui';
 
 // One run: where it stands, its log as it happens, and the actions a phone
@@ -113,8 +130,20 @@ function useRunLog(id: string): string[] {
     .slice(-LOG_LINES);
 }
 
+/** A file's +/- counts in green and red, as a Changes row ends. */
+function Counts({ add, del }: { add: number; del: number }) {
+  const c = useColours();
+  return (
+    <Text style={s.counts}>
+      <Text style={{ color: c.green }}>{`+${add}`}</Text>
+      <Text style={{ color: c.red }}>{` −${del}`}</Text>
+    </Text>
+  );
+}
+
 export default function RunScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const ink = useColours();
   const { client } = useRemote();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +229,7 @@ export default function RunScreen() {
     );
 
   const diff = diffLive.data ?? null;
+  const failed = (run?.checks ?? []).filter((check) => !check.ok);
 
   return (
     <ScrollView
@@ -214,52 +244,40 @@ export default function RunScreen() {
       }
       contentContainerStyle={{ paddingBottom: 32 }}
     >
-      <Stack.Screen options={{ title: run?.title ?? 'Run' }} />
+      <Stack.Screen options={{ title: '' }} />
       <ConnectionNotice />
       {run === undefined ? (
-        live.error === null ? null : (
-          <Card>
-            <Body>{live.error}</Body>
-          </Card>
-        )
+        live.error === null ? null : <Empty>{live.error}</Empty>
       ) : (
         <>
-          <Card>
-            <TitleRow
-              title={stateText(run)}
-              right={<Chip {...runStatus(run)} />}
-            />
-            <Body muted>
-              {`${run.projectName} · ${run.task} · ${run.agent} · $${run.costUsd.toFixed(2)}`}
-            </Body>
+          <DetailTitle eyebrow={run.projectName} title={run.title} />
+          <Pills>
+            <Pill glyph={runGlyph(run.state)} label={runStatus(run).label} />
+            <Pill Icon={Bot} label={run.agent} />
+            <Pill label={`$${run.costUsd.toFixed(2)}`} />
             {run.pr === undefined || run.pr === null ? null : (
-              <Body muted>{run.pr.url}</Body>
+              <Pill
+                Icon={GitPullRequest}
+                label={`#${run.pr.number}`}
+                onPress={() => {
+                  const url = run.pr?.url;
+                  if (url !== undefined) void Linking.openURL(url);
+                }}
+              />
             )}
-            {(run.checks ?? [])
-              .filter((check) => !check.ok)
-              .map((check) => (
-                <Body key={check.name}>{`Failed: ${check.name}`}</Body>
-              ))}
-            {error === null ? null : <Body>{error}</Body>}
+          </Pills>
+          <View style={s.section}>
+            <Text style={[s.state, { color: ink.text2 }]}>
+              {stateText(run)}
+            </Text>
+            {error === null ? null : (
+              <Text style={[s.state, { color: ink.red }]}>{error}</Text>
+            )}
             <Row>
-              {canStop(run) ? (
-                <Button
-                  label="Stop run"
-                  tone="danger"
-                  disabled={busy}
-                  onPress={() =>
-                    confirm(
-                      'Stop this run?',
-                      'Stop run',
-                      () => void act((c) => c.call('run.stop', { run: run.id }))
-                    )
-                  }
-                />
-              ) : null}
               {canMerge(run) ? (
                 <Button
                   label="Merge"
-                  tone="primary"
+                  variant="primary"
                   disabled={busy}
                   onPress={() =>
                     confirm(
@@ -271,13 +289,6 @@ export default function RunScreen() {
                   }
                 />
               ) : null}
-              {awaitsReview(run) ? (
-                <Button
-                  label="Send back"
-                  disabled={busy}
-                  onPress={() => sendBack(run.id)}
-                />
-              ) : null}
               {canMerge(run) ? (
                 <Button
                   label="Review"
@@ -287,33 +298,85 @@ export default function RunScreen() {
                   }
                 />
               ) : null}
+              {awaitsReview(run) ? (
+                <Button
+                  label="Send back"
+                  disabled={busy}
+                  onPress={() => sendBack(run.id)}
+                />
+              ) : null}
+              {canStop(run) ? (
+                <Button
+                  label="Stop run"
+                  variant="destructive"
+                  disabled={busy}
+                  onPress={() =>
+                    confirm(
+                      'Stop this run?',
+                      'Stop run',
+                      () => void act((c) => c.call('run.stop', { run: run.id }))
+                    )
+                  }
+                />
+              ) : null}
             </Row>
-          </Card>
-          {diff === null ? null : (
-            <Card>
-              <Title>
-                {diff.files.length} {diff.files.length === 1 ? 'file' : 'files'}{' '}
-                changed
-              </Title>
-              <Body mono>
-                {diff.files
-                  .map(
-                    (f) =>
-                      `${f.status} ${f.path} +${f.additions} -${f.deletions}`
-                  )
-                  .join('\n')}
-              </Body>
-              <Body mono>{patchText(diff)}</Body>
-            </Card>
+          </View>
+          {failed.length === 0 ? null : (
+            <Group title="Checks">
+              {failed.map((check) => (
+                <GroupRow
+                  key={check.name}
+                  leading={<StatusGlyph kind="failed" />}
+                  label={check.name}
+                />
+              ))}
+            </Group>
           )}
-          <Card>
-            <Title>Log</Title>
+          {diff === null ? null : (
+            <Group
+              title={`Changes ${diff.files.length}`}
+              right={
+                <Counts
+                  add={diff.files.reduce((n, f) => n + f.additions, 0)}
+                  del={diff.files.reduce((n, f) => n + f.deletions, 0)}
+                />
+              }
+            >
+              {diff.files.map((f) => (
+                <GroupRow
+                  key={f.path}
+                  leading={
+                    <FileText color={ink.text3} size={17} strokeWidth={1.6} />
+                  }
+                  label={f.path}
+                  right={<Counts add={f.additions} del={f.deletions} />}
+                />
+              ))}
+            </Group>
+          )}
+          {diff === null ? null : (
+            <>
+              <SectionLabel>Diff</SectionLabel>
+              <View style={s.block}>
+                <Body mono>{patchText(diff)}</Body>
+              </View>
+            </>
+          )}
+          <SectionLabel>Log</SectionLabel>
+          <View style={s.block}>
             <Body mono>
               {log.length === 0 ? 'Nothing logged yet.' : log.join('\n')}
             </Body>
-          </Card>
+          </View>
         </>
       )}
     </ScrollView>
   );
 }
+
+const s = StyleSheet.create({
+  section: { marginHorizontal: space.gutter + 4, marginTop: 18, gap: 14 },
+  state: { fontFamily: font.regular, fontSize: size.body, lineHeight: 23 },
+  counts: { fontFamily: font.mono, fontSize: size.mono + 0.5 },
+  block: { marginHorizontal: space.gutter, marginTop: 6 },
+});

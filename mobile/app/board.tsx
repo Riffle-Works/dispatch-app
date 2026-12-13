@@ -2,105 +2,59 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useMemo, useState } from 'react';
 import {
   FlatList,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 
-import {
-  type BoardCard,
-  type BoardColumn,
-  boardColumns,
-  firstColumn,
-} from '../src/board';
+import { type BoardCard, boardColumns, firstColumn } from '../src/board';
+import { type GlyphKind, taskGlyph } from '../src/glyph';
 import { useProjects } from '../src/queries';
 import { pickStatus } from '../src/statusPicker';
 import { useTaskActions } from '../src/taskActions';
 import { useBoardTasks, useStatuses } from '../src/taskQueries';
-import { font, size, toneColours, useColours } from '../src/theme';
 import {
   Button,
-  Card,
-  Chip,
   ConnectionNotice,
   Empty,
+  FilterPill,
+  ListRow,
   Meta,
-  TitleRow,
+  StatusGlyph,
 } from '../src/ui';
 
-// A project's board: a chip per status and the cards in the one picked. A
-// card opens its task; Move puts it in another status.
+// A project's board: a filter per status and the tasks in the one picked,
+// as rows. A row opens its task; Move puts it in another status.
 
-/** One status in the row along the top, with its count. */
-function StatusTab({
-  column,
-  selected,
-  onPress,
-}: {
-  column: BoardColumn;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const c = useColours();
-  const count = column.cards.length + column.more;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityLabel={`${column.label}, ${count}`}
-      onPress={onPress}
-      style={[
-        s.tab,
-        {
-          backgroundColor: selected ? c.accentSoft : c.surface,
-          borderColor: selected ? c.accentLine : c.border,
-        },
-      ]}
-    >
-      <View
-        style={[s.dot, { backgroundColor: toneColours(c, column.tone).ink }]}
-      />
-      <Text style={[s.tabText, { color: selected ? c.accentInk : c.text }]}>
-        {column.label}
-      </Text>
-      <Text style={[s.count, { color: selected ? c.accentInk : c.text3 }]}>
-        {count}
-      </Text>
-    </Pressable>
-  );
-}
-
-const BoardCardView = memo(function BoardCardView({
+const BoardRow = memo(function BoardRow({
   card,
-  column,
+  glyph,
   busy,
   onOpen,
   onMove,
 }: {
   card: BoardCard;
-  column: BoardColumn;
+  glyph: GlyphKind;
   busy: boolean;
   onOpen: (card: BoardCard) => void;
   onMove: (card: BoardCard) => void;
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={() => onOpen(card)}>
-      <Card>
-        <TitleRow
-          title={card.title}
-          right={<Chip label={column.label} tone={column.tone} />}
+    <ListRow
+      leading={<StatusGlyph kind={glyph} />}
+      title={card.title}
+      meta={[card.detail]}
+      trailing={
+        <Button
+          label="Move"
+          size="small"
+          disabled={busy}
+          onPress={() => onMove(card)}
         />
-        <View style={s.cardFoot}>
-          <View style={{ flex: 1 }}>
-            {card.detail === '' ? null : <Meta>{card.detail}</Meta>}
-          </View>
-          <Button label="Move" disabled={busy} onPress={() => onMove(card)} />
-        </View>
-      </Card>
-    </Pressable>
+      }
+      onPress={() => onOpen(card)}
+    />
   );
 });
 
@@ -142,6 +96,7 @@ export default function Board() {
     <FlatList
       data={column?.cards ?? []}
       keyExtractor={(card) => card.id}
+      contentInsetAdjustmentBehavior="automatic"
       ListHeaderComponent={
         <View>
           <ConnectionNotice />
@@ -152,10 +107,10 @@ export default function Board() {
               contentContainerStyle={s.strip}
             >
               {projects.map((p) => (
-                <Button
+                <FilterPill
                   key={p.id}
                   label={p.name}
-                  tone={p.id === project ? 'primary' : 'plain'}
+                  selected={p.id === project}
                   onPress={() => {
                     setChosen(p.id);
                     setPicked(null);
@@ -170,9 +125,11 @@ export default function Board() {
             contentContainerStyle={s.strip}
           >
             {columns.map((col) => (
-              <StatusTab
+              <FilterPill
                 key={col.status}
-                column={col}
+                label={col.label}
+                glyph={taskGlyph(col.status, statuses)}
+                count={col.cards.length + col.more}
                 selected={col.status === column?.status}
                 onPress={() => setPicked(col.status)}
               />
@@ -182,9 +139,9 @@ export default function Board() {
       }
       renderItem={({ item }) =>
         column === undefined ? null : (
-          <BoardCardView
+          <BoardRow
             card={item}
-            column={column}
+            glyph={taskGlyph(column.status, statuses)}
             busy={busy}
             onOpen={open}
             onMove={move}
@@ -214,25 +171,12 @@ export default function Board() {
           }}
         />
       }
-      contentContainerStyle={{ paddingBottom: 24 }}
+      contentContainerStyle={{ paddingBottom: 32 }}
     />
   );
 }
 
 const s = StyleSheet.create({
-  strip: { gap: 8, paddingHorizontal: 16, paddingTop: 12 },
-  tab: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-  },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  tabText: { fontFamily: font.medium, fontSize: size.small },
-  count: { fontFamily: font.regular, fontSize: size.small },
-  cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  more: { marginHorizontal: 18, marginTop: 12 },
+  strip: { gap: 4, paddingHorizontal: 14, paddingTop: 10 },
+  more: { marginHorizontal: 20, marginTop: 14 },
 });
