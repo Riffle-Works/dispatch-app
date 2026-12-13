@@ -114,23 +114,6 @@ function choices(
     }));
 }
 
-/** A command with each absolute path inside run `run`'s own worktree made
- *  relative to it: `/Users/me/…/worktrees/r-1/src/a.ts` reads `src/a.ts`,
- *  the worktree itself `.`. Only a whole path token that starts with `/`
- *  and names this run's worktree changes, never a URL or other text, so
- *  what is approved reads as what runs. */
-export function shortPaths(text: string, run: string | null): string {
-  if (run === null || run === '') return text;
-  const id = run.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const root = new RegExp(
-    `(^|[\\s'"\`=])/[^\\s'"\`:]*/worktrees/${id}(?:(/)(?=[^\\s'"\`])|/?(?=[\\s'"\`]|$))`,
-    'g'
-  );
-  return text.replace(root, (_m, lead: string, inner?: string) =>
-    inner === undefined ? `${lead}.` : lead
-  );
-}
-
 /**
  * The card for one item. `taskTitle` is the title of the task it is about,
  * when known: the core's own `todo` line names ids, never shown.
@@ -150,7 +133,7 @@ export function decisionCard(
         kind: 'approval',
         title: `Allow ${tool}?`,
         body: about,
-        code: asked === '' ? null : shortPaths(asked, runId),
+        code: asked === '' ? null : asked,
         actions: choices(item, new Set(), true),
         freeText: false,
         runId,

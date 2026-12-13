@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { Waiting } from '../src/core';
-import { askerOf, decisionCard, shortPaths } from '../src/decisions';
+import { askerOf, decisionCard } from '../src/decisions';
 
 // Items as `overseer.attention` lists them (dispatch-core flag.rs).
 function waiting(over: Partial<Waiting>): Waiting {
@@ -43,7 +43,7 @@ describe('a tool approval card', () => {
     expect(card.actions.map((a) => a.label)).toEqual(['Allow once', 'Deny']);
   });
 
-  test('names the task and shortens paths inside the run’s worktree', () => {
+  test('names the task and shows the command exactly', () => {
     const card = decisionCard(
       waiting({
         asked: {
@@ -55,38 +55,7 @@ describe('a tool approval card', () => {
       'Fix login'
     );
     expect(card.body).toBe('Fix login');
-    expect(card.code).toBe('src/app.ts');
-  });
-});
-
-describe('shortPaths', () => {
-  test("drops this run's worktree root from its paths", () => {
-    expect(
-      shortPaths(
-        'cat /Users/me/.dispatch/worktrees/r-1a2b/mobile/src/ui.tsx',
-        'r-1a2b'
-      )
-    ).toBe('cat mobile/src/ui.tsx');
-    expect(
-      shortPaths('diff /x/worktrees/r-1/a.ts "/x/worktrees/r-1/b c.ts"', 'r-1')
-    ).toBe('diff a.ts "b c.ts"');
-  });
-
-  test('the worktree itself reads as `.`', () => {
-    expect(shortPaths('cd /Users/me/worktrees/r-9 && ls', 'r-9')).toBe(
-      'cd . && ls'
-    );
-  });
-
-  test("leaves other runs' worktrees, URLs and mid-token text alone", () => {
-    const other = 'cp /x/worktrees/r-2/a /x/worktrees/r-1/a';
-    expect(shortPaths(other, 'r-1')).toBe('cp /x/worktrees/r-2/a a');
-    const url = 'curl https://evil.example/worktrees/r-1/x';
-    expect(shortPaths(url, 'r-1')).toBe(url);
-    const glued = 'rm -rf x/x/worktrees/r-1/a';
-    expect(shortPaths(glued, 'r-1')).toBe(glued);
-    expect(shortPaths('ls /tmp/worktree/a', 'r-1')).toBe('ls /tmp/worktree/a');
-    expect(shortPaths('/x/worktrees/r-1/a', null)).toBe('/x/worktrees/r-1/a');
+    expect(card.code).toBe('/Users/me/.dispatch/worktrees/r-7/src/app.ts');
   });
 });
 
