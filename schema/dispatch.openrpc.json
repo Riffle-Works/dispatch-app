@@ -909,6 +909,423 @@
       }
     },
     {
+      "name": "connector.list",
+      "summary": "Every MCP server an agent on the project could get, and whether its runs and its Overseer do.",
+      "description": "Every MCP server an agent on the project could get, and whether its runs and its Overseer do.\n\nRead from Claude Code's config (`~/.claude.json`, the project's `.mcp.json`, enabled plugins) and Codex's (`~/.codex/config.toml`). Never shows a server's environment, headers, arguments or tokens. Agents get Dispatch's own server and exactly the ones on.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "connectors": {
+              "type": "array",
+              "items": {
+                "description": "One connector as `connector.list` shows it: never its environment,\nheaders, arguments or tokens.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Where a server is defined.",
+                    "oneOf": [
+                      {
+                        "description": "Claude Code's local scope: `~/.claude.json` under this project's\nfolder. Runs never had these: a run works in a worktree.",
+                        "type": "string",
+                        "const": "local"
+                      },
+                      {
+                        "description": "The project's `.mcp.json`.",
+                        "type": "string",
+                        "const": "project"
+                      },
+                      {
+                        "description": "Claude Code's user scope: `~/.claude.json` `mcpServers`.",
+                        "type": "string",
+                        "const": "user"
+                      },
+                      {
+                        "description": "An enabled Claude Code plugin's own servers.",
+                        "type": "string",
+                        "const": "plugin"
+                      },
+                      {
+                        "description": "Codex's `~/.codex/config.toml` `[mcp_servers]`.",
+                        "type": "string",
+                        "const": "codex"
+                      },
+                      {
+                        "description": "A claude.ai account connector. Claude Code fetches these from the\naccount, not from a file, so Dispatch cannot pass one to an agent.",
+                        "type": "string",
+                        "const": "account"
+                      }
+                    ]
+                  },
+                  "definedIn": {
+                    "description": "The file it is defined in, or the plugin that brings it.",
+                    "type": "string"
+                  },
+                  "transport": {
+                    "description": "How the agent reaches it.",
+                    "oneOf": [
+                      {
+                        "description": "A program the agent starts.",
+                        "type": "string",
+                        "const": "stdio"
+                      },
+                      {
+                        "description": "Streamable HTTP.",
+                        "type": "string",
+                        "const": "http"
+                      },
+                      {
+                        "description": "Server-sent events (Claude Code only).",
+                        "type": "string",
+                        "const": "sse"
+                      }
+                    ]
+                  },
+                  "target": {
+                    "description": "What it starts (the program, without its arguments) or reaches (the\nURL's host).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "runs": {
+                    "description": "Whether this project's runs get it.",
+                    "type": "boolean"
+                  },
+                  "runAgents": {
+                    "description": "Which run agents get it: until someone chooses, only the agent whose\nconfig defines it.",
+                    "type": "array",
+                    "items": {
+                      "description": "The agents a run may be: the ones that take MCP servers.",
+                      "type": "string",
+                      "enum": [
+                        "claude",
+                        "codex"
+                      ]
+                    }
+                  },
+                  "overseer": {
+                    "description": "Whether this project's Overseer gets it.",
+                    "type": "boolean"
+                  },
+                  "chosen": {
+                    "description": "Whether a person chose for it here; otherwise it is the default.",
+                    "type": "boolean"
+                  },
+                  "available": {
+                    "description": "Whether Dispatch can pass it to an agent at all.",
+                    "type": "boolean"
+                  },
+                  "hides": {
+                    "description": "Servers of the same name in other places, which this one hides.",
+                    "type": "array",
+                    "items": {
+                      "description": "Where a server is defined.",
+                      "oneOf": [
+                        {
+                          "description": "Claude Code's local scope: `~/.claude.json` under this project's\nfolder. Runs never had these: a run works in a worktree.",
+                          "type": "string",
+                          "const": "local"
+                        },
+                        {
+                          "description": "The project's `.mcp.json`.",
+                          "type": "string",
+                          "const": "project"
+                        },
+                        {
+                          "description": "Claude Code's user scope: `~/.claude.json` `mcpServers`.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        {
+                          "description": "An enabled Claude Code plugin's own servers.",
+                          "type": "string",
+                          "const": "plugin"
+                        },
+                        {
+                          "description": "Codex's `~/.codex/config.toml` `[mcp_servers]`.",
+                          "type": "string",
+                          "const": "codex"
+                        },
+                        {
+                          "description": "A claude.ai account connector. Claude Code fetches these from the\naccount, not from a file, so Dispatch cannot pass one to an agent.",
+                          "type": "string",
+                          "const": "account"
+                        }
+                      ]
+                    }
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "source",
+                  "definedIn",
+                  "transport",
+                  "runs",
+                  "runAgents",
+                  "overseer",
+                  "chosen",
+                  "available",
+                  "hides"
+                ]
+              }
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Config files that could not be read: their servers are missing."
+            }
+          },
+          "required": [
+            "project",
+            "connectors",
+            "problems"
+          ],
+          "title": "ConnectorList"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "connector.set",
+      "summary": "Turn an MCP server on or off for the project's runs, its Overseer, or both.",
+      "description": "Turn an MCP server on or off for the project's runs, its Overseer, or both.\n\nUntil set, runs get what they always did (each agent its own config's servers) and the Overseer gets none. The next run or Overseer turn gets the change.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder."
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The server's name, as `connector list` shows it."
+          }
+        },
+        {
+          "name": "runs",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the project's runs get it. Left out, it stays as it is."
+          }
+        },
+        {
+          "name": "overseer",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the project's Overseer gets it. Left out, it stays as it is."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "source": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "local",
+                  "description": "Claude Code's local scope: `~/.claude.json` under this project's\nfolder. Runs never had these: a run works in a worktree."
+                },
+                {
+                  "type": "string",
+                  "const": "project",
+                  "description": "The project's `.mcp.json`."
+                },
+                {
+                  "type": "string",
+                  "const": "user",
+                  "description": "Claude Code's user scope: `~/.claude.json` `mcpServers`."
+                },
+                {
+                  "type": "string",
+                  "const": "plugin",
+                  "description": "An enabled Claude Code plugin's own servers."
+                },
+                {
+                  "type": "string",
+                  "const": "codex",
+                  "description": "Codex's `~/.codex/config.toml` `[mcp_servers]`."
+                },
+                {
+                  "type": "string",
+                  "const": "account",
+                  "description": "A claude.ai account connector. Claude Code fetches these from the\naccount, not from a file, so Dispatch cannot pass one to an agent."
+                }
+              ],
+              "description": "Where a server is defined."
+            },
+            "definedIn": {
+              "type": "string",
+              "description": "The file it is defined in, or the plugin that brings it."
+            },
+            "transport": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "stdio",
+                  "description": "A program the agent starts."
+                },
+                {
+                  "type": "string",
+                  "const": "http",
+                  "description": "Streamable HTTP."
+                },
+                {
+                  "type": "string",
+                  "const": "sse",
+                  "description": "Server-sent events (Claude Code only)."
+                }
+              ],
+              "description": "How the agent reaches it."
+            },
+            "target": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What it starts (the program, without its arguments) or reaches (the\nURL's host)."
+            },
+            "runs": {
+              "type": "boolean",
+              "description": "Whether this project's runs get it."
+            },
+            "runAgents": {
+              "type": "array",
+              "items": {
+                "description": "The agents a run may be: the ones that take MCP servers.",
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "codex"
+                ]
+              },
+              "description": "Which run agents get it: until someone chooses, only the agent whose\nconfig defines it."
+            },
+            "overseer": {
+              "type": "boolean",
+              "description": "Whether this project's Overseer gets it."
+            },
+            "chosen": {
+              "type": "boolean",
+              "description": "Whether a person chose for it here; otherwise it is the default."
+            },
+            "available": {
+              "type": "boolean",
+              "description": "Whether Dispatch can pass it to an agent at all."
+            },
+            "hides": {
+              "type": "array",
+              "items": {
+                "description": "Where a server is defined.",
+                "oneOf": [
+                  {
+                    "description": "Claude Code's local scope: `~/.claude.json` under this project's\nfolder. Runs never had these: a run works in a worktree.",
+                    "type": "string",
+                    "const": "local"
+                  },
+                  {
+                    "description": "The project's `.mcp.json`.",
+                    "type": "string",
+                    "const": "project"
+                  },
+                  {
+                    "description": "Claude Code's user scope: `~/.claude.json` `mcpServers`.",
+                    "type": "string",
+                    "const": "user"
+                  },
+                  {
+                    "description": "An enabled Claude Code plugin's own servers.",
+                    "type": "string",
+                    "const": "plugin"
+                  },
+                  {
+                    "description": "Codex's `~/.codex/config.toml` `[mcp_servers]`.",
+                    "type": "string",
+                    "const": "codex"
+                  },
+                  {
+                    "description": "A claude.ai account connector. Claude Code fetches these from the\naccount, not from a file, so Dispatch cannot pass one to an agent.",
+                    "type": "string",
+                    "const": "account"
+                  }
+                ]
+              },
+              "description": "Servers of the same name in other places, which this one hides."
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "source",
+            "definedIn",
+            "transport",
+            "runs",
+            "runAgents",
+            "overseer",
+            "chosen",
+            "available",
+            "hides"
+          ],
+          "description": "One connector as `connector.list` shows it: never its environment,\nheaders, arguments or tokens.",
+          "title": "Connector"
+        }
+      }
+    },
+    {
       "name": "container.get",
       "summary": "A project's or initiative's status, lead, members, update schedule and health.",
       "description": "A project's or initiative's status, lead, members, update schedule and health.",
@@ -24206,6 +24623,39 @@
                     "description": "Whether its person cleared it from their notifications. The line\nstays in the conversation.",
                     "type": "boolean",
                     "default": false
+                  },
+                  "attachments": {
+                    "description": "The files its person attached to it (`overseer.say` `files`).",
+                    "type": "array",
+                    "items": {
+                      "description": "A file attached to a line, as the transcript shows it.",
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "description": "Its name as stored (made safe for a file name).",
+                          "type": "string"
+                        },
+                        "mime": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "description": "Its size in bytes.",
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "path": {
+                          "description": "Where the core saved it.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "mime",
+                        "size",
+                        "path"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -26081,6 +26531,26 @@
             "prompt": {
               "type": "string"
             },
+            "images": {
+              "type": "array",
+              "items": {
+                "description": "An image the agent is given as an image, not only by its path.",
+                "type": "object",
+                "properties": {
+                  "mime": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mime",
+                  "path"
+                ]
+              },
+              "description": "The images the prompt shows the agent: its person's attachments,\nby path, for the host to send as images."
+            },
             "env": {
               "type": "object",
               "additionalProperties": {
@@ -26131,6 +26601,11 @@
                 "type": "string"
               },
               "description": "The session-only plugins that carry each project's repo skills,\nmade fresh for this turn (see `skills`)."
+            },
+            "mcpServers": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "The MCP servers the agent gets besides Dispatch's own: those its\nproject (each project, for an Overseer of them all) turned on for\nthe Overseer (`connector.set`), in the agent's own config's shape."
             }
           },
           "required": [
@@ -26141,10 +26616,12 @@
             "program",
             "template",
             "prompt",
+            "images",
             "env",
             "caps",
             "cwd",
-            "skills"
+            "skills",
+            "mcpServers"
           ],
           "description": "What a turn's host starts: the same shape a run's host gets, so one\ndriver serves both.",
           "title": "HostSpec"
@@ -26444,6 +26921,26 @@
                 "string",
                 "null"
               ]
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "description": "An image the agent is given as an image, not only by its path.",
+                "type": "object",
+                "properties": {
+                  "mime": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mime",
+                  "path"
+                ]
+              },
+              "description": "With `prompt`: the images it shows the agent, as `overseer.hello`\ngives them."
             }
           },
           "description": "What `overseer.next` answers: the next turn's prompt, or none when the\nhost should let its agent go.",
@@ -27502,7 +27999,39 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "What to say."
+            "description": "What to say. May be empty when `files` are attached."
+          }
+        },
+        {
+          "name": "files",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "One file as a client sends it.",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "Its name, such as `screenshot.png`. Only its last part is kept.",
+                  "type": "string"
+                },
+                "mime": {
+                  "description": "Its media type, such as `image/png`.",
+                  "type": "string"
+                },
+                "dataBase64": {
+                  "description": "Its bytes, in standard base64. At most 10 MB decoded.",
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "mime",
+                "dataBase64"
+              ]
+            },
+            "description": "Files to attach: at most 10, each at most 10 MB. The agent is told\neach one's path, and shown the images (PNG, JPEG, GIF, WebP). A\nphone attaches images only."
           }
         },
         {
@@ -37139,6 +37668,11 @@
                 }
               },
               "description": "What is left of the run's caps for this phase. Information only:\nno agent is started with a limit from it."
+            },
+            "mcpServers": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "The MCP servers the agent gets besides Dispatch's own, by name, in\nits own config's shape (`connector.list` shows which). For Codex,\neach server its config defines is named, `{\"enabled\": false}` when\noff. Holds their secrets: only the run's own session reads it."
             }
           },
           "required": [
@@ -37150,7 +37684,8 @@
             "template",
             "prompt",
             "env",
-            "caps"
+            "caps",
+            "mcpServers"
           ],
           "description": "What a run's host needs to start its phase.",
           "title": "HostSpec"
@@ -46185,6 +46720,114 @@
           "title": "Done"
         }
       }
+    },
+    {
+      "name": "skill.list",
+      "summary": "List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body.",
+      "description": "List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A project's id, name or folder: its repo skills and the plugins its\nsettings enable are listed too. Without one, the user's and plugin\nskills alone.",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project listed for, by id; absent without one."
+            },
+            "skills": {
+              "type": "array",
+              "items": {
+                "description": "One skill: what its SKILL.md's frontmatter says and who loads it. Never\nits body.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name as an agent calls it: the frontmatter's `name`, else its\nfolder's; a plugin's is `<plugin>:<name>`.",
+                    "type": "string"
+                  },
+                  "description": {
+                    "description": "The frontmatter's `description`, absent when it has none.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "description": "Where a skill comes from.",
+                    "oneOf": [
+                      {
+                        "description": "The person's own, in Claude Code's config folder.",
+                        "type": "string",
+                        "const": "user"
+                      },
+                      {
+                        "description": "The project's repo.",
+                        "type": "string",
+                        "const": "project"
+                      },
+                      {
+                        "description": "A plugin Claude Code has enabled.",
+                        "type": "string",
+                        "const": "plugin"
+                      }
+                    ]
+                  },
+                  "plugin": {
+                    "description": "The plugin it comes from, by its `name@marketplace` key.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "path": {
+                    "description": "Its folder.",
+                    "type": "string"
+                  },
+                  "runs": {
+                    "description": "Whether a Claude Code run in the project loads it.",
+                    "type": "boolean"
+                  },
+                  "overseer": {
+                    "description": "Whether the Overseer loads it.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "source",
+                  "path",
+                  "runs",
+                  "overseer"
+                ]
+              },
+              "description": "By source (user, project, plugin), then name."
+            }
+          },
+          "required": [
+            "skills"
+          ],
+          "title": "SkillList"
+        }
+      },
+      "x-phone": true
     },
     {
       "name": "slack.connect",
@@ -59532,6 +60175,39 @@
                 "type": "boolean",
                 "description": "Whether its person cleared it from their notifications. The line\nstays in the conversation.",
                 "default": false
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "description": "A file attached to a line, as the transcript shows it.",
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "description": "Its name as stored (made safe for a file name).",
+                      "type": "string"
+                    },
+                    "mime": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "description": "Its size in bytes.",
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    },
+                    "path": {
+                      "description": "Where the core saved it.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "mime",
+                    "size",
+                    "path"
+                  ]
+                },
+                "description": "The files its person attached to it (`overseer.say` `files`)."
               }
             },
             "required": [

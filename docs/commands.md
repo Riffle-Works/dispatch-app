@@ -50,6 +50,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `comment.edit` | `project`: string, `id`: string, `body`: string | Change your comment's text. The log keeps what it said before. |
 | `comment.list` | `project`: string, `task`: string | A task's comments as threads: roots oldest first, each with its replies. |
 | `comment.resolve` | `project`: string, `id`: string, `resolved?`: boolean | Resolve a thread at its root comment, or reopen it with `resolved: false`. |
+| `connector.list` | `project`: string | Every MCP server an agent on the project could get, and whether its runs and its Overseer do. |
+| `connector.set` | `project`: string, `name`: string, `runs?`: boolean, `overseer?`: boolean | Turn an MCP server on or off for the project's runs, its Overseer, or both. |
 | `container.get` | `project`: string, `id`: string | A project's or initiative's status, lead, members, update schedule and health. |
 | `container.set` | `project`: string, `id`: string, `status?`: string, `lead?`: string, `members?`: array, `updateEveryDays?`: integer | Set a project's or initiative's status, lead, members or update schedule. |
 | `core.auth` | `token`: string | Act as the operator from now on, on this connection. |
@@ -210,7 +212,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.requests` | `state?`: string | The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data. |
 | `overseer.retry` | `conversation?`: string | Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any. |
 | `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
-| `overseer.say` | `text`: string, `conversation?`: string, `wait?`: boolean, `timeoutMs?`: integer | Say something to the Overseer. A turn starts at once, or after the one running now. |
+| `overseer.say` | `text`: string, `files?`: array, `conversation?`: string, `wait?`: boolean, `timeoutMs?`: integer | Say something to the Overseer. A turn starts at once, or after the one running now. |
 | `overseer.sendAsPerson` | `project`: string, `to`: array, `body`: string, `why?`: string | Send mail or a channel message as its person. |
 | `overseer.sendBack` | `project`: string, `run`: string, `why`: string | Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request. |
 | `overseer.status` |  | Whether this core's Overseer is on and willing to lead. |
@@ -302,6 +304,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `sim.swipe` | `device?`: string, `x`: number, `y`: number, `x2`: number, `y2`: number, `durationMs?`: integer | Swipe from one point to another (needs `idb`). |
 | `sim.tap` | `device?`: string, `x`: number, `y`: number, `durationMs?`: integer | Tap a booted simulator's screen at a point (needs `idb`). |
 | `sim.type` | `device?`: string, `text`: string | Type text into the focused field (needs `idb`). |
+| `skill.list` | `project?`: string | List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body. |
 | `slack.connect` | `project`: string, `appToken`: string, `channels`: array | Turn messages in Slack channels into triage tasks in a project. |
 | `slack.disconnect` |  | Stop the Slack gateway and forget its token. |
 | `slack.status` |  | Whether the Slack gateway is set up, and how its connection stands. |

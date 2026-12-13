@@ -196,6 +196,53 @@ export interface CoreMethods {
       resolved?: boolean;
     };
   };
+  /** Every MCP server an agent on the project could get, and whether its runs and its Overseer do. */
+  "connector.list": {
+    params: {
+      project: string;
+    };
+    result: {
+      project: string;
+      connectors: Array<{
+        name: string;
+        source: "local" | "project" | "user" | "plugin" | "codex" | "account";
+        definedIn: string;
+        transport: "stdio" | "http" | "sse";
+        target?: string | null;
+        runs: boolean;
+        runAgents: Array<"claude" | "codex">;
+        overseer: boolean;
+        chosen: boolean;
+        available: boolean;
+        hides: Array<"local" | "project" | "user" | "plugin" | "codex" | "account">;
+        note?: string | null;
+      }>;
+      problems: Array<string>;
+    };
+  };
+  /** Turn an MCP server on or off for the project's runs, its Overseer, or both. */
+  "connector.set": {
+    params: {
+      project: string;
+      name: string;
+      runs?: boolean | null;
+      overseer?: boolean | null;
+    };
+    result: {
+      name: string;
+      source: "local" | "project" | "user" | "plugin" | "codex" | "account";
+      definedIn: string;
+      transport: "stdio" | "http" | "sse";
+      target?: string | null;
+      runs: boolean;
+      runAgents: Array<"claude" | "codex">;
+      overseer: boolean;
+      chosen: boolean;
+      available: boolean;
+      hides: Array<"local" | "project" | "user" | "plugin" | "codex" | "account">;
+      note?: string | null;
+    };
+  };
   /** A project's or initiative's status, lead, members, update schedule and health. */
   "container.get": {
     params: {
@@ -4031,6 +4078,12 @@ export interface CoreMethods {
           on?: number | null;
         } | null;
         dismissed?: boolean;
+        attachments?: Array<{
+          name: string;
+          mime: string;
+          size: number;
+          path: string;
+        }>;
       }>;
     };
   };
@@ -4340,6 +4393,10 @@ export interface CoreMethods {
       program: string;
       template: Array<string>;
       prompt: string;
+      images: Array<{
+        mime: string;
+        path: string;
+      }>;
       env: {
         [k: string]: string;
       };
@@ -4351,6 +4408,9 @@ export interface CoreMethods {
       model?: string | null;
       cwd: string;
       skills: Array<string>;
+      mcpServers: {
+        [k: string]: unknown;
+      };
     };
   };
   /** Name the core whose Overseer acts for everyone on a project. */
@@ -4412,6 +4472,10 @@ export interface CoreMethods {
     };
     result: {
       prompt?: string | null;
+      images?: Array<{
+        mime: string;
+        path: string;
+      }>;
     };
   };
   /** Open a conversation with this machine's Overseer. */
@@ -4599,6 +4663,11 @@ export interface CoreMethods {
   "overseer.say": {
     params: {
       text: string;
+      files?: Array<{
+        name: string;
+        mime: string;
+        dataBase64: string;
+      }>;
       conversation?: string | null;
       wait?: boolean | null;
       timeoutMs?: number | null;
@@ -6224,6 +6293,9 @@ export interface CoreMethods {
         maxUsd?: number | null;
         maxTurns?: number | null;
       };
+      mcpServers: {
+        [k: string]: unknown;
+      };
     };
   };
   /** List runs: live ones unless --all, of every project unless --project. */
@@ -7558,6 +7630,24 @@ export interface CoreMethods {
     };
     result: {
       udid: string;
+    };
+  };
+  /** List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body. */
+  "skill.list": {
+    params: {
+      project?: string | null;
+    };
+    result: {
+      project?: string | null;
+      skills: Array<{
+        name: string;
+        description?: string | null;
+        source: "user" | "project" | "plugin";
+        plugin?: string | null;
+        path: string;
+        runs: boolean;
+        overseer: boolean;
+      }>;
     };
   };
   /** Turn messages in Slack channels into triage tasks in a project. */
