@@ -449,18 +449,42 @@ function readLayout(spec: CleanSpec, root: ElkNode): ChartLayout {
 
 let engine: Promise<ELK> | null = null;
 
+/** ELK running in-thread: the bundled build. */
+const inThread = () => import('elkjs/lib/elk.bundled.js').then((mod) => new mod.default());
+
+/** ELK running in a Web Worker (`elk-api` plus the `elk-worker` script). Resolves once the
+ *  worker has answered, and rejects if its script fails to load, so a missing or blocked
+ *  worker falls back to `inThread` instead of leaving every layout waiting. */
+async function inWorker(): Promise<ELK> {
+  const [api, script] = await Promise.all([
+    import('elkjs/lib/elk-api.js'),
+    import('elkjs/lib/elk-worker.min.js?url'),
+  ]);
+  const worker = new Worker(script.default);
+  const failed = new Promise<never>((_, reject) => {
+    const fail = () => reject(new Error('the layout worker did not start'));
+    worker.addEventListener('error', fail, { once: true });
+  });
+  const elk = new api.default({ workerFactory: () => worker });
+  try {
+    await Promise.race([elk.knownLayoutAlgorithms(), failed]);
+  } catch (e) {
+    worker.terminate();
+    throw e;
+  }
+  return elk;
+}
+
 /**
  * The one shared ELK instance, imported on first use so the ~1.5MB engine is its own chunk
- * and the app only pays for it when a chart renders. The bundled build runs ELK in-thread
- * (no Web Worker). Its CommonJS export arrives as the namespace's `default` under both Vite
- * and Bun. A failed import, such as a chunk that did not load, is forgotten so the next
- * layout tries again.
+ * and the app only pays for it when a chart renders. It runs in a Web Worker where it can, so
+ * a big layout never blocks the UI, else in-thread. The CommonJS exports arrive as the
+ * namespace's `default` under both Vite and Bun. A failed import, such as a chunk that did
+ * not load, is forgotten so the next layout tries again.
  */
 function loadEngine(): Promise<ELK> {
   if (engine === null) {
-    const pending = import('elkjs/lib/elk.bundled.js').then(
-      (mod) => new mod.default()
-    );
+    const pending = typeof Worker === 'undefined' ? inThread() : inWorker().catch(inThread);
     pending.catch(() => {
       if (engine === pending) engine = null;
     });
@@ -473,9 +497,9 @@ function loadEngine(): Promise<ELK> {
 const cache = new Map<string, Promise<ChartLayout>>();
 
 /**
- * Lays the chart out left to right with elkjs (lazy-loaded once via dynamic
- * import('elkjs/lib/elk.bundled.js'), so the ~1.5MB engine is its own chunk and only loads
- * when a chart first renders). Results are cached by the spec's content (a small LRU, ~12
+ * Lays the chart out left to right with elkjs (lazy-loaded once, in a Web Worker where
+ * there is one: `loadEngine`), so the ~1.5MB engine is its own chunk and only loads
+ * when a chart first renders. Results are cached by the spec's content (a small LRU, ~12
  * entries) so toggling back to a previous view is instant.
  *
  * The cache holds the pending promise, so identical specs requested together share one

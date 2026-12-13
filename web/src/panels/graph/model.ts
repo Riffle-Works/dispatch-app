@@ -490,3 +490,26 @@ export function cardParent(chart: ChartModel, level: CardLevel, id: string): { i
   }
   return null;
 }
+
+/** Task fields the whole board's graph is read for (names, kinds, parents,
+ *  homes); a change to any other leaves it as it was. */
+const SHAPE_FIELDS = new Set([
+  'title',
+  'kind',
+  'parent',
+  'project',
+  'milestone',
+  'initiative',
+  'trashed',
+  'archived',
+]);
+
+/** Whether a core event can change the whole board's graph, so a scoped
+ *  chart reads it again rather than keeping the last one. */
+export function reshapesWhole(e: { kind: string; params: Record<string, unknown> }): boolean {
+  if (e.kind === 'task.appended') return false;
+  if (e.kind !== 'task.changed') return true;
+  const fields = e.params.fields;
+  if (!fields || typeof fields !== 'object') return true;
+  return Object.keys(fields).some((f) => SHAPE_FIELDS.has(f));
+}
