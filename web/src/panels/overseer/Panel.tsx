@@ -37,6 +37,7 @@ import { IconButton } from '@/ui/ai/icon-button';
 import { PillButton } from '@/ui/ai/pill';
 import { PromptBar } from '@/ui/ai/prompt-bar';
 import { ShimmerLabel } from '@/ui/ai/shimmer';
+import { StreamingCaret } from '@/ui/ai/streaming-text';
 import { ToolChip } from '@/ui/ai/tool-chips';
 import { Button } from '@/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
@@ -49,7 +50,13 @@ const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
 const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release?', 'What landed today?'];
 
 type Entry =
-  | { key: string; kind: 'you' | 'says' | 'flag' | 'quiet' | 'error'; text: string; at: number }
+  | {
+      key: string;
+      kind: 'you' | 'says' | 'flag' | 'quiet' | 'error';
+      text: string;
+      at: number;
+      writing?: boolean;
+    }
   | { key: string; kind: 'card'; refs: Refs; at: number }
   | { key: string; kind: 'ask'; x: Exchange; at: number }
   | { key: string; kind: 'steps'; steps: { name: string; failed: boolean }[]; at: number };
@@ -206,6 +213,7 @@ const Row = memo(function Row({
       return (
         <div title={time(e.at)} className="self-stretch">
           <Markdown content={e.text} />
+          {e.writing && <StreamingCaret />}
         </div>
       );
     case 'steps':
@@ -366,7 +374,7 @@ export default function Overseer() {
   useLayoutEffect(() => {
     const el = log.current;
     if (el && atEnd) el.scrollTop = el.scrollHeight;
-  }, [list.length, thinking, atEnd]);
+  }, [list.length, thinking, shown.typing, atEnd]);
   useEffect(() => setError(null), [c?.id]);
 
   const send = async (text = draft) => {
@@ -470,7 +478,15 @@ export default function Overseer() {
               {list.map((e) => (
                 <Row key={e.key} e={e} items={o.items} onOpen={openConversation} />
               ))}
-              {thinking && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>}
+              {/* The reply being written, until its line arrives. */}
+              {shown.typing !== '' ? (
+                <Row
+                  e={{ key: 'typing', kind: 'says', text: shown.typing, at: Date.now(), writing: true }}
+                  items={o.items}
+                />
+              ) : (
+                thinking && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>
+              )}
             </div>
           </div>
           {!atEnd && (

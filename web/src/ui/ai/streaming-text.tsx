@@ -53,6 +53,16 @@ function SourceChip({
   );
 }
 
+/** The blinking caret at the end of text still being written; hidden under reduced motion. */
+export function StreamingCaret() {
+  return (
+    <span
+      aria-hidden="true"
+      className="bg-foreground ml-0.5 inline-block h-3 w-0.5 translate-y-0.5 animate-[caret-blink_1s_step-end_infinite] rounded-full motion-reduce:hidden"
+    />
+  );
+}
+
 /** Streamed answer text: a word-boundary-aware typing reveal with a blinking caret
  * (hidden once done or under reduced motion), inline numbered source chips, an actions
  * slot for copy/regenerate controls, and follow-up suggestion buttons. Extras stay
@@ -73,12 +83,7 @@ export function StreamingText({
     <div className="flex w-full flex-col">
       <p className="text-foreground text-[13px] leading-relaxed">
         {shown}
-        {!done && (
-          <span
-            aria-hidden="true"
-            className="bg-foreground ml-0.5 inline-block h-3 w-0.5 translate-y-0.5 animate-[caret-blink_1s_step-end_infinite] rounded-full motion-reduce:hidden"
-          />
-        )}
+        {!done && <StreamingCaret />}
       </p>
 
       {done && actions && (
