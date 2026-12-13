@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { runBench } from '@/shell/bench';
 import { ResizeEdge, useFlag, useWidth } from '@/shell/layout';
 import { usePanelFiles } from '@/shell/panel-files';
+import { preloadIdle } from '@/shell/preload';
 import { getPins } from '@/shell/pins';
 import { panel, panels, sidePanel } from '@/shell/registry';
 import { Sidebar } from '@/shell/Sidebar';
@@ -44,8 +45,9 @@ function Interactive() {
     // (WebKit pauses them), so say so now and let showing it paint.
     void document.body.offsetHeight;
     void invoke('ready', { what: 'interactive' });
-    // Every other panel's chunk, once the first one is on screen: switching is then instant.
-    setTimeout(() => panels.forEach((p) => void p.preload()), 300);
+    // Every other panel's chunk, once the first one is on screen and the page is
+    // idle, a few at a time: switching is then instant, and launch keeps the CPU.
+    preloadIdle(panels.map((p) => p.preload));
   }, [core.state, hasLists]);
   return null;
 }

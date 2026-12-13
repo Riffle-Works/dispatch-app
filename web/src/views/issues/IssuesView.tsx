@@ -18,7 +18,17 @@ import { DisplayPopover } from './DisplayPopover';
 import { IssueBoard } from './IssueBoard';
 import { IssueContext, type IssueCtx, type Place } from './IssueRow';
 import { IssueList } from './IssueList';
-import { type Change, childProgress, columnsField, type Drop, dropChanges, sections as toSections, uid } from './model';
+import {
+  type Change,
+  childProgress,
+  columnsField,
+  type Drop,
+  dropChanges,
+  sameList,
+  sameProgress,
+  sections as toSections,
+  uid,
+} from './model';
 import { openTaskModal } from '@/shell/task-modal';
 
 const ALL = 'all';
@@ -32,6 +42,14 @@ const rank = (s: string) => {
   const i = STATUS_ORDER.indexOf(s);
   return i < 0 ? STATUS_ORDER.length : i;
 };
+
+/** `value`, or the one before it when `same` says they match: derived data
+ *  that keeps its identity across answers that do not change it. */
+function useStable<T>(value: T, same: (a: T, b: T) => boolean): T {
+  const kept = useRef(value);
+  if (kept.current !== value && !same(kept.current, value)) kept.current = value;
+  return kept.current;
+}
 
 export function IssuesView({
   project: projectProp,
@@ -66,14 +84,15 @@ export function IssuesView({
   const list = useMemo(() => (answer ? toSections(answer, { subIssues: display.subIssues, group, subGroup }, folded) : []), [answer, display.subIssues, group, subGroup, folded]);
 
   // The project's statuses: the core's status groups (in the project's order) and any status in use.
-  const statuses = useMemo(() => {
+  const statusList = useMemo(() => {
     const seen = new Set<string>();
     if (group === 'status') for (const s of list) if (s.key) seen.add(s.key);
     for (const t of answer?.tasks ?? []) if (typeof t.fields.status === 'string') seen.add(t.fields.status);
     const fromCore = group === 'status' ? list.map((s) => s.key).filter((k): k is string => !!k) : [];
     return [...fromCore, ...[...seen].filter((s) => !fromCore.includes(s)).sort((a, b) => rank(a) - rank(b))];
   }, [answer, list, group]);
-  const progress = useMemo(() => childProgress(answer?.tasks ?? []), [answer]);
+  const statuses = useStable(statusList, sameList);
+  const progress = useStable(useMemo(() => childProgress(answer?.tasks ?? []), [answer]), sameProgress);
   const people = usePeopleOptions();
   const labels = useLabelOptions();
   const milestones = useMilestoneOptions(project ?? undefined);
@@ -88,6 +107,10 @@ export function IssuesView({
   );
 
   const dragging = useRef<{ index: number; place: Place } | null>(null);
+  // `edit` and `drop` read the latest answer through a ref, so a new answer
+  // leaves the context (and every row reading it) alone.
+  const live = useRef({ answer, display, group, subGroup });
+  live.current = { answer, display, group, subGroup };
   const ctx = useMemo<IssueCtx>(
     () => ({
       display,
@@ -97,7 +120,7 @@ export function IssuesView({
       milestones,
       progress,
       edit: (index, change) => {
-        const t = answer?.tasks[index];
+        const t = live.current.answer?.tasks[index];
         if (!t) return;
         setError(null);
         patch(index, change);
@@ -109,6 +132,7 @@ export function IssuesView({
       drop: (place, at) => {
         const from = dragging.current;
         dragging.current = null;
+        const { answer, display, group, subGroup } = live.current;
         if (!from || !answer) return;
         const drop: Drop = {
           index: from.index,
@@ -137,7 +161,19 @@ export function IssuesView({
         }
       },
     }),
-    [display, statuses, people, labels, milestones, progress, answer, patch, optimistic, write, toggleFold, group, subGroup, setDisplay]
+    [
+      display,
+      statuses,
+      people,
+      labels,
+      milestones,
+      progress,
+      patch,
+      optimistic,
+      write,
+      toggleFold,
+      setDisplay,
+    ]
   );
 
   const controls = (

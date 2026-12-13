@@ -1,12 +1,14 @@
 // The issue page's reads and writes. The task itself, its children and its
 // relations come from the store (live); history, threads, reactions, the
-// branch name and the people directory are read with calls, again whenever
-// a `task.` or `collection.` event names this task's project.
+// branch name and the people directory are read with calls, again once a
+// burst of `task.` events naming this task, or `collection.` events naming
+// its project, settles.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { STATUS_ORDER } from '@/components/task-glyphs';
 import type { CoreMethods } from '@/core/methods.gen';
 import { call, type Task, useCoreEvent, useProjects, useTasks } from '@/core/store';
+import { useDebounced } from '@/lib/debounce';
 import type { PropertyOption } from '@/ui/properties';
 
 import type { Change, Thread } from './activity';
@@ -107,8 +109,12 @@ export function useIssue(project: string | undefined, id: string | undefined): I
   );
   const p = task?.project;
 
+  // Another task's edits change nothing read here: the store has those.
+  const reread = useDebounced(() => setTick((n) => n + 1), 150, 1000);
   useCoreEvent(['task.', 'collection.'], (e) => {
-    if (!p || e.params.project === undefined || e.params.project === p) setTick((n) => n + 1);
+    if (!p || (e.params.project !== undefined && e.params.project !== p)) return;
+    if (e.kind.startsWith('task.') && e.params.id !== undefined && e.params.id !== id) return;
+    reread.schedule();
   });
 
   // The branch name and the people only change rarely; read them with the rest.
@@ -117,6 +123,10 @@ export function useIssue(project: string | undefined, id: string | undefined): I
     let live = true;
     const want = `${p}/${id}`;
     (async () => {
+      // The core has no batch `reaction.list`: the task's own goes out with the
+      // first reads, then every comment's at once.
+      const own = call('reaction.list', { project: p, target: `task:${id}` });
+      own.catch(() => {});
       const [history, comments, branch, me, people] = await Promise.allSettled([
         call('task.history', { project: p, id }),
         call('comment.list', { project: p, task: id }),
@@ -126,7 +136,10 @@ export function useIssue(project: string | undefined, id: string | undefined): I
       ]);
       const threads = comments.status === 'fulfilled' ? comments.value.threads : null;
       const targets = [`task:${id}`, ...(threads ?? []).flatMap((t) => [t.root, ...t.replies]).map((c) => `comment:${c.id}`)];
-      const reacted = await Promise.allSettled(targets.map((target) => call('reaction.list', { project: p, target })));
+      const reacted = await Promise.allSettled([
+        own,
+        ...targets.slice(1).map((target) => call('reaction.list', { project: p, target })),
+      ]);
       if (!live) return;
       const reactions: Record<string, Reactions> = {};
       reacted.forEach((r, i) => {

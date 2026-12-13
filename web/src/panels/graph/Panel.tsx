@@ -29,6 +29,7 @@ import {
   type Level,
   narrowChart,
   NO_INITIATIVE,
+  reshapesWhole,
   UNIT,
 } from './model';
 import { openTaskModal } from '@/shell/task-modal';
@@ -84,13 +85,18 @@ function openTask(project: string, id: string) {
 }
 
 /** Reads a scope's graph (and the whole board's, for names and parents), again whenever the
- * board changes; keeps the last answer while the next one comes. */
+ * board changes; keeps the last answer while the next one comes. The whole board's is read
+ * again only after an event that can change it (`reshapesWhole`). */
 function useGraph(project: string | null, root: string | null) {
   const [data, setData] = useState<{ key: string; scoped: GraphData; whole: GraphData } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useCoreEvent(REFRESH_ON, () => {
+  // The last whole-board read, and how many reshaping events had come by when it was asked.
+  const whole = useRef<{ project: string; graph: GraphData; at: number } | null>(null);
+  const reshaped = useRef(0);
+  useCoreEvent(REFRESH_ON, (e) => {
+    if (reshapesWhole(e)) reshaped.current += 1;
     // Bursts (an agent filing ten tasks) read once.
     if (timer.current !== null) return;
     timer.current = setTimeout(() => {
@@ -103,13 +109,18 @@ function useGraph(project: string | null, root: string | null) {
   useEffect(() => {
     if (project === null) return;
     let live = true;
+    const w = whole.current;
+    const at = reshaped.current;
+    const kept = w !== null && w.project === project && w.at === at ? w.graph : null;
     Promise.all([
       call('planning.graph', root === null ? { project } : { project, root }),
-      root === null ? null : call('planning.graph', { project }),
+      root === null || kept !== null ? null : call('planning.graph', { project }),
     ]).then(
-      ([scoped, whole]) => {
+      ([scoped, read]) => {
+        const all = root === null ? scoped : (read ?? kept ?? scoped);
+        if (all !== kept) whole.current = { project, graph: all, at };
         if (!live) return;
-        setData({ key, scoped, whole: whole ?? scoped });
+        setData({ key, scoped, whole: all });
         setError(null);
       },
       (e: unknown) => live && setError(`The graph could not be read: ${e instanceof Error ? e.message : String(e)}`)

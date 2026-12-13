@@ -7,6 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import type { CoreMethod, CoreMethods } from './methods.gen';
+import type { RunLogMsg } from './runlog';
 
 export type CoreState =
   | { state: 'looking' }
@@ -75,7 +76,7 @@ export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in
 
 type EventMsg = { seq: number; kind: string; params: Record<string, unknown> };
 const eventSubs = new Set<(e: EventMsg) => void>();
-const runLogSubs = new Set<(run: string) => void>();
+const runLogSubs = new Set<(msg: RunLogMsg<unknown>) => void>();
 
 /** Starts listening, then reads what Rust already has. Call once, before render. */
 export async function connect() {
@@ -90,7 +91,7 @@ export async function connect() {
     ),
     listen<Overseer>('core://overseer', (e) => set({ overseer: e.payload })),
     listen<EventMsg>('core://event', (e) => eventSubs.forEach((f) => f(e.payload))),
-    listen<{ run: string }>('core://runlog', (e) => runLogSubs.forEach((f) => f(e.payload.run))),
+    listen<RunLogMsg<unknown>>('core://runlog', (e) => runLogSubs.forEach((f) => f(e.payload))),
   ]);
   set(await invoke<Snapshot>('snapshot'));
   loaded = true;
@@ -177,8 +178,27 @@ export function useCoreEvent(kinds: string[], f: (e: EventMsg) => void) {
   }, [key]);
 }
 
-/** Calls `run_log` once and again whenever the run's log grows. */
-export function onRunLog(f: (run: string) => void) {
-  runLogSubs.add(f);
-  return () => void runLogSubs.delete(f);
+/** Follows a run's log while `f` listens: `f` gets the log as `run_log` has
+ *  it (null until the host has read it), then each `core://runlog` message
+ *  for the run, to fold in with `applyRunLog`. The returned function stops
+ *  following. Throws (as a rejected first read) where the host has no
+ *  `run_log`, as under the dev bridge. */
+export function followRunLog<E>(
+  run: string,
+  f: (msg: RunLogMsg<E>) => void,
+  fail: (e: unknown) => void = () => {}
+): () => void {
+  let live = true;
+  const on = (msg: RunLogMsg<unknown>) => {
+    if (live && msg.run === run) f(msg as RunLogMsg<E>);
+  };
+  runLogSubs.add(on);
+  invoke<E[] | null>('run_log', { run })
+    .then((entries) => live && f({ run, entries }))
+    .catch((e) => live && fail(e));
+  return () => {
+    live = false;
+    runLogSubs.delete(on);
+    invoke('run_unfollow', { run }).catch(() => {});
+  };
 }

@@ -4020,7 +4020,8 @@
           "description": "A doc read whole, or one section of it.",
           "title": "DocView"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "doc.link",
@@ -4539,7 +4540,8 @@
           ],
           "title": "DocList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "doc.prompt",
@@ -6737,6 +6739,11 @@
                   "mode": {
                     "description": "Who answers a tool call that needs permission.",
                     "oneOf": [
+                      {
+                        "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person.",
+                        "type": "string",
+                        "const": "auto"
+                      },
                       {
                         "description": "Every call the agent asks about goes to a person.",
                         "type": "string",
@@ -21229,7 +21236,8 @@
           ],
           "title": "Progress"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "notification.archive",
@@ -26040,6 +26048,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -26397,6 +26410,44 @@
           ],
           "description": "An action the Overseer asked for, and what came of it.",
           "title": "Action"
+        }
+      }
+    },
+    {
+      "name": "overseer.next",
+      "summary": "Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop.",
+      "description": "Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop.\n\nCalled by an Overseer turn's own host once its turn is over.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "timeoutMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How long to wait for the next turn (default and most 600000)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "description": "What `overseer.next` answers: the next turn's prompt, or none when the\nhost should let its agent go.",
+          "title": "Next"
         }
       }
     },
@@ -26763,6 +26814,17 @@
             "format": "uint64",
             "minimum": 0,
             "description": "How large the agent's context is: its latest model call's input."
+          }
+        },
+        {
+          "name": "typing",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reply being written now, so far (the Overseer's own hosts only)."
           }
         }
       ],
@@ -31022,7 +31084,8 @@
           ],
           "title": "Containers"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "planning.rubric",
@@ -34587,6 +34650,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -35385,6 +35453,11 @@
             },
             "mode": {
               "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
                 {
                   "type": "string",
                   "const": "manual",
@@ -36207,6 +36280,11 @@
                   "oneOf": [
                     {
                       "type": "string",
+                      "const": "auto",
+                      "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                    },
+                    {
+                      "type": "string",
                       "const": "manual",
                       "description": "Every call the agent asks about goes to a person."
                     },
@@ -36994,6 +37072,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -37150,6 +37233,11 @@
                   "mode": {
                     "description": "Who answers a tool call that needs permission.",
                     "oneOf": [
+                      {
+                        "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person.",
+                        "type": "string",
+                        "const": "auto"
+                      },
                       {
                         "description": "Every call the agent asks about goes to a person.",
                         "type": "string",
@@ -38064,6 +38152,11 @@
             },
             "mode": {
               "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
                 {
                   "type": "string",
                   "const": "manual",
@@ -39050,6 +39143,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -39859,6 +39957,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -40655,6 +40758,11 @@
                 "oneOf": [
                   {
                     "type": "string",
+                    "const": "auto",
+                    "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                  },
+                  {
+                    "type": "string",
                     "const": "manual",
                     "description": "Every call the agent asks about goes to a person."
                   },
@@ -40770,6 +40878,11 @@
             },
             "mode": {
               "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
                 {
                   "type": "string",
                   "const": "manual",
@@ -41578,6 +41691,11 @@
             },
             "mode": {
               "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
                 {
                   "type": "string",
                   "const": "manual",
@@ -49696,7 +49814,8 @@
           ],
           "title": "SetResult"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.setMany",
@@ -59629,6 +59748,30 @@
       }
     },
     {
+      "name": "overseer.typing",
+      "summary": "The reply the Overseer is writing now, as far as it has got.",
+      "description": "The reply the Overseer is writing now, as far as it has got.",
+      "apply": "Show `text` as the conversation's reply in progress, replacing the last one; drop it when an assistant line arrives, the conversation stops thinking, or `text` is empty.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "Everything written so far; empty when nothing is being written."
+          }
+        },
+        "required": [
+          "conversation",
+          "text"
+        ],
+        "description": "What `overseer.typing` carries: the reply the Overseer is writing now,\nso far. Not kept: its whole line follows as `overseer.line`.",
+        "title": "TypingEvent"
+      }
+    },
+    {
       "name": "personal.changed",
       "summary": "One of your personal records (a view, a favourite) changed here or arrived from another of your machines.",
       "description": "One of your personal records (a view, a favourite) changed here or arrived from another of your machines.",
@@ -59809,6 +59952,11 @@
               },
               "mode": {
                 "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "auto",
+                    "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                  },
                   {
                     "type": "string",
                     "const": "manual",
@@ -60686,6 +60834,11 @@
               },
               "mode": {
                 "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "auto",
+                    "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                  },
                   {
                     "type": "string",
                     "const": "manual",

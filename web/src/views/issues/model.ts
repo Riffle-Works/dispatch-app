@@ -1,8 +1,10 @@
-// The issue list's rules, with no imports so `node --test` runs them: what the
+// The issue list's rules, with only relative imports so `node --test` runs them: what the
 // display popover holds, the `task.query` it asks for, how the answer becomes
 // sections and nested rows, and what a drag writes (the group's field, and a
 // `sortOrder` between the neighbours). The core groups and sorts; this file
 // only arranges what it answered and works out edits.
+
+import { sameJson } from '../../lib/same.ts';
 
 // ---------------------------------------------------------------- display
 
@@ -457,4 +459,44 @@ export function childProgress(tasks: readonly IssueLike[]): Map<string, { total:
     out.set(p, c);
   }
   return out;
+}
+
+/** Whether two `childProgress` maps count the same, so a new answer that
+ *  moves no sub-issue keeps the old map and the rows reading it stay put. */
+export function sameProgress(
+  a: ReadonlyMap<string, { total: number; done: number }>,
+  b: ReadonlyMap<string, { total: number; done: number }>
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) {
+    const w = b.get(k);
+    if (!w || w.total !== v.total || w.done !== v.done) return false;
+  }
+  return true;
+}
+
+/** Whether two lists hold the same items in the same order. */
+export function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** Whether a row (or card) would draw the same: its task, its place in the
+ *  answer, and the order of the section it drops into. Each answer rebuilds
+ *  every row, so the memo'd rows compare by contents; a row kept from an
+ *  older answer is still right, as it reads only indexes, never stale tasks. */
+export function sameRowProps<T extends IssueLike>(
+  a: { row: Row<T>; place: { section: Section<T>; group: string | null; lane?: string | null } },
+  b: { row: Row<T>; place: { section: Section<T>; group: string | null; lane?: string | null } }
+): boolean {
+  const [r, s] = [a.row, b.row];
+  return (
+    r.index === s.index &&
+    r.depth === s.depth &&
+    r.children === s.children &&
+    r.collapsed === s.collapsed &&
+    a.place.group === b.place.group &&
+    (a.place.lane ?? null) === (b.place.lane ?? null) &&
+    sameList(a.place.section.order, b.place.section.order) &&
+    sameJson(r.task, s.task)
+  );
 }

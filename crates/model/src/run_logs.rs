@@ -34,12 +34,21 @@ impl RunLogs {
         let Some(log) = self.logs.get_mut(run) else {
             return false;
         };
+        // The core sends a run's entries in order, so a repeat is never newer
+        // than the last one held; checking only that keeps each push cheap.
         let n = entry["n"].as_u64();
-        if n.is_some() && log.iter().any(|e| e["n"].as_u64() == n) {
+        if n.is_some() && log.last().and_then(|e| e["n"].as_u64()) >= n {
             return false;
         }
         log.push(entry.clone());
         true
+    }
+
+    /// One run's entries, as `run_log` answers them; null when not read yet.
+    pub fn get_json(&self, run: &str) -> Value {
+        self.logs
+            .get(run)
+            .map_or(Value::Null, |v| Value::Array(v.clone()))
     }
 
     /// The logs as mods read them: entries by run id.

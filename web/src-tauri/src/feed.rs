@@ -88,14 +88,24 @@ fn apply(app: &AppHandle, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg)
             app.emit("core://overseer", m.mirror.overseer.to_json())
                 .ok();
         }
+        // The webview is sent what changed (the whole log on a fresh read,
+        // else the one new entry), and only while something follows the run.
         FeedMsg::RunLog { run, log } => {
             m.mirror.run_logs.replace(&run, &log);
-            app.emit("core://runlog", json!({"run": run})).ok();
+            if feed.follows(&run) {
+                let entries = m.mirror.run_logs.get_json(&run);
+                app.emit("core://runlog", json!({"run": run, "entries": entries}))
+                    .ok();
+            }
         }
         FeedMsg::RunEntry(params) => {
-            if m.mirror.run_logs.push(&params) {
-                app.emit("core://runlog", json!({"run": params["run"]}))
-                    .ok();
+            let followed = params["run"].as_str().is_some_and(|r| feed.follows(r));
+            if m.mirror.run_logs.push(&params) && followed {
+                app.emit(
+                    "core://runlog",
+                    json!({"run": params["run"], "entry": params["entry"]}),
+                )
+                .ok();
             }
         }
         FeedMsg::Event { seq, kind, params } => match m.mirror.apply(seq, &kind, &params) {
@@ -168,16 +178,18 @@ pub async fn call(core: State<'_, Core>, method: String, params: Value) -> Resul
 }
 
 /// A run's log, followed from now on: read now, then streamed (`core://runlog`).
+/// Each call is one follower, until its `run_unfollow`.
 #[tauri::command]
 pub fn run_log(core: State<'_, Core>, run: String) -> Value {
     core.feed.follow_run(&run);
     let m = core.model.lock().expect("lock");
-    m.mirror
-        .run_logs
-        .to_json()
-        .get(&run)
-        .cloned()
-        .unwrap_or(Value::Null)
+    m.mirror.run_logs.get_json(&run)
+}
+
+/// Ends one `run_log` follower, as a panel showing the run closes.
+#[tauri::command]
+pub fn run_unfollow(core: State<'_, Core>, run: String) {
+    core.feed.unfollow_run(&run);
 }
 
 /// Looks for a core now instead of at the next retry.

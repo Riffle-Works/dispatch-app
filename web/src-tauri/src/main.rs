@@ -206,6 +206,7 @@ fn main() {
             feed::snapshot,
             feed::call,
             feed::run_log,
+            feed::run_unfollow,
             feed::look_now,
             hub::hub_list,
             hub::hub_preview,

@@ -13,6 +13,9 @@ import {
   normalizeDisplay,
   queryParams,
   reorder,
+  sameList,
+  sameProgress,
+  sameRowProps,
   sections,
 } from './model.ts';
 
@@ -252,4 +255,26 @@ test('the core\'s "none" assignee is the No assignee group, last', () => {
   assert.equal(pr[0].key, 'none', 'priority none is a real value');
   const moved = moveInResult(res, { index: 1, from: { group: 'human:a' }, to: { group: null, at: 0 } });
   assert.deepEqual(moved.groups.map((g) => [g.key, g.rows]), [['none', [1, 0]], ['human:a', []]]);
+});
+
+test('sameProgress and sameList compare by contents', () => {
+  const p = (entries) => new Map(entries);
+  assert.ok(sameProgress(p([['a', { total: 2, done: 1 }]]), p([['a', { total: 2, done: 1 }]])));
+  assert.ok(!sameProgress(p([['a', { total: 2, done: 1 }]]), p([['a', { total: 2, done: 2 }]])));
+  assert.ok(!sameProgress(p([['a', { total: 2, done: 1 }]]), p([['b', { total: 2, done: 1 }]])));
+  assert.ok(!sameProgress(p([]), p([['a', { total: 1, done: 0 }]])));
+  assert.ok(sameList(['todo', 'done'], ['todo', 'done']));
+  assert.ok(!sameList(['todo', 'done'], ['done', 'todo']));
+  assert.ok(!sameList(['todo'], ['todo', 'done']));
+});
+
+test('a row compares by its task, place and section order, not identity', () => {
+  const task = () => ({ project: 'p', id: 't-1', fields: { title: 'A', labels: ['x'] } });
+  const props = (t, order = [0, 1]) => ({
+    row: { task: t, index: 0, depth: 0, children: 0, collapsed: false },
+    place: { section: { key: 'todo', count: 2, order, rows: [], subs: [] }, group: 'todo' },
+  });
+  assert.ok(sameRowProps(props(task()), props(task())));
+  assert.ok(!sameRowProps(props(task()), props({ ...task(), fields: { title: 'B', labels: ['x'] } })));
+  assert.ok(!sameRowProps(props(task()), props(task(), [1, 0])));
 });

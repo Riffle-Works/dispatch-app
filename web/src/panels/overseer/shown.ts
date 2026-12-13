@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { call, type Conversation, type Line, useCoreEvent, useOverseer } from '@/core/store';
 
+import { nextTyping, type Typing } from './typing';
+
 /** A conversation the person picked, or a fresh one about `project`. */
 export type Pick = { id: string } | { new: true; project: string | null } | null;
 
@@ -23,6 +25,7 @@ export function useShown() {
   const o = useOverseer();
   const [pick, setPick] = useState<Pick>(saved);
   const [other, setOther] = useState<{ conversation: Conversation; lines: Line[] } | null>(null);
+  const [typing, setTyping] = useState<Typing>({});
   const choose = useCallback((p: Pick) => {
     setPick(p);
     try {
@@ -44,6 +47,12 @@ export function useShown() {
     };
   }, [pickedId, own, choose]);
 
+  // Every conversation's, so switching to one mid-reply shows it too. A core
+  // that never sends `overseer.typing` leaves this empty.
+  useCoreEvent(['overseer.typing', 'overseer.line', 'overseer.changed'], (e) =>
+    setTyping((t) => nextTyping(t, e))
+  );
+
   useCoreEvent(['overseer.line', 'overseer.changed'], (e) => {
     if (!own) return;
     const p = e.params as { conversation?: unknown; line?: Line };
@@ -59,11 +68,12 @@ export function useShown() {
   });
 
   if (pick && 'new' in pick)
-    return { conversation: null, lines: [] as Line[], scope: pick.project, pick, choose };
+    return { conversation: null, lines: [] as Line[], typing: '', scope: pick.project, pick, choose };
   if (own) {
     return {
       conversation: other?.conversation ?? null,
       lines: other?.lines ?? [],
+      typing: other ? (typing[other.conversation.id] ?? '') : '',
       scope: (other?.conversation as { project?: string | null } | undefined)?.project ?? null,
       pick,
       choose,
@@ -73,6 +83,7 @@ export function useShown() {
   return {
     conversation: c,
     lines: o.lines,
+    typing: c ? (typing[c.id] ?? '') : '',
     scope: (c as { project?: string | null } | null)?.project ?? null,
     pick,
     choose,

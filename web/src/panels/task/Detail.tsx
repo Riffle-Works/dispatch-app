@@ -8,27 +8,31 @@ import { Empty } from '@/components/Empty';
 import { Markdown } from '@/components/Markdown';
 import { RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { call, useCoreEvent, useProjects, useRuns } from '@/core/store';
+import { useDebounced } from '@/lib/debounce';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 import { ListRow } from '@/ui/ai/list-row';
 import { type IssueActions, type IssueData, IssueView } from '@/views/issue';
 
+import { mentions } from './mail';
 import { ago, title, when, who } from './words';
 
 type Mail = { id: string; from: string; kind: string; body: string; createdAtMs: number };
 
-/** Mail that mentions the task. The snapshot has no mail: read once, again on `message.` events. */
+/** Mail that mentions the task. The snapshot has no mail: read once, again
+ *  once a burst of `message.` events settles. */
 function useMail(id: string | undefined) {
   const [mail, setMail] = useState<{ for: string; items: Mail[]; error?: string } | null>(null);
   const [tick, setTick] = useState(0);
-  useCoreEvent(['message.'], () => setTick((n) => n + 1));
+  const reread = useDebounced(() => setTick((n) => n + 1), 150, 1000);
+  useCoreEvent(['message.'], () => reread.schedule());
   useEffect(() => {
     if (!id) return;
     let live = true;
     call('message.inbox', { limit: 200 })
       .then((inbox) => {
         if (!live) return;
-        const items = inbox.items.filter((m) => JSON.stringify(m).includes(id)).map((m) => m.message as Mail);
+        const items = inbox.items.filter((m) => mentions(m, id)).map((m) => m.message as Mail);
         setMail({ for: id, items });
       })
       .catch((e) => live && setMail({ for: id, items: [], error: `The mail could not be read: ${e}` }));
