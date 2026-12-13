@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import Laptop from 'lucide-react-native/icons/laptop';
 import { memo, useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -30,6 +31,7 @@ import {
   Card,
   ConnectionNotice,
   Empty,
+  IconButton,
   ScreenHeader,
   Stacked,
   StatusGlyph,
@@ -181,6 +183,8 @@ const Decision = memo(function Decision({
   );
 });
 
+const openMac = () => router.push('/mac');
+
 const itemKey = (w: Waiting) => `${w.kind}:${w.item}`;
 
 export default function NeedsYou() {
@@ -222,7 +226,10 @@ export default function NeedsYou() {
         keyExtractor={itemKey}
         ListHeaderComponent={
           <>
-            <ScreenHeader title="Needs you" />
+            <ScreenHeader
+              title="Needs you"
+              right={<IconButton Icon={Laptop} label="Mac" onPress={openMac} />}
+            />
             <ConnectionNotice />
           </>
         }

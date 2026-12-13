@@ -53,6 +53,7 @@ function Gate() {
           name="pair"
           options={{ title: 'Pair with your Mac', presentation: 'modal' }}
         />
+        <Stack.Screen name="mac" options={{ title: 'Mac', ...largeTitle }} />
         <Stack.Screen name="run/[id]" options={{ title: 'Run' }} />
         <Stack.Screen
           name="milestones"

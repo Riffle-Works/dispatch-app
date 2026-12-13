@@ -19,7 +19,7 @@ import {
   useTitled,
 } from '../../src/queries';
 import { useRemote } from '../../src/remote';
-import { byRecency, isLive, stateText } from '../../src/runs';
+import { awaitsReview, byRecency, isLive, stateText } from '../../src/runs';
 import { sameRow, type TitledRun } from '../../src/titles';
 import {
   Button,
@@ -34,8 +34,9 @@ import {
   TabScreen,
 } from '../../src/ui';
 
-// Starting and watching work. The tasks ready to start come first, each with
-// Start; then live runs, then the newest. New opens a task typed here.
+// Starting and watching work. Runs waiting on a review come first (ready to
+// merge, a pull request open, failed checks); then the tasks ready to start,
+// each with Start; then the rest, newest first. New opens a task typed here.
 
 /** Ready tasks shown before "more on your Mac"; the phone starts the next
  *  few, the board is where the queue gets sorted. */
@@ -58,7 +59,7 @@ const RunRow = memo(
         title={run.title}
         meta={[stateText(run), run.projectName]}
         trailing={since(run.updatedAtMs)}
-        muted={!isLive(run) && run.state !== 'ready'}
+        muted={!isLive(run) && !awaitsReview(run)}
         onPress={() => openRun(run.id)}
       />
     );
@@ -105,11 +106,16 @@ export default function Runs() {
   const ready = useReady();
   const [starting, setStarting] = useState<string | null>(null);
 
-  const newest = useMemo(
-    () => all.data?.slice().sort(byRecency).slice(0, RUNS_SHOWN),
-    [all.data]
+  const sorted = useMemo(() => all.data?.slice().sort(byRecency), [all.data]);
+  const review = useTitled(
+    useMemo(() => sorted?.filter(awaitsReview), [sorted])
   );
-  const runs = useTitled(newest);
+  const runs = useTitled(
+    useMemo(
+      () => sorted?.filter((r) => !awaitsReview(r)).slice(0, RUNS_SHOWN),
+      [sorted]
+    )
+  );
   useMark('runs', all.data !== undefined && ready.data !== undefined);
 
   // One tap starts an agent on the Mac, so the button is the only target:
@@ -160,6 +166,14 @@ export default function Runs() {
         right={<IconButton Icon={Plus} label="New task" onPress={newTask} />}
       />
       <ConnectionNotice />
+      {review.length === 0 ? null : (
+        <>
+          <SectionLabel>To review</SectionLabel>
+          {review.map((run) => (
+            <RunRow key={run.id} run={run} />
+          ))}
+        </>
+      )}
       {queue.length === 0 ? null : (
         <>
           <SectionLabel>Ready</SectionLabel>
@@ -176,8 +190,10 @@ export default function Runs() {
               <Meta>{`${more} more on your Mac`}</Meta>
             </View>
           ) : null}
-          {runs.length === 0 ? null : <SectionLabel>Runs</SectionLabel>}
         </>
+      )}
+      {runs.length === 0 || queue.length + review.length === 0 ? null : (
+        <SectionLabel>Runs</SectionLabel>
       )}
     </View>
   );
@@ -190,7 +206,8 @@ export default function Runs() {
         renderItem={renderRun}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          all.data === undefined || queue.length > 0 ? undefined : (
+          all.data === undefined ||
+          queue.length + review.length > 0 ? undefined : (
             <Empty
               {...(all.error === null
                 ? { action: { label: 'New task', onPress: newTask } }

@@ -2,9 +2,7 @@ import { Tabs } from 'expo-router';
 import type { LucideIcon } from 'lucide-react-native';
 // One file per icon: the package's index pulls in every icon it has.
 import CirclePlay from 'lucide-react-native/icons/circle-play';
-import GitPullRequest from 'lucide-react-native/icons/git-pull-request';
 import Inbox from 'lucide-react-native/icons/inbox';
-import Laptop from 'lucide-react-native/icons/laptop';
 import ListTodo from 'lucide-react-native/icons/list-todo';
 import Sparkles from 'lucide-react-native/icons/sparkles';
 import type { ColorValue } from 'react-native';
@@ -66,14 +64,6 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="overseer"
         options={{ title: 'Overseer', tabBarIcon: icon(Sparkles) }}
-      />
-      <Tabs.Screen
-        name="review"
-        options={{ title: 'Review', tabBarIcon: icon(GitPullRequest) }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{ title: 'Mac', tabBarIcon: icon(Laptop) }}
       />
     </Tabs>
   );
