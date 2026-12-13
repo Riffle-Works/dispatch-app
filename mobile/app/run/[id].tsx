@@ -261,7 +261,8 @@ export default function RunScreen() {
                 label={`#${run.pr.number}`}
                 onPress={() => {
                   const url = run.pr?.url;
-                  if (url !== undefined) void Linking.openURL(url);
+                  if (url !== undefined && url.startsWith('https://'))
+                    void Linking.openURL(url);
                 }}
               />
             )}
