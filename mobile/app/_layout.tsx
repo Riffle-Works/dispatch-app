@@ -41,6 +41,10 @@ function Gate() {
         options={{ title: 'Pair with your Mac', presentation: 'modal' }}
       />
       <Stack.Screen name="run/[id]" options={{ title: 'Run' }} />
+      <Stack.Screen name="milestones" options={{ title: 'Milestones' }} />
+      <Stack.Screen name="milestone/[id]" options={{ title: 'Milestone' }} />
+      <Stack.Screen name="docs" options={{ title: 'Docs' }} />
+      <Stack.Screen name="doc/[ref]" options={{ title: 'Doc' }} />
       <Stack.Screen
         name="task/new"
         options={{ title: 'New task', presentation: 'modal' }}

@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { store } from './cache';
 import type { Attention, NextTask, Project, Run } from './core';
 import { ATTENTION_EVENTS } from './decisions';
+import { byUpdated, type DocRow } from './docs';
 import { useLive, useStored, useStoreKey } from './live';
+import { byStanding, milestonesOf, type MilestoneRow } from './milestones';
 import { useRemote } from './remote';
 import type { CoreClient } from './rpc';
 import { applyRunEvent } from './runs';
@@ -134,4 +136,52 @@ export function useTitled(runs: readonly Run[] | undefined): TitledRun[] {
     () => withTitles(runs ?? [], titles, projects),
     [runs, titles, projects]
   );
+}
+
+/** The projects from the store when it has them, else read once: a list
+ *  across projects then reads in one round, not two. */
+async function projectsFor(c: CoreClient, key: string): Promise<Project[]> {
+  return (
+    store.get<Project[]>(key) ?? (await store.load(key, () => loadProjects(c)))
+  );
+}
+
+/** Every project's milestones, what needs a look first. A project the
+ *  phone cannot read is left out, not an error. */
+export function useMilestones() {
+  const projectsKey = useStoreKey('projects');
+  const load = async (c: CoreClient): Promise<MilestoneRow[]> => {
+    const projects = await projectsFor(c, projectsKey);
+    const lists = await Promise.all(
+      projects.map((p) =>
+        c
+          .call('planning.progress', { project: p.id })
+          .then((r) => milestonesOf(r.containers, p))
+          .catch(() => [] as MilestoneRow[])
+      )
+    );
+    return lists.flat().sort(byStanding);
+  };
+  return useLive<MilestoneRow[]>('milestones', load, [
+    'task.created',
+    'task.changed',
+  ]);
+}
+
+/** Every project's docs, archived ones left out, the newest first. */
+export function useDocs() {
+  const projectsKey = useStoreKey('projects');
+  const load = async (c: CoreClient): Promise<DocRow[]> => {
+    const projects = await projectsFor(c, projectsKey);
+    const lists = await Promise.all(
+      projects.map((p) =>
+        c
+          .call('doc.list', { project: p.id })
+          .then((r) => r.docs.map((d) => ({ ...d, projectName: p.name })))
+          .catch(() => [] as DocRow[])
+      )
+    );
+    return lists.flat().sort(byUpdated);
+  };
+  return useLive<DocRow[]>('docs', load, ['doc.changed']);
 }
