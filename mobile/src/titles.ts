@@ -14,7 +14,10 @@ export const titleKey = (project: string, task: string) => `${project}/${task}`;
 /** A run with its task's title and its project's name. */
 export type TitledRun = Run & { title: string; projectName: string };
 
-/** Each run with its title and project name, its ids while unknown. */
+/** What a run's row reads while its task's title is unknown: never an id. */
+export const UNTITLED = 'Untitled task';
+
+/** Each run with its title and project name; never an id while unknown. */
 export function withTitles(
   runs: readonly Run[],
   titles: Titles | undefined,
@@ -23,14 +26,15 @@ export function withTitles(
   const names = new Map((projects ?? []).map((p) => [p.id, p.name]));
   return runs.map((r) => ({
     ...r,
-    title: titles?.[titleKey(r.project, r.task)] ?? r.task,
-    projectName: names.get(r.project) ?? r.project,
+    title: titles?.[titleKey(r.project, r.task)] ?? UNTITLED,
+    projectName: names.get(r.project) ?? '',
   }));
 }
 
-/** The tasks among `runs` with no title yet, each once. */
+/** The tasks among `runs` (or any task references) with no title yet, each
+ *  once. */
 export function missingTitles(
-  runs: readonly Run[],
+  runs: readonly { project: string; task: string }[],
   titles: Titles | undefined
 ): { project: string; task: string }[] {
   const seen = new Set<string>();
@@ -44,12 +48,13 @@ export function missingTitles(
   return missing;
 }
 
-/** A task's title as `task.get` gives it; its id when it has none. */
-export function titleFromTask(
-  task: { fields: Record<string, unknown> },
-  id: string
-): string {
-  return titleOf(task.fields, id);
+/** A task's title as `task.get` gives it; its key, else "Untitled task",
+ *  when it has none. Never its id. */
+export function titleFromTask(task: {
+  fields: Record<string, unknown>;
+  key?: string | null;
+}): string {
+  return titleOf(task.fields, task.key ?? UNTITLED);
 }
 
 /** Whether a row drawn for `a` reads the same for `b`, so a list can keep

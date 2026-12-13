@@ -122,12 +122,13 @@ describe('titles', () => {
     ]);
   });
 
-  test('a run shows its task id until its title is known', () => {
+  test('a run never shows its task id while its title is unknown', () => {
     const [shown] = withTitles([run('a')], undefined, [
       { id: 'p-1', name: 'perf', path: '/x' },
     ]);
-    expect(shown?.title).toBe('t-a');
+    expect(shown?.title).toBe('Untitled task');
     expect(shown?.projectName).toBe('perf');
+    expect(withTitles([run('a')], undefined, [])[0]?.projectName).toBe('');
   });
 
   test('a row redraws only when what it shows changed', () => {
