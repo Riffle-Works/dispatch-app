@@ -1,11 +1,12 @@
-// The issue list's data: one `task.query` for the display, asked again
-// whenever the store's tasks change (any task event), and the display itself,
+// The issue list's data: one `task.query` for the display, asked again once
+// a burst of task events (the store's tasks changing) settles, and the display itself,
 // kept per viewer. Edits go through `task.set`; a drop shows at once
 // (`moveInResult`) and the next answer confirms it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { call, type Task, useTasks } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
+import { useDebounced } from '@/lib/debounce';
 
 import { type Change, type Display, type Drop, moveInResult, normalizeDisplay, queryParams } from './model';
 
@@ -78,19 +79,18 @@ export function useIssueQuery(display: Display, project: string | null) {
       .catch((e: unknown) => mine === seq.current && setState((s) => ({ ...s, error: String((e as Error)?.message ?? e), loading: false })));
   }, [params]);
 
-  // A new display asks at once; task events (the store's list changing) ask a beat later, once.
+  // A new display asks at once; task events (the store's list changing) ask
+  // once a burst settles, and at least once a second while one goes on.
   useEffect(() => run(), [run]);
-  const latest = useRef(run);
-  latest.current = run;
+  const later = useDebounced(run, 150, 1000);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    const id = setTimeout(() => latest.current(), 120);
-    return () => clearTimeout(id);
-  }, [tasks]);
+    later.schedule();
+  }, [tasks, later]);
 
   /** Show a drop before the core confirms it. */
   const optimistic = useCallback((drop: Drop, patch: (t: Issue) => Issue) => {

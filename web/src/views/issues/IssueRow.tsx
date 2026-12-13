@@ -26,7 +26,7 @@ import {
 } from '@/ui/properties';
 
 import type { Issue } from './data';
-import { type Change, type Display, type Row, type Section, uid } from './model';
+import { type Change, type Display, type Row, sameRowProps, type Section, uid } from './model';
 
 /** Where a row sits: its section (for drop order) and its group and lane keys. */
 export interface Place {
@@ -299,7 +299,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
       </div>
     </IssueMenu>
   );
-});
+}, sameRowProps);
 
 // ---------------------------------------------------------------- the card
 
@@ -349,4 +349,4 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
       </div>
     </IssueMenu>
   );
-});
+}, sameRowProps);
