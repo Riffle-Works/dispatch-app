@@ -140,6 +140,63 @@ export interface OverseerAction {
   done: boolean;
 }
 
+/** A doc as `doc.list` shows it: no body. */
+export interface DocMeta {
+  project: string;
+  id: string;
+  slug: string;
+  /** What a person writes: the slug, or `~slug` for a personal doc. */
+  handle: string;
+  title: string;
+  scope: 'team' | 'personal';
+  status: 'draft' | 'accepted' | 'archived';
+  rev: number;
+  unreviewed: boolean;
+  conflicted: boolean;
+  links: { target: string; rel: string; by: string; atMs: number }[];
+  openProposals: number;
+  updatedBy: string;
+  updatedMs: number;
+}
+
+/** A container (initiative, project or milestone) as `planning.progress`
+ *  shows it. */
+export interface Container {
+  id: string;
+  kind: string;
+  title: string;
+  status: string;
+  state: string;
+  lead?: string | null;
+  project?: string | null;
+  start?: string | null;
+  due?: string | null;
+  assessment: {
+    status:
+      | 'overdue'
+      | 'on_track'
+      | 'empty'
+      | 'complete'
+      | 'unscheduled'
+      | 'at_risk';
+    daysLeft?: number | null;
+    reasons: string[];
+    progress: { scope: number; completed: number; open: number };
+  };
+}
+
+/** One of a milestone's tasks, as `milestone.progress` shows it. */
+export interface MilestoneChild {
+  id: string;
+  title: string;
+  status: string;
+  /** How far down the plan's dependencies it sits: 0 waits on nothing. */
+  wave: number;
+  /** Its status once done, else its latest run's state, else `waiting`. */
+  phase: string;
+  run?: string | null;
+}
+
 type NoParams = Record<string, never>;
 
 /** Each method the phone calls: its params and result. */
@@ -173,6 +230,33 @@ export interface Methods {
       status?: string;
     };
     result: { task: Task };
+  };
+  'task.set': {
+    params: {
+      project: string;
+      id: string;
+      status?: string;
+      title?: string;
+      priority?: string;
+      assignee?: string;
+    };
+    result: { task: Task };
+  };
+  'doc.list': {
+    params: { project: string; task?: string; includeArchived?: boolean };
+    result: { docs: DocMeta[] };
+  };
+  'doc.get': {
+    params: { project: string; doc: string };
+    result: { doc: DocMeta; title: string; text: string };
+  };
+  'planning.progress': {
+    params: { project: string; id?: string };
+    result: { today: string; containers: Container[] };
+  };
+  'milestone.progress': {
+    params: { project: string; milestone: string };
+    result: { milestone: string; branch: string; children: MilestoneChild[] };
   };
   'run.list': { params: { all?: boolean }; result: { runs: Run[] } };
   'run.get': { params: { run: string }; result: Run };
