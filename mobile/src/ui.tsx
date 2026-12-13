@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -7,7 +8,8 @@ import {
   View,
 } from 'react-native';
 
-import { statusText, useRemote } from './remote';
+import { type ConnectionView, connectionView } from './connection';
+import { useRemote } from './remote';
 import {
   font,
   radius,
@@ -165,30 +167,50 @@ export function Row({ children }: { children: ReactNode }) {
   return <View style={styles.row}>{children}</View>;
 }
 
-/** What to show while the link is not ready, or null once it is. */
+/** The link to the Mac as a person reads it, or null while it is ready. */
+export function useConnectionView(): ConnectionView | null {
+  const { status, settled, paired } = useRemote();
+  return connectionView(status, settled, paired?.daemonName ?? 'Your Mac');
+}
+
+/** What to show while the link is not ready, or null once it is: what is
+ *  wrong, what to do about it, and Retry (or Pair again, once refused). */
 export function ConnectionNotice() {
-  const { status, retry } = useRemote();
+  const { retry } = useRemote();
+  const view = useConnectionView();
   const c = useColours();
-  if (status.kind === 'ready') return null;
-  const t = toneColours(c, status.kind === 'connecting' ? 'blue' : 'amber');
+  if (view === null) return null;
+  const t = toneColours(c, view.tone);
   return (
     <View
+      accessibilityRole="alert"
       style={[
         styles.notice,
         { backgroundColor: c.surface, borderColor: c.border },
       ]}
     >
-      {status.kind === 'connecting' ? (
-        <ActivityIndicator color={t.ink} />
-      ) : (
-        <View style={[styles.dot, { backgroundColor: t.ink }]} />
+      <View style={styles.noticeHead}>
+        {view.busy ? (
+          <ActivityIndicator color={t.ink} />
+        ) : (
+          <View style={[styles.dot, { backgroundColor: t.ink }]} />
+        )}
+        <Text style={[styles.noticeTitle, { color: c.text }]}>
+          {view.title}
+        </Text>
+      </View>
+      {view.detail === '' ? null : (
+        <Text style={[styles.body, { color: c.text2 }]}>{view.detail}</Text>
       )}
-      <Text style={[styles.body, { color: c.text2, flex: 1 }]}>
-        {statusText(status)}
-      </Text>
-      {status.kind === 'connecting' ? null : (
-        <Button label="Retry" onPress={retry} />
-      )}
+      {view.canRetry ? (
+        <Row>
+          <Button label="Retry" onPress={retry} />
+        </Row>
+      ) : view.kind === 'refused' ? (
+        <Row>
+          <Button label="Pair again" onPress={() => router.push('/pair')} />
+        </Row>
+      ) : null}
     </View>
   );
 }
@@ -280,14 +302,14 @@ export const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3 },
   chipText: { fontFamily: font.medium, fontSize: size.caption },
   notice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    gap: 8,
     margin: 16,
     marginBottom: 0,
     padding: 12,
     borderRadius: radius.xl,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  noticeHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  noticeTitle: { flex: 1, fontFamily: font.semibold, fontSize: size.body },
   empty: { textAlign: 'center', marginTop: 48, marginHorizontal: 32 },
 });

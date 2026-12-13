@@ -39,7 +39,9 @@
           ]
         }
       ],
-      "./plugins/with-module-name"
+      "./plugins/with-module-name",
+      ["expo-notifications", { "enableRemoteNotifications": false }],
+      "expo-background-task"
     ],
     "updates": {
       "enabled": false
