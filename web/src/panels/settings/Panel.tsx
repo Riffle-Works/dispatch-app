@@ -4,6 +4,7 @@
 // the rest of its settings. `show('settings', { section: 'iphone' })` opens a page.
 import {
   ActivityIcon,
+  BookOpenIcon,
   BotIcon,
   FolderIcon,
   FolderKanbanIcon,
@@ -39,6 +40,7 @@ import { Linear } from './Linear';
 import { Row, Section, useNote, why } from './parts';
 import { Phone } from './Phone';
 import { Pins } from './Pins';
+import { Skills } from './Skills';
 import { Worktrees } from './Worktrees';
 
 type Args = { section?: string };
@@ -51,6 +53,7 @@ const PAGES: Page[] = [
   { id: 'welcome', title: 'Setup', icon: SunriseIcon, group: 'General' },
   { id: 'overseer', title: 'Overseer', icon: BotIcon, group: 'Work' },
   { id: 'projects', title: 'Projects', icon: FolderKanbanIcon, group: 'Work' },
+  { id: 'skills', title: 'Skills', icon: BookOpenIcon, group: 'Work' },
   { id: 'worktrees', title: 'Worktrees', icon: HardDriveIcon, group: 'Work' },
   { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
   { id: 'connectors', title: 'Connectors', icon: PlugIcon, group: 'Connections' },
@@ -107,6 +110,7 @@ export default function Settings() {
     welcome: <Welcome />,
     overseer: <Overseer live={live} />,
     projects: <Projects live={live} />,
+    skills: <Skills projects={projects} live={live} />,
     worktrees: <Worktrees live={live} />,
     linear: <Linear projects={projects} live={live} />,
     connectors: <Connectors projects={projects} live={live} />,
