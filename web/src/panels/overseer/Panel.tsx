@@ -18,7 +18,7 @@ import {
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
-import { Markdown } from '@/components/Markdown';
+import { IdMarkdown, useNamedIds } from '@/components/IdText';
 import { labelColor } from '@/components/colors';
 import { call, inTauri, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
 import { keepSame } from '@/lib/same';
@@ -41,7 +41,6 @@ import { Pill, PillButton } from '@/ui/ai/pill';
 import { type PromptBarAttachment, PromptBar } from '@/ui/ai/prompt-bar';
 import { ShimmerLabel } from '@/ui/ai/shimmer';
 import { StreamingCaret } from '@/ui/ai/streaming-text';
-import { ToolChip } from '@/ui/ai/tool-chips';
 import { Button } from '@/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
@@ -49,6 +48,7 @@ import { admit, isImage, mimeOf, toBase64 } from './attach';
 import { type Exchange, exchangeOf, foldAnswer } from './delegation';
 import { HistoryMenu, openScope, ScopeMenu } from './Scope';
 import { useShown } from './shown';
+import { stepsLine } from './tools';
 
 const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
 const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release?', 'What landed today?'];
@@ -155,6 +155,7 @@ function SessionReport({ refs }: { refs: Refs }) {
  *  way to the other conversation. */
 function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => void }) {
   const projects = useProjects();
+  const named = useNamedIds();
   const [open, setOpen] = useState(false);
   const name = x.side === 'from' ? 'Main' : (projects.find((p) => p.id === x.project)?.name ?? 'A project');
   const waiting = x.side === 'to' && x.reply === null;
@@ -172,14 +173,14 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
           <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
         )}
         <span className="shrink-0 font-medium">{name}:</span>
-        <span className="font-book min-w-0 truncate">{x.text}</span>
+        <span className="font-book min-w-0 truncate">{named(x.text)}</span>
         {waiting && <ShimmerLabel className="ml-auto shrink-0 text-[12px]">Working</ShimmerLabel>}
       </button>
       {open && (
         <div className="border-border ml-[7px] flex flex-col gap-1.5 border-l py-1 pl-3">
           {/* The row above shows a short ask whole; only a long one repeats here. */}
-          {x.text.length > 90 && <p className="font-book whitespace-pre-wrap">{x.text}</p>}
-          {x.reply !== null && <Markdown content={x.reply} />}
+          {x.text.length > 90 && <p className="font-book whitespace-pre-wrap">{named(x.text)}</p>}
+          {x.reply !== null && <IdMarkdown content={x.reply} />}
           {x.conversation && onOpen && (
             <Button size="xs" variant="ghost" className="-ml-2 self-start" onClick={() => onOpen(x.conversation!)}>
               Open {name}
@@ -235,6 +236,29 @@ function SentFile({ a }: { a: Attachment }) {
   );
 }
 
+/** A plain line with its known ids read as names. */
+function Named({ text }: { text: string }) {
+  return <>{useNamedIds()(text)}</>;
+}
+
+/** A run of tool calls as one muted line: what it did, then its lookups as a
+ *  count (each phrase in the hover). Failures read red. */
+function Steps({ steps }: { steps: { name: string; failed: boolean }[] }) {
+  const { did, failed, checked, all } = stepsLine(steps);
+  return (
+    <div title={all} className="text-muted-foreground font-book flex items-center gap-1.5 self-start text-[12px]">
+      <WrenchIcon aria-hidden className="size-3 shrink-0" />
+      {[...did, checked].filter(Boolean).join(' · ')}
+      {failed.length > 0 && (
+        <span className="text-state-failed">
+          {did.length > 0 || checked ? '· ' : ''}
+          {failed.join(', ')} failed
+        </span>
+      )}
+    </div>
+  );
+}
+
 const Row = memo(function Row({
   e,
   live,
@@ -274,34 +298,34 @@ const Row = memo(function Row({
     case 'says':
       return (
         <div title={time(e.at)} className="self-stretch">
-          <Markdown content={e.text} />
+          <IdMarkdown content={e.text} />
           {e.writing && <StreamingCaret />}
         </div>
       );
     case 'steps':
-      return (
-        <div className="flex flex-wrap gap-1 self-start">
-          {e.steps.map((s, i) => (
-            <ToolChip key={i} icon={WrenchIcon} label={s.name} state={s.failed ? 'failed' : 'done'} />
-          ))}
-        </div>
-      );
+      return <Steps steps={e.steps} />;
     case 'flag':
       return (
         <div className="text-state-waiting flex items-start gap-2 self-stretch text-[13px]">
           <FlagIcon className="mt-[3px] size-3.5 shrink-0" />
-          <p className="font-book text-foreground">{e.text}</p>
+          <p className="font-book text-foreground">
+            <Named text={e.text} />
+          </p>
         </div>
       );
     case 'error':
       return (
         <div className="text-state-failed font-book flex items-start gap-2 self-stretch text-[12px]">
           <CircleAlertIcon className="mt-[2px] size-3.5 shrink-0" />
-          {e.text}
+          <Named text={e.text} />
         </div>
       );
     case 'quiet':
-      return <div className="text-muted-foreground font-book self-start text-[12px]">{e.text}</div>;
+      return (
+        <div className="text-muted-foreground font-book self-start text-[12px]">
+          <Named text={e.text} />
+        </div>
+      );
   }
 });
 
