@@ -55,6 +55,9 @@ pub enum Op {
         elem: &'static [&'static str],
         event: &'static [&'static str],
     },
+    /// `run.security`: set the event's `security` on the run whose `id` is the
+    /// event's `run`, leaving the rest of the run as it was.
+    RunSecurity,
     /// `memory.changed`: the element is `{project, entry}`.
     Memory,
     /// `claim.granted`: the element is the event's `claim` with its `project`,
@@ -249,6 +252,10 @@ pub const RULES: &[Rule] = &[
     Rule {
         event: "run.entry",
         op: Op::Nothing,
+    },
+    Rule {
+        event: "run.security",
+        op: Op::RunSecurity,
     },
     Rule {
         event: "run.started",
@@ -521,6 +528,16 @@ impl Mirror {
                     .retain(|x| elem.iter().map(|p| x.pointer(p)).collect::<Vec<_>>() != want);
                 change.lists.insert(list);
             }
+            Op::RunSecurity => {
+                let run = self
+                    .list_mut("runs")
+                    .iter_mut()
+                    .find(|r| r["id"] == event["run"]);
+                if let Some(Value::Object(run)) = run {
+                    run.insert("security".into(), event["security"].clone());
+                    change.lists.insert("runs");
+                }
+            }
             Op::Memory => {
                 let item =
                     serde_json::json!({ "project": event["project"], "entry": event["entry"] });
@@ -739,6 +756,34 @@ mod tests {
             m.list("watches"),
             [json!({"id": "w-1", "state": "active", "fired": 1})]
         );
+    }
+
+    #[test]
+    fn a_security_pass_replaces_only_its_runs_security() {
+        let mut m = Mirror::from_snapshot(&json!({"seq": 4, "runs": [
+            {"id": "r-1", "state": "ready", "security": null},
+            {"id": "r-2", "state": "working"},
+        ]}));
+        let pass = json!({"status": "done", "findings": [{"severity": "high"}]});
+        let change = m
+            .apply(
+                5,
+                "run.security",
+                &json!({"run": "r-1", "project": "p", "task": "t", "security": pass}),
+            )
+            .unwrap();
+        assert_eq!(change.lists, BTreeSet::from(["runs"]));
+        assert_eq!(
+            m.list("runs"),
+            [
+                json!({"id": "r-1", "state": "ready", "security": pass}),
+                json!({"id": "r-2", "state": "working"}),
+            ]
+        );
+        let change = m
+            .apply(6, "run.security", &json!({"run": "r-9", "security": pass}))
+            .unwrap();
+        assert!(change.is_empty());
     }
 
     #[test]

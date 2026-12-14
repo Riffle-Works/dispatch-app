@@ -1237,7 +1237,7 @@ export interface CoreMethods {
           subdir?: string | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-        phase?: "work" | "review" | "fix" | "answer" | null;
+        phase?: "work" | "review" | "security" | "fix" | "answer" | null;
         round: number;
         session?: string | null;
         agentSession?: string | null;
@@ -1262,6 +1262,10 @@ export interface CoreMethods {
           do: "review";
         } | {
           do: "judge";
+        } | {
+          do: "security";
+        } | {
+          do: "judgeSecurity";
         } | {
           do: "open";
         } | {
@@ -1300,6 +1304,24 @@ export interface CoreMethods {
         }>;
         reviewAsked?: boolean;
         verdict?: string | null;
+        security?: {
+          head: string;
+          round: number;
+          model?: string | null;
+          effort: string;
+          status: "running" | "done" | "failed";
+          findings: Array<{
+            severity: string;
+            category?: string | null;
+            title: string;
+            file: string;
+            line: number;
+            why: string;
+            fix: string;
+          }>;
+          error?: string | null;
+          atMs: number;
+        } | null;
         usage: {
           work: {
             costUsd: number;
@@ -3832,6 +3854,7 @@ export interface CoreMethods {
         project?: string | null;
         cwd?: string | null;
       } | null;
+      security?: boolean | null;
     };
     result: {
       id: string;
@@ -4760,12 +4783,13 @@ export interface CoreMethods {
       runs: Array<string>;
     };
   };
-  /** Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request. */
+  /** Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; with `security`, every finding of its last security pass. Its new commits go through the checks again and update its pull request. */
   "overseer.sendBack": {
     params: {
       project: string;
       run: string;
-      why: string;
+      why?: string | null;
+      security?: boolean;
     };
     result: {
       id: string;
@@ -5998,7 +6022,7 @@ export interface CoreMethods {
         subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "fix" | "answer" | null;
+      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6023,6 +6047,10 @@ export interface CoreMethods {
         do: "review";
       } | {
         do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
       } | {
         do: "open";
       } | {
@@ -6061,6 +6089,24 @@ export interface CoreMethods {
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
       usage: {
         work: {
           costUsd: number;
@@ -6116,7 +6162,7 @@ export interface CoreMethods {
         subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "fix" | "answer" | null;
+      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6141,6 +6187,10 @@ export interface CoreMethods {
         do: "review";
       } | {
         do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
       } | {
         do: "open";
       } | {
@@ -6179,6 +6229,24 @@ export interface CoreMethods {
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
       usage: {
         work: {
           costUsd: number;
@@ -6240,7 +6308,7 @@ export interface CoreMethods {
           subdir?: string | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-        phase?: "work" | "review" | "fix" | "answer" | null;
+        phase?: "work" | "review" | "security" | "fix" | "answer" | null;
         round: number;
         session?: string | null;
         agentSession?: string | null;
@@ -6265,6 +6333,10 @@ export interface CoreMethods {
           do: "review";
         } | {
           do: "judge";
+        } | {
+          do: "security";
+        } | {
+          do: "judgeSecurity";
         } | {
           do: "open";
         } | {
@@ -6303,6 +6375,24 @@ export interface CoreMethods {
         }>;
         reviewAsked?: boolean;
         verdict?: string | null;
+        security?: {
+          head: string;
+          round: number;
+          model?: string | null;
+          effort: string;
+          status: "running" | "done" | "failed";
+          findings: Array<{
+            severity: string;
+            category?: string | null;
+            title: string;
+            file: string;
+            line: number;
+            why: string;
+            fix: string;
+          }>;
+          error?: string | null;
+          atMs: number;
+        } | null;
         usage: {
           work: {
             costUsd: number;
@@ -6331,7 +6421,7 @@ export interface CoreMethods {
         createdAtMs: number;
         updatedAtMs: number;
       };
-      phase: "work" | "review" | "fix" | "answer";
+      phase: "work" | "review" | "security" | "fix" | "answer";
       adapter: "claude" | "codex" | "one-shot";
       mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       program: string;
@@ -6348,6 +6438,8 @@ export interface CoreMethods {
       mcpServers: {
         [k: string]: unknown;
       };
+      model?: string | null;
+      effort?: string | null;
     };
   };
   /** List runs: live ones unless --all, of every project unless --project. */
@@ -6378,7 +6470,7 @@ export interface CoreMethods {
           subdir?: string | null;
         };
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-        phase?: "work" | "review" | "fix" | "answer" | null;
+        phase?: "work" | "review" | "security" | "fix" | "answer" | null;
         round: number;
         session?: string | null;
         agentSession?: string | null;
@@ -6403,6 +6495,10 @@ export interface CoreMethods {
           do: "review";
         } | {
           do: "judge";
+        } | {
+          do: "security";
+        } | {
+          do: "judgeSecurity";
         } | {
           do: "open";
         } | {
@@ -6441,6 +6537,24 @@ export interface CoreMethods {
         }>;
         reviewAsked?: boolean;
         verdict?: string | null;
+        security?: {
+          head: string;
+          round: number;
+          model?: string | null;
+          effort: string;
+          status: "running" | "done" | "failed";
+          findings: Array<{
+            severity: string;
+            category?: string | null;
+            title: string;
+            file: string;
+            line: number;
+            why: string;
+            fix: string;
+          }>;
+          error?: string | null;
+          atMs: number;
+        } | null;
         usage: {
           work: {
             costUsd: number;
@@ -6482,7 +6596,7 @@ export interface CoreMethods {
         n?: number;
         kind: string;
         text: string;
-        phase?: "work" | "review" | "fix" | "answer" | null;
+        phase?: "work" | "review" | "security" | "fix" | "answer" | null;
         atMs?: number;
       }>;
     };
@@ -6513,7 +6627,7 @@ export interface CoreMethods {
         subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "fix" | "answer" | null;
+      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6538,6 +6652,10 @@ export interface CoreMethods {
         do: "review";
       } | {
         do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
       } | {
         do: "open";
       } | {
@@ -6576,6 +6694,24 @@ export interface CoreMethods {
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
       usage: {
         work: {
           costUsd: number;
@@ -6669,7 +6805,7 @@ export interface CoreMethods {
         subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "fix" | "answer" | null;
+      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6694,6 +6830,10 @@ export interface CoreMethods {
         do: "review";
       } | {
         do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
       } | {
         do: "open";
       } | {
@@ -6732,6 +6872,24 @@ export interface CoreMethods {
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
       usage: {
         work: {
           costUsd: number;
@@ -6761,11 +6919,12 @@ export interface CoreMethods {
       updatedAtMs: number;
     };
   };
-  /** Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. */
+  /** Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it. */
   "run.sendBack": {
     params: {
       run: string;
-      why: string;
+      why?: string | null;
+      security?: boolean;
     };
     result: {
       id: string;
@@ -6788,7 +6947,7 @@ export interface CoreMethods {
         subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "fix" | "answer" | null;
+      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6813,6 +6972,10 @@ export interface CoreMethods {
         do: "review";
       } | {
         do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
       } | {
         do: "open";
       } | {
@@ -6851,6 +7014,24 @@ export interface CoreMethods {
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
       usage: {
         work: {
           costUsd: number;
@@ -6917,7 +7098,7 @@ export interface CoreMethods {
         subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "fix" | "answer" | null;
+      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6942,6 +7123,10 @@ export interface CoreMethods {
         do: "review";
       } | {
         do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
       } | {
         do: "open";
       } | {
@@ -6980,6 +7165,24 @@ export interface CoreMethods {
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
       usage: {
         work: {
           costUsd: number;
@@ -7036,7 +7239,7 @@ export interface CoreMethods {
         subdir?: string | null;
       };
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "fix" | "answer" | null;
+      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -7061,6 +7264,10 @@ export interface CoreMethods {
         do: "review";
       } | {
         do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
       } | {
         do: "open";
       } | {
@@ -7099,6 +7306,24 @@ export interface CoreMethods {
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
       usage: {
         work: {
           costUsd: number;
