@@ -37,8 +37,25 @@ export interface Run {
   } | null;
   checks?: { name: string; command: string; ok: boolean }[];
   verdict?: string | null;
+  /** Its last security pass (`run.security`). */
+  security?: SecurityPass | null;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+/** A run's security pass: its findings, worst first by `severity`. */
+export interface SecurityPass {
+  /** `running`, `done` or `failed`. */
+  status: string;
+  findings: {
+    /** `critical`, `high`, `medium` or `low`. */
+    severity: string;
+    title: string;
+    file: string;
+    line: number;
+    why: string;
+    fix: string;
+  }[];
 }
 
 export interface LogEntry {
@@ -329,6 +346,7 @@ export interface CoreEvent {
 export type CoreEventType =
   | 'run.changed'
   | 'run.started'
+  | 'run.security'
   | 'run.entry'
   | 'task.created'
   | 'task.changed'

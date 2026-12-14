@@ -1,4 +1,4 @@
-import type { CoreEvent, Run, RunState } from './core';
+import type { CoreEvent, Run, RunState, SecurityPass } from './core';
 import type { Tone } from './theme';
 
 // A run's state in words and colours, from the core's state words. Pure, so
@@ -117,13 +117,29 @@ export function titleOf(fields: Record<string, unknown>, id: string): string {
   return typeof title === 'string' && title.trim() !== '' ? title : id;
 }
 
-/** A run as an event carries it, replacing the one with its id. Same
- *  answer however often it is applied, as every screen reading the runs
- *  applies it. */
+/** High and critical findings of a run's finished security pass: what puts
+ *  it in Needs you. */
+export function securityIssues(run: Run): number {
+  const pass = run.security;
+  if (pass?.status !== 'done') return 0;
+  return pass.findings.filter((f) => f.severity === 'critical' || f.severity === 'high').length;
+}
+
+/** A run as an event carries it, replacing the one with its id; or, for
+ *  `run.security`, the run's pass. Same answer however often it is applied,
+ *  as every screen reading the runs applies it. */
 export function applyRunEvent(
   runs: readonly Run[],
   event: CoreEvent
 ): Run[] | undefined {
+  if (event.type === 'run.security') {
+    const id: unknown = event.run;
+    const at = runs.findIndex((r) => r.id === id);
+    if (at === -1) return runs as Run[];
+    const next = runs.slice();
+    next[at] = { ...runs[at]!, security: (event.security ?? null) as SecurityPass | null };
+    return next;
+  }
   const run = event.run;
   if (typeof run !== 'object' || run === null || typeof run.id !== 'string')
     return undefined;
