@@ -5,11 +5,12 @@
 // only arranges what it answered and works out edits.
 
 import { sameJson } from '../../lib/same.ts';
+import { LIVE_RUN_STATES } from '../issue/run-action.ts';
 
 // ---------------------------------------------------------------- display
 
 export type Layout = 'list' | 'board';
-export type GroupField = 'status' | 'assignee' | 'priority' | 'labels' | 'project' | 'milestone' | 'parent' | 'none';
+export type GroupField = 'progress' | 'status' | 'assignee' | 'priority' | 'labels' | 'project' | 'milestone' | 'parent' | 'none';
 export type OrderField = 'manual' | 'priority' | 'status' | 'updated' | 'created' | 'dueDate' | 'estimate' | 'title';
 export type SubIssues = 'nested' | 'flat' | 'hidden';
 export type Property =
@@ -26,7 +27,7 @@ export type Property =
   | 'created'
   | 'updated';
 
-export const GROUP_FIELDS: readonly GroupField[] = ['status', 'assignee', 'priority', 'labels', 'project', 'milestone', 'parent', 'none'];
+export const GROUP_FIELDS: readonly GroupField[] = ['progress', 'status', 'assignee', 'priority', 'labels', 'project', 'milestone', 'parent', 'none'];
 export const ORDER_FIELDS: readonly OrderField[] = ['manual', 'priority', 'status', 'updated', 'created', 'dueDate', 'estimate', 'title'];
 export const PROPERTIES: readonly Property[] = [
   'id',
@@ -44,6 +45,7 @@ export const PROPERTIES: readonly Property[] = [
 ];
 
 export const GROUP_NAMES: Record<GroupField, string> = {
+  progress: 'Running, to do, done',
   status: 'Status',
   assignee: 'Assignee',
   priority: 'Priority',
@@ -94,7 +96,7 @@ export interface Display {
 
 export const DEFAULT_DISPLAY: Display = {
   layout: 'list',
-  group: 'status',
+  group: 'progress',
   subGroup: 'none',
   order: 'priority',
   dir: 'asc',
@@ -116,7 +118,8 @@ export function normalizeDisplay(raw: unknown): Display {
   const d = DEFAULT_DISPLAY;
   const group = oneOf(GROUP_FIELDS, r.group, d.group);
   let subGroup = oneOf(GROUP_FIELDS, r.subGroup, d.subGroup);
-  if (subGroup === group) subGroup = 'none';
+  // Progress is worked out here, not by the core: it groups only at the top.
+  if (subGroup === group || subGroup === 'progress' || group === 'progress') subGroup = 'none';
   const order = oneOf(ORDER_FIELDS, r.order, d.order);
   return {
     layout: oneOf(['list', 'board'] as const, r.layout, d.layout),
@@ -139,11 +142,13 @@ export const columnsField = (d: Display): GroupField => (d.group === 'none' ? 's
 export function queryParams(d: Display, project?: string | null) {
   const group = d.layout === 'board' ? columnsField(d) : d.group;
   const subGroup = d.subGroup !== 'none' && d.subGroup !== group ? d.subGroup : null;
+  // Progress groups by runs the core's query does not see: ask ungrouped.
+  const asked = group === 'none' || group === 'progress' ? null : group;
   return {
     ...(project ? { project } : { everywhere: true }),
     sort: [{ field: d.order, dir: d.dir }],
-    group: group === 'none' ? null : group,
-    subGroup: group === 'none' ? null : subGroup,
+    group: asked,
+    subGroup: asked === null ? null : subGroup,
     emptyGroups: d.emptyGroups,
     // Milestones, projects and initiatives have their own views.
     filter: { field: 'kind', op: 'is' as const, value: 'task' },
@@ -180,6 +185,8 @@ export interface Row<T extends IssueLike = IssueLike> {
   depth: number;
   children: number;
   collapsed: boolean;
+  /** Its live run, when one holds the task (`withRuns`). */
+  run?: LiveRun | null;
 }
 export interface Section<T extends IssueLike = IssueLike> {
   /** The value grouped on; null for "No assignee" and the like, and for the one ungrouped section. */
@@ -494,9 +501,84 @@ export function sameRowProps<T extends IssueLike>(
     r.depth === s.depth &&
     r.children === s.children &&
     r.collapsed === s.collapsed &&
+    (r.run?.id ?? null) === (s.run?.id ?? null) &&
+    (r.run?.since ?? null) === (s.run?.since ?? null) &&
     a.place.group === b.place.group &&
     (a.place.lane ?? null) === (b.place.lane ?? null) &&
     sameList(a.place.section.order, b.place.section.order) &&
     sameJson(r.task, s.task)
   );
+}
+
+// ---------------------------------------------------------------- progress
+
+/** A task's live run: which, and since when it has been working. */
+export interface LiveRun {
+  id: string;
+  since: number;
+}
+
+/** Statuses that mean finished: the Done group. */
+export const DONE_STATUSES: ReadonlySet<string> = new Set(['done', 'landed', 'canceled', 'cancelled', 'dropped', 'duplicate']);
+
+/** Each task's newest live run, by `uid`. */
+export function liveRuns(
+  runs: readonly { id: string; project: string; task: string; state: string; createdAtMs?: number; updatedAtMs: number }[]
+): Map<string, LiveRun & { at: number }> {
+  const out = new Map<string, LiveRun & { at: number }>();
+  for (const r of runs) {
+    if (!LIVE_RUN_STATES.has(r.state)) continue;
+    const k = `${r.project}/${r.task}`;
+    const had = out.get(k);
+    if (!had || r.updatedAtMs > had.at) out.set(k, { id: r.id, since: r.createdAtMs ?? r.updatedAtMs, at: r.updatedAtMs });
+  }
+  return out;
+}
+
+/** Whether two live-run maps say the same (ids and start times). */
+export function sameLive(a: ReadonlyMap<string, LiveRun>, b: ReadonlyMap<string, LiveRun>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) {
+    const w = b.get(k);
+    if (!w || w.id !== v.id || w.since !== v.since) return false;
+  }
+  return true;
+}
+
+export const PROGRESS_KEYS = ['running', 'todo', 'done'] as const;
+
+/** The answer as Running (a live run holds it), To do (the rest) and Done
+ *  (a finished status), each in the core's order. Empty groups are left out
+ *  unless `emptyGroups`. */
+export function progressSections<T extends IssueLike>(
+  result: QueryResult<T>,
+  live: ReadonlyMap<string, LiveRun>,
+  d: Pick<Display, 'subIssues'> & Partial<Pick<Display, 'emptyGroups'>>,
+  collapsed: ReadonlySet<string> = new Set()
+): Section<T>[] {
+  const order: Record<(typeof PROGRESS_KEYS)[number], number[]> = { running: [], todo: [], done: [] };
+  const all = result.groups.length ? result.groups.flatMap((g) => asGroup(g).rows) : result.tasks.map((_, i) => i);
+  for (const i of all) {
+    const t = result.tasks[i];
+    if (!t) continue;
+    if (live.has(uid(t))) order.running.push(i);
+    else if (DONE_STATUSES.has(String(t.fields.status ?? ''))) order.done.push(i);
+    else order.todo.push(i);
+  }
+  return PROGRESS_KEYS.filter((k) => d.emptyGroups || order[k].length > 0).map((key) => ({
+    key,
+    count: order[key].length,
+    order: order[key],
+    rows: nest(result.tasks, order[key], d.subIssues, collapsed),
+    subs: [],
+  }));
+}
+
+/** Every row with its task's live run (or null), sub-groups too. */
+export function withRuns<T extends IssueLike>(list: Section<T>[], live: ReadonlyMap<string, LiveRun>): Section<T>[] {
+  return list.map((s) => ({
+    ...s,
+    rows: s.rows.map((r) => ({ ...r, run: live.get(uid(r.task)) ?? null })),
+    subs: withRuns(s.subs, live),
+  }));
 }

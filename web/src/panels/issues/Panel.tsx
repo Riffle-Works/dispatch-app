@@ -1,11 +1,70 @@
-// Issues: the list and board of app lane U1 (`src/views/issues/`), as a panel.
+// Tasks: the list and board of app lane U1 (`src/views/issues/`), as a panel,
+// with your open follow-ups above them when there are any.
 // `show('issues', {project, display})` opens it on a project, with a display.
+import { useCallback, useMemo, useState } from 'react';
+
+import { type Followup, FollowupRow, openSource, useFollowups } from '@/components/followups';
+import { useList } from '@/core/store';
+import type { Session } from '@/panels/sessions/model';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
 import { usePanelArgs } from '@/shell/nav';
+import { openTaskModal } from '@/shell/task-modal';
+import { GroupHeader } from '@/ui/ai/group-header';
 import { IssuesView } from '@/views/issues/IssuesView';
 
 type Args = { project?: string; display?: unknown };
+
+/** Folded by the viewer, kept across launches. */
+function useSavedFold(key: string) {
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = useCallback(() => {
+    setFolded((f) => {
+      try {
+        localStorage.setItem(key, f ? '0' : '1');
+      } catch {}
+      return !f;
+    });
+  }, [key]);
+  return [folded, toggle] as const;
+}
+
+/** Where a follow-up opens: its task in the modal, else where it came from. */
+function opener(f: Followup, terminalOf: (session: string) => string | null | undefined) {
+  const { project, task } = f;
+  if (project && task) return () => openTaskModal(project, task);
+  return openSource(f, terminalOf);
+}
+
+/** Your open follow-ups, as the Follow-ups page lists them; nothing when there are none. */
+function Followups() {
+  const items = useFollowups();
+  const sessions = useList<Session>('sessions');
+  const [folded, toggle] = useSavedFold('tasks.followups.folded');
+  const terminalOf = useMemo(() => {
+    const by = new Map(sessions.map((s) => [s.id, s.terminal]));
+    return (id: string) => by.get(id);
+  }, [sessions]);
+  if (items.length === 0) return null;
+  return (
+    <section aria-label="Follow-ups" className="shrink-0 px-1.5 pt-1">
+      <GroupHeader name="Follow-ups" count={items.length} collapsed={folded} onToggle={toggle} />
+      {!folded && (
+        <div role="list" className="max-h-48 overflow-y-auto">
+          {items.map((f) => (
+            <FollowupRow key={f.id} f={f} open={opener(f, terminalOf)} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export default function Issues() {
   const frame = useFrame();
@@ -17,17 +76,20 @@ export default function Issues() {
         project={args.project}
         display={args.display}
         header={(controls, total) => (
-          <PanelHeader
-            inset={frame.sidebarHidden}
-            title={
-              <span className="flex items-baseline gap-1.5">
-                Tasks
-                {total !== null && <span className="text-muted-foreground font-book text-[12px] tabular-nums">{total}</span>}
-              </span>
-            }
-          >
-            {controls}
-          </PanelHeader>
+          <>
+            <PanelHeader
+              inset={frame.sidebarHidden}
+              title={
+                <span className="flex items-baseline gap-1.5">
+                  Tasks
+                  {total !== null && <span className="text-muted-foreground font-book text-[12px] tabular-nums">{total}</span>}
+                </span>
+              }
+            >
+              {controls}
+            </PanelHeader>
+            <Followups />
+          </>
         )}
       />
     </div>

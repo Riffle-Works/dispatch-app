@@ -13,14 +13,19 @@ import { type Change, type Display, type Drop, moveInResult, normalizeDisplay, q
 export type Issue = CoreMethods['task.query']['result']['tasks'][number];
 export type Answer = CoreMethods['task.query']['result'];
 
-const KEY = 'issues.display';
+const KEY = 'tasks.display';
 
-/** The display popover's state, saved in localStorage (`issues.display`). */
+/** The display popover's state, saved in localStorage (`tasks.display`). A
+ *  display saved before Tasks grouped by progress keeps its settings but
+ *  takes the new grouping once. */
 export function useDisplay(initial?: unknown) {
   const [display, setDisplay] = useState<Display>(() => {
     if (initial) return normalizeDisplay(initial);
     try {
-      return normalizeDisplay(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+      const saved = localStorage.getItem(KEY);
+      if (saved !== null) return normalizeDisplay(JSON.parse(saved));
+      const old = JSON.parse(localStorage.getItem('issues.display') ?? 'null') as Record<string, unknown> | null;
+      return normalizeDisplay(old ? { ...old, group: 'progress' } : null);
     } catch {
       return normalizeDisplay(null);
     }
@@ -37,14 +42,14 @@ export function useDisplay(initial?: unknown) {
   return [display, update] as const;
 }
 
-/** Folded parents and groups, per viewer. */
+/** Folded parents and groups, per viewer. Done starts folded: its count is enough. */
 export function useFolded(name: string) {
-  const key = `issues.folded.${name}`;
+  const key = `tasks.folded.${name}`;
   const [set, setSet] = useState<Set<string>>(() => {
     try {
-      return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[]);
+      return new Set(JSON.parse(localStorage.getItem(key) ?? '["g:done"]') as string[]);
     } catch {
-      return new Set();
+      return new Set(['g:done']);
     }
   });
   const toggle = useCallback(

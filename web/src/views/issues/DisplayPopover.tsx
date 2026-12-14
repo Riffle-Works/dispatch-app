@@ -109,15 +109,17 @@ export function DisplayPopover({ display, onChange }: { display: Display; onChan
               onChange={(group) => onChange({ group })}
             />
           </Line>
-          <Line label={board ? 'Rows' : 'Sub-grouping'}>
-            <Pick<GroupField>
-              label="Sub-grouping"
-              value={d.subGroup}
-              options={GROUP_FIELDS.filter((g) => g !== d.group)}
-              names={GROUP_NAMES}
-              onChange={(subGroup) => onChange({ subGroup })}
-            />
-          </Line>
+          {d.group !== 'progress' && (
+            <Line label={board ? 'Rows' : 'Sub-grouping'}>
+              <Pick<GroupField>
+                label="Sub-grouping"
+                value={d.subGroup}
+                options={GROUP_FIELDS.filter((g) => g !== d.group && g !== 'progress')}
+                names={GROUP_NAMES}
+                onChange={(subGroup) => onChange({ subGroup })}
+              />
+            </Line>
+          )}
           <Line label="Ordering">
             <div className="flex items-center gap-1">
               <Pick<OrderField>

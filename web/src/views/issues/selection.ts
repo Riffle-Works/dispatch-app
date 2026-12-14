@@ -33,6 +33,23 @@ export function selectRange(sel: Selection, order: readonly string[], id: string
   return { ids, anchor: sel.anchor };
 }
 
+/** Selects every row of `ids` (`on`), or clears them; the anchor stays. */
+export function setMany(sel: Selection, ids: readonly string[], on: boolean): Selection {
+  const next = new Set(sel.ids);
+  for (const id of ids) {
+    if (on) next.add(id);
+    else next.delete(id);
+  }
+  return { ids: next, anchor: sel.anchor };
+}
+
+/** Whether all, some or none of `ids` are selected. */
+export function howMany(sel: Selection, ids: readonly string[]): 'all' | 'some' | 'none' {
+  let n = 0;
+  for (const id of ids) if (sel.ids.has(id)) n++;
+  return n === 0 ? 'none' : n === ids.length ? 'all' : 'some';
+}
+
 /** Drops rows the answer no longer has; the same object when nothing went. */
 export function prune(sel: Selection, present: ReadonlySet<string>): Selection {
   let gone = false;

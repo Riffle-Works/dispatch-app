@@ -12,11 +12,14 @@ import {
   nest,
   normalizeDisplay,
   queryParams,
+  liveRuns,
+  progressSections,
   reorder,
   sameList,
   sameProgress,
   sameRowProps,
   sections,
+  withRuns,
 } from './model.ts';
 
 const t = (id, fields = {}, project = 'p') => ({ id, project, key: `DIS-${id.slice(2)}`, fields: { title: id, ...fields } });
@@ -32,7 +35,8 @@ test('normalizeDisplay keeps good values and repairs bad ones', () => {
   assert.equal(d.subGroup, 'none', 'a sub-group equal to the group is dropped');
   assert.equal(d.dir, 'desc', 'created defaults to newest first');
   assert.deepEqual(d.properties, ['id', 'labels'], 'unknown properties dropped, canonical order');
-  assert.equal(normalizeDisplay({ group: 'zzz' }).group, 'status');
+  assert.equal(normalizeDisplay({ group: 'zzz' }).group, 'progress', 'Running, To do, Done by default');
+  assert.equal(normalizeDisplay({ group: 'status', subGroup: 'progress' }).subGroup, 'none', 'progress never sub-groups');
 });
 
 test('queryParams asks the core to group, sub-group and sort', () => {
@@ -277,4 +281,38 @@ test('a row compares by its task, place and section order, not identity', () => 
   assert.ok(sameRowProps(props(task()), props(task())));
   assert.ok(!sameRowProps(props(task()), props({ ...task(), fields: { title: 'B', labels: ['x'] } })));
   assert.ok(!sameRowProps(props(task()), props(task(), [1, 0])));
+});
+
+// ---------------------------------------------------------------- progress
+
+test('progress groups by live runs, then by finished statuses, in the core\'s order', () => {
+  const tasks = [t('t-1'), t('t-2', { status: 'done' }), t('t-3', { status: 'started' }), t('t-4', { status: 'canceled' }), t('t-5')];
+  const live = liveRuns([
+    { id: 'r-1', project: 'p', task: 't-3', state: 'working', createdAtMs: 100, updatedAtMs: 200 },
+    { id: 'r-0', project: 'p', task: 't-5', state: 'landed', createdAtMs: 1, updatedAtMs: 2 },
+  ]);
+  assert.deepEqual([...live.keys()], ['p/t-3'], 'only live runs count');
+  const list = progressSections({ tasks, total: 5, groups: [] }, live, { subIssues: 'flat' });
+  assert.deepEqual(
+    list.map((s) => [s.key, s.rows.map((r) => r.task.id)]),
+    [
+      ['running', ['t-3']],
+      ['todo', ['t-1', 't-5']],
+      ['done', ['t-2', 't-4']],
+    ]
+  );
+  const shown = withRuns(list, live);
+  assert.deepEqual(shown[0].rows[0].run, { id: 'r-1', since: 100, at: 200 });
+  assert.equal(shown[1].rows[0].run, null);
+  assert.deepEqual(
+    progressSections({ tasks: [t('t-1')], total: 1, groups: [] }, new Map(), { subIssues: 'flat' }).map((s) => s.key),
+    ['todo'],
+    'empty groups are left out'
+  );
+});
+
+test('queryParams asks ungrouped for progress', () => {
+  const q = queryParams({ ...DEFAULT_DISPLAY, group: 'progress', subGroup: 'assignee' });
+  assert.equal(q.group, null);
+  assert.equal(q.subGroup, null);
 });

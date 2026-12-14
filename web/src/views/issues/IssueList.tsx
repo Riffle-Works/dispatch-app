@@ -1,15 +1,17 @@
 // The list: status-tinted group bars, sub-group bars, and rows with nested
 // sub-issues. Virtualized, so 1,000 issues cost what 30 do.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useSyncExternalStore } from 'react';
 
 import { cn } from '@/lib/utils';
 import { GroupHeader } from '@/ui/ai/group-header';
+import { Checkbox } from '@/ui/checkbox';
 
 import type { Issue } from './data';
 import { useGroupLook } from './groups';
-import { DROP_INTO, IssueRow, type Place, useGroupDrop } from './IssueRow';
-import type { GroupField, Row, Section } from './model';
+import { DROP_INTO, IssueRow, type Place, useGroupDrop, useIssues } from './IssueRow';
+import { type GroupField, type Row, type Section, uid } from './model';
+import { howMany } from './selection';
 
 type Item =
   | { kind: 'group'; id: string; section: Section<Issue>; place: Place; folded: boolean }
@@ -17,6 +19,24 @@ type Item =
   | { kind: 'row'; id: string; row: Row<Issue>; place: Place };
 
 const SIZE = { group: 40, sub: 32, row: 36 } as const;
+
+/** A group's checkbox: selects every task in it, or clears them when all are. */
+function SelectGroup({ section }: { section: Section<Issue> }) {
+  const ctx = useIssues();
+  const ids = useMemo(() => section.rows.map((r) => uid(r.task)), [section]);
+  const state = useSyncExternalStore(ctx.selection.subscribe, () => howMany(ctx.selection.get(), ids));
+  if (ids.length === 0) return null;
+  return (
+    <span data-select onClick={(e) => e.stopPropagation()} className="flex">
+      <Checkbox
+        aria-label="Select all in group"
+        checked={state === 'all'}
+        indeterminate={state === 'some'}
+        onCheckedChange={() => ctx.selectAll(ids, state !== 'all')}
+      />
+    </span>
+  );
+}
 
 function GroupBar({
   item,
@@ -35,7 +55,12 @@ function GroupBar({
       <GroupHeader
         tint={sub ? undefined : look.tint}
         icon={look.icon}
-        name={look.name}
+        name={
+          <span className="flex items-center gap-2">
+            <SelectGroup section={item.section} />
+            {look.name}
+          </span>
+        }
         count={item.section.count}
         collapsed={item.folded}
         onToggle={onToggle}

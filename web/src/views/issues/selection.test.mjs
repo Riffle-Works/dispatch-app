@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { clickIntent, EMPTY, prune, selectRange, toggle, visibleOrder } from './selection.ts';
+import { clickIntent, EMPTY, howMany, prune, selectRange, setMany, toggle, visibleOrder } from './selection.ts';
 
 const ids = (s) => [...s.ids].sort();
 const order = ['p/a', 'p/b', 'p/c', 'p/d', 'p/e'];
@@ -82,4 +82,12 @@ test('visible order: board, column by column, lane by lane, no-value lane last',
   const cols = [sec('todo', [], [sec(null, ['n1']), sec('ann', ['a1'])]), sec('done', [], [sec('ann', ['a2'])])];
   assert.deepEqual(visibleOrder(cols, new Set(), true), ['p/a1', 'p/a2', 'p/n1']);
   assert.deepEqual(visibleOrder(cols, new Set(['lane:ann']), true), ['p/n1']);
+});
+
+test('a group checkbox selects every row in it, or clears them', () => {
+  const some = setMany(EMPTY, ['a', 'b'], true);
+  assert.deepEqual([...some.ids], ['a', 'b']);
+  assert.equal(howMany(some, ['a', 'b']), 'all');
+  assert.equal(howMany(some, ['a', 'c']), 'some');
+  assert.equal(howMany(setMany(some, ['a', 'b'], false), ['a', 'b']), 'none');
 });

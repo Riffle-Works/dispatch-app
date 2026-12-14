@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { Empty } from '@/components/Empty';
 import { STATUS_ORDER } from '@/components/task-glyphs';
-import { useProjects } from '@/core/store';
+import { useProjects, useRuns } from '@/core/store';
 import { show } from '@/shell/nav';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
@@ -26,12 +26,16 @@ import {
   columnsField,
   type Drop,
   dropChanges,
+  liveRuns,
+  progressSections,
   sameList,
+  sameLive,
   sameProgress,
   sections as toSections,
   uid,
+  withRuns,
 } from './model';
-import { EMPTY, prune, selectRange, toggle, visibleOrder } from './selection';
+import { EMPTY, prune, selectRange, setMany, toggle, visibleOrder } from './selection';
 import { createSelectionStore, SelectionBar, useAnySelected } from './SelectionBar';
 import { openTaskModal } from '@/shell/task-modal';
 
@@ -85,7 +89,14 @@ export function IssuesView({
   const group = display.layout === 'board' ? columnsField(display) : display.group;
   const subGroup = group === 'none' ? 'none' : display.subGroup;
   const answer = q.answer;
-  const list = useMemo(() => (answer ? toSections(answer, { subIssues: display.subIssues, group, subGroup }, folded) : []), [answer, display.subIssues, group, subGroup, folded]);
+  // Which tasks a live run holds, kept the same object until a run starts or ends.
+  const runs = useRuns();
+  const liveRun = useStable(useMemo(() => liveRuns(runs), [runs]), sameLive);
+  const list = useMemo(() => {
+    if (!answer) return [];
+    const d = { subIssues: display.subIssues, group, subGroup, emptyGroups: display.emptyGroups };
+    return withRuns(group === 'progress' ? progressSections(answer, liveRun, d, folded) : toSections(answer, d, folded), liveRun);
+  }, [answer, display.subIssues, display.emptyGroups, group, subGroup, folded, liveRun]);
 
   // The project's statuses: the core's status groups (in the project's order) and any status in use.
   const statusList = useMemo(() => {
@@ -155,10 +166,11 @@ export function IssuesView({
         void write(t, change);
       },
       open: openIssue,
-      dispatch: (t) => {
+      dispatch: (t, context) => {
         setError(null);
-        dispatchOrOpen(t).catch((e: unknown) => setError(failureText(e)));
+        dispatchOrOpen(t, context).catch((e: unknown) => setError(failureText(e)));
       },
+      selectAll: (ids, on) => selection.set(setMany(selection.get(), ids, on)),
       selection,
       select: (t, how) => {
         const id = uid(t);

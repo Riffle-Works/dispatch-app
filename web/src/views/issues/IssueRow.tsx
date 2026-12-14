@@ -2,10 +2,12 @@
 // picker; right-click is U0's property menu. Rows drag (HTML5 drag and drop:
 // the window has `dragDropEnabled: false`) and take drops above or below.
 import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIcon } from 'lucide-react';
-import { createContext, memo, useContext, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { useProjects, useRuns } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { show } from '@/shell/nav';
+import { Button } from '@/ui/button';
 import { Checkbox } from '@/ui/checkbox';
 import { ContextMenuItem, ContextMenuShortcut } from '@/ui/context-menu';
 import {
@@ -25,9 +27,12 @@ import {
   statusSection,
   type PropertyOption,
 } from '@/ui/properties';
+import { DispatchSplit } from '@/views/issue/DispatchSplit';
 import { runAction, runActionLabel } from '@/views/issue/run-action';
 
+
 import type { Issue } from './data';
+import { LiveDot } from './groups';
 import { type Change, type Display, type Row, sameRowProps, type Section, uid } from './model';
 import { clickIntent } from './selection';
 import { type SelectionStore, useAnySelected, useIsSelected } from './SelectionBar';
@@ -50,19 +55,21 @@ export interface IssueCtx {
   progress: Map<string, { total: number; done: number }>;
   edit: (index: number, change: Change) => void;
   open: (t: Issue) => void;
-  /** Opens its live run, else starts one (`d` on a focused row). */
-  dispatch: (t: Issue) => void;
+  /** Opens its live run, else starts one (`d` on a focused row), with extra context. */
+  dispatch: (t: Issue, context?: string) => void;
   /** The multi-select; rows read their own checkbox from it. */
   selection: SelectionStore;
   /** Toggles a row (⌘-click, `x`), or adds the range from the last one toggled (Shift-click). */
   select: (t: Issue, how: 'toggle' | 'range') => void;
+  /** Selects or clears many rows at once, by `uid` (a group's checkbox). */
+  selectAll: (ids: string[], on: boolean) => void;
   toggleFold: (id: string) => void;
   dragStart: (index: number, place: Place) => void;
   drop: (place: Place, at: number) => void;
 }
 
 export const IssueContext = createContext<IssueCtx | null>(null);
-const useIssues = () => useContext(IssueContext)!;
+export const useIssues = () => useContext(IssueContext)!;
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 const labelsOf = (t: Issue) => (Array.isArray(t.fields.labels) ? (t.fields.labels as string[]) : []);
@@ -181,7 +188,7 @@ function IssueMenu({ row, children }: { row: Row<Issue>; children: React.ReactEl
           </ContextMenuItem>
           <ContextMenuItem onClick={() => void navigator.clipboard?.writeText(issueKey(t))}>
             <CopyIcon />
-            Copy ID
+            Copy key
           </ContextMenuItem>
         </>
       }
@@ -291,8 +298,62 @@ const noShiftSelect = (e: MouseEvent<HTMLElement>) => {
   if (e.shiftKey) e.preventDefault();
 };
 
+/** Minutes, hours or days since `ms`, in one short word: `4m`, `2h`, `3d`. */
+export function since(ms: number, now: number): string {
+  const m = Math.max(0, Math.round((now - ms) / 60000));
+  return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
+}
+
+/** The time now, again every minute: for "working 12m" to keep up. */
+function useMinute(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+/** A running row's mark: a live dot and how long its agent has worked. */
+function Working({ since: from }: { since: number }) {
+  const now = useMinute();
+  return (
+    <span title="An agent is working on it" className="text-state-working flex shrink-0 items-center gap-1.5 text-[12px] tabular-nums">
+      <LiveDot className="size-1.5" />
+      {since(from, now)}
+    </span>
+  );
+}
+
 /**
- * The row's checkbox: shown on hover, and on every row once any is selected.
+ * A row's action, shown on hover at its right: Open run while one works on
+ * it, else Dispatch (its chevron adds context) unless it is done. Clicks stay
+ * here: the context popover is portaled, and its clicks would open the task.
+ */
+function RowAction({ t, run }: { t: Issue; run: Row<Issue>['run'] }) {
+  const ctx = useIssues();
+  const action = run ? 'open' : runAction([], t).kind;
+  if (action === 'none') return null;
+  return (
+    <span
+      className="hidden shrink-0 items-center group-hover/row:flex group-focus-visible/row:flex has-[[data-popup-open]]:flex"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {action === 'open' ? (
+        <Button size="xs" variant="secondary" onClick={() => run && show('run', { run: run.id })}>
+          <ArrowUpRightIcon />
+          Open run
+        </Button>
+      ) : (
+        <DispatchSplit onDispatch={(context) => ctx.dispatch(t, context)} />
+      )}
+    </span>
+  );
+}
+
+/**
+ * The row's checkbox: always there, muted until hovered or selected.
  * Its click is the row's toggle (Shift-click a range), so it never opens the issue.
  */
 function SelectBox({ t, selected }: { t: Issue; selected: boolean }) {
@@ -306,7 +367,10 @@ function SelectBox({ t, selected }: { t: Issue; selected: boolean }) {
         e.stopPropagation();
         ctx.select(t, e.shiftKey ? 'range' : 'toggle');
       }}
-      className={cn('flex size-4 shrink-0 items-center justify-center', !any && !selected && 'opacity-0 group-hover/row:opacity-100')}
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center',
+        !any && !selected && 'opacity-40 group-hover/row:opacity-100 group-focus-visible/row:opacity-100'
+      )}
     >
       <Checkbox checked={selected} tabIndex={-1} aria-label="Select" />
     </span>
@@ -368,6 +432,8 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         {on('subIssues') && <Progress t={t} />}
         <span className="min-w-4 flex-1" />
         <span className="flex shrink-0 items-center gap-1.5">
+          {row.run && <Working since={row.run.since} />}
+          <RowAction t={t} run={row.run} />
           <Trailing row={row} />
           {on('assignee') && (
             <AssigneePicker variant="icon" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />
@@ -410,6 +476,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
           <SelectBox t={t} selected={selected} />
           {on('id') && t.key && <span className="text-muted-foreground text-[12px] tabular-nums">{t.key}</span>}
           <span className="flex-1" />
+          {row.run && <Working since={row.run.since} />}
           {on('assignee') && (
             <AssigneePicker variant="icon" className="size-5" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />
           )}
