@@ -2,16 +2,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { about, pick, replace, where } from './connectors-model.ts';
+import { about, gets, pick, replace, turned, where } from './connectors-model.ts';
 
 const c = (name, more = {}) => ({
   name,
   source: 'user',
   definedIn: '~/.claude.json',
   transport: 'stdio',
-  runs: true,
+  gets: ['runs'],
   runAgents: ['claude'],
-  overseer: false,
   chosen: false,
   available: true,
   hides: [],
@@ -40,10 +39,19 @@ test('the note follows where it is', () => {
 
 test('a set replaces only its own server', () => {
   const list = [c('a'), c('b')];
-  const next = replace(list, c('b', { overseer: true, chosen: true }));
+  const next = replace(list, c('b', { gets: ['runs', 'overseer'], chosen: true }));
   assert.equal(next[0], list[0]);
-  assert.equal(next[1].overseer, true);
+  assert.equal(gets(next[1], 'overseer'), true);
   assert.equal(next.length, 2);
+});
+
+test('a switch turns one side and leaves the other', () => {
+  const on = turned(c('a'), 'overseer', true);
+  assert.equal(gets(on, 'runs'), true);
+  assert.equal(gets(on, 'overseer'), true);
+  const off = turned(on, 'runs', false);
+  assert.deepEqual(off.gets, ['overseer']);
+  assert.deepEqual(turned(off, 'overseer', true).gets, ['overseer'], 'no duplicate');
 });
 
 test('the picked project stays while it exists', () => {

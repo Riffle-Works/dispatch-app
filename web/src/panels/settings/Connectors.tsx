@@ -10,7 +10,7 @@ import { Switch } from '@/ui/ai/switch';
 import { Button } from '@/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/ui/native-select';
 
-import { about, type Connector, pick, replace } from './connectors-model';
+import { about, type Connector, gets, pick, replace, turned, type Who } from './connectors-model';
 import { Row, Section, useNote, why } from './parts';
 
 const DOCS = 'https://code.claude.com/docs/en/mcp';
@@ -57,12 +57,16 @@ export function Connectors({ projects, live }: { projects: Project[]; live: bool
     if (live && project) void load(project);
   }, [live, project, load]);
 
-  const set = async (c: Connector, change: { runs: boolean } | { overseer: boolean }) => {
+  const set = async (c: Connector, who: Who, on: boolean) => {
     if (!project) return;
     // Shown at once; put back if the core refuses.
-    setList((l) => l && { ...l, connectors: replace(l.connectors, { ...c, ...change }) });
+    setList((l) => l && { ...l, connectors: replace(l.connectors, turned(c, who, on)) });
     try {
-      const next = await call('connector.set', { project, name: c.name, ...change });
+      const next = await call('connector.set', {
+        project,
+        name: c.name,
+        ...(who === 'runs' ? { runs: on } : { overseer: on }),
+      });
       setList((l) => (l && l.project === project ? { ...l, connectors: replace(l.connectors, next) } : l));
     } catch (e) {
       setList((l) => l && { ...l, connectors: replace(l.connectors, c) });
@@ -105,16 +109,16 @@ export function Connectors({ projects, live }: { projects: Project[]; live: bool
           <Toggle
             label="Runs"
             server={c.name}
-            checked={c.runs}
+            checked={gets(c, 'runs')}
             disabled={!live || stale || !c.available}
-            onChange={(on) => void set(c, { runs: on })}
+            onChange={(on) => void set(c, 'runs', on)}
           />
           <Toggle
             label="Overseer"
             server={c.name}
-            checked={c.overseer}
+            checked={gets(c, 'overseer')}
             disabled={!live || stale || !c.available}
-            onChange={(on) => void set(c, { overseer: on })}
+            onChange={(on) => void set(c, 'overseer', on)}
           />
         </Row>
       ))}

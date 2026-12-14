@@ -4,6 +4,7 @@ import type { CoreMethods } from '@/core/methods.gen';
 
 export type Connector = CoreMethods['connector.list']['result']['connectors'][number];
 export type Source = Connector['source'];
+export type Who = Connector['gets'][number];
 
 const WHERE: Record<Source, string> = {
   user: 'Claude Code',
@@ -24,6 +25,17 @@ export function where(c: Pick<Connector, 'source' | 'definedIn'>): string {
 /** The line under a server's name: where it is, then the core's note. */
 export function about(c: Pick<Connector, 'source' | 'definedIn' | 'note'>): string {
   return c.note ? `${where(c)}. ${c.note}` : where(c);
+}
+
+/** Whether `who` (the project's runs or its Overseer) gets the server. */
+export function gets(c: Pick<Connector, 'gets'>, who: Who): boolean {
+  return c.gets.includes(who);
+}
+
+/** The server with `who` turned on or off, shown before `connector.set` answers. */
+export function turned<C extends Pick<Connector, 'gets'>>(c: C, who: Who, on: boolean): C {
+  const rest = c.gets.filter((w) => w !== who);
+  return { ...c, gets: on ? [...rest, who] : rest };
 }
 
 /** The list with one server replaced by what `connector.set` returned. */

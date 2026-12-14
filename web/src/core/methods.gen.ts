@@ -209,9 +209,8 @@ export interface CoreMethods {
         definedIn: string;
         transport: "stdio" | "http" | "sse";
         target?: string | null;
-        runs: boolean;
+        gets: Array<"runs" | "overseer">;
         runAgents: Array<"claude" | "codex">;
-        overseer: boolean;
         chosen: boolean;
         available: boolean;
         hides: Array<"local" | "project" | "user" | "plugin" | "codex" | "account">;
@@ -234,9 +233,8 @@ export interface CoreMethods {
       definedIn: string;
       transport: "stdio" | "http" | "sse";
       target?: string | null;
-      runs: boolean;
+      gets: Array<"runs" | "overseer">;
       runAgents: Array<"claude" | "codex">;
-      overseer: boolean;
       chosen: boolean;
       available: boolean;
       hides: Array<"local" | "project" | "user" | "plugin" | "codex" | "account">;
