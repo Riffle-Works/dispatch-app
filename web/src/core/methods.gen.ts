@@ -6834,6 +6834,7 @@ export interface CoreMethods {
       env?: {
         [k: string]: string;
       } | null;
+      context?: string;
     };
     result: {
       id: string;

@@ -41370,6 +41370,14 @@
             },
             "description": "Extra environment for the agent."
           }
+        },
+        {
+          "name": "context",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "description": "Extra instructions for the agent, added to its opening prompt."
+          }
         }
       ],
       "result": {
