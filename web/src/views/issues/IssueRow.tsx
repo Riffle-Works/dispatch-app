@@ -2,10 +2,11 @@
 // picker; right-click is U0's property menu. Rows drag (HTML5 drag and drop:
 // the window has `dragDropEnabled: false`) and take drops above or below.
 import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIcon } from 'lucide-react';
-import { createContext, memo, useContext, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, memo, useContext, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { useProjects, useRuns } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { Checkbox } from '@/ui/checkbox';
 import { ContextMenuItem, ContextMenuShortcut } from '@/ui/context-menu';
 import {
   AssigneePicker,
@@ -28,6 +29,8 @@ import { runAction, runActionLabel } from '@/views/issue/run-action';
 
 import type { Issue } from './data';
 import { type Change, type Display, type Row, sameRowProps, type Section, uid } from './model';
+import { clickIntent } from './selection';
+import { type SelectionStore, useAnySelected, useIsSelected } from './SelectionBar';
 
 /** Where a row sits: its section (for drop order) and its group and lane keys. */
 export interface Place {
@@ -49,6 +52,10 @@ export interface IssueCtx {
   open: (t: Issue) => void;
   /** Opens its live run, else starts one (`d` on a focused row). */
   dispatch: (t: Issue) => void;
+  /** The multi-select; rows read their own checkbox from it. */
+  selection: SelectionStore;
+  /** Toggles a row (⌘-click, `x`), or adds the range from the last one toggled (Shift-click). */
+  select: (t: Issue, how: 'toggle' | 'range') => void;
   toggleFold: (id: string) => void;
   dragStart: (index: number, place: Place) => void;
   drop: (place: Place, at: number) => void;
@@ -257,14 +264,53 @@ function Progress({ t }: { t: Issue }) {
 
 // ---------------------------------------------------------------- the row
 
-/** A focused row's or card's keys: Enter opens it, `d` dispatches it (Linear-style). */
+/** A focused row's or card's keys: Enter opens it, `d` dispatches it, `x` selects it (Linear-style). */
 function rowKey(e: KeyboardEvent<HTMLElement>, t: Issue, ctx: IssueCtx) {
   if (e.currentTarget !== e.target) return;
+  const plain = !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
   if (e.key === 'Enter') ctx.open(t);
-  else if (e.key === 'd' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  else if (e.key === 'd' && plain) {
     e.preventDefault();
     ctx.dispatch(t);
+  } else if (e.key === 'x' && plain) {
+    e.preventDefault();
+    ctx.select(t, 'toggle');
   }
+}
+
+/** A row's or card's click: ⌘/Ctrl toggles it, Shift adds a range, else it opens. */
+function rowClick(e: MouseEvent<HTMLElement>, t: Issue, ctx: IssueCtx) {
+  if ((e.target as HTMLElement).closest('button,[role=menu],[role=checkbox],input,[data-select]')) return;
+  const how = clickIntent(e);
+  if (how === 'open') ctx.open(t);
+  else ctx.select(t, how);
+}
+
+/** Shift-click would select the page's text between the clicks; this stops it. */
+const noShiftSelect = (e: MouseEvent<HTMLElement>) => {
+  if (e.shiftKey) e.preventDefault();
+};
+
+/**
+ * The row's checkbox: shown on hover, and on every row once any is selected.
+ * Its click is the row's toggle (Shift-click a range), so it never opens the issue.
+ */
+function SelectBox({ t, selected }: { t: Issue; selected: boolean }) {
+  const ctx = useIssues();
+  const any = useAnySelected(ctx.selection);
+  return (
+    <span
+      data-select
+      onMouseDown={noShiftSelect}
+      onClick={(e) => {
+        e.stopPropagation();
+        ctx.select(t, e.shiftKey ? 'range' : 'toggle');
+      }}
+      className={cn('flex size-4 shrink-0 items-center justify-center', !any && !selected && 'opacity-0 group-hover/row:opacity-100')}
+    >
+      <Checkbox checked={selected} tabIndex={-1} aria-label="Select" />
+    </span>
+  );
 }
 
 export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>; place: Place }) {
@@ -275,25 +321,27 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
   const dnd = useDnd(row, place);
   const status = text(t.fields.status) || 'backlog';
   const nested = ctx.display.subIssues === 'nested';
+  const selected = useIsSelected(ctx.selection, uid(t));
   return (
     <IssueMenu row={row}>
       <div
         role="row"
         data-slot="list-row"
         data-issue={issueKey(t)}
+        aria-selected={selected}
         tabIndex={0}
         {...dnd}
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest('button,[role=menu],input')) return;
-          ctx.open(t);
-        }}
+        onMouseDown={noShiftSelect}
+        onClick={(e) => rowClick(e, t, ctx)}
         onKeyDown={(e) => rowKey(e, t, ctx)}
         className={cn(
           'group/row hover:bg-surface-hover focus-visible:bg-surface-hover flex h-9 cursor-default items-center gap-1.5 rounded-control pr-2 pl-1 outline-none',
+          selected && 'bg-surface-selected hover:bg-surface-selected',
           DROP_LINE
         )}
         style={{ paddingLeft: 4 + row.depth * 20 }}
       >
+        <SelectBox t={t} selected={selected} />
         {nested && (
           <span className="flex size-4 shrink-0 items-center justify-center">
             {row.children > 0 && (
@@ -339,25 +387,27 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
   const set = (c: Change) => ctx.edit(row.index, c);
   const dnd = useDnd(row, place);
   const status = text(t.fields.status) || 'backlog';
+  const selected = useIsSelected(ctx.selection, uid(t));
   return (
     <IssueMenu row={row}>
       <div
         role="listitem"
         data-slot="list-row"
         data-issue={issueKey(t)}
+        data-selected={selected || undefined}
         tabIndex={0}
         {...dnd}
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest('button,[role=menu],input')) return;
-          ctx.open(t);
-        }}
+        onMouseDown={noShiftSelect}
+        onClick={(e) => rowClick(e, t, ctx)}
         onKeyDown={(e) => rowKey(e, t, ctx)}
         className={cn(
-          'bg-card hover:bg-surface-hover border-border flex cursor-default flex-col gap-1 rounded-card border-[0.5px] px-2.5 pt-2 pb-1.5 shadow-xs outline-none [content-visibility:auto] [contain-intrinsic-size:auto_76px] focus-visible:ring-2 focus-visible:ring-ring',
+          'group/row bg-card hover:bg-surface-hover border-border flex cursor-default flex-col gap-1 rounded-card border-[0.5px] px-2.5 pt-2 pb-1.5 shadow-xs outline-none [content-visibility:auto] [contain-intrinsic-size:auto_76px] focus-visible:ring-2 focus-visible:ring-ring',
+          selected && 'bg-surface-selected hover:bg-surface-selected border-primary',
           DROP_LINE
         )}
       >
         <div className="flex h-5 items-center gap-1.5">
+          <SelectBox t={t} selected={selected} />
           {on('id') && t.key && <span className="text-muted-foreground text-[12px] tabular-nums">{t.key}</span>}
           <span className="flex-1" />
           {on('assignee') && (

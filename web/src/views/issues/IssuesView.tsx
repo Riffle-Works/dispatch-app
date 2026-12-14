@@ -3,7 +3,7 @@
 // show at once and the core's next answer confirms them. Other views (My
 // issues, saved views) render this with their own project and display.
 import { ColumnsIcon, ListIcon } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { STATUS_ORDER } from '@/components/task-glyphs';
@@ -31,6 +31,8 @@ import {
   sections as toSections,
   uid,
 } from './model';
+import { EMPTY, prune, selectRange, toggle, visibleOrder } from './selection';
+import { createSelectionStore, SelectionBar, useAnySelected } from './SelectionBar';
 import { openTaskModal } from '@/shell/task-modal';
 
 const ALL = 'all';
@@ -109,10 +111,34 @@ export function IssuesView({
   );
 
   const dragging = useRef<{ index: number; place: Place } | null>(null);
-  // `edit` and `drop` read the latest answer through a ref, so a new answer
-  // leaves the context (and every row reading it) alone.
-  const live = useRef({ answer, display, group, subGroup });
-  live.current = { answer, display, group, subGroup };
+  const [selection] = useState(createSelectionStore);
+  const order = useMemo(() => visibleOrder(list, folded, display.layout === 'board'), [list, folded, display.layout]);
+  // `edit`, `drop` and `select` read the latest answer through a ref, so a new
+  // answer leaves the context (and every row reading it) alone.
+  const live = useRef({ answer, display, group, subGroup, order });
+  live.current = { answer, display, group, subGroup, order };
+
+  // Rows that left the answer (filtered out, deleted) leave the selection.
+  useEffect(() => {
+    if (answer) selection.set(prune(selection.get(), new Set(answer.tasks.map(uid))));
+  }, [answer, selection]);
+  // Esc clears the selection, unless a field, menu or dialog has it.
+  const anySelected = useAnySelected(selection);
+  useEffect(() => {
+    if (!anySelected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest('input,textarea,[contenteditable=true],[role=dialog],[role=menu],[data-slot=popover-content]')) return;
+      selection.set(EMPTY);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [anySelected, selection]);
+  const selectedIssues = useCallback(() => {
+    const ids = selection.get().ids;
+    return (live.current.answer?.tasks ?? []).filter((t) => ids.has(uid(t)));
+  }, [selection]);
   const ctx = useMemo<IssueCtx>(
     () => ({
       display,
@@ -132,6 +158,12 @@ export function IssuesView({
       dispatch: (t) => {
         setError(null);
         dispatchOrOpen(t).catch((e: unknown) => setError(failureText(e)));
+      },
+      selection,
+      select: (t, how) => {
+        const id = uid(t);
+        const sel = selection.get();
+        selection.set(how === 'range' ? selectRange(sel, live.current.order, id) : toggle(sel, id));
       },
       toggleFold,
       dragStart: (index, place) => (dragging.current = { index, place }),
@@ -179,6 +211,7 @@ export function IssuesView({
       write,
       toggleFold,
       setDisplay,
+      selection,
     ]
   );
 
@@ -240,7 +273,10 @@ export function IssuesView({
   return (
     <IssueContext.Provider value={ctx}>
       {header(controls, answer?.total ?? null)}
-      {body}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {body}
+        <SelectionBar store={selection} selected={selectedIssues} />
+      </div>
     </IssueContext.Provider>
   );
 }
