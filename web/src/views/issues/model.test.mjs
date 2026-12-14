@@ -281,6 +281,14 @@ test('a row compares by its task, place and section order, not identity', () => 
   assert.ok(sameRowProps(props(task()), props(task())));
   assert.ok(!sameRowProps(props(task()), props({ ...task(), fields: { title: 'B', labels: ['x'] } })));
   assert.ok(!sameRowProps(props(task()), props(task(), [1, 0])));
+  const withFindings = (count) => {
+    const p = props(task());
+    p.row.findings = count ? { run: 'r', count, high: 0 } : null;
+    return p;
+  };
+  assert.ok(sameRowProps(withFindings(0), props(task())));
+  assert.ok(!sameRowProps(withFindings(0), withFindings(2)), 'a row redraws when its findings change');
+  assert.ok(!sameRowProps(withFindings(1), withFindings(2)));
 });
 
 // ---------------------------------------------------------------- progress
@@ -304,6 +312,10 @@ test('progress groups by live runs, then by finished statuses, in the core\'s or
   const shown = withRuns(list, live);
   assert.deepEqual(shown[0].rows[0].run, { id: 'r-1', since: 100, at: 200 });
   assert.equal(shown[1].rows[0].run, null);
+  const flagged = withRuns(list, live, new Map([['p/t-1', { run: 'r-9', count: 2, high: 1 }]]));
+  assert.deepEqual(flagged[1].rows[0].findings, { run: 'r-9', count: 2, high: 1 }, 'open findings ride on the row');
+  assert.equal(flagged[1].rows[1].findings, null);
+  assert.equal(shown[1].rows[0].findings, null, 'none without a findings map');
   assert.deepEqual(
     progressSections({ tasks: [t('t-1')], total: 1, groups: [] }, new Map(), { subIssues: 'flat' }).map((s) => s.key),
     ['todo'],
