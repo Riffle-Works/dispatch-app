@@ -295,8 +295,8 @@ export function SubIssues({ data, actions }: { data: IssueData; actions: IssueAc
   const home = data.project?.id ?? null;
   return (
     <TaskList
-      title="Sub-issues"
-      noun="sub-issue"
+      title="Sub-tasks"
+      noun="sub-task"
       items={kids}
       actions={actions}
       statuses={data.statuses}
@@ -366,10 +366,10 @@ export function ContainerIssues({ data, actions }: { data: IssueData; actions: I
   const where = isProject ? 'project' : 'milestone';
   return (
     <TaskList
-      title="Issues"
-      noun="issue"
+      title="Tasks"
+      noun="task"
       items={issues}
-      empty="No issues."
+      empty="No tasks."
       actions={actions}
       statuses={data.statuses}
       trailing={(t) => <IssueTrailing t={t} actions={actions} />}

@@ -263,9 +263,9 @@ export function IssuesView({
   );
 
   let body: ReactNode;
-  if (q.error && !answer) body = <Empty>Couldn't load issues: {q.error}</Empty>;
+  if (q.error && !answer) body = <Empty>Couldn't load tasks: {q.error}</Empty>;
   else if (!answer) body = <Empty>Loading…</Empty>;
-  else if (!answer.total && !display.emptyGroups) body = <Empty>No issues.</Empty>;
+  else if (!answer.total && !display.emptyGroups) body = <Empty>No tasks.</Empty>;
   else if (display.layout === 'board')
     body = <IssueBoard sections={list} group={group} subGroup={subGroup} folded={folded} toggleFold={toggleFold} />;
   else body = <IssueList sections={list} group={group} subGroup={subGroup} folded={folded} toggleFold={toggleFold} />;

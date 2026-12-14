@@ -92,7 +92,7 @@ export function IssueList({
   });
 
   return (
-    <div ref={scroller} role="table" aria-label="Issues" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+    <div ref={scroller} role="table" aria-label="Tasks" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
       <div style={{ height: v.getTotalSize(), position: 'relative' }}>
         {v.getVirtualItems().map((vi) => {
           const it = items[vi.index];

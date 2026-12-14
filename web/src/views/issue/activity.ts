@@ -187,11 +187,11 @@ export function phrase(c: Change, n: Names = {}): Phrase {
   const task = n.task ?? ((s) => s);
   switch (c.what) {
     case 'created':
-      return { verb: 'created the issue' };
+      return { verb: 'created the task' };
     case 'removed':
-      return { verb: 'deleted the issue' };
+      return { verb: 'deleted the task' };
     case 'restored':
-      return { verb: 'restored the issue' };
+      return { verb: 'restored the task' };
     case 'set':
       break;
     default:
@@ -220,7 +220,7 @@ export function phrase(c: Change, n: Names = {}): Phrase {
         ? { verb: 'unassigned', to: person(str(old)) }
         : { verb: 'assigned', to: person(str(now)) };
     case 'title':
-      return { verb: 'renamed the issue', from: str(old), to: str(now) };
+      return { verb: 'renamed the task', from: str(old), to: str(now) };
     case 'body':
       return { verb: empty(old) ? 'added a description' : 'updated the description' };
     case 'labels':

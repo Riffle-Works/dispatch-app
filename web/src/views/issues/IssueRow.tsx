@@ -243,7 +243,7 @@ function Progress({ t }: { t: Issue }) {
   if (!s || !s.total) return null;
   const pct = Math.round((s.done / s.total) * 100);
   return (
-    <span title={`${s.done} of ${s.total} sub-issues done`} className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums">
+    <span title={`${s.done} of ${s.total} sub-tasks done`} className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums">
       <svg viewBox="0 0 14 14" className="size-3" aria-hidden>
         <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeOpacity=".3" strokeWidth="1.5" />
         <circle
@@ -347,7 +347,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
             {row.children > 0 && (
               <button
                 type="button"
-                aria-label={row.collapsed ? 'Show sub-issues' : 'Hide sub-issues'}
+                aria-label={row.collapsed ? 'Show sub-tasks' : 'Hide sub-tasks'}
                 aria-expanded={!row.collapsed}
                 onClick={() => ctx.toggleFold(uid(t))}
                 className="text-muted-foreground hover:text-foreground flex size-4 items-center justify-center rounded-[4px]"

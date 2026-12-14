@@ -42,7 +42,7 @@ const LEVEL_LABEL: Record<Level, string> = {
   initiative: 'Initiatives',
   project: 'Projects',
   milestone: 'Milestones',
-  issue: 'Issues',
+  issue: 'Tasks',
 };
 /** The level a scope opens on. */
 const DEFAULT_LEVEL: Record<ScopeKind, Level> = {

@@ -21,7 +21,7 @@ export default function Issues() {
             inset={frame.sidebarHidden}
             title={
               <span className="flex items-baseline gap-1.5">
-                Issues
+                Tasks
                 {total !== null && <span className="text-muted-foreground font-book text-[12px] tabular-nums">{total}</span>}
               </span>
             }

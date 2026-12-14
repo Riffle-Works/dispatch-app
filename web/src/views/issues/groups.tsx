@@ -24,7 +24,7 @@ const NONE_NAMES: Record<GroupField, string> = {
   project: 'No project',
   milestone: 'No milestone',
   parent: 'No parent',
-  none: 'All issues',
+  none: 'All tasks',
 };
 
 /** A function from a group key to its look, for one field. */

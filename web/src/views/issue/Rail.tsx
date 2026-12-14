@@ -247,7 +247,7 @@ export function Rail({ data, actions }: { data: IssueData; actions: IssueActions
         <Group title="Placement">
           <Row label="Project">
             {data.issueParent ? (
-              <div className="text-muted-foreground font-book truncate px-1.5 text-[13px]" title="A sub-issue is in its parent issue's project">
+              <div className="text-muted-foreground font-book truncate px-1.5 text-[13px]" title="A sub-task is in its parent task's project">
                 {data.project ? String(data.project.fields.title ?? data.project.id) : 'No project'}
               </div>
             ) : (
@@ -279,7 +279,7 @@ export function Rail({ data, actions }: { data: IssueData; actions: IssueActions
           </Row>
           <Row label="Parent">
             <PropertyMenu
-              placeholder="Set parent issue…"
+              placeholder="Set parent task…"
               options={parentOptions}
               value={data.issueParent?.id ?? ''}
               // Clearing a sub-issue's parent keeps it in the project it was in.

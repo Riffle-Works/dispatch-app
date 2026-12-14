@@ -5,14 +5,8 @@ import { useSyncExternalStore } from 'react';
 
 type Nav = { view: string; args: Record<string, Record<string, unknown>>; seq: number };
 
-/** The view the window opens on: the last one shown. */
-export function initialView(): string {
-  try {
-    return localStorage.getItem('frame.view') ?? 'overseer';
-  } catch {
-    return 'overseer';
-  }
-}
+/** The view the window opens on: Tasks, every launch. */
+export const initialView = (): string => 'issues';
 
 let nav: Nav = { view: initialView(), args: {}, seq: 0 };
 const subs = new Set<() => void>();
@@ -25,9 +19,6 @@ export function show(view: string, args?: Record<string, unknown>) {
     args: args ? { ...nav.args, [view]: args } : nav.args,
     seq: nav.seq + 1,
   };
-  try {
-    localStorage.setItem('frame.view', view);
-  } catch {}
   subs.forEach((f) => f());
 }
 

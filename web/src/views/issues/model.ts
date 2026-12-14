@@ -50,7 +50,7 @@ export const GROUP_NAMES: Record<GroupField, string> = {
   labels: 'Label',
   project: 'Project',
   milestone: 'Milestone',
-  parent: 'Parent issue',
+  parent: 'Parent task',
   none: 'No grouping',
 };
 export const ORDER_NAMES: Record<OrderField, string> = {
@@ -73,7 +73,7 @@ export const PROPERTY_NAMES: Record<Property, string> = {
   dueDate: 'Due date',
   milestone: 'Milestone',
   project: 'Project',
-  subIssues: 'Sub-issues',
+  subIssues: 'Sub-tasks',
   created: 'Created',
   updated: 'Updated',
 };

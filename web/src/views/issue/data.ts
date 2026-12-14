@@ -295,7 +295,7 @@ export function useIssueActions(data: IssueData | null): IssueActions {
         const it = task ?? t;
         if (!it || !siblings) return;
         const fields = where === 'project' ? moveToProject(siblings, it, value) : moveToMilestone(siblings, it, value);
-        if (!fields) throw new Error("a sub-issue is in its parent issue's project");
+        if (!fields) throw new Error("a sub-issue is in its parent task's project");
         await write(it, fields);
       },
       reorder: async (items, which, to) => {

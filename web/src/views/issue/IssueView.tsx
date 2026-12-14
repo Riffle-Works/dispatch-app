@@ -101,14 +101,14 @@ export function IssueCopyActions({ data, className }: { data: IssueData; classNa
   );
 }
 
-const NOUN: Record<string, string> = { task: 'issue', project: 'project', milestone: 'milestone', initiative: 'initiative' };
+const NOUN: Record<string, string> = { task: 'task', project: 'project', milestone: 'milestone', initiative: 'initiative' };
 
 /** The header's "…" menu: archive (or unarchive) and delete, which moves it to the trash. */
 export function IssueMoreActions({ data, actions, onDeleted }: { data: IssueData; actions: IssueActions; onDeleted?: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const archived = typeof data.task.fields.archivedAt === 'string' && !!data.task.fields.archivedAt;
-  const noun = NOUN[data.kind] ?? 'issue';
+  const noun = NOUN[data.kind] ?? 'task';
   const fail = (what: string) => (e: unknown) => setError(`${what}: ${e instanceof Error ? e.message : String(e)}`);
   return (
     <>

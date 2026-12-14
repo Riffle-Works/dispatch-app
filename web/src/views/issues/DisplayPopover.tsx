@@ -140,9 +140,9 @@ export function DisplayPopover({ display, onChange }: { display: Display; onChan
               </Toggle>
             </div>
           </Line>
-          <Line label="Sub-issues">
+          <Line label="Sub-tasks">
             <Pick<SubIssues>
-              label="Sub-issues"
+              label="Sub-tasks"
               value={d.subIssues}
               options={['nested', 'flat', 'hidden']}
               names={SUB_NAMES}
