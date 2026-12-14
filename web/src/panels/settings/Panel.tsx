@@ -13,6 +13,7 @@ import {
   PackageIcon,
   PaletteIcon,
   PanelLeftIcon,
+  PlugIcon,
   SmartphoneIcon,
   SparklesIcon,
   SunriseIcon,
@@ -33,6 +34,7 @@ import { Input } from '@/ui/input';
 import { Kbd } from '@/ui/kbd';
 
 import { panelList, useArea } from '../customize/area';
+import { Connectors } from './Connectors';
 import { Linear } from './Linear';
 import { Row, Section, useNote, why } from './parts';
 import { Phone } from './Phone';
@@ -51,6 +53,7 @@ const PAGES: Page[] = [
   { id: 'projects', title: 'Projects', icon: FolderKanbanIcon, group: 'Work' },
   { id: 'worktrees', title: 'Worktrees', icon: HardDriveIcon, group: 'Work' },
   { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
+  { id: 'connectors', title: 'Connectors', icon: PlugIcon, group: 'Connections' },
   { id: 'iphone', title: 'iPhone', icon: SmartphoneIcon, group: 'Connections' },
   {
     id: 'customize',
@@ -106,6 +109,7 @@ export default function Settings() {
     projects: <Projects live={live} />,
     worktrees: <Worktrees live={live} />,
     linear: <Linear projects={projects} live={live} />,
+    connectors: <Connectors projects={projects} live={live} />,
     iphone: <Phone live={live} />,
   };
   const Embed = page.embeds ? panel(page.embeds)?.Component : undefined;
