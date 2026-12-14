@@ -4,14 +4,18 @@ import { test } from 'node:test';
 
 import { choiceLabel, collapse, gateSays, legacyLive, plainTodo, sessionName, taskName } from './names.ts';
 
-test('a session goes by its program, folder and words, never its id', () => {
+test('a session goes by its task, its words, its project, then its folder, never its id', () => {
   const s = {
     id: 'claude-code-7c33db',
     client: 'claude-code',
     cwd: '/Users/me/Sites/dispatch-app',
     label: 'Fix login',
   };
-  assert.equal(sessionName(s), 'Claude Code · dispatch-app · Fix login');
+  assert.equal(sessionName(s, { task: 'APP-3 Edit every field' }), 'APP-3 Edit every field');
+  assert.equal(sessionName(s), 'Fix login');
+  const bare = { ...s, label: null };
+  assert.equal(sessionName(bare, { project: 'web' }), 'web');
+  assert.equal(sessionName(bare), 'dispatch-app');
   assert.equal(sessionName({ id: 'claude-ai-694d6b', client: 'claude-ai' }), 'Claude');
   assert.equal(sessionName({ id: 't3' }), 'A session');
 });

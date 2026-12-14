@@ -3,6 +3,8 @@
 // replacing it. The full page (`show('task')`) stays one click away in the modal.
 import { useSyncExternalStore } from 'react';
 
+import { show } from './nav';
+
 export type TaskRef = { project: string; id: string };
 
 let open: TaskRef | null = null;
@@ -25,3 +27,11 @@ const subscribe = (f: () => void) => {
 };
 
 export const useTaskModal = () => useSyncExternalStore(subscribe, () => open);
+
+/** Opens a `{view, args}` target: a task in the modal, anything else as its panel. */
+export function openTarget(target: { view: string; args: Record<string, unknown> }) {
+  const { view, args } = target;
+  if (view === 'task' && typeof args.project === 'string' && typeof args.id === 'string')
+    openTaskModal(args.project, args.id);
+  else show(view, args);
+}

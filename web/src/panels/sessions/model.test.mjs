@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { openTarget, rowsOf } from './model.ts';
+import { GROUPS, groupOf, openTarget, rowsOf } from './model.ts';
 
 const session = (id, more = {}) => ({
   id,
@@ -68,7 +68,7 @@ test("a session's shells get the first free `<session>.shell.<n>` name", async (
   assert.ok(!isShellOf('codex-10', ts[0]));
 });
 
-test('a session reads by its program, folder and words, under its project, never its id', () => {
+test('a session reads by its task, its words, else its project, never its id', () => {
   const projects = [
     { id: 'p-1', name: 'dispatch-app', path: '/Users/me/Sites/dispatch-app' },
     { id: 'p-2', name: 'web', path: '/Users/me/Sites/dispatch-app/web' },
@@ -78,7 +78,17 @@ test('a session reads by its program, folder and words, under its project, never
     label: 'Fix login',
   });
   const [m] = rowsOf([s], [], [], [], projects);
-  assert.equal(m.title, 'Claude Code · src · Fix login');
+  assert.equal(m.title, 'Fix login');
+  const [bare] = rowsOf([{ ...s, label: null }], [], [], [], projects);
+  assert.equal(bare.title, 'web', 'no words: its project');
+  const [held] = rowsOf(
+    [{ ...s, task: 't-1' }],
+    [],
+    [{ id: 't-1', project: 'p-2', key: 'APP-3', fields: { title: 'Edit every field' } }],
+    [],
+    projects
+  );
+  assert.equal(held.title, 'APP-3 Edit every field', 'the task it holds comes first');
   assert.equal(m.project, 'web', 'the deepest project holds it');
   const [run] = rowsOf(
     [session('t9')],
@@ -89,4 +99,15 @@ test('a session reads by its program, folder and words, under its project, never
   );
   assert.equal(run.title, 'APP-3 Edit every field');
   assert.equal(run.project, 'dispatch-app');
+});
+
+test('only a pending question or approval puts a session in Needs you', () => {
+  const group = (s, asks) => GROUPS[groupOf(s, asks)].key;
+  assert.equal(group(session('a', { state: 'stalled' })), 'quiet', 'stalled waits on no one');
+  assert.equal(group(session('b', { state: 'error' })), 'quiet');
+  assert.equal(group(session('c', { state: 'blocked', waitingOn: 'm-1' })), 'needs');
+  assert.equal(group(session('d', { state: 'blocked', status: { state: 'blocked', kind: 'permission' } })), 'needs');
+  assert.equal(group(session('e', { state: 'blocked' })), 'waiting', 'blocked on nothing of yours');
+  assert.equal(group(session('f', { state: 'stalled' }), new Set(['f'])), 'needs', 'an open item names it');
+  assert.equal(group(session('g', { state: 'blocked', waitingOn: 'm-1', remote: true })), 'teammates');
 });

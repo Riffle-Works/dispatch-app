@@ -37,12 +37,19 @@ export function taskName(key?: string | null, title?: string | null): string | n
 export const nameOfTask = (t: NamedTask) =>
   taskName(t.key ?? null, typeof t.fields?.title === 'string' ? t.fields.title : null) ?? t.id;
 
-/** `Claude Code · dispatch-app · Fix login`: a session by its program, folder
- *  and what it says it does. Never its id unless nothing else is known. */
-export function sessionName(s: NamedSession): string {
-  const said = s.label || s.status?.message || s.purpose || null;
-  const parts = [clientName(s.client), folderName(s.cwd), said].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : 'A session';
+/** A session by what it is: the task it holds (`task`, its key and title),
+ *  else what it says it does, else its project's name, else its folder, else
+ *  its program. Never its id. */
+export function sessionName(s: NamedSession, more?: { task?: string | null; project?: string | null }): string {
+  const said = s.purpose || s.label || s.status?.message || null;
+  return (
+    more?.task ||
+    said ||
+    more?.project ||
+    folderName(s.cwd) ||
+    clientName(s.client) ||
+    'A session'
+  );
 }
 
 /** What a gate's tool wants to do: the whole command, `Edit src/a.ts`. Never

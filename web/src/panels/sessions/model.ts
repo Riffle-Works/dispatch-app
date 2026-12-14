@@ -12,29 +12,51 @@ export type Session = CoreMethods['session.list']['result']['sessions'][number] 
 };
 export type Terminal = CoreMethods['terminal.list']['result']['terminals'][number];
 
-// The order groups are shown in, and which states each holds. Teammates' live
-// sessions have their own group: they wait on their person, not you.
+// The order groups are shown in. Needs you holds only sessions with a question
+// or approval pending on you; quiet ones (stalled, errored) wait on no one, so
+// they sit in their own group, collapsed. Teammates' live sessions have their
+// own group: they wait on their person, not you.
 export const GROUPS = [
-  {
-    key: 'needs',
-    title: 'Needs you',
-    states: ['blocked', 'error', 'stalled'],
-    tint: 'var(--state-waiting-fg)',
-  },
-  { key: 'working', title: 'Working', states: ['working'], tint: 'var(--state-landing-fg)' },
-  { key: 'waiting', title: 'Waiting', states: ['idle', 'done', null], tint: 'var(--text-ghost)' },
-  { key: 'teammates', title: 'Teammates', states: [], tint: 'var(--text-ghost)' },
-  { key: 'ended', title: 'Ended', states: ['ended'], tint: 'var(--text-ghost)' },
+  { key: 'needs', title: 'Needs you', tint: 'var(--state-waiting-fg)' },
+  { key: 'working', title: 'Working', tint: 'var(--state-landing-fg)' },
+  { key: 'waiting', title: 'Waiting', tint: 'var(--text-ghost)' },
+  { key: 'quiet', title: 'Quiet', tint: 'var(--text-ghost)' },
+  { key: 'teammates', title: 'Teammates', tint: 'var(--text-ghost)' },
+  { key: 'ended', title: 'Ended', tint: 'var(--text-ghost)' },
 ] as const;
-const TEAMMATES = GROUPS.findIndex((g) => g.key === 'teammates');
+const G = Object.fromEntries(GROUPS.map((g, i) => [g.key, i])) as Record<(typeof GROUPS)[number]['key'], number>;
 
 /** The app marks a teammate's session `remote`; what it carries never decides. */
 export const theirs = (s: Session) => s.remote === true;
 
-export function groupOf(s: Session) {
-  if (theirs(s) && s.state !== 'ended') return TEAMMATES;
-  const i = GROUPS.findIndex((g) => (g.states as readonly (string | null)[]).includes(s.state ?? null));
-  return i === -1 ? 2 : i;
+/** Sessions an open question or approval waits on (the Overseer's items' `session`). */
+export type Asks = ReadonlySet<string>;
+const noAsks: Asks = new Set();
+
+/** Whether a question or approval of this session waits on you: an open item
+ *  names it, or it is blocked on a permission, a question or your mail. */
+export function asksYou(s: Pick<Session, 'id' | 'state' | 'status' | 'waitingOn' | 'remote'>, asks: Asks = noAsks) {
+  if (s.remote === true || s.state === 'ended') return false;
+  if (asks.has(s.id)) return true;
+  if (s.state !== 'blocked') return false;
+  const kind = s.status?.kind;
+  return kind === 'permission' || kind === 'question' || /^m-/.test(s.waitingOn ?? '');
+}
+
+export function groupOf(s: Session, asks: Asks = noAsks) {
+  if (theirs(s) && s.state !== 'ended') return G.teammates;
+  if (asksYou(s, asks)) return G.needs;
+  switch (s.state) {
+    case 'working':
+      return G.working;
+    case 'stalled':
+    case 'error':
+      return G.quiet;
+    case 'ended':
+      return G.ended;
+    default:
+      return G.waiting;
+  }
 }
 
 /** Who or what a blocked session waits on. */
@@ -93,33 +115,39 @@ export function rowsOf(
   terminals: Terminal[],
   tasks: Task[],
   runs: Run[],
-  projects: Pick<Project, 'id' | 'name' | 'path'>[] = []
+  projects: Pick<Project, 'id' | 'name' | 'path'>[] = [],
+  asks: Asks = noAsks
 ): RowModel[] {
-  const projectName = new Map(projects.map((p) => [p.id, p.name ?? p.id]));
+  const projectName = new Map(projects.map((p) => [p.id, p.name ?? null]));
   const names = new Map(terminals.map((t) => [t.id, t.name || t.argv.join(' ')]));
   const taskById = new Map(tasks.map((t) => [t.id, t]));
   const runBySession = new Map<string, Run>();
+  const runById = new Map<string, Run>();
   for (const r of runs) {
+    runById.set(r.id, r);
     if (r.session) runBySession.set(r.session, r);
   }
   return [...sessions]
-    .sort((a, b) => groupOf(a) - groupOf(b) || (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0))
+    .sort((a, b) => groupOf(a, asks) - groupOf(b, asks) || (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0))
     .map((s): RowModel => {
       const other = theirs(s);
       const task = other && s.task ? (taskById.get(s.task) ?? null) : null;
-      // An agent run's session goes by its task's title, not the run's id.
-      const run = other ? undefined : runBySession.get(s.id);
-      const runTask = run ? (taskById.get(run.task) ?? null) : null;
-      // Never the id: a session goes by its task, else its program, folder
-      // and words, else its terminal's name.
-      const shell = s.terminal ? names.get(s.terminal) : null;
-      const bare = !s.client && !s.label && !s.purpose && !s.status?.message;
-      const plain = (bare && shell) || sessionName(s);
-      const title = other && !s.label && task ? nameOfTask(task) : runTask ? nameOfTask(runTask) : plain;
-      const said = runTask && s.status?.message ? s.status.message : null;
+      const run = other ? undefined : (runBySession.get(s.id) ?? (s.run ? runById.get(s.run) : undefined));
+      // The task it holds: its run's, else the one the core says it works on.
+      const held = run ? taskById.get(run.task) : s.task ? taskById.get(s.task) : undefined;
       const project = run
         ? (projectName.get(run.project) ?? null)
         : (projectOf(s.cwd, projects)?.name ?? null);
+      // Never the id: a session goes by its task, its words, its project,
+      // its terminal's name, then its folder.
+      const shell = s.terminal ? names.get(s.terminal) : null;
+      const bare = !s.label && !s.purpose && !s.status?.message;
+      const title = held
+        ? nameOfTask(held)
+        : bare && shell && !shell.startsWith(`${s.id}.`)
+          ? shell
+          : sessionName(s, { project });
+      const said = held && s.status?.message ? s.status.message : null;
       return { s, title, said, task, run: run ?? null, project };
     });
 }

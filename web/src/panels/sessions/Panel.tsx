@@ -11,10 +11,11 @@ import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from '
 import { Empty } from '@/components/Empty';
 import { useOpenBySession } from '@/components/followups';
 import { StateDot, stateTone } from '@/components/session-state';
-import { useCoreState, useList, useProjects, useRuns, useTasks } from '@/core/store';
+import { useCoreState, useList, useOverseer, useProjects, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show } from '@/shell/nav';
+import { openTarget as go } from '@/shell/task-modal';
 import { useFrame } from '@/shell/frame';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { ListRow } from '@/ui/ai/list-row';
@@ -37,13 +38,14 @@ type Row =
   | { kind: 'project'; group: number; name: string }
   | { kind: 'session'; m: RowModel };
 
-/** Collapsed groups, kept per viewer; Ended starts collapsed. */
+/** Collapsed groups, kept per viewer; Quiet and Ended start collapsed. */
+const FOLDED = 'sessions.folded';
 function savedCollapsed(): Set<string> {
   try {
-    const v = localStorage.getItem('sessions.collapsed');
-    return new Set(v === null ? ['ended'] : (JSON.parse(v) as string[]));
+    const v = localStorage.getItem(FOLDED);
+    return new Set(v === null ? ['quiet', 'ended'] : (JSON.parse(v) as string[]));
   } catch {
-    return new Set(['ended']);
+    return new Set(['quiet', 'ended']);
   }
 }
 
@@ -61,13 +63,16 @@ export default function Sessions() {
   const query = useDeferredValue(words.trim().toLowerCase());
   const [collapsed, setCollapsed] = useState(savedCollapsed);
   const followups = useOpenBySession();
+  // Sessions an open question or approval names: only these need you.
+  const items = useOverseer().items;
+  const asks = useMemo(() => new Set(items.flatMap((i) => (i.session ? [i.session] : []))), [items]);
 
   const all = useMemo(
-    () => rowsOf(sessions, terminals, tasks, runs, projects),
-    [sessions, terminals, tasks, runs, projects]
+    () => rowsOf(sessions, terminals, tasks, runs, projects, asks),
+    [sessions, terminals, tasks, runs, projects, asks]
   );
   const live = useMemo(() => sessions.filter((s) => !theirs(s) && s.state !== 'ended').length, [sessions]);
-  const blocked = useMemo(() => sessions.filter((s) => groupOf(s) === 0).length, [sessions]);
+  const blocked = useMemo(() => sessions.filter((s) => groupOf(s, asks) === 0).length, [sessions, asks]);
   const rows = useMemo(() => {
     const shown =
       query === ''
@@ -76,12 +81,11 @@ export default function Sessions() {
             (m) =>
               m.title.toLowerCase().includes(query) ||
               (m.project ?? '').toLowerCase().includes(query) ||
-              m.s.id.includes(query) ||
               (m.s.client ?? '').toLowerCase().includes(query)
           );
     const out: Row[] = [];
     GROUPS.forEach((_, i) => {
-      const members = shown.filter((m) => groupOf(m.s) === i);
+      const members = shown.filter((m) => groupOf(m.s, asks) === i);
       if (members.length === 0) return;
       out.push({ kind: 'group', group: i, count: members.length });
       // A filter looks through collapsed groups too.
@@ -101,7 +105,7 @@ export default function Sessions() {
       }
     });
     return out;
-  }, [all, query, collapsed]);
+  }, [all, query, collapsed, asks]);
 
   const toggle = useCallback((key: string) => {
     setCollapsed((c) => {
@@ -109,7 +113,7 @@ export default function Sessions() {
       if (n.has(key)) n.delete(key);
       else n.add(key);
       try {
-        localStorage.setItem('sessions.collapsed', JSON.stringify([...n]));
+        localStorage.setItem(FOLDED, JSON.stringify([...n]));
       } catch {}
       return n;
     });
@@ -267,7 +271,7 @@ const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; fol
   const tone = stateTone(s.state);
   const waiting = waitingOn(s);
   const target = openTarget(m);
-  const open = target ? () => show(target.view, target.args) : undefined;
+  const open = target ? () => go(target) : undefined;
   const pct = s.status?.progress != null ? Math.max(0, Math.min(100, s.status.progress)) : null;
   return (
     <ListRow

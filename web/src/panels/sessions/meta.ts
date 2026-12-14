@@ -2,8 +2,7 @@ import { MonitorDotIcon } from 'lucide-react';
 
 import type { PanelMeta } from '@/shell/registry';
 
-const NEEDS = new Set(['blocked', 'error', 'stalled']);
-type S = { remote?: boolean; state?: string | null };
+import { asksYou, type Session } from './model';
 
 export const meta: PanelMeta = {
   name: 'sessions',
@@ -11,10 +10,11 @@ export const meta: PanelMeta = {
   icon: MonitorDotIcon,
   place: 'main',
   nav: { section: 'more', order: 10 },
-  // Your sessions in Needs you (blocked, error, stalled): each waits on you.
+  // Your sessions in Needs you: a question or approval of theirs waits on you.
   count: (s) => {
+    const asks = new Set(s.overseer.items.flatMap((i) => (i.session ? [i.session] : [])));
     let n = 0;
-    for (const x of (s.lists.sessions ?? []) as S[]) if (NEEDS.has(x.state ?? '') && x.remote !== true) n++;
+    for (const x of (s.lists.sessions ?? []) as Session[]) if (asksYou(x, asks)) n++;
     return n || undefined;
   },
   attention: true,
