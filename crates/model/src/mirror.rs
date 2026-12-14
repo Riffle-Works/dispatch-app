@@ -529,12 +529,7 @@ impl Mirror {
                 change.lists.insert(list);
             }
             Op::RunSecurity => {
-                let run = self
-                    .list_mut("runs")
-                    .iter_mut()
-                    .find(|r| r["id"] == event["run"]);
-                if let Some(Value::Object(run)) = run {
-                    run.insert("security".into(), event["security"].clone());
+                if self.apply_run_security(event) {
                     change.lists.insert("runs");
                 }
             }
@@ -545,10 +540,7 @@ impl Mirror {
                 change.lists.insert("memory");
             }
             Op::ClaimGranted => {
-                let mut claim = event["claim"].clone();
-                if let Value::Object(fields) = &mut claim {
-                    fields.insert("project".into(), event["project"].clone());
-                    upsert(self.list_mut("claims"), claim, &["/project", "/task"]);
+                if self.apply_claim_granted(event) {
                     change.lists.insert("claims");
                 }
             }
@@ -556,14 +548,7 @@ impl Mirror {
                 self.apply_task(rule.op, event);
                 change.lists.insert("tasks");
             }
-            Op::BoardReset => {
-                let project = event["project"].clone();
-                for list in ["tasks", "claims"] {
-                    self.list_mut(list).retain(|x| x["project"] != project);
-                    change.lists.insert(list);
-                }
-                change.resnapshot = true;
-            }
+            Op::BoardReset => self.reset_board(&event["project"], &mut change),
             Op::ProjectRemoved => self.remove_project(&event["id"], &mut change),
             Op::SyncRole => {
                 if let Some(p) = event["project"].as_str() {
@@ -591,6 +576,30 @@ impl Mirror {
             Op::Nothing => {}
         }
         Ok(change)
+    }
+
+    /// `claim.granted`: the claim with its `project`. Whether it was one.
+    fn apply_claim_granted(&mut self, event: &Value) -> bool {
+        let mut claim = event["claim"].clone();
+        let Value::Object(fields) = &mut claim else {
+            return false;
+        };
+        fields.insert("project".into(), event["project"].clone());
+        upsert(self.list_mut("claims"), claim, &["/project", "/task"]);
+        true
+    }
+
+    /// `run.security`: the pass on the run it names. Whether that run is here.
+    fn apply_run_security(&mut self, event: &Value) -> bool {
+        let run = self
+            .list_mut("runs")
+            .iter_mut()
+            .find(|r| r["id"] == event["run"]);
+        let Some(Value::Object(run)) = run else {
+            return false;
+        };
+        run.insert("security".into(), event["security"].clone());
+        true
     }
 
     /// `task.created`, `task.changed` and `task.appended`.
@@ -629,6 +638,15 @@ impl Mirror {
                 records.push(event["record"].clone());
             }
         }
+    }
+
+    /// `board.reset`: drops the project's tasks and claims and asks for a snapshot.
+    fn reset_board(&mut self, project: &Value, change: &mut Change) {
+        for list in ["tasks", "claims"] {
+            self.list_mut(list).retain(|x| x["project"] != *project);
+            change.lists.insert(list);
+        }
+        change.resnapshot = true;
     }
 
     /// Drops a project and every element that belongs to it.
