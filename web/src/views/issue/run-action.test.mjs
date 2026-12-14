@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { failureText, liveRun, runAction, runActionLabel } from './run-action.ts';
+import { failureText, liveRun, runAction, runActionLabel, startParams } from './run-action.ts';
 
 const task = (fields = {}) => ({ id: 't1', project: 'p', fields: { status: 'todo', ...fields } });
 const run = (id, state, updatedAtMs = 1, over = {}) => ({ id, project: 'p', task: 't1', state, updatedAtMs, ...over });
@@ -57,4 +57,11 @@ test('labels', () => {
 test('failure text', () => {
   assert.equal(failureText(new Error('already holds task')), 'already holds task');
   assert.equal(failureText('already holds task'), 'already holds task');
+});
+
+test('start params: context only when it has text', () => {
+  const t = { project: 'p', id: 't1' };
+  assert.deepEqual(startParams(t), { project: 'p', task: 't1' });
+  assert.deepEqual(startParams(t, '  \n '), { project: 'p', task: 't1' });
+  assert.deepEqual(startParams(t, ' use the v2 API \n'), { project: 'p', task: 't1', context: 'use the v2 API' });
 });

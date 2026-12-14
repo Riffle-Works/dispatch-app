@@ -1,15 +1,19 @@
 // Dispatch: start an agent run on a task (the core's default agent) and show
 // it, or open the run already live on it. The issue page's header button, the
-// issue rows' menu and `d` key, and the ⌘K entry all go through `dispatchOrOpen`.
-import { ArrowUpRightIcon, PlayIcon } from 'lucide-react';
+// issue rows' menu and `d` key, and the ⌘K entry all go through `dispatchOrOpen`;
+// the issue list's selection bar goes through `dispatchMany`.
+import { ArrowUpRightIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
 import { call, runsNow, type Task, useRuns } from '@/core/store';
 import { show } from '@/shell/nav';
 import { closeTaskModal } from '@/shell/task-modal';
 import { Button } from '@/ui/button';
 
-import { failureText, runAction, runActionLabel, type TaskLike } from './run-action';
+import { dispatchReport, planDispatch } from './bulk-dispatch';
+import { DispatchSplit } from './DispatchSplit';
+import { failureText, runAction, runActionLabel, startParams, type TaskLike } from './run-action';
 
 // Tasks with a start on its way: a second press meanwhile does nothing.
 const starting = new Set<string>();
@@ -24,7 +28,7 @@ function openRun(run: string) {
  * Opens the task's live run, or starts one and opens it. Decides from the
  * store's runs at the moment it is called. Rejects with the core's error.
  */
-export async function dispatchOrOpen(task: TaskLike): Promise<void> {
+export async function dispatchOrOpen(task: TaskLike, context?: string): Promise<void> {
   const action = runAction(runsNow(), task);
   if (action.kind === 'open') return openRun(action.run);
   if (action.kind === 'none') return;
@@ -32,14 +36,35 @@ export async function dispatchOrOpen(task: TaskLike): Promise<void> {
   if (starting.has(key)) return;
   starting.add(key);
   try {
-    const run = await call('run.start', { project: task.project, task: task.id });
+    const run = await call('run.start', startParams(task, context));
     openRun(run.id);
   } finally {
     starting.delete(key);
   }
 }
 
-/** The task's Dispatch (or Open run) button, with the core's error beside it on failure. */
+/**
+ * Starts a run on each task that can take one (skipping done tasks and ones
+ * already running, as `dispatchOrOpen` would) and reports in a toast. Stays
+ * on the list: with many runs there is no one page to show.
+ */
+export async function dispatchMany(tasks: readonly (TaskLike & { key?: string | null })[], context?: string): Promise<void> {
+  const plan = planDispatch(runsNow(), tasks);
+  // A start already on its way counts as running.
+  const pending = plan.start.filter((t) => starting.has(`${t.project}/${t.id}`));
+  plan.start = plan.start.filter((t) => !pending.includes(t));
+  plan.running.push(...pending);
+  for (const t of plan.start) starting.add(`${t.project}/${t.id}`);
+  const results = await Promise.allSettled(
+    plan.start.map((t) => call('run.start', startParams(t, context)).finally(() => starting.delete(`${t.project}/${t.id}`)))
+  );
+  const failed = plan.start.filter((_, i) => results[i].status === 'rejected');
+  const report = dispatchReport(plan, failed);
+  if (report.ok) toast.success(report.title);
+  else toast.error(report.title, { description: report.description });
+}
+
+/** The task's Dispatch split button (or Open run), with the core's error beside it on failure. */
 export function DispatchButton({ task }: { task: Task }) {
   const runs = useRuns();
   const action = runAction(runs, task);
@@ -47,11 +72,11 @@ export function DispatchButton({ task }: { task: Task }) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [task.id]);
   if (action.kind === 'none') return null;
-  const go = async () => {
+  const go = async (context?: string) => {
     setError(null);
     setBusy(true);
     try {
-      await dispatchOrOpen(task);
+      await dispatchOrOpen(task, context);
     } catch (e) {
       setError(failureText(e));
     } finally {
@@ -65,15 +90,14 @@ export function DispatchButton({ task }: { task: Task }) {
           {error}
         </span>
       )}
-      <Button
-        size="xs"
-        variant={action.kind === 'open' ? 'secondary' : 'default'}
-        disabled={busy}
-        onClick={() => void go()}
-      >
-        {action.kind === 'open' ? <ArrowUpRightIcon /> : <PlayIcon />}
-        {runActionLabel(action)}
-      </Button>
+      {action.kind === 'open' ? (
+        <Button size="xs" variant="secondary" disabled={busy} onClick={() => void go()}>
+          <ArrowUpRightIcon />
+          {runActionLabel(action)}
+        </Button>
+      ) : (
+        <DispatchSplit disabled={busy} onDispatch={(context) => void go(context)} />
+      )}
     </>
   );
 }

@@ -49,3 +49,9 @@ export const runActionLabel = (a: RunAction) => (a.kind === 'open' ? 'Open run' 
 
 /** A failure's words, as the core said them. */
 export const failureText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** `run.start`'s params: `context` only when the text has something in it. */
+export function startParams(task: { project: string; id: string }, context?: string) {
+  const extra = context?.trim();
+  return extra ? { project: task.project, task: task.id, context: extra } : { project: task.project, task: task.id };
+}
