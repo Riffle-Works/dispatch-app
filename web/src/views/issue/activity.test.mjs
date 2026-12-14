@@ -145,7 +145,7 @@ test('phrase words common changes', () => {
   assert.equal(phrase(set(1, 0, 'body', 'x', 'y')).verb, 'updated the description');
   assert.equal(phrase(set(1, 0, 'blockedBy', [], ['t-2'])).verb, 'marked as blocked by t-2');
   assert.equal(phrase(set(1, 0, 'links', [], [{ url: 'https://x', title: 'Spec' }])).verb, 'added link Spec');
-  assert.equal(phrase(created(1, 0)).verb, 'created the issue');
+  assert.equal(phrase(created(1, 0)).verb, 'created the task');
   assert.deepEqual(phrase(set(1, 0, 'weird', null, 3)), { verb: 'set weird to', to: '3' });
 });
 
