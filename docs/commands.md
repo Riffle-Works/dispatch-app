@@ -174,7 +174,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `notification.settings` |  | Where each kind of notification goes: the desktop, your phone, both or neither. |
 | `notification.snooze` | `project`: string, `id`: string, `untilMs`: integer | Hide a notification until a time; it comes back unread then. |
 | `notification.unread` | `project`: string, `id`: string | Mark a notification unread. |
-| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
+| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
 | `overseer.answerRequest` | `request`: string, `outcome`: string, `task?`: string, `why?`: string, `title?`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `blockedBy?`: array, `writes?`: array, `dispatch?`: object | Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread. |
@@ -192,7 +192,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.createTask` | `project`: string, `title`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `writes?`: array, `blockedBy?`: array, `dispatch?`: object, `why?`: string | Create a task, ready to work, and optionally dispatch a run on it. |
 | `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
 | `overseer.dismiss` | `conversation?`: string, `lines?`: array | Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation. |
-| `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `why?`: string | Dispatch a run on a task that exists. |
+| `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `context?`: string, `why?`: string | Dispatch a run on a task that exists. |
 | `overseer.editTask` | `project`: string, `task`: string, `edit`: object, `why?`: string | Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee. |
 | `overseer.end` | `conversation?`: string | End a conversation. A turn running now is stopped, and the grants made in the conversation end with it. |
 | `overseer.files` | `project`: string, `under?`: string | The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read. |
@@ -273,7 +273,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer | Report a run's log entries and what its agent has used. |
 | `run.review` | `run`: string | Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. |
 | `run.sendBack` | `run`: string, `why`: string | Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. |
-| `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object | Dispatch a task: start its agent in a worktree, in a held terminal. |
+| `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object, `context?`: string | Dispatch a task: start its agent in a worktree, in a held terminal. |
 | `run.stop` | `run`: string | Stop a run: end its agent and free its task. Its worktree stays. |
 | `sealed.create` | `team`: string | Make a sealed project for a hosted team. |
 | `sealed.hello` | `project`: string, `after`: integer | A sealed project's entries after `after`, and its snapshot when behind it. |

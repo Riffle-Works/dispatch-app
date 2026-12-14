@@ -7869,6 +7869,23 @@
                       "null"
                     ]
                   },
+                  "context": {
+                    "description": "Extra instructions given when dispatching it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "contextFrom": {
+                    "description": "Who gave `context`: the person, or the Overseer agent.",
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "overseer"
+                    ],
+                    "default": "person"
+                  },
                   "createdAtMs": {
                     "type": "integer",
                     "format": "int64"
@@ -22634,6 +22651,17 @@
           }
         },
         {
+          "name": "context",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `dispatch`: notes for the run, added to its opening prompt as the\nOverseer's; the task's description comes first."
+          }
+        },
+        {
           "name": "newTask",
           "required": false,
           "schema": {
@@ -25544,6 +25572,17 @@
               "null"
             ],
             "description": "The model, for agents that take one."
+          }
+        },
+        {
+          "name": "context",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Notes for the run, added to its opening prompt as the Overseer's; the\ntask's description comes first."
           }
         },
         {
@@ -35891,6 +35930,23 @@
               ],
               "description": "The model, for agents that take one."
             },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
+            },
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
@@ -36695,6 +36751,23 @@
                 "null"
               ],
               "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -37520,6 +37593,23 @@
                     "null"
                   ],
                   "description": "The model, for agents that take one."
+                },
+                "context": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Extra instructions given when dispatching it.",
+                  "default": null
+                },
+                "contextFrom": {
+                  "type": "string",
+                  "enum": [
+                    "person",
+                    "overseer"
+                  ],
+                  "description": "Who gave `context`: the person, or the Overseer agent.",
+                  "default": "person"
                 },
                 "createdAtMs": {
                   "type": "integer",
@@ -38481,6 +38571,23 @@
                       "null"
                     ]
                   },
+                  "context": {
+                    "description": "Extra instructions given when dispatching it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "contextFrom": {
+                    "description": "Who gave `context`: the person, or the Overseer agent.",
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "overseer"
+                    ],
+                    "default": "person"
+                  },
                   "createdAtMs": {
                     "type": "integer",
                     "format": "int64"
@@ -39400,6 +39507,23 @@
                 "null"
               ],
               "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -40390,6 +40514,23 @@
               ],
               "description": "The model, for agents that take one."
             },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
+            },
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
@@ -41204,6 +41345,23 @@
               ],
               "description": "The model, for agents that take one."
             },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
+            },
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
@@ -41375,8 +41533,11 @@
           "name": "context",
           "required": false,
           "schema": {
-            "type": "string",
-            "description": "Extra instructions for the agent, added to its opening prompt."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Extra instructions from the person dispatching, added to the opening\nprompt; they take precedence over the description where they conflict."
           }
         }
       ],
@@ -42134,6 +42295,23 @@
                 "null"
               ],
               "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -42947,6 +43125,23 @@
                 "null"
               ],
               "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -61350,6 +61545,23 @@
                 ],
                 "description": "The model, for agents that take one."
               },
+              "context": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Extra instructions given when dispatching it.",
+                "default": null
+              },
+              "contextFrom": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "overseer"
+                ],
+                "description": "Who gave `context`: the person, or the Overseer agent.",
+                "default": "person"
+              },
               "createdAtMs": {
                 "type": "integer",
                 "format": "int64"
@@ -62231,6 +62443,23 @@
                   "null"
                 ],
                 "description": "The model, for agents that take one."
+              },
+              "context": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Extra instructions given when dispatching it.",
+                "default": null
+              },
+              "contextFrom": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "overseer"
+                ],
+                "description": "Who gave `context`: the person, or the Overseer agent.",
+                "default": "person"
               },
               "createdAtMs": {
                 "type": "integer",

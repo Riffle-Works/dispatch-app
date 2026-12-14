@@ -1325,6 +1325,8 @@ export interface CoreMethods {
           };
         };
         model?: string | null;
+        context?: string | null;
+        contextFrom?: "person" | "overseer";
         createdAtMs: number;
         updatedAtMs: number;
       }>;
@@ -3747,6 +3749,7 @@ export interface CoreMethods {
       }> | null;
       agent?: string | null;
       model?: string | null;
+      context?: string | null;
       newTask?: {
         title: string;
         body?: string | null;
@@ -4228,6 +4231,7 @@ export interface CoreMethods {
       task: string;
       agent?: string | null;
       model?: string | null;
+      context?: string | null;
       why?: string | null;
     };
     result: {
@@ -6038,6 +6042,8 @@ export interface CoreMethods {
         };
       };
       model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
       createdAtMs: number;
       updatedAtMs: number;
     };
@@ -6154,6 +6160,8 @@ export interface CoreMethods {
         };
       };
       model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
       createdAtMs: number;
       updatedAtMs: number;
     };
@@ -6276,6 +6284,8 @@ export interface CoreMethods {
           };
         };
         model?: string | null;
+        context?: string | null;
+        contextFrom?: "person" | "overseer";
         createdAtMs: number;
         updatedAtMs: number;
       };
@@ -6412,6 +6422,8 @@ export interface CoreMethods {
           };
         };
         model?: string | null;
+        context?: string | null;
+        contextFrom?: "person" | "overseer";
         createdAtMs: number;
         updatedAtMs: number;
       }>;
@@ -6545,6 +6557,8 @@ export interface CoreMethods {
         };
       };
       model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
       createdAtMs: number;
       updatedAtMs: number;
     };
@@ -6699,6 +6713,8 @@ export interface CoreMethods {
         };
       };
       model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
       createdAtMs: number;
       updatedAtMs: number;
     };
@@ -6816,6 +6832,8 @@ export interface CoreMethods {
         };
       };
       model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
       createdAtMs: number;
       updatedAtMs: number;
     };
@@ -6834,7 +6852,7 @@ export interface CoreMethods {
       env?: {
         [k: string]: string;
       } | null;
-      context?: string;
+      context?: string | null;
     };
     result: {
       id: string;
@@ -6943,6 +6961,8 @@ export interface CoreMethods {
         };
       };
       model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
       createdAtMs: number;
       updatedAtMs: number;
       notice?: string | null;
@@ -7060,6 +7080,8 @@ export interface CoreMethods {
         };
       };
       model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
       createdAtMs: number;
       updatedAtMs: number;
     };
