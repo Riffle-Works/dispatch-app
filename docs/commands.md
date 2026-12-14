@@ -174,7 +174,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `notification.settings` |  | Where each kind of notification goes: the desktop, your phone, both or neither. |
 | `notification.snooze` | `project`: string, `id`: string, `untilMs`: integer | Hide a notification until a time; it comes back unread then. |
 | `notification.unread` | `project`: string, `id`: string | Mark a notification unread. |
-| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
+| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array, `watch?`: object | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
 | `overseer.answerRequest` | `request`: string, `outcome`: string, `task?`: string, `why?`: string, `title?`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `blockedBy?`: array, `writes?`: array, `dispatch?`: object | Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread. |
@@ -397,6 +397,9 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `view.remove` | `project?`: string, `id`: string | Remove a view. |
 | `view.run` | `project?`: string, `id`: string, `limit?`: integer | Run a saved view: its tasks, groups and counts, as `task.query` answers. |
 | `view.set` | `project?`: string, `id`: string, `name?`: string, `q?`: string, `query?`: object, `display?`: any, `icon?`: string, `color?`: string, `description?`: string | Change a view's name, query or display. |
+| `watch.list` | `ended?`: boolean | The watches that are on or waiting on approval; a run sees its own. |
+| `watch.start` | `project?`: string, `title`: string, `command?`: string, `on?`: object, `everySecs?`: integer, `until?`: string, `expiresInMins?`: number, `for?`: string | Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state. |
+| `watch.stop` | `id`: string | Stop a watch. |
 | `webhook.add` | `project`: string, `url`: string, `events?`: array | Post a project's events to a URL as they happen, signed. |
 | `webhook.deliveries` | `id`: integer | A webhook's latest deliveries: what was sent, how it went, when it is tried next. |
 | `webhook.list` | `project`: string | List a project's webhooks: never their secrets. |

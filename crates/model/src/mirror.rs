@@ -24,6 +24,7 @@ pub const LISTS: &[&str] = &[
     "docs",
     "memory",
     "followups",
+    "watches",
 ];
 
 /// The name mail moving goes by in `Change::lists` (see `Op::Mail`).
@@ -342,6 +343,23 @@ pub const RULES: &[Rule] = &[
         op: Op::Upsert {
             list: "terminals",
             item: "/terminal",
+            key: ID,
+        },
+    },
+    // A watch is replaced whole; an ended one stays until the next snapshot.
+    Rule {
+        event: "watch.changed",
+        op: Op::Upsert {
+            list: "watches",
+            item: "/watch",
+            key: ID,
+        },
+    },
+    Rule {
+        event: "watch.fired",
+        op: Op::Upsert {
+            list: "watches",
+            item: "/watch",
             key: ID,
         },
     },
@@ -708,6 +726,19 @@ mod tests {
         let change = m.apply(6, "followup.changed", &f("done")).unwrap();
         assert_eq!(change.lists, BTreeSet::from(["followups"]));
         assert_eq!(m.list("followups"), [json!({"id": "f-1", "state": "done"})]);
+    }
+
+    #[test]
+    fn a_watch_change_or_firing_replaces_it_by_id() {
+        let mut m = mirror();
+        let w = |state: &str, fired: u32| json!({"watch": {"id": "w-1", "state": state, "fired": fired}, "text": "ok", "atMs": 1});
+        m.apply(5, "watch.changed", &w("asking", 0)).unwrap();
+        let change = m.apply(6, "watch.fired", &w("active", 1)).unwrap();
+        assert_eq!(change.lists, BTreeSet::from(["watches"]));
+        assert_eq!(
+            m.list("watches"),
+            [json!({"id": "w-1", "state": "active", "fired": 1})]
+        );
     }
 
     #[test]

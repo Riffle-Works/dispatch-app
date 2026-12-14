@@ -3,11 +3,12 @@
 // the Overseer's other reports. Rows saying the same again fold into one with a
 // count; a notification goes with ×, or all with Clear all (`overseer.dismiss`,
 // kept in the core). What Needs you shows, or that resolved, is never repeated
-// as a notification.
+// as a notification. Watching lists live watches, each with Stop (`watch.stop`).
 import {
   BellIcon,
   CheckIcon,
   CircleAlertIcon,
+  EyeIcon,
   MessageCircleQuestionIcon,
   PanelLeftCloseIcon,
   PlaneLandingIcon,
@@ -18,7 +19,7 @@ import { type ReactNode, useState } from 'react';
 
 import { answer, askedLine, ProjectTag, SubjectLink, useNamer } from '@/components/attention';
 import { Empty } from '@/components/Empty';
-import { call, type Item, type Line, useOverseer } from '@/core/store';
+import { call, type Item, type Line, useList, useOverseer, type Watch } from '@/core/store';
 import { choiceLabel, collapse, isCode, KIND_LABEL, KIND_VERB, legacyLive, SESSION_STATE } from '@/lib/names';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
@@ -150,6 +151,42 @@ function Notice({ l, count, onDismiss }: { l: Line; count: number; onDismiss: ()
   );
 }
 
+/** One live watch: its title, what it checks, and Stop. */
+function Watching({ w }: { w: Watch }) {
+  const [busy, setBusy] = useState(false);
+  const stop = async () => {
+    setBusy(true);
+    try {
+      await call('watch.stop', { id: w.id });
+    } catch {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="group hover:bg-surface-hover rounded-control flex items-center gap-1.5 px-2 py-1.5 text-[13px]">
+      <EyeIcon
+        className={cn('size-3 shrink-0', w.state === 'asking' ? 'text-state-waiting' : 'text-muted-foreground')}
+      />
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-book">{w.title}</span>
+        <span className="text-muted-foreground font-book text-[12px]">
+          {' '}
+          · {w.state === 'asking' ? 'awaiting approval' : w.what}
+        </span>
+      </span>
+      <Button
+        size="xs"
+        variant="ghost"
+        className="-my-1 h-5 px-1.5 text-[11px]"
+        disabled={busy}
+        onClick={() => void stop()}
+      >
+        Stop
+      </Button>
+    </div>
+  );
+}
+
 function Section({
   title,
   count,
@@ -197,6 +234,7 @@ export default function ComingIn() {
     (l) => (l.refs ? `${l.refs.session}:${l.refs.state}` : l.text),
     (l) => l.atMs
   ).sort((a, b) => b.row.atMs - a.row.atMs);
+  const watches = useList<Watch>('watches').filter((w) => w.state !== 'ended');
   const conversation = o.conversation?.id;
   const dismiss = (ns: number[]) => {
     setGone((g) => new Set([...g, ...ns]));
@@ -223,6 +261,13 @@ export default function ComingIn() {
             items.map(({ row, count }) => <Waiting key={row.item} it={row} count={count} />)
           )}
         </Section>
+        {watches.length > 0 && (
+          <Section title="Watching" count={watches.length}>
+            {watches.map((w) => (
+              <Watching key={w.id} w={w} />
+            ))}
+          </Section>
+        )}
         <Section
           title="Notifications"
           count={notices.length}

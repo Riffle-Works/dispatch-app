@@ -22,6 +22,7 @@ export type Project = { id: string; name?: string; path?: string; [k: string]: u
 export type Line = CoreMethods['overseer.conversation']['result']['lines'][number];
 export type Conversation = CoreMethods['overseer.conversation']['result']['conversation'];
 export type Item = CoreMethods['overseer.attention']['result']['items'][number];
+export type Watch = CoreMethods['watch.list']['result']['watches'][number];
 
 export interface Overseer {
   conversation: Conversation | null;
@@ -44,6 +45,7 @@ export type ListName =
   | 'docs'
   | 'memory'
   | 'followups'
+  | 'watches'
   | 'teammates';
 
 export interface Snapshot {

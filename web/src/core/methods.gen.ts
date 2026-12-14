@@ -1406,6 +1406,28 @@ export interface CoreMethods {
         createdMs: number;
         updatedMs: number;
       }>;
+      watches: Array<{
+        id: string;
+        title: string;
+        command?: string | null;
+        on?: {
+          run: string;
+          states: Array<string>;
+        } | null;
+        everySecs: number;
+        until: "exit-zero" | "output-changes" | "each-line";
+        for: string;
+        project?: string | null;
+        what: string;
+        state: string;
+        approved?: string | null;
+        ended?: string | null;
+        startedAtMs: number;
+        expiresAtMs?: number | null;
+        fired: number;
+        lastFiredMs?: number | null;
+        lastText?: string | null;
+      }>;
     };
   };
   /** Favourite a task, project, view or doc, or make a folder. */
@@ -3795,6 +3817,21 @@ export interface CoreMethods {
       body?: string | null;
       why?: string | null;
       paths?: Array<string> | null;
+      watch?: {
+        id: string;
+        title: string;
+        command?: string | null;
+        on?: {
+          run: string;
+          states: Array<string>;
+        } | null;
+        everySecs: number;
+        until: "exit-zero" | "output-changes" | "each-line";
+        expiresInMins: number;
+        for: string;
+        project?: string | null;
+        cwd?: string | null;
+      } | null;
     };
     result: {
       id: string;
@@ -3910,7 +3947,9 @@ export interface CoreMethods {
       gates: Array<unknown>;
       reviews: Array<{
         project: string;
+        projectName: string;
         task: string;
+        key?: string | null;
         title: string;
         why: string;
       }>;
@@ -3941,6 +3980,7 @@ export interface CoreMethods {
         } | null;
         atMs: number;
       }>;
+      summary: string;
     };
   };
   /** Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. */
@@ -4000,7 +4040,9 @@ export interface CoreMethods {
     result: {
       items: Array<{
         project: string;
+        projectName: string;
         task: string;
+        key?: string | null;
         title: string;
         why: string;
       }>;
@@ -4752,7 +4794,9 @@ export interface CoreMethods {
     result: {
       items: Array<{
         project: string;
+        projectName: string;
         task: string;
+        key?: string | null;
         title: string;
         why: string;
       }>;
@@ -9582,6 +9626,105 @@ export interface CoreMethods {
       name: string;
       value: unknown;
       updatedMs: number;
+    };
+  };
+  /** The watches that are on or waiting on approval; a run sees its own. */
+  "watch.list": {
+    params: {
+      ended?: boolean;
+    };
+    result: {
+      watches: Array<{
+        id: string;
+        title: string;
+        command?: string | null;
+        on?: {
+          run: string;
+          states: Array<string>;
+        } | null;
+        everySecs: number;
+        until: "exit-zero" | "output-changes" | "each-line";
+        for: string;
+        project?: string | null;
+        what: string;
+        state: string;
+        approved?: string | null;
+        ended?: string | null;
+        startedAtMs: number;
+        expiresAtMs?: number | null;
+        fired: number;
+        lastFiredMs?: number | null;
+        lastText?: string | null;
+      }>;
+    };
+  };
+  /** Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state. */
+  "watch.start": {
+    params: {
+      project?: string | null;
+      title: string;
+      command?: string | null;
+      on?: {
+        run: string;
+        states: Array<string>;
+      } | null;
+      everySecs?: number | null;
+      until?: string | null;
+      expiresInMins?: number | null;
+      for?: string | null;
+    };
+    result: {
+      watch: {
+        id: string;
+        title: string;
+        command?: string | null;
+        on?: {
+          run: string;
+          states: Array<string>;
+        } | null;
+        everySecs: number;
+        until: "exit-zero" | "output-changes" | "each-line";
+        for: string;
+        project?: string | null;
+        what: string;
+        state: string;
+        approved?: string | null;
+        ended?: string | null;
+        startedAtMs: number;
+        expiresAtMs?: number | null;
+        fired: number;
+        lastFiredMs?: number | null;
+        lastText?: string | null;
+      };
+      queued: boolean;
+    };
+  };
+  /** Stop a watch. */
+  "watch.stop": {
+    params: {
+      id: string;
+    };
+    result: {
+      id: string;
+      title: string;
+      command?: string | null;
+      on?: {
+        run: string;
+        states: Array<string>;
+      } | null;
+      everySecs: number;
+      until: "exit-zero" | "output-changes" | "each-line";
+      for: string;
+      project?: string | null;
+      what: string;
+      state: string;
+      approved?: string | null;
+      ended?: string | null;
+      startedAtMs: number;
+      expiresAtMs?: number | null;
+      fired: number;
+      lastFiredMs?: number | null;
+      lastText?: string | null;
     };
   };
   /** Post a project's events to a URL as they happen, signed. */

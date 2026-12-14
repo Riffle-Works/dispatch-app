@@ -8,6 +8,7 @@ import {
   ArrowDownIcon,
   ChevronRightIcon,
   CircleAlertIcon,
+  EyeIcon,
   FileIcon,
   FlagIcon,
   PanelLeftIcon,
@@ -49,6 +50,7 @@ import { type Exchange, exchangeOf, foldAnswer } from './delegation';
 import { HistoryMenu, openScope, ScopeMenu } from './Scope';
 import { useShown } from './shown';
 import { stepsLine } from './tools';
+import { watchFired } from './watch';
 
 const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
 const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release?', 'What landed today?'];
@@ -66,6 +68,7 @@ type Entry =
       writing?: boolean;
     }
   | { key: string; kind: 'card'; refs: Refs; at: number }
+  | { key: string; kind: 'watch'; head: string; output: string; at: number }
   | { key: string; kind: 'ask'; x: Exchange; at: number }
   | { key: string; kind: 'steps'; steps: { name: string; failed: boolean }[]; at: number };
 
@@ -96,7 +99,8 @@ export function entries(lines: Line[], main = true): Entry[] {
       if (!foldAnswer(asks, l)) out.push({ key, kind: 'says', text: l.text, at: l.atMs });
       continue;
     }
-    if (l.role === 'user') out.push({ key, kind: 'you', text: l.text, files: l.attachments ?? [], at: l.atMs });
+    if (l.role === 'watch') out.push({ key, kind: 'watch', ...watchFired(l.text), at: l.atMs });
+    else if (l.role === 'user') out.push({ key, kind: 'you', text: l.text, files: l.attachments ?? [], at: l.atMs });
     else if (l.role === 'report') {
       if (l.refs) out.push({ key, kind: 'card', refs: l.refs, at: l.atMs });
       else if (legacyLive(l.text)) out.push({ key, kind: 'flag', text: l.text, at: l.atMs });
@@ -133,6 +137,30 @@ export function entries(lines: Line[], main = true): Entry[] {
       return true;
     })
     .reverse();
+}
+
+/** A fired watch: one quiet line, opening to what it saw. */
+function WatchLine({ head, output }: { head: string; output: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="self-stretch text-[12px]">
+      <button
+        type="button"
+        aria-expanded={open}
+        disabled={!output}
+        onClick={() => setOpen((o) => !o)}
+        className="text-muted-foreground font-book hover:bg-surface-hover rounded-control -mx-1.5 flex w-[calc(100%+12px)] items-center gap-1.5 px-1.5 py-0.5 text-left"
+      >
+        <EyeIcon className="size-3 shrink-0" />
+        <span className="min-w-0 truncate">{head}</span>
+      </button>
+      {open && output && (
+        <pre className="border-border text-muted-foreground ml-[7px] max-h-40 overflow-auto border-l py-1 pl-3 font-mono text-[11px] whitespace-pre-wrap">
+          {output}
+        </pre>
+      )}
+    </div>
+  );
 }
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -276,6 +304,8 @@ const Row = memo(function Row({
       if (e.refs.kind === 'session') return <SessionReport refs={e.refs} />;
       return <AttentionCard refs={e.refs} live={live ?? null} at={e.at} />;
     }
+    case 'watch':
+      return <WatchLine head={e.head} output={e.output} />;
     case 'you':
       return (
         <div title={time(e.at)} className="flex max-w-[80%] flex-col items-end gap-1.5 self-end">
