@@ -10,6 +10,7 @@ import { OwnFollowups } from '@/components/followups';
 import { StateDot, stateTone } from '@/components/session-state';
 import { call, useCoreState, useList } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { sessionName } from '@/lib/names';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
@@ -55,7 +56,7 @@ export default function SessionPage() {
   const [dock, setDock] = useDock(id);
   useEffect(() => setSaid(null), [id]);
 
-  const title = s ? s.label || s.status?.message || s.client || s.id : 'Session';
+  const title = s ? sessionName(s) : 'Session';
   const ended = s?.state === 'ended';
 
   const send = async () => {

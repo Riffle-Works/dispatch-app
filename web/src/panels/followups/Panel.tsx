@@ -13,6 +13,7 @@ import { groupsOf } from '@/components/followups-model';
 import { StateDot, stateTone } from '@/components/session-state';
 import type { CoreMethods } from '@/core/methods.gen';
 import { useCoreState, useList, useRuns, useTasks } from '@/core/store';
+import { sessionName as namedSession } from '@/lib/names';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -37,7 +38,7 @@ function savedCollapsed(): Set<string> {
 
 /** A session's name as the Sessions list says it: its run's task, its label, what it last
  * said, its terminal's name. */
-function sessionName(
+function sessionTitle(
   s: Session | null,
   id: string | null,
   names: { terminal: Map<string, string>; runTask: Map<string, string> }
@@ -45,11 +46,8 @@ function sessionName(
   if (!s) return id ? 'A session' : 'Filed by you';
   return (
     names.runTask.get(s.id) ||
-    s.label ||
-    s.status?.message ||
-    (s.terminal ? names.terminal.get(s.terminal) : undefined) ||
-    s.client ||
-    s.id
+    (s.terminal && !s.label && !s.purpose ? names.terminal.get(s.terminal) : undefined) ||
+    namedSession(s)
   );
 }
 
@@ -66,7 +64,7 @@ export default function Followups() {
   const tasks = useTasks();
   const runs = useRuns();
   const names = useMemo(() => {
-    const titles = new Map(tasks.map((t) => [t.id, String(t.fields.title ?? t.id)]));
+    const titles = new Map(tasks.map((t) => [t.id, String(t.fields.title ?? t.key ?? 'Untitled')]));
     const runTask = new Map<string, string>();
     for (const r of runs) if (r.session && titles.has(r.task)) runTask.set(r.session, titles.get(r.task)!);
     return { terminal: new Map(terminals.map((t) => [t.id, t.name || t.argv.join(' ')])), runTask };
@@ -105,7 +103,7 @@ export default function Followups() {
         )}
         {args.session && (
           <span className="bg-surface-control font-book flex h-6 items-center gap-1 rounded-full pr-0.5 pl-2 text-[12px]">
-            <span className="max-w-48 truncate">{sessionName(only ?? null, args.session, names)}</span>
+            <span className="max-w-48 truncate">{sessionTitle(only ?? null, args.session, names)}</span>
             <IconButton label="Show every session's" className="size-5" onClick={() => show('followups', {})}>
               <XIcon />
             </IconButton>
@@ -145,7 +143,7 @@ export default function Followups() {
                   <GroupHeader
                     className="h-8 rounded-[6px]"
                     icon={g.id ? <StateDot state={s?.state ?? 'ended'} /> : undefined}
-                    name={<span className="truncate">{sessionName(s, g.id, names)}</span>}
+                    name={<span className="truncate">{sessionTitle(s, g.id, names)}</span>}
                     count={g.items.length}
                     collapsed={shut}
                     onToggle={() => {}}

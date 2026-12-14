@@ -31,6 +31,7 @@ import {
 import { applyRunLog } from '@/core/runlog';
 import { call, followRunLog, type Task, useList, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { sessionName } from '@/lib/names';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
@@ -481,7 +482,7 @@ const SessionRow = memo(function SessionRow({
   setBox: (b: Box | null) => void;
 }) {
   const ended = s.state === 'ended';
-  const title = (task?.fields?.title as string | undefined) ?? s.label ?? s.client ?? s.id;
+  const title = (task?.fields?.title as string | undefined) ?? sessionName(s);
   const latest = useLatest(!ended ? s.run : null, s.who);
   const open = box?.id === s.id ? box.kind : null;
   const [text, setText] = useState('');

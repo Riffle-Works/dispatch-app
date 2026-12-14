@@ -4,6 +4,7 @@
 import { ChevronRightIcon } from 'lucide-react';
 import { createContext, type ReactNode, useCallback, useContext, useState } from 'react';
 
+import { actorName } from '@/lib/names';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collapsible';
@@ -92,7 +93,7 @@ export function ProgressRing({ done, total, className }: { done: number; total: 
 }
 
 /** `human:wyat` → `wyat`. */
-export const who = (actor?: string | null) => (actor ?? '').replace(/^(human|agent):/, '') || 'Someone';
+export const who = (actor?: string | null) => actorName(actor);
 
 /** A short time ago: `just now`, `4m ago`, `3h ago`, `Dec 2`. */
 export function ago(ms?: number | null, now = Date.now()) {

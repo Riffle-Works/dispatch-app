@@ -4,6 +4,7 @@
 // `TeamMail`, `teamOf`, `plain` and `refusal` (defaults/lib/ui.js), as hooks.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { actorName } from '@/lib/names';
 import { call, type CoreState, useCoreEvent, useCoreState } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
 
@@ -107,7 +108,7 @@ export function useFailed(addresses: string[]) {
 
 /** Who sent a message: a teammate by name, "'s agent" when their agent wrote. */
 export function sender(m: Pick<Message, 'from' | 'who'>) {
-  if (!m.who) return m.from;
+  if (!m.who) return actorName(m.from);
   return m.from.startsWith('agent:') ? `${m.who}'s agent` : m.who;
 }
 

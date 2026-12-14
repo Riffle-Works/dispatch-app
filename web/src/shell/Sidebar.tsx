@@ -93,7 +93,9 @@ function Footer() {
                   : 'bg-status-backlog'
             )}
           />
-          <span className="truncate">{core.state === 'connected' ? core.session : core.state}</span>
+          <span className="truncate">
+            {core.state === 'connected' ? `Core ${core.version}` : core.state === 'down' ? 'Core down' : core.state === 'missing' ? 'No core' : 'Starting…'}
+          </span>
         </TooltipTrigger>
         <TooltipContent>{status}</TooltipContent>
       </Tooltip>
@@ -224,7 +226,7 @@ export function Sidebar({
                   label: 'Projects',
                   items: projects.map((p) => ({
                     id: `project:${p.id}`,
-                    label: p.name ?? p.id,
+                    label: p.name || 'Unnamed project',
                     icon: (
                       <span
                         className="mx-[3px] block size-2 rounded-[3px]"

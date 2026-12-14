@@ -64,7 +64,7 @@ export default function TaskPage() {
       ) : !at.id ? (
         <Empty className="m-auto">No task open.</Empty>
       ) : !data ? (
-        <Empty className="m-auto">No task {at.id}.</Empty>
+        <Empty className="m-auto">No such task.</Empty>
       ) : (
         <TaskDetail data={data} actions={actions} />
       )}

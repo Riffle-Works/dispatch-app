@@ -132,7 +132,7 @@ export function Permissions() {
           about={
             guarded.length
               ? `Needed for ${guarded
-                  .map((p) => p.name ?? p.id)
+                  .map((p) => p.name || 'Unnamed project')
                   .slice(0, 3)
                   .join(', ')}.`
               : 'Not needed for your projects.'

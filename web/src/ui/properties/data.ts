@@ -47,7 +47,7 @@ export function useMilestoneOptions(project?: string): PropertyOption[] {
           const due = t.fields.dueDate;
           return {
             value: t.id,
-            label: String(t.fields.title ?? t.id),
+            label: String(t.fields.title ?? t.key ?? 'Untitled'),
             keywords: [t.id],
             detail: typeof due === 'string' ? due.slice(5) : undefined,
           };

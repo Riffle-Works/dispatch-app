@@ -183,7 +183,7 @@ export default function RunPage() {
                   className="hover:text-foreground shrink-0 font-medium"
                   onClick={() => show('board', { project: project.id })}
                 >
-                  {project.name ?? project.id}
+                  {project.name || 'Unnamed project'}
                 </button>
                 <span aria-hidden>›</span>
               </>

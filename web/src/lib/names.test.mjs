@@ -74,3 +74,12 @@ test("an item's line reads without ids", () => {
   );
   assert.equal(plainTodo('May I push to main?'), 'May I push to main?');
 });
+
+test('an address reads as a person or a program, never a session id', async () => {
+  const { actorName } = await import('./names.ts');
+  assert.equal(actorName('human:wyat'), 'wyat');
+  assert.equal(actorName('agent:me/claude-code-214a7d'), 'Claude Code');
+  assert.equal(actorName('agent:me/214a7d'), 'An agent');
+  assert.equal(actorName('agent:codex'), 'Codex');
+  assert.equal(actorName(null), 'Someone');
+});

@@ -70,7 +70,7 @@ export default function Palette({
     ...pinned,
     ...mainPanels.filter((p) => !pins.includes(p.name)).sort((a, b) => a.title.localeCompare(b.title)),
   ];
-  const names = useMemo(() => new Map(projects.map((p) => [p.id, p.name ?? p.id])), [projects]);
+  const names = useMemo(() => new Map(projects.map((p) => [p.id, p.name || 'Unnamed project'])), [projects]);
   const go = (f: () => void) => {
     onOpenChange(false);
     f();
@@ -135,14 +135,14 @@ export default function Palette({
                 {projects.map((p) => (
                   <CommandItem
                     key={p.id}
-                    value={`project ${p.name ?? p.id}`}
+                    value={`project ${p.name || 'Unnamed project'}`}
                     onSelect={() => go(() => show('board', { project: p.id }))}
                   >
                     <span
                       className="mx-[3px] size-2 rounded-[3px]"
                       style={{ background: labelColor(p.name ?? p.id) }}
                     />
-                    {p.name ?? p.id}
+                    {p.name || 'Unnamed project'}
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -155,7 +155,7 @@ export default function Palette({
                   onSelect={() => go(() => show('board', { project: t.project, task: t.id }))}
                 >
                   <StatusGlyph status={String(t.fields.status ?? 'backlog')} />
-                  <span className="truncate">{String(t.fields.title ?? t.id)}</span>
+                  <span className="truncate">{String(t.fields.title ?? t.key ?? 'Untitled')}</span>
                   <CommandShortcut className="font-book">{names.get(t.project)}</CommandShortcut>
                 </CommandItem>
               ))}

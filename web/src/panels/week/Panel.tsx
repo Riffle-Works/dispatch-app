@@ -73,7 +73,7 @@ export default function WeekPanel() {
   const tasks = useTasks();
   const titles = useMemo(() => {
     const m = new Map<string, string>();
-    for (const t of tasks) if (t.project === id) m.set(t.id, String(t.fields.title ?? t.id));
+    for (const t of tasks) if (t.project === id) m.set(t.id, String(t.fields.title ?? t.key ?? 'Untitled'));
     return m;
   }, [tasks, id]);
 

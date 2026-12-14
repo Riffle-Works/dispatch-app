@@ -364,7 +364,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
           </span>
         )}
         {on('status') && <StatusPicker variant="icon" value={status} statuses={ctx.statuses} onChange={(s) => set({ status: s })} />}
-        <span className="min-w-0 truncate text-[13px] font-medium">{text(t.fields.title) || t.id}</span>
+        <span className="min-w-0 truncate text-[13px] font-medium">{text(t.fields.title) || t.key || 'Untitled'}</span>
         {on('subIssues') && <Progress t={t} />}
         <span className="min-w-4 flex-1" />
         <span className="flex shrink-0 items-center gap-1.5">
@@ -416,7 +416,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
         </div>
         <div className="flex items-start gap-1.5">
           {on('status') && <StatusPicker variant="icon" className="-mt-0.5 size-5" value={status} statuses={ctx.statuses} onChange={(s) => set({ status: s })} />}
-          <span className="line-clamp-2 min-w-0 text-[13px] leading-[18px] font-medium">{text(t.fields.title) || t.id}</span>
+          <span className="line-clamp-2 min-w-0 text-[13px] leading-[18px] font-medium">{text(t.fields.title) || t.key || 'Untitled'}</span>
         </div>
         <div className="flex min-h-6 flex-wrap items-center gap-1">
           {on('priority') && (

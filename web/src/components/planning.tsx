@@ -133,7 +133,7 @@ export function ProjectSelect({
       <SelectContent>
         {projects.map((p) => (
           <SelectItem key={p.id} value={p.id}>
-            {p.name ?? p.id}
+            {p.name || 'Unnamed project'}
           </SelectItem>
         ))}
       </SelectContent>

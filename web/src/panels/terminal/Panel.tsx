@@ -16,7 +16,7 @@ import type { Session, Terminal } from '../sessions/model';
 
 const XTerm = lazy(() => import('./XTerm'));
 
-const title = (t: Terminal) => t.name || t.argv.join(' ') || t.id;
+const title = (t: Terminal) => t.name || t.argv.join(' ') || 'Terminal';
 
 export default function TerminalPanel() {
   const frame = useFrame();

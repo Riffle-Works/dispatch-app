@@ -66,7 +66,7 @@ function useSaved(key: keyof Args, fallback: string, args: Args) {
 }
 
 const field = (t: Task, k: string) => t.fields[k] as unknown;
-const title = (t: Task) => String(field(t, 'title') ?? t.id);
+const title = (t: Task) => String(field(t, 'title') ?? t.key ?? 'Untitled');
 const status = (t: Task) => String(field(t, 'status') ?? 'backlog');
 const priority = (t: Task) => String(field(t, 'priority') ?? 'none');
 const labels = (t: Task) => (Array.isArray(field(t, 'labels')) ? (field(t, 'labels') as string[]) : []);
@@ -150,7 +150,7 @@ export default function Board() {
               <SelectContent>
                 {projects.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
-                    {p.name ?? p.id}
+                    {p.name || 'Unnamed project'}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -217,14 +217,14 @@ export default function Board() {
                 <TooltipTrigger
                   render={
                     <IconButton
-                      label={`${project.name ?? project.id}'s Overseer`}
+                      label={`${project.name || 'Unnamed project'}'s Overseer`}
                       onClick={() => show('overseer', { project: project.id })}
                     />
                   }
                 >
                   <SparklesIcon />
                 </TooltipTrigger>
-                <TooltipContent>{project.name ?? project.id}'s Overseer</TooltipContent>
+                <TooltipContent>{project.name || 'Unnamed project'}'s Overseer</TooltipContent>
               </Tooltip>
             )}
           </>

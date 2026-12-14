@@ -76,7 +76,7 @@ export function ScopeMenu({ scope, choose }: { scope: string | null; choose: (p:
         {projects.length > 0 && <DropdownMenuSeparator />}
         {projects.map((p) => (
           <DropdownMenuItem key={p.id} onClick={() => void openScope(p.id, choose)}>
-            <Dot name={p.name ?? p.id} /> {p.name ?? p.id}
+            <Dot name={p.name || 'Unnamed project'} /> {p.name || 'Unnamed project'}
             {scope === p.id && <CheckIcon className="ml-auto" />}
           </DropdownMenuItem>
         ))}

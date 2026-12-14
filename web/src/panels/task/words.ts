@@ -1,8 +1,9 @@
 // Small readers and words for the task page.
 import type { Task } from '@/core/store';
+import { actorName } from '@/lib/names';
 
 export const field = (t: Task | null | undefined, k: string) => t?.fields[k] as unknown;
-export const title = (t: Task) => String(field(t, 'title') ?? t.id);
+export const title = (t: Task) => String(field(t, 'title') ?? t.key ?? 'Untitled');
 
 /** A record's entry as text: a string, `{text}`, or its JSON. */
 export const entryText = (e: unknown) =>
@@ -12,8 +13,8 @@ export const entryText = (e: unknown) =>
       ? (e as { text: string }).text
       : JSON.stringify(e);
 
-/** `human:wyat` → `wyat`; an agent's address keeps its name. */
-export const who = (actor?: string | null) => (actor ?? '').replace(/^(human|agent):/, '') || 'Someone';
+/** `human:wyat` → `wyat`; an agent by its program, never its session id. */
+export const who = (actor?: string | null) => actorName(actor);
 
 /** A short time ago: `now`, `4m ago`, `3h ago`, `2d ago`. */
 export function ago(ms?: number | null) {

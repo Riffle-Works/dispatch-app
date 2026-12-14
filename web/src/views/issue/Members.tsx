@@ -27,7 +27,7 @@ import { isContainer, issueParent, kindOf, leaveInitiative } from './place';
 import { ProgressRing, Section, useRun } from './parts';
 
 const DONE = new Set(['done', 'landed', 'canceled', 'cancelled', 'duplicate', 'dropped']);
-const titleOf = (t: Task) => String(t.fields.title ?? t.id);
+const titleOf = (t: Task) => String(t.fields.title ?? t.key ?? 'Untitled');
 const keyOf = (t: Task) => t.key || t.id;
 /** The literal `none` is nobody. */
 const assignee = (t: Task) => (typeof t.fields.assignee === 'string' && t.fields.assignee !== 'none' ? t.fields.assignee : null);

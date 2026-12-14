@@ -35,7 +35,7 @@ export function taskName(key?: string | null, title?: string | null): string | n
 
 /** A task from the list, by key and title. */
 export const nameOfTask = (t: NamedTask) =>
-  taskName(t.key ?? null, typeof t.fields?.title === 'string' ? t.fields.title : null) ?? t.id;
+  taskName(t.key ?? null, typeof t.fields?.title === 'string' ? t.fields.title : null) ?? 'Untitled';
 
 /** A session by what it is: the task it holds (`task`, its key and title),
  *  else what it says it does, else its project's name, else its folder, else
@@ -186,4 +186,16 @@ export function plainTodo(
  *  a run's report is Needs you's while it waits and nothing once it doesn't. */
 export function legacyLive(text: string): boolean {
   return !/^(Session \S+ (has gone quiet|ended|says it is done)|Run r-[\w-]+ )/.test(text);
+}
+
+/** Who an address is, in words: `human:wyat` → `wyat`; an agent's
+ *  (`agent:me/claude-code-214a7d`) → its program, `Claude Code`, never the id. */
+export function actorName(address?: string | null): string {
+  const a = (address ?? '').trim();
+  if (a === '') return 'Someone';
+  if (a.startsWith('human:')) return a.slice(6) || 'Someone';
+  if (!a.startsWith('agent:')) return a;
+  const last = a.slice(6).split('/').pop() ?? '';
+  const program = last.replace(/-?[0-9a-f]{6,}$/, '');
+  return program ? (clientName(program) ?? 'An agent') : 'An agent';
 }

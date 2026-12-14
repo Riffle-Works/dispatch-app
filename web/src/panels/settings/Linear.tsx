@@ -34,7 +34,7 @@ const INTERVAL_SEC = 120;
 
 const TIP = 'Linear approves the workspace open in your browser, so switch to the one you want before you approve.';
 
-const nameOf = (p: Project) => p.name ?? p.id;
+const nameOf = (p: Project) => p.name || 'Unnamed project';
 
 export function Linear({ projects, live }: { projects: Project[]; live: boolean }) {
   const [who, setWho] = useState<Who | null>(null);

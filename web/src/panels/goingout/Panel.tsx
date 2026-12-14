@@ -79,7 +79,7 @@ export default function GoingOut() {
   const runs = useRuns();
   const tasks = useTasks();
   const frame = useFrame();
-  const titles = useMemo(() => new Map(tasks.map((t) => [t.id, String(t.fields.title ?? t.id)])), [tasks]);
+  const titles = useMemo(() => new Map(tasks.map((t) => [t.id, String(t.fields.title ?? t.key ?? 'Untitled')])), [tasks]);
   const groups = useMemo(
     () => ({
       working: runs.filter((r) => WORKING.has(r.state)),

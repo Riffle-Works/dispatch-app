@@ -125,7 +125,7 @@ function Promote({ f, projects }: { f: Followup; projects: Project[] }) {
             key={p.id}
             onClick={() => act("Couldn't make the task", call('followup.promote', { id: f.id, project: p.id }))}
           >
-            {p.name ?? p.id}
+            {p.name || 'Unnamed project'}
           </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>

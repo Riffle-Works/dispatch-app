@@ -138,7 +138,7 @@ export function Rail({ data, actions }: { data: IssueData; actions: IssueActions
   const cycles = useCycles(t.project);
   const titled = (x: { id: string; key?: string | null; fields: Record<string, unknown> }, detail?: string): PropertyOption => ({
     value: x.id,
-    label: String(x.fields.title ?? x.id),
+    label: String(x.fields.title ?? x.key ?? 'Untitled'),
     keywords: [x.id, x.key ?? ''],
     detail,
   });
@@ -173,7 +173,7 @@ export function Rail({ data, actions }: { data: IssueData; actions: IssueActions
     const mine = data.project ? all.filter((m) => projectOfM(m)?.id === data.project!.id) : all;
     return mine.map((m) => {
       const p = projectOfM(m);
-      return titled(m, typeof m.fields.dueDate === 'string' ? m.fields.dueDate.slice(5) : p ? String(p.fields.title ?? p.id) : undefined);
+      return titled(m, typeof m.fields.dueDate === 'string' ? m.fields.dueDate.slice(5) : p ? String(p.fields.title ?? p.key ?? 'Untitled') : undefined);
     });
   }, [data.containers.milestones, data.siblings, data.project]);
   const initiativeOptions = useMemo(() => data.containers.initiatives.map((x) => titled(x)), [data.containers.initiatives]);

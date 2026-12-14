@@ -84,7 +84,7 @@ export function Connectors({ projects, live }: { projects: Project[]; live: bool
           <NativeSelect aria-label="Project" value={project ?? ''} onChange={(e) => choose(e.target.value)}>
             {projects.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
-                {p.name ?? p.id}
+                {p.name || 'Unnamed project'}
               </NativeSelectOption>
             ))}
           </NativeSelect>

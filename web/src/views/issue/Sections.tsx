@@ -16,7 +16,7 @@ import { PropertyMenu, PropertyTrigger } from '@/ui/properties';
 import { type IssueActions, type IssueData, list, type Relation } from './data';
 import { Section, useRun } from './parts';
 
-const titleOf = (t: Task) => String(t.fields.title ?? t.id);
+const titleOf = (t: Task) => String(t.fields.title ?? t.key ?? 'Untitled');
 const keyOf = (t: Task) => t.key || t.id;
 
 /** One issue as a dense row: status, key, title, then whatever trails it. */
