@@ -3,10 +3,12 @@
 // overseer.say, overseer.end for a new one, overseer.willing to turn it on.
 // "Needs you" and "Coming in" are the left column (panels/comingin), runs going
 // out the right one (panels/goingout).
+import { invoke } from '@tauri-apps/api/core';
 import {
   ArrowDownIcon,
   ChevronRightIcon,
   CircleAlertIcon,
+  FileIcon,
   FlagIcon,
   PanelLeftIcon,
   PanelRightIcon,
@@ -18,7 +20,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { Markdown } from '@/components/Markdown';
 import { labelColor } from '@/components/colors';
-import { call, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
+import { call, inTauri, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
 import { keepSame } from '@/lib/same';
 import { cn } from '@/lib/utils';
 import { clientName, legacyLive, SESSION_STATE } from '@/lib/names';
@@ -35,14 +37,15 @@ import {
   storedChoice,
 } from '@/shell/overseer-choice';
 import { IconButton } from '@/ui/ai/icon-button';
-import { PillButton } from '@/ui/ai/pill';
-import { PromptBar } from '@/ui/ai/prompt-bar';
+import { Pill, PillButton } from '@/ui/ai/pill';
+import { type PromptBarAttachment, PromptBar } from '@/ui/ai/prompt-bar';
 import { ShimmerLabel } from '@/ui/ai/shimmer';
 import { StreamingCaret } from '@/ui/ai/streaming-text';
 import { ToolChip } from '@/ui/ai/tool-chips';
 import { Button } from '@/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
+import { admit, isImage, mimeOf, toBase64 } from './attach';
 import { type Exchange, exchangeOf, foldAnswer } from './delegation';
 import { HistoryMenu, openScope, ScopeMenu } from './Scope';
 import { useShown } from './shown';
@@ -50,10 +53,14 @@ import { useShown } from './shown';
 const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
 const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release?', 'What landed today?'];
 
+/** A file a person attached to a line, as the core saved it. */
+type Attachment = NonNullable<Line['attachments']>[number];
+
 type Entry =
+  | { key: string; kind: 'you'; text: string; files: Attachment[]; at: number; writing?: boolean }
   | {
       key: string;
-      kind: 'you' | 'says' | 'flag' | 'quiet' | 'error';
+      kind: 'says' | 'flag' | 'quiet' | 'error';
       text: string;
       at: number;
       writing?: boolean;
@@ -89,7 +96,7 @@ export function entries(lines: Line[], main = true): Entry[] {
       if (!foldAnswer(asks, l)) out.push({ key, kind: 'says', text: l.text, at: l.atMs });
       continue;
     }
-    if (l.role === 'user') out.push({ key, kind: 'you', text: l.text, at: l.atMs });
+    if (l.role === 'user') out.push({ key, kind: 'you', text: l.text, files: l.attachments ?? [], at: l.atMs });
     else if (l.role === 'report') {
       if (l.refs) out.push({ key, kind: 'card', refs: l.refs, at: l.atMs });
       else if (legacyLive(l.text)) out.push({ key, kind: 'flag', text: l.text, at: l.atMs });
@@ -184,6 +191,50 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
   );
 }
 
+// An attached image's bytes, read once per path for the page's life: the
+// app reads them from the core's folder (`overseer_attachment`), since the
+// core answers no bytes. `null` when it cannot (outside the app, or gone).
+const images = new Map<string, Promise<string | null>>();
+function imageUrl(path: string, mime: string): Promise<string | null> {
+  let url = images.get(path);
+  if (url === undefined) {
+    url = inTauri
+      ? invoke<ArrayBuffer>('overseer_attachment', { path })
+          .then((bytes) => URL.createObjectURL(new Blob([bytes], { type: mime })))
+          .catch(() => null)
+      : Promise.resolve(null);
+    images.set(path, url);
+  }
+  return url;
+}
+
+/** A file sent with a line: an image as its thumbnail once read, anything
+ *  else (or an image that cannot be read) as a named chip. */
+function SentFile({ a }: { a: Attachment }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isImage(a.mime)) return;
+    let live = true;
+    void imageUrl(a.path, a.mime).then((u) => live && setUrl(u));
+    return () => {
+      live = false;
+    };
+  }, [a.path, a.mime]);
+  return url !== null ? (
+    <img
+      src={url}
+      alt={a.name}
+      title={a.name}
+      className="rounded-control shadow-hairline max-h-40 max-w-60 object-contain"
+    />
+  ) : (
+    <Pill title={a.name}>
+      <FileIcon aria-hidden className="size-3" />
+      <span className="max-w-48 min-w-0 truncate">{a.name}</span>
+    </Pill>
+  );
+}
+
 const Row = memo(function Row({
   e,
   live,
@@ -203,11 +254,21 @@ const Row = memo(function Row({
     }
     case 'you':
       return (
-        <div
-          title={time(e.at)}
-          className="bg-surface-secondary rounded-card font-book max-w-[80%] self-end px-3 py-1.5 text-[13px] whitespace-pre-wrap"
-        >
-          {e.text}
+        <div title={time(e.at)} className="flex max-w-[80%] flex-col items-end gap-1.5 self-end">
+          {e.files.length > 0 && (
+            <ul aria-label="Attachments" className="flex flex-wrap justify-end gap-1.5">
+              {e.files.map((a) => (
+                <li key={a.path}>
+                  <SentFile a={a} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {e.text !== '' && (
+            <div className="bg-surface-secondary rounded-card font-book px-3 py-1.5 text-[13px] whitespace-pre-wrap">
+              {e.text}
+            </div>
+          )}
         </div>
       );
     case 'says':
@@ -339,6 +400,51 @@ function SideToggle({ side }: { side: 'left' | 'right' }) {
   );
 }
 
+/** A file waiting to go with the next message. */
+type Waiting = PromptBarAttachment & { file: File };
+
+/** The files waiting to go with the next message: what the core's limits let
+ *  in (`refused` says why not, in one line), images with a preview. */
+function useWaitingFiles() {
+  const [files, setFiles] = useState<Waiting[]>([]);
+  const [refused, setRefused] = useState<string | null>(null);
+  const held = useRef<Waiting[]>([]);
+  held.current = files;
+  // Previews are object URLs: let go of them with the panel.
+  useEffect(() => () => held.current.forEach(unpreview), []);
+  const attach = (incoming: File[]) => {
+    const { take, refused } = admit(held.current.length, incoming);
+    setRefused(refused);
+    const added = take.map((file) => ({
+      id: crypto.randomUUID(),
+      name: file.name || 'file',
+      file,
+      previewUrl: isImage(mimeOf(file.type)) ? URL.createObjectURL(file) : undefined,
+    }));
+    setFiles((f) => [...f, ...added]);
+  };
+  const remove = (id: string) => {
+    setRefused(null);
+    setFiles((f) => {
+      f.filter((w) => w.id === id).forEach(unpreview);
+      return f.filter((w) => w.id !== id);
+    });
+  };
+  return { files, setFiles, refused, setRefused, attach, remove };
+}
+
+const unpreview = (w: Waiting) => w.previewUrl !== undefined && URL.revokeObjectURL(w.previewUrl);
+
+/** Files as `overseer.say` takes them. */
+const encoded = (files: Waiting[]) =>
+  Promise.all(
+    files.map(async (w) => ({
+      name: w.name,
+      mime: mimeOf(w.file.type),
+      dataBase64: toBase64(new Uint8Array(await w.file.arrayBuffer())),
+    }))
+  );
+
 /** The agent and model the next conversation opens with (setup's choice, or the menu's). */
 function useModel() {
   const [model, setModel] = useState(() => storedChoice().id);
@@ -354,6 +460,7 @@ export default function Overseer() {
   const o = useOverseer();
   const frame = useFrame();
   const [draft, setDraft] = useState('');
+  const waiting = useWaitingFiles();
   const [model, setModel] = useModel();
   // `show('overseer', { draft })` puts words in the box (setup's first prompt).
   // `show('overseer', { project })` opens that project's conversation.
@@ -396,10 +503,13 @@ export default function Overseer() {
 
   const send = async (text = draft) => {
     const t = text.trim();
-    if (t === '' || sending) return;
+    const files = waiting.files;
+    if ((t === '' && files.length === 0) || sending) return;
     setSending(true);
     setError(null);
+    waiting.setRefused(null);
     setDraft('');
+    waiting.setFiles([]);
     setAtEnd(true);
     try {
       let conv = c;
@@ -414,10 +524,17 @@ export default function Overseer() {
         conv = await call('overseer.open', { ...openParams(choiceOf(model)), ...scope } as never);
         shown.choose({ id: conv.id });
       }
-      await call('overseer.say', { text: t, conversation: conv.id });
+      await call('overseer.say', {
+        text: t,
+        conversation: conv.id,
+        ...(files.length > 0 ? { files: await encoded(files) } : {}),
+      });
+      files.forEach(unpreview);
     } catch (e) {
       setError(`Not sent: ${e}`);
       setDraft(t);
+      // Back in the box with their previews, to send again.
+      waiting.setFiles((f) => [...files, ...f]);
     } finally {
       setSending(false);
     }
@@ -528,11 +645,14 @@ export default function Overseer() {
                 </Button>
               </div>
             )}
-            {error !== null && (
-              <div className="text-state-failed font-book flex items-start gap-1.5 text-[12px]">
-                <CircleAlertIcon className="mt-[2px] size-3.5 shrink-0" />
-                {error}
-              </div>
+            {[error, waiting.refused].map(
+              (line) =>
+                line !== null && (
+                  <div key={line} className="text-state-failed font-book flex items-start gap-1.5 text-[12px]">
+                    <CircleAlertIcon className="mt-[2px] size-3.5 shrink-0" />
+                    {line}
+                  </div>
+                )
             )}
             {ended && c ? (
               <Button
@@ -564,6 +684,9 @@ export default function Overseer() {
                 models={MODELS}
                 modelId={model}
                 onModelChange={setModel}
+                onAttachFiles={waiting.attach}
+                attachments={waiting.files}
+                onRemoveAttachment={waiting.remove}
               />
             )}
           </div>

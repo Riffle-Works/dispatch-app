@@ -2,6 +2,7 @@
 //! layouts, themes, commands, keys and settings. Everything here takes values
 //! and returns values, so it tests without a window.
 
+pub mod attachments;
 pub mod commands;
 pub mod home;
 pub mod hub;

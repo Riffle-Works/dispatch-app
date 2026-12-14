@@ -10,6 +10,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod attachments;
 mod browser;
 mod coach;
 mod feed;
@@ -198,6 +199,7 @@ fn main() {
             });
         })
         .invoke_handler(browser::only_main(tauri::generate_handler![
+            attachments::overseer_attachment,
             browser::browser_open,
             browser::browser_bounds,
             browser::browser_show,
