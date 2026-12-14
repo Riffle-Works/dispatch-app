@@ -13,6 +13,7 @@ import { RUN_ENDED, RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/
 import { call, type Item, type Run, useCoreState, useList, useOverseer, useProjects, useRuns, useTasks } from '@/core/store';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
+import { openTaskModal } from '@/shell/task-modal';
 import { useFrame } from '@/shell/frame';
 import { PromptBar } from '@/ui/ai/prompt-bar';
 import { Button } from '@/ui/button';
@@ -191,7 +192,7 @@ export default function RunPage() {
               <button
                 type="button"
                 className="hover:text-foreground max-w-[320px] truncate"
-                onClick={() => show('task', { project: task.project, id: task.id })}
+                onClick={() => openTaskModal(task.project, task.id)}
               >
                 {title}
               </button>

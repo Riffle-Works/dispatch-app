@@ -7,7 +7,7 @@ import { Empty } from '@/components/Empty';
 import { type Run, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
-import { show } from '@/shell/nav';
+import { openTaskModal } from '@/shell/task-modal';
 import { useFrame } from '@/shell/frame';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
@@ -39,7 +39,7 @@ function RunRow({ r, title }: { r: Run; title: string }) {
     <ListRow
       role="button"
       className="h-8 px-2"
-      onClick={() => show('board', { project: r.project, task: r.task })}
+      onClick={() => openTaskModal(r.project, r.task)}
       leading={
         <Icon
           className={cn(

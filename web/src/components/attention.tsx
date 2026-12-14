@@ -21,7 +21,7 @@ import {
 import { labelColor } from '@/components/colors';
 import { cn } from '@/lib/utils';
 import { openTarget, type Session, type Target } from '@/panels/sessions/model';
-import { show } from '@/shell/nav';
+import { openTarget as go } from '@/shell/task-modal';
 import { Button } from '@/ui/button';
 
 /** What a report line is about, by ids (the core's `LineRefs`). */
@@ -120,7 +120,7 @@ export function SubjectLink({
     <button
       type="button"
       title={[short && subject.name, ids].filter(Boolean).join(' · ') || undefined}
-      onClick={() => show(target.view, target.args)}
+      onClick={() => go(target)}
       className={cn(
         'hover:text-primary cursor-pointer text-left font-medium underline-offset-2 hover:underline',
         className

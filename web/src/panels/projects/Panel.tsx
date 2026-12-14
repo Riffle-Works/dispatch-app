@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
-import { panel } from '@/shell/registry';
+import { openTaskModal } from '@/shell/task-modal';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
@@ -82,10 +82,9 @@ function saved(fallback: string | null) {
   }
 }
 
-/** Opens a container: its own panel when there is one, else the Board's sheet. */
+/** Opens a container in the task modal. */
 function open(project: string, id: string) {
-  if (panel('task') !== undefined) show('task', { project, id });
-  else show('board', { project, task: id });
+  openTaskModal(project, id);
 }
 
 /** Reads progress, the rubric and the audit, again whenever the board changes; keeps the last

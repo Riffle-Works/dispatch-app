@@ -9,6 +9,7 @@ import { RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs'
 import type { Run } from '@/core/store';
 import { clientName } from '@/lib/names';
 import { show } from '@/shell/nav';
+import { openTaskModal } from '@/shell/task-modal';
 import { Button } from '@/ui/button';
 
 import { ago, compact, duration } from './log';
@@ -44,7 +45,7 @@ export function Properties({ run: r, title, terminal }: { run: Run; title: strin
         <button
           type="button"
           className="hover:bg-surface-hover rounded-control -mx-1.5 min-w-0 truncate px-1.5 text-left"
-          onClick={() => show('task', { project: r.project, id: r.task })}
+          onClick={() => openTaskModal(r.project, r.task)}
         >
           {title}
         </button>

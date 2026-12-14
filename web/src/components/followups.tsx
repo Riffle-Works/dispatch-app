@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { call, type Project, useList, useProjects, useTaskKeys } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
+import { openTaskModal } from '@/shell/task-modal';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
 import {
@@ -182,9 +183,18 @@ export const FollowupRow = memo(function FollowupRow({
         <span className="flex min-w-0 items-baseline gap-2" title={f.body ?? f.title}>
           <span className="truncate">{f.title}</span>
           {f.task && keys.has(f.task) && (
-            <span className="text-muted-foreground font-book shrink-0 font-mono text-[11px]" title={f.task}>
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground font-book shrink-0 font-mono text-[11px]"
+              title={f.task}
+              disabled={!f.project}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (f.project && f.task) openTaskModal(f.project, f.task);
+              }}
+            >
               {keys.get(f.task)}
-            </span>
+            </button>
           )}
         </span>
       }
