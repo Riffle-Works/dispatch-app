@@ -1,12 +1,14 @@
 // One issue, as a list row and as a board card. Every property cell is a U0
 // picker; right-click is U0's property menu. Rows drag (HTML5 drag and drop:
 // the window has `dragDropEnabled: false`) and take drops above or below.
-import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIcon } from 'lucide-react';
+import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIcon, ShieldAlertIcon } from 'lucide-react';
 import { createContext, memo, useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { useProjects, useRuns } from '@/core/store';
+import { issuesLabel } from '@/lib/security';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
+import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
 import { Checkbox } from '@/ui/checkbox';
 import { ContextMenuItem, ContextMenuShortcut } from '@/ui/context-menu';
@@ -325,6 +327,24 @@ function Working({ since: from }: { since: number }) {
   );
 }
 
+/** A small shield while its newest run has open security findings; opens that run. */
+function Shield({ findings: f }: { findings: Row<Issue>['findings'] }) {
+  if (!f) return null;
+  return (
+    <IconButton
+      label={issuesLabel(f.count)}
+      title={issuesLabel(f.count)}
+      onClick={(e) => {
+        e.stopPropagation();
+        show('run', { run: f.run });
+      }}
+      className={cn('size-5', f.high > 0 ? 'text-state-failed' : 'text-state-waiting')}
+    >
+      <ShieldAlertIcon />
+    </IconButton>
+  );
+}
+
 /**
  * A row's action, shown on hover at its right: Open run while one works on
  * it, else Dispatch (its chevron adds context) unless it is done. Clicks stay
@@ -432,6 +452,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         {on('subIssues') && <Progress t={t} />}
         <span className="min-w-4 flex-1" />
         <span className="flex shrink-0 items-center gap-1.5">
+          <Shield findings={row.findings} />
           {row.run && <Working since={row.run.since} />}
           <RowAction t={t} run={row.run} />
           <Trailing row={row} />
@@ -476,6 +497,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
           <SelectBox t={t} selected={selected} />
           {on('id') && t.key && <span className="text-muted-foreground text-[12px] tabular-nums">{t.key}</span>}
           <span className="flex-1" />
+          <Shield findings={row.findings} />
           {row.run && <Working since={row.run.since} />}
           {on('assignee') && (
             <AssigneePicker variant="icon" className="size-5" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />

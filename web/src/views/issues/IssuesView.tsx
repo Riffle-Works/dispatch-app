@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Empty } from '@/components/Empty';
 import { STATUS_ORDER } from '@/components/task-glyphs';
 import { useProjects, useRuns } from '@/core/store';
+import { sameFindings, taskFindings } from '@/lib/security';
 import { show } from '@/shell/nav';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
@@ -92,11 +93,12 @@ export function IssuesView({
   // Which tasks a live run holds, kept the same object until a run starts or ends.
   const runs = useRuns();
   const liveRun = useStable(useMemo(() => liveRuns(runs), [runs]), sameLive);
+  const findings = useStable(useMemo(() => taskFindings(runs), [runs]), sameFindings);
   const list = useMemo(() => {
     if (!answer) return [];
     const d = { subIssues: display.subIssues, group, subGroup, emptyGroups: display.emptyGroups };
-    return withRuns(group === 'progress' ? progressSections(answer, liveRun, d, folded) : toSections(answer, d, folded), liveRun);
-  }, [answer, display.subIssues, display.emptyGroups, group, subGroup, folded, liveRun]);
+    return withRuns(group === 'progress' ? progressSections(answer, liveRun, d, folded) : toSections(answer, d, folded), liveRun, findings);
+  }, [answer, display.subIssues, display.emptyGroups, group, subGroup, folded, liveRun, findings]);
 
   // The project's statuses: the core's status groups (in the project's order) and any status in use.
   const statusList = useMemo(() => {

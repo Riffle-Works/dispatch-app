@@ -69,6 +69,17 @@ describe('news', () => {
     expect(news[0]?.title).toBe('Run failed');
   });
 
+  test('a security item is news with its run’s count', () => {
+    const f = (severity: string) => ({ severity, title: 't', file: 'a', line: 1, why: 'w', fix: 'f' });
+    const item = waiting({ item: 'r-9', kind: 'security', run: 'r-9', choices: ['send-back', 'dismiss'] });
+    const flagged = run('r-9', { state: 'ready', security: { status: 'done', findings: [f('high'), f('critical'), f('low')] } });
+    const news = newsOf(attention(item), [flagged]);
+    expect(news.map((n) => [n.kind, n.title])).toEqual([
+      ['waiting', '2 security issues'],
+      ['ready', 'Ready to merge'],
+    ]);
+  });
+
   test('runs that fail or become ready are news; live ones are not', () => {
     const before = look([], attention(), [run('a'), run('b')], ALL);
     const after = look(

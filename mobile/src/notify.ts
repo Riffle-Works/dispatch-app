@@ -1,5 +1,6 @@
 import type { Attention, Run, Waiting } from './core';
 import { decisionCard } from './decisions';
+import { securityIssues } from './runs';
 import type { NotifyKinds } from './prefs';
 
 // What turns "something changed on the Mac" into a notification on this
@@ -37,9 +38,10 @@ export interface Look {
 const FAILED_ITEMS = new Set(['failed', 'checks-failed']);
 const READY_ITEMS = new Set(['review', 'pr']);
 
-/** One attention item as news. */
-function itemNews(item: Waiting): News {
-  const title = decisionCard(item).title;
+/** One attention item as news; a security item counts its run's issues. */
+function itemNews(item: Waiting, runs: readonly Run[]): News {
+  const flagged = item.kind === 'security' ? runs.find((r) => r.id === item.run) : undefined;
+  const title = decisionCard(item, null, flagged ? securityIssues(flagged) : 0).title;
   const run = item.run ?? null;
   const base = {
     title,
@@ -96,7 +98,7 @@ function runNews(run: Run): News | null {
 export function newsOf(attention: Attention, runs: readonly Run[]): News[] {
   const byKey = new Map<string, News>();
   for (const item of attention.items) {
-    const n = itemNews(item);
+    const n = itemNews(item, runs);
     if (!byKey.has(n.key)) byKey.set(n.key, n);
   }
   for (const run of runs) {

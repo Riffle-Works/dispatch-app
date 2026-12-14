@@ -1,6 +1,6 @@
 // The run page, as defaults/mods/run shows it: one agent's run as a readable
 // log instead of its terminal, what it waits on you for (with its answers),
-// then its changes once it has ended, and a box that talks to its agent
+// then its security pass and its changes once it has ended, and a box that talks to its agent
 // (`run.message`); an ended run offers a new one instead. Its facts sit in a
 // column on the right. A teammate's run (their core runs it) is read-only:
 // its log, and a box that writes to their agent (`message.send`).
@@ -21,9 +21,11 @@ import { Button } from '@/ui/button';
 import { clientName, plainTodo, taskName } from '@/lib/names';
 
 import { useDiff, useRunLog } from './data';
+import type { Focus } from './Diff';
 import { rows as toRows } from './log';
 import { LogView } from './LogView';
 import { Properties } from './Properties';
+import { Security } from './Security';
 
 const Diff = lazy(() => import('./Diff'));
 
@@ -111,6 +113,7 @@ export default function RunPage() {
   const [sending, setSending] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const [replyTo, setReplyTo] = useState<Item | null>(null);
+  const [focus, setFocus] = useState<Focus | null>(null);
 
   const r: Run | undefined = runs.find((x) => x.id === at.run);
   const theirs = r ? undefined : teammates.find((s) => s.run === at.run);
@@ -128,11 +131,19 @@ export default function RunPage() {
 
   const log = useRunLog(r || theirs ? at.run : undefined);
   const list = useMemo(() => (log ? toRows(log, { state, worktree: r?.worktree }) : []), [log, state, r?.worktree]);
-  const diff = useDiff(r?.id, r?.state, !!r && !live);
-  const waiting = useMemo(() => overseer.items.filter((it) => it.run === at.run), [overseer.items, at.run]);
+  // Findings link into the changes, so a run with some reads them even while live.
+  const findings = (r?.security?.findings.length ?? 0) > 0;
+  const showDiff = !!r && (!live || findings);
+  const diff = useDiff(r?.id, r?.state, showDiff);
+  // A security item's answer is the Security section's Send back to fix.
+  const waiting = useMemo(
+    () => overseer.items.filter((it) => it.run === at.run && it.kind !== 'security'),
+    [overseer.items, at.run]
+  );
   useEffect(() => {
     setSaid(null);
     setReplyTo(null);
+    setFocus(null);
   }, [at.run]);
 
   const send = async () => {
@@ -236,10 +247,15 @@ export default function RunPage() {
                 </Empty>
               }
               after={
-                r && !live && log !== null ? (
-                  <Suspense fallback={null}>
-                    <Diff diff={diff} />
-                  </Suspense>
+                r && log !== null && (showDiff || r.security) ? (
+                  <>
+                    <Security run={r} onShow={(f) => setFocus((was) => ({ path: f.file, line: f.line, n: (was?.n ?? 0) + 1 }))} />
+                    {showDiff && (
+                      <Suspense fallback={null}>
+                        <Diff diff={diff} focus={focus} />
+                      </Suspense>
+                    )}
+                  </>
                 ) : undefined
               }
             />

@@ -91,6 +91,7 @@ const RUN_TITLE: Record<string, string> = {
   landed: 'Merged',
   closed: 'Pull request closed',
   departure: 'A device left your team',
+  security: 'Security issues',
 };
 
 /** Who is asking, in words: a run, the Overseer, or a session. */
@@ -116,11 +117,13 @@ function choices(
 
 /**
  * The card for one item. `taskTitle` is the title of the task it is about,
- * when known: the core's own `todo` line names ids, never shown.
+ * when known: the core's own `todo` line names ids, never shown. `issues`
+ * counts a security item's high findings, when its run is known.
  */
 export function decisionCard(
   item: Waiting,
-  taskTitle: string | null = null
+  taskTitle: string | null = null,
+  issues = 0
 ): DecisionCard {
   const runId = item.run ?? null;
   const asked = item.asked?.text ?? '';
@@ -160,6 +163,26 @@ export function decisionCard(
       code: null,
       actions: [],
       freeText: true,
+      runId,
+    };
+  }
+
+  if (item.kind === 'security') {
+    // Sent back with its findings, so no reason is asked for.
+    return {
+      kind: 'run',
+      title:
+        issues > 0
+          ? `${issues} security issue${issues === 1 ? '' : 's'}`
+          : RUN_TITLE.security!,
+      body: about,
+      code: null,
+      actions: item.choices.map((choice) =>
+        choice === 'send-back'
+          ? { label: 'Send back to fix', tone: 'primary' as const, answer: { choice } }
+          : { label: label(choice), tone: tone(choice), answer: { choice } }
+      ),
+      freeText: false,
       runId,
     };
   }

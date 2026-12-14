@@ -33,7 +33,7 @@ const loadRuns = (c: CoreClient) =>
 
 /** Every run, kept current by the events that carry one. */
 export function useRuns() {
-  return useLive<Run[]>('runs', loadRuns, ['run.changed', 'run.started'], {
+  return useLive<Run[]>('runs', loadRuns, ['run.changed', 'run.started', 'run.security'], {
     apply: applyRunEvent,
   });
 }

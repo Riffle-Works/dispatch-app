@@ -55,6 +55,9 @@ pub enum Op {
         elem: &'static [&'static str],
         event: &'static [&'static str],
     },
+    /// `run.security`: set the event's `security` on the run whose `id` is the
+    /// event's `run`, leaving the rest of the run as it was.
+    RunSecurity,
     /// `memory.changed`: the element is `{project, entry}`.
     Memory,
     /// `claim.granted`: the element is the event's `claim` with its `project`,
@@ -249,6 +252,10 @@ pub const RULES: &[Rule] = &[
     Rule {
         event: "run.entry",
         op: Op::Nothing,
+    },
+    Rule {
+        event: "run.security",
+        op: Op::RunSecurity,
     },
     Rule {
         event: "run.started",
@@ -521,6 +528,11 @@ impl Mirror {
                     .retain(|x| elem.iter().map(|p| x.pointer(p)).collect::<Vec<_>>() != want);
                 change.lists.insert(list);
             }
+            Op::RunSecurity => {
+                if self.apply_run_security(event) {
+                    change.lists.insert("runs");
+                }
+            }
             Op::Memory => {
                 let item =
                     serde_json::json!({ "project": event["project"], "entry": event["entry"] });
@@ -528,10 +540,7 @@ impl Mirror {
                 change.lists.insert("memory");
             }
             Op::ClaimGranted => {
-                let mut claim = event["claim"].clone();
-                if let Value::Object(fields) = &mut claim {
-                    fields.insert("project".into(), event["project"].clone());
-                    upsert(self.list_mut("claims"), claim, &["/project", "/task"]);
+                if self.apply_claim_granted(event) {
                     change.lists.insert("claims");
                 }
             }
@@ -539,14 +548,7 @@ impl Mirror {
                 self.apply_task(rule.op, event);
                 change.lists.insert("tasks");
             }
-            Op::BoardReset => {
-                let project = event["project"].clone();
-                for list in ["tasks", "claims"] {
-                    self.list_mut(list).retain(|x| x["project"] != project);
-                    change.lists.insert(list);
-                }
-                change.resnapshot = true;
-            }
+            Op::BoardReset => self.reset_board(&event["project"], &mut change),
             Op::ProjectRemoved => self.remove_project(&event["id"], &mut change),
             Op::SyncRole => {
                 if let Some(p) = event["project"].as_str() {
@@ -574,6 +576,30 @@ impl Mirror {
             Op::Nothing => {}
         }
         Ok(change)
+    }
+
+    /// `claim.granted`: the claim with its `project`. Whether it was one.
+    fn apply_claim_granted(&mut self, event: &Value) -> bool {
+        let mut claim = event["claim"].clone();
+        let Value::Object(fields) = &mut claim else {
+            return false;
+        };
+        fields.insert("project".into(), event["project"].clone());
+        upsert(self.list_mut("claims"), claim, &["/project", "/task"]);
+        true
+    }
+
+    /// `run.security`: the pass on the run it names. Whether that run is here.
+    fn apply_run_security(&mut self, event: &Value) -> bool {
+        let run = self
+            .list_mut("runs")
+            .iter_mut()
+            .find(|r| r["id"] == event["run"]);
+        let Some(Value::Object(run)) = run else {
+            return false;
+        };
+        run.insert("security".into(), event["security"].clone());
+        true
     }
 
     /// `task.created`, `task.changed` and `task.appended`.
@@ -612,6 +638,15 @@ impl Mirror {
                 records.push(event["record"].clone());
             }
         }
+    }
+
+    /// `board.reset`: drops the project's tasks and claims and asks for a snapshot.
+    fn reset_board(&mut self, project: &Value, change: &mut Change) {
+        for list in ["tasks", "claims"] {
+            self.list_mut(list).retain(|x| x["project"] != *project);
+            change.lists.insert(list);
+        }
+        change.resnapshot = true;
     }
 
     /// Drops a project and every element that belongs to it.
@@ -739,6 +774,34 @@ mod tests {
             m.list("watches"),
             [json!({"id": "w-1", "state": "active", "fired": 1})]
         );
+    }
+
+    #[test]
+    fn a_security_pass_replaces_only_its_runs_security() {
+        let mut m = Mirror::from_snapshot(&json!({"seq": 4, "runs": [
+            {"id": "r-1", "state": "ready", "security": null},
+            {"id": "r-2", "state": "working"},
+        ]}));
+        let pass = json!({"status": "done", "findings": [{"severity": "high"}]});
+        let change = m
+            .apply(
+                5,
+                "run.security",
+                &json!({"run": "r-1", "project": "p", "task": "t", "security": pass}),
+            )
+            .unwrap();
+        assert_eq!(change.lists, BTreeSet::from(["runs"]));
+        assert_eq!(
+            m.list("runs"),
+            [
+                json!({"id": "r-1", "state": "ready", "security": pass}),
+                json!({"id": "r-2", "state": "working"}),
+            ]
+        );
+        let change = m
+            .apply(6, "run.security", &json!({"run": "r-9", "security": pass}))
+            .unwrap();
+        assert!(change.is_empty());
     }
 
     #[test]

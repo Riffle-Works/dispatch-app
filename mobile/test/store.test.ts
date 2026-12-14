@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { Run } from '../src/core';
-import { applyRunEvent } from '../src/runs';
+import { applyRunEvent, securityIssues } from '../src/runs';
 import { type Disk, Store } from '../src/store';
 import { missingTitles, sameRow, withTitles } from '../src/titles';
 
@@ -105,6 +105,31 @@ describe('a run event', () => {
     const once = applyRunEvent([run('a')], event) ?? [];
     const twice = applyRunEvent(once, event) ?? [];
     expect(twice.map((r) => r.id)).toEqual(['c', 'a']);
+  });
+
+  test('a security pass replaces only its run’s security', () => {
+    const security = {
+      status: 'done',
+      findings: [
+        { severity: 'critical', title: 't', file: 'a', line: 1, why: 'w', fix: 'f' },
+        { severity: 'low', title: 't', file: 'a', line: 2, why: 'w', fix: 'f' },
+      ],
+    };
+    const runs = [run('a'), run('b')];
+    const next = applyRunEvent(runs, { seq: 1, type: 'run.security', run: 'b', security } as never) ?? [];
+    expect(next[0]).toBe(runs[0]);
+    expect(next[1]?.security).toEqual(security);
+    expect(next[1]?.state).toBe('working');
+    expect(applyRunEvent(runs, { seq: 2, type: 'run.security', run: 'z', security } as never)).toBe(runs);
+  });
+
+  test('a run’s security issues are the high and critical findings of a finished pass', () => {
+    const f = (severity: string) => ({ severity, title: 't', file: 'a', line: 1, why: 'w', fix: 'f' });
+    const findings = [f('critical'), f('high'), f('medium'), f('low')];
+    expect(securityIssues(run('a', { security: { status: 'done', findings } }))).toBe(2);
+    expect(securityIssues(run('a', { security: { status: 'running', findings } }))).toBe(0);
+    expect(securityIssues(run('a', { security: null }))).toBe(0);
+    expect(securityIssues(run('a'))).toBe(0);
   });
 
   test('without a run, asks for a read', () => {

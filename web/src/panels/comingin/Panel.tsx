@@ -12,6 +12,7 @@ import {
   MessageCircleQuestionIcon,
   PanelLeftCloseIcon,
   PlaneLandingIcon,
+  ShieldAlertIcon,
   ShieldCheckIcon,
   XIcon,
 } from 'lucide-react';
@@ -19,7 +20,8 @@ import { type ReactNode, useState } from 'react';
 
 import { answer, askedLine, ProjectTag, SubjectLink, useNamer } from '@/components/attention';
 import { Empty } from '@/components/Empty';
-import { call, type Item, type Line, useList, useOverseer, type Watch } from '@/core/store';
+import { call, type Item, type Line, type Run, useList, useOverseer, useRuns, type Watch } from '@/core/store';
+import { highCount, issuesLabel } from '@/lib/security';
 import { choiceLabel, collapse, isCode, KIND_LABEL, KIND_VERB, legacyLive, SESSION_STATE } from '@/lib/names';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
@@ -33,7 +35,20 @@ const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
   review: { icon: PlaneLandingIcon, tone: 'text-state-review' },
   failed: { icon: CircleAlertIcon, tone: 'text-state-failed' },
   'checks-failed': { icon: CircleAlertIcon, tone: 'text-state-failed' },
+  security: { icon: ShieldAlertIcon, tone: 'text-state-failed' },
 };
+
+/** What happened, after the subject's name: a security item counts its run's issues. */
+function verbOf(it: Item, runs: readonly Run[]): string {
+  if (it.kind === 'security') {
+    const n = highCount(runs.find((r) => r.id === it.run)?.security);
+    if (n > 0) return issuesLabel(n);
+  }
+  return KIND_VERB[it.kind] ?? KIND_LABEL[it.kind] ?? it.kind;
+}
+
+/** A button's words: sending a security item back sends its findings. */
+const buttonLabel = (it: Item, c: string) => (it.kind === 'security' && c === 'send-back' ? 'Send back to fix' : choiceLabel(c));
 
 const ago = (ms: number) => {
   const m = Math.round((Date.now() - ms) / 60000);
@@ -43,7 +58,7 @@ const ago = (ms: number) => {
 /** What makes two items the same news: the kind and what it is about. */
 const sameAs = (it: Item) => `${it.kind}:${it.task ?? it.session ?? it.item}`;
 
-function Waiting({ it, count }: { it: Item; count: number }) {
+function Waiting({ it, count, verb }: { it: Item; count: number; verb: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const subject = useNamer()(it);
@@ -64,7 +79,7 @@ function Waiting({ it, count }: { it: Item; count: number }) {
       <div className="flex items-center gap-1.5 text-[13px]">
         <k.icon className={cn('size-3 shrink-0', k.tone)} />
         <span className="font-book min-w-0 truncate">
-          <SubjectLink subject={subject} short /> {KIND_VERB[it.kind] ?? KIND_LABEL[it.kind] ?? it.kind}
+          <SubjectLink subject={subject} short /> {verb}
           {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
         </span>
         {subject.project && <ProjectTag name={subject.project} className="ml-auto max-w-24 shrink" />}
@@ -114,7 +129,7 @@ function Waiting({ it, count }: { it: Item; count: number }) {
                 disabled={busy !== null}
                 onClick={() => void go(c)}
               >
-                {choiceLabel(c)}
+                {buttonLabel(it, c)}
               </Button>
             ))}
           </div>
@@ -234,6 +249,7 @@ export default function ComingIn() {
     (l) => (l.refs ? `${l.refs.session}:${l.refs.state}` : l.text),
     (l) => l.atMs
   ).sort((a, b) => b.row.atMs - a.row.atMs);
+  const runs = useRuns();
   const watches = useList<Watch>('watches').filter((w) => w.state !== 'ended');
   const conversation = o.conversation?.id;
   const dismiss = (ns: number[]) => {
@@ -258,7 +274,7 @@ export default function ComingIn() {
           {items.length === 0 ? (
             <Empty>Nothing.</Empty>
           ) : (
-            items.map(({ row, count }) => <Waiting key={row.item} it={row} count={count} />)
+            items.map(({ row, count }) => <Waiting key={row.item} it={row} count={count} verb={verbOf(row, runs)} />)
           )}
         </Section>
         {watches.length > 0 && (

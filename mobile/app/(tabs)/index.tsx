@@ -22,8 +22,9 @@ import {
 import { since } from '../../src/glyph';
 import { useStoreKey } from '../../src/live';
 import { useMark, useRenderCount } from '../../src/perf';
-import { useAttention, useTaskTitles } from '../../src/queries';
+import { useAttention, useRuns, useTaskTitles } from '../../src/queries';
 import { useRemote } from '../../src/remote';
+import { securityIssues } from '../../src/runs';
 import { font, leading, radius, size, useColours } from '../../src/theme';
 import { titleKey } from '../../src/titles';
 import {
@@ -57,10 +58,13 @@ const EYEBROW: Record<DecisionCard['kind'], string> = {
 const Decision = memo(function Decision({
   item,
   taskTitle,
+  issues,
   answer,
 }: {
   item: Waiting;
   taskTitle: string | null;
+  /** A security item's high findings, counted from its run. */
+  issues: number;
   answer: AnswerFn;
 }) {
   const [busy, setBusy] = useState(false);
@@ -69,7 +73,7 @@ const Decision = memo(function Decision({
   const [whole, setWhole] = useState(false);
   const c = useColours();
   useRenderCount('decision');
-  const card = decisionCard(item, taskTitle);
+  const card = decisionCard(item, taskTitle, issues);
   const cut = card.code !== null && !whole && isLong(card.code);
 
   const send = async (reply: Answer) => {
@@ -236,6 +240,18 @@ export default function NeedsYou() {
     [items]
   );
   const titles = useTaskTitles(refs);
+  // Each flagged run's security issues, for its card's count.
+  const runs = useRuns();
+  const issues = useMemo(
+    () =>
+      new Map(
+        (runs.data ?? []).flatMap((r) => {
+          const n = securityIssues(r);
+          return n > 0 ? [[r.id, n] as const] : [];
+        })
+      ),
+    [runs.data]
+  );
 
   // An answered card leaves the list at once; the read the core's events
   // set off confirms it.
@@ -263,10 +279,11 @@ export default function NeedsYou() {
             ? (titles?.[titleKey(item.project, item.task)] ?? null)
             : null
         }
+        issues={item.kind === 'security' ? (issues.get(item.run ?? '') ?? 0) : 0}
         answer={answer}
       />
     ),
-    [answer, titles]
+    [answer, titles, issues]
   );
 
   return (

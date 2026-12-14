@@ -6,6 +6,7 @@
 
 import { sameJson } from '../../lib/same.ts';
 import { LIVE_RUN_STATES } from '../issue/run-action.ts';
+import type { TaskFindings } from '../../lib/security.ts';
 
 // ---------------------------------------------------------------- display
 
@@ -187,6 +188,8 @@ export interface Row<T extends IssueLike = IssueLike> {
   collapsed: boolean;
   /** Its live run, when one holds the task (`withRuns`). */
   run?: LiveRun | null;
+  /** Its newest run's open security findings, when it has some (`withRuns`). */
+  findings?: TaskFindings | null;
 }
 export interface Section<T extends IssueLike = IssueLike> {
   /** The value grouped on; null for "No assignee" and the like, and for the one ungrouped section. */
@@ -503,6 +506,9 @@ export function sameRowProps<T extends IssueLike>(
     r.collapsed === s.collapsed &&
     (r.run?.id ?? null) === (s.run?.id ?? null) &&
     (r.run?.since ?? null) === (s.run?.since ?? null) &&
+    (r.findings?.run ?? null) === (s.findings?.run ?? null) &&
+    (r.findings?.count ?? 0) === (s.findings?.count ?? 0) &&
+    (r.findings?.high ?? 0) === (s.findings?.high ?? 0) &&
     a.place.group === b.place.group &&
     (a.place.lane ?? null) === (b.place.lane ?? null) &&
     sameList(a.place.section.order, b.place.section.order) &&
@@ -574,11 +580,15 @@ export function progressSections<T extends IssueLike>(
   }));
 }
 
-/** Every row with its task's live run (or null), sub-groups too. */
-export function withRuns<T extends IssueLike>(list: Section<T>[], live: ReadonlyMap<string, LiveRun>): Section<T>[] {
+/** Every row with its task's live run and open security findings (or null), sub-groups too. */
+export function withRuns<T extends IssueLike>(
+  list: Section<T>[],
+  live: ReadonlyMap<string, LiveRun>,
+  findings: ReadonlyMap<string, TaskFindings> = new Map()
+): Section<T>[] {
   return list.map((s) => ({
     ...s,
-    rows: s.rows.map((r) => ({ ...r, run: live.get(uid(r.task)) ?? null })),
-    subs: withRuns(s.subs, live),
+    rows: s.rows.map((r) => ({ ...r, run: live.get(uid(r.task)) ?? null, findings: findings.get(uid(r.task)) ?? null })),
+    subs: withRuns(s.subs, live, findings),
   }));
 }

@@ -133,6 +133,31 @@ describe('a run waiting on the person', () => {
   });
 });
 
+describe('a security card', () => {
+  const item = waiting({
+    item: 'r-7',
+    kind: 'security',
+    gateType: null,
+    asked: null,
+    choices: ['send-back', 'dismiss'],
+  });
+
+  test('counts its run’s issues and sends them back to fix', () => {
+    const card = decisionCard(item, 'APP-7 Login', 2);
+    expect(card.title).toBe('2 security issues');
+    expect(card.body).toBe('APP-7 Login');
+    expect(card.actions.map((a) => [a.label, a.answer.choice, a.tone])).toEqual([
+      ['Send back to fix', 'send-back', 'primary'],
+      ['Dismiss', 'dismiss', 'plain'],
+    ]);
+  });
+
+  test('says one issue in the singular, and no count when unknown', () => {
+    expect(decisionCard(item, null, 1).title).toBe('1 security issue');
+    expect(decisionCard(item).title).toBe('Security issues');
+  });
+});
+
 describe('askerOf', () => {
   test('names a run, the Overseer, or a session', () => {
     expect(askerOf(waiting({}))).toBe('A run');
