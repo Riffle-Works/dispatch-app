@@ -125,7 +125,7 @@ export function TaskDetail({
               }
               trailing={
                 <span className="text-muted-foreground font-book text-[12px] tabular-nums">
-                  {r.turns} turns · ${r.costUsd.toFixed(2)}
+                  {r.turns} turns
                 </span>
               }
               date={<span title={when(r.updatedAtMs)}>{ago(r.updatedAtMs)}</span>}

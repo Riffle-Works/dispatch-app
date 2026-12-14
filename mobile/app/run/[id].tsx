@@ -254,7 +254,6 @@ export default function RunScreen() {
           <Pills>
             <Pill glyph={runGlyph(run.state)} label={runStatus(run).label} />
             <Pill Icon={Bot} label={run.agent} />
-            <Pill label={`$${run.costUsd.toFixed(2)}`} />
             {run.pr === undefined || run.pr === null ? null : (
               <Pill
                 Icon={GitPullRequest}

@@ -251,7 +251,6 @@ function run(
     task,
     agent: 'claude',
     state,
-    costUsd: 0,
     turns: 0,
     createdAtMs: at,
     updatedAtMs: at,

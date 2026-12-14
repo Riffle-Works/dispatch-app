@@ -30,7 +30,6 @@ function run(id: string, over: Partial<Run> = {}): Run {
     task: `t-${id}`,
     agent: 'claude',
     state: 'working',
-    costUsd: 0,
     turns: 1,
     createdAtMs: 1_000,
     updatedAtMs: 2_000,
