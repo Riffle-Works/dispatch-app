@@ -54,7 +54,6 @@ function run(over: Partial<Run>): Run {
     task: 't-1',
     agent: 'claude',
     state: 'ready',
-    costUsd: 0.5,
     turns: 3,
     createdAtMs: 1_000,
     updatedAtMs: 1_000,

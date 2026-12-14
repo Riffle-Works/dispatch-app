@@ -13,7 +13,6 @@ const thinking: Conversation = {
   id: 'c-1',
   agent: 'claude',
   state: 'thinking',
-  spentUsd: 0,
   turns: 1,
   createdAtMs: 1,
   updatedAtMs: 1,

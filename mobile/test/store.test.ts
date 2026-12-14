@@ -22,7 +22,6 @@ const run = (id: string, over: Partial<Run> = {}): Run => ({
   task: `t-${id}`,
   agent: 'claude',
   state: 'working',
-  costUsd: 0,
   turns: 0,
   createdAtMs: 1,
   updatedAtMs: 1,
@@ -158,7 +157,7 @@ describe('titles', () => {
 
   test('a row redraws only when what it shows changed', () => {
     const [a] = withTitles([run('a')], {}, []);
-    const [b] = withTitles([run('a', { costUsd: 3 })], {}, []);
+    const [b] = withTitles([run('a', { turns: 3 })], {}, []);
     const [c] = withTitles([run('a', { state: 'ready' })], {}, []);
     expect(sameRow(a!, b!)).toBe(true);
     expect(sameRow(a!, c!)).toBe(false);

@@ -56,7 +56,6 @@ function RunRow({ r, title }: { r: Run; title: string }) {
       trailing={
         <span className="text-muted-foreground font-book text-[11px] tabular-nums">
           {STATE_WORDS[r.state] ?? r.state}
-          {r.costUsd > 0 && ` · $${r.costUsd.toFixed(2)}`}
         </span>
       }
     />

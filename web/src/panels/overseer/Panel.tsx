@@ -605,7 +605,6 @@ export default function Overseer() {
         {open && c && (
           <span className="text-muted-foreground font-book truncate text-[12px] tabular-nums">
             {choiceForConversation(c.agent, c.model).label}
-            {c.spentUsd > 0 && ` · $${c.spentUsd.toFixed(2)}`}
           </span>
         )}
         <div className="flex-1" />

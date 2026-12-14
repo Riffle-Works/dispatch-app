@@ -27,7 +27,6 @@ export interface Run {
   state: RunState;
   phase?: 'work' | 'review' | 'fix' | 'answer' | null;
   reason?: string | null;
-  costUsd: number;
   turns: number;
   pr?: {
     number: number;
@@ -146,7 +145,6 @@ export interface Conversation {
   id: string;
   agent: string;
   state: 'idle' | 'thinking' | 'capped' | 'ended';
-  spentUsd: number;
   turns: number;
   createdAtMs: number;
   updatedAtMs: number;

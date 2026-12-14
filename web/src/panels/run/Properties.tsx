@@ -1,5 +1,5 @@
 // The run's facts in a column on the right, like a deployment's details:
-// how it stands, who runs it, where, what it cost, and its pull request and
+// how it stands, who runs it, where, how long it took, and its pull request and
 // checks when it has them. The GPUI mod showed these in its header line.
 import { CircleCheckIcon, CircleXIcon, GitPullRequestIcon, SquareTerminalIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -57,7 +57,6 @@ export function Properties({ run: r, title, terminal }: { run: Run; title: strin
       <div className="border-border-subtle my-2 border-t-[0.5px]" />
       <Prop label="Started">{num(ago(r.createdAtMs))}</Prop>
       <Prop label={live ? 'Running' : 'Took'}>{num(duration((live ? Date.now() : r.updatedAtMs) - r.createdAtMs))}</Prop>
-      <Prop label="Cost">{num(`$${r.costUsd.toFixed(2)}`)}</Prop>
       <Prop label="Tokens">{num(compact(r.tokens))}</Prop>
       <Prop label="Turns">{num(String(r.turns))}</Prop>
       {r.round > 0 && <Prop label="Review">{num(`round ${r.round}${r.verdict ? ` · ${r.verdict}` : ''}`)}</Prop>}

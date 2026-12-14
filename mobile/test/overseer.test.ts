@@ -8,7 +8,6 @@ function conversation(over: Partial<Conversation> = {}): Conversation {
     id: 'c-1',
     agent: 'claude',
     state: 'idle',
-    spentUsd: 0,
     turns: 1,
     createdAtMs: 1,
     updatedAtMs: 1,
