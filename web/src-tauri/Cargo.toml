@@ -2,7 +2,7 @@
 name = "dispatch-app"
 description = "Dispatch's window: Tauri v2 + React, a client of the core whose every panel is a file."
 # Kept equal to [workspace.package] version in ../../Cargo.toml (scripts/package-macos.sh checks).
-version = "1.0.16"
+version = "1.0.17"
 edition = "2024"
 license = "FSL-1.1-ALv2"
 publish = false
