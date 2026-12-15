@@ -65,3 +65,11 @@ test('start params: context only when it has text', () => {
   assert.deepEqual(startParams(t, '  \n '), { project: 'p', task: 't1' });
   assert.deepEqual(startParams(t, ' use the v2 API \n'), { project: 'p', task: 't1', context: 'use the v2 API' });
 });
+
+test('a run named by the task key, or waiting on someone, is live', () => {
+  const keyed = { ...task(), key: 'APP-1' };
+  assert.deepEqual(runAction([run('r1', 'working', 1, { task: 'APP-1' })], keyed), { kind: 'open', run: 'r1' });
+  assert.deepEqual(runAction([run('r1', 'working', 1, { task: 'APP-1' })], task()), { kind: 'dispatch' }, 'no key, no match');
+  assert.deepEqual(runAction([run('r1', 'checks-failed', 1, { waitingOn: ['human:w'] })], task()), { kind: 'open', run: 'r1' });
+  assert.deepEqual(runAction([run('r1', 'checks-failed', 1, { waitingOn: [] })], task()), { kind: 'dispatch' });
+});

@@ -38,7 +38,7 @@ import type { Issue } from './data';
 import { LiveDot } from './groups';
 import { type Change, type Display, type LiveRun, type Row, sameRowProps, type Section, uid } from './model';
 import { clickIntent } from './selection';
-import { type SelectionStore, useAnySelected, useIsSelected } from './SelectionBar';
+import { type SelectionStore, useIsSelected } from './SelectionBar';
 
 /** Where a row sits: its section (for drop order) and its group and lane keys. */
 export interface Place {
@@ -386,12 +386,11 @@ function RowAction({ t, run }: { t: Issue; run: Row<Issue>['run'] }) {
 }
 
 /**
- * The row's checkbox: always there, muted until hovered or selected.
+ * The row's checkbox: always there, its border readable at rest.
  * Its click is the row's toggle (Shift-click a range), so it never opens the issue.
  */
 function SelectBox({ t, selected }: { t: Issue; selected: boolean }) {
   const ctx = useIssues();
-  const any = useAnySelected(ctx.selection);
   return (
     <span
       data-select
@@ -400,10 +399,7 @@ function SelectBox({ t, selected }: { t: Issue; selected: boolean }) {
         e.stopPropagation();
         ctx.select(t, e.shiftKey ? 'range' : 'toggle');
       }}
-      className={cn(
-        'flex size-4 shrink-0 items-center justify-center',
-        !any && !selected && 'opacity-40 group-hover/row:opacity-100 group-focus-visible/row:opacity-100'
-      )}
+      className="flex size-4 shrink-0 items-center justify-center"
     >
       <Checkbox checked={selected} tabIndex={-1} aria-label="Select" />
     </span>

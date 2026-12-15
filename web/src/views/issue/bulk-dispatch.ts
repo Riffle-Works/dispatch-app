@@ -16,7 +16,7 @@ export interface DispatchPlan<T extends TaskLike> {
 export function planDispatch<T extends TaskLike>(runs: readonly RunLike[], tasks: readonly T[]): DispatchPlan<T> {
   const plan: DispatchPlan<T> = { start: [], running: [], skipped: [] };
   for (const t of tasks) {
-    if (liveRun(runs, t.project, t.id)) plan.running.push(t);
+    if (liveRun(runs, t.project, t.id, t.key)) plan.running.push(t);
     else if (runAction(runs, t).kind === 'dispatch') plan.start.push(t);
     else plan.skipped.push(t);
   }

@@ -5,7 +5,7 @@
 // only arranges what it answered and works out edits.
 
 import { sameJson } from '../../lib/same.ts';
-import { LIVE_RUN_STATES } from '../issue/run-action.ts';
+import { isLive } from '../issue/run-action.ts';
 import { heldForMachine } from '../../lib/machine.ts';
 import type { TaskFindings } from '../../lib/security.ts';
 
@@ -531,13 +531,15 @@ export interface LiveRun {
 /** Statuses that mean finished: the Done group. */
 export const DONE_STATUSES: ReadonlySet<string> = new Set(['done', 'landed', 'canceled', 'cancelled', 'dropped', 'duplicate']);
 
-/** Each task's newest live run, by `uid`. */
+/** Each task's newest live run, by `project/task` as the run names it: the
+ *  task's id or its key. Read it with `forTask`. */
 export function liveRuns(
   runs: readonly {
     id: string;
     project: string;
     task: string;
     state: string;
+    waitingOn?: readonly unknown[] | null;
     pending?: { do: string } | null;
     createdAtMs?: number;
     updatedAtMs: number;
@@ -545,12 +547,17 @@ export function liveRuns(
 ): Map<string, LiveRun & { at: number }> {
   const out = new Map<string, LiveRun & { at: number }>();
   for (const r of runs) {
-    if (!LIVE_RUN_STATES.has(r.state)) continue;
+    if (!isLive(r)) continue;
     const k = `${r.project}/${r.task}`;
     const had = out.get(k);
     if (!had || r.updatedAtMs > had.at) out.set(k, { id: r.id, since: r.createdAtMs ?? r.updatedAtMs, held: heldForMachine(r), at: r.updatedAtMs });
   }
   return out;
+}
+
+/** A task's entry in a map keyed by how runs name tasks: its `uid`, else its key. */
+export function forTask<V>(map: ReadonlyMap<string, V>, t: IssueLike): V | undefined {
+  return map.get(uid(t)) ?? (t.key ? map.get(`${t.project}/${t.key}`) : undefined);
 }
 
 /** Whether two live-run maps say the same (ids, start times, and whether held). */
@@ -565,8 +572,8 @@ export function sameLive(a: ReadonlyMap<string, LiveRun>, b: ReadonlyMap<string,
 
 export const PROGRESS_KEYS = ['running', 'todo', 'done'] as const;
 
-/** The answer as Running (a live run holds it), To do (the rest) and Done
- *  (a finished status), each in the core's order. Empty groups are left out
+/** The answer as Running (a live run holds it, whatever its status), To do
+ *  (the rest) and Done (a finished status), each in the core's order. Empty groups are left out
  *  unless `emptyGroups`. */
 export function progressSections<T extends IssueLike>(
   result: QueryResult<T>,
@@ -579,7 +586,7 @@ export function progressSections<T extends IssueLike>(
   for (const i of all) {
     const t = result.tasks[i];
     if (!t) continue;
-    if (live.has(uid(t))) order.running.push(i);
+    if (forTask(live, t)) order.running.push(i);
     else if (DONE_STATUSES.has(String(t.fields.status ?? ''))) order.done.push(i);
     else order.todo.push(i);
   }
@@ -600,7 +607,7 @@ export function withRuns<T extends IssueLike>(
 ): Section<T>[] {
   return list.map((s) => ({
     ...s,
-    rows: s.rows.map((r) => ({ ...r, run: live.get(uid(r.task)) ?? null, findings: findings.get(uid(r.task)) ?? null })),
+    rows: s.rows.map((r) => ({ ...r, run: forTask(live, r.task) ?? null, findings: forTask(findings, r.task) ?? null })),
     subs: withRuns(s.subs, live, findings),
   }));
 }

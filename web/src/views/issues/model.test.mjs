@@ -346,3 +346,26 @@ test('queryParams asks ungrouped for progress', () => {
   assert.equal(q.group, null);
   assert.equal(q.subGroup, null);
 });
+
+test('Running holds every task with a live run, named by id or key, whatever its status', () => {
+  const tasks = [t('t-1', { status: 'todo' }), t('t-2', { status: 'done' }), t('t-3', { status: 'backlog' }), t('t-4'), t('t-5')];
+  const live = liveRuns([
+    { id: 'r-1', project: 'p', task: 'DIS-1', state: 'working', createdAtMs: 1, updatedAtMs: 2 },
+    { id: 'r-2', project: 'p', task: 't-2', state: 'checking', createdAtMs: 1, updatedAtMs: 2 },
+    { id: 'r-3', project: 'p', task: 'DIS-3', state: 'checks-failed', waitingOn: ['human:w'], createdAtMs: 1, updatedAtMs: 2 },
+    { id: 'r-4', project: 'p', task: 't-4', state: 'starting', pending: { do: 'launch' }, createdAtMs: 1, updatedAtMs: 2 },
+    { id: 'r-5', project: 'p', task: 'DIS-5', state: 'checks-failed', waitingOn: [], createdAtMs: 1, updatedAtMs: 2 },
+    { id: 'r-6', project: 'q', task: 'DIS-5', state: 'working', createdAtMs: 1, updatedAtMs: 2 },
+  ]);
+  const list = withRuns(progressSections({ tasks, total: 5, groups: [] }, live, { subIssues: 'flat' }), live);
+  assert.deepEqual(
+    list.map((s) => [s.key, s.count, s.rows.map((r) => r.task.id)]),
+    [
+      ['running', 4, ['t-1', 't-2', 't-3', 't-4']],
+      ['todo', 1, ['t-5']],
+    ],
+    'waiting on its person and held count; ended runs and other projects do not'
+  );
+  assert.equal(list[0].rows[0].run.id, 'r-1', 'a run named by key rides on its row');
+  assert.equal(list[0].rows[3].run.held, true);
+});
