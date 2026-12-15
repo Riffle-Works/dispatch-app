@@ -6,6 +6,7 @@
 
 import { sameJson } from '../../lib/same.ts';
 import { LIVE_RUN_STATES } from '../issue/run-action.ts';
+import { heldForMachine } from '../../lib/machine.ts';
 import type { TaskFindings } from '../../lib/security.ts';
 
 // ---------------------------------------------------------------- display
@@ -506,6 +507,7 @@ export function sameRowProps<T extends IssueLike>(
     r.collapsed === s.collapsed &&
     (r.run?.id ?? null) === (s.run?.id ?? null) &&
     (r.run?.since ?? null) === (s.run?.since ?? null) &&
+    !r.run?.held === !s.run?.held &&
     (r.findings?.run ?? null) === (s.findings?.run ?? null) &&
     (r.findings?.count ?? 0) === (s.findings?.count ?? 0) &&
     (r.findings?.high ?? 0) === (s.findings?.high ?? 0) &&
@@ -522,6 +524,8 @@ export function sameRowProps<T extends IssueLike>(
 export interface LiveRun {
   id: string;
   since: number;
+  /** Held until the Mac has room: its agent has not started. */
+  held?: boolean;
 }
 
 /** Statuses that mean finished: the Done group. */
@@ -529,24 +533,32 @@ export const DONE_STATUSES: ReadonlySet<string> = new Set(['done', 'landed', 'ca
 
 /** Each task's newest live run, by `uid`. */
 export function liveRuns(
-  runs: readonly { id: string; project: string; task: string; state: string; createdAtMs?: number; updatedAtMs: number }[]
+  runs: readonly {
+    id: string;
+    project: string;
+    task: string;
+    state: string;
+    pending?: { do: string } | null;
+    createdAtMs?: number;
+    updatedAtMs: number;
+  }[]
 ): Map<string, LiveRun & { at: number }> {
   const out = new Map<string, LiveRun & { at: number }>();
   for (const r of runs) {
     if (!LIVE_RUN_STATES.has(r.state)) continue;
     const k = `${r.project}/${r.task}`;
     const had = out.get(k);
-    if (!had || r.updatedAtMs > had.at) out.set(k, { id: r.id, since: r.createdAtMs ?? r.updatedAtMs, at: r.updatedAtMs });
+    if (!had || r.updatedAtMs > had.at) out.set(k, { id: r.id, since: r.createdAtMs ?? r.updatedAtMs, held: heldForMachine(r), at: r.updatedAtMs });
   }
   return out;
 }
 
-/** Whether two live-run maps say the same (ids and start times). */
+/** Whether two live-run maps say the same (ids, start times, and whether held). */
 export function sameLive(a: ReadonlyMap<string, LiveRun>, b: ReadonlyMap<string, LiveRun>): boolean {
   if (a.size !== b.size) return false;
   for (const [k, v] of a) {
     const w = b.get(k);
-    if (!w || w.id !== v.id || w.since !== v.since) return false;
+    if (!w || w.id !== v.id || w.since !== v.since || !w.held !== !v.held) return false;
   }
   return true;
 }

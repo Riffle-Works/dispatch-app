@@ -1,6 +1,7 @@
 // The left rail: the pinned panels (right-click any row to pin, unpin or
 // move it), projects, a closed More with the rest, panel files from the app
-// folder, and one quiet footer row (core status, update, appearance, Settings). 28px rows, 8px gutters, resizable 168–320px,
+// folder, a quiet "Mac busy" row while the core holds new runs for room, and
+// one quiet footer row (core status, update, appearance, Settings). 28px rows, 8px gutters, resizable 168–320px,
 // hidden with ⌘\.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -9,6 +10,7 @@ import {
   ArrowUpCircleIcon,
   ArrowUpIcon,
   BlocksIcon,
+  GaugeIcon,
   MonitorIcon,
   MoonIcon,
   PanelLeftIcon,
@@ -19,7 +21,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { inTauri, useCore, useCoreState, useProjects, useTasks } from '@/core/store';
+import { inTauri, useCore, useCoreState, useMachine, useProjects, useTasks } from '@/core/store';
+import { busyNote } from '@/lib/machine';
 import { cn } from '@/lib/utils';
 import { labelColor } from '@/components/colors';
 import { useFlag } from '@/shell/layout';
@@ -37,6 +40,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/ui/context-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 type UpdateState = {
@@ -55,6 +59,26 @@ function useUpdate() {
     return () => void off.then((f) => f());
   }, []);
   return s;
+}
+
+/** While the Mac is busy: how many runs wait, and (hover or click) why. */
+function MachineBusy() {
+  const note = busyNote(useMachine());
+  if (!note) return null;
+  return (
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        className="text-muted-foreground hover:text-foreground font-book mx-2 flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1 text-left text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <GaugeIcon className="text-state-waiting size-3.5 shrink-0" />
+        <span className="truncate">{note.label}</span>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-auto max-w-64 px-2.5 py-1.5 text-[12px]">
+        {note.why}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 const NEXT: Record<Appearance, Appearance> = { system: 'light', light: 'dark', dark: 'system' };
@@ -291,6 +315,7 @@ export function Sidebar({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+      <MachineBusy />
       <Footer />
     </div>
   );

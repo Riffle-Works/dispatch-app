@@ -171,6 +171,11 @@ pub const RULES: &[Rule] = &[
         event: "link.refused",
         op: Op::Nothing,
     },
+    // Not in the snapshot: whoever shows it reads `machine.status`, then follows this.
+    Rule {
+        event: "machine.status",
+        op: Op::Nothing,
+    },
     Rule {
         event: "memory.changed",
         op: Op::Memory,

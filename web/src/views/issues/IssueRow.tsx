@@ -5,6 +5,7 @@ import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIco
 import { createContext, memo, useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { useProjects, useRuns } from '@/core/store';
+import { HELD_LABEL } from '@/lib/machine';
 import { issuesLabel } from '@/lib/security';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
@@ -35,7 +36,7 @@ import { runAction, runActionLabel } from '@/views/issue/run-action';
 
 import type { Issue } from './data';
 import { LiveDot } from './groups';
-import { type Change, type Display, type Row, sameRowProps, type Section, uid } from './model';
+import { type Change, type Display, type LiveRun, type Row, sameRowProps, type Section, uid } from './model';
 import { clickIntent } from './selection';
 import { type SelectionStore, useAnySelected, useIsSelected } from './SelectionBar';
 
@@ -316,8 +317,20 @@ function useMinute(): number {
   return now;
 }
 
-/** A running row's mark: a live dot and how long its agent has worked. */
-function Working({ since: from }: { since: number }) {
+/** A running row's mark: a live dot and how long its agent has worked, or,
+ *  while the core holds its start for a busy Mac, that it waits. */
+function Working({ run }: { run: LiveRun }) {
+  if (run.held) {
+    return (
+      <span title="It starts once the Mac has room" className="text-muted-foreground shrink-0 text-[12px]">
+        {HELD_LABEL}
+      </span>
+    );
+  }
+  return <Worked from={run.since} />;
+}
+
+function Worked({ from }: { from: number }) {
   const now = useMinute();
   return (
     <span title="An agent is working on it" className="text-state-working flex shrink-0 items-center gap-1.5 text-[12px] tabular-nums">
@@ -453,7 +466,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         <span className="min-w-4 flex-1" />
         <span className="flex shrink-0 items-center gap-1.5">
           <Shield findings={row.findings} />
-          {row.run && <Working since={row.run.since} />}
+          {row.run && <Working run={row.run} />}
           <RowAction t={t} run={row.run} />
           <Trailing row={row} />
           {on('assignee') && (
@@ -498,7 +511,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
           {on('id') && t.key && <span className="text-muted-foreground text-[12px] tabular-nums">{t.key}</span>}
           <span className="flex-1" />
           <Shield findings={row.findings} />
-          {row.run && <Working since={row.run.since} />}
+          {row.run && <Working run={row.run} />}
           {on('assignee') && (
             <AssigneePicker variant="icon" className="size-5" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />
           )}

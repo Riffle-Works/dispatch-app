@@ -1233,6 +1233,7 @@ export interface CoreMethods {
             behind: number;
             ahead: number;
             fetchError?: string | null;
+            fromUpstream?: boolean;
           } | null;
           subdir?: string | null;
         };
@@ -1256,6 +1257,8 @@ export interface CoreMethods {
         landedBase?: string | null;
         pending?: {
           do: "nothing";
+        } | {
+          do: "launch";
         } | {
           do: "check";
         } | {
@@ -1348,6 +1351,7 @@ export interface CoreMethods {
         context?: string | null;
         contextFrom?: "person" | "overseer";
         createdAtMs: number;
+        launchedAtMs?: number | null;
         updatedAtMs: number;
       }>;
       docs: Array<{
@@ -2974,6 +2978,25 @@ export interface CoreMethods {
       removed: string;
     };
   };
+  /** Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it. */
+  "machine.status": {
+    params: Record<string, never>;
+    result: {
+      busy: boolean;
+      why?: string | null;
+      waiting: number;
+      watching: boolean;
+      sinceMs?: number | null;
+      sample?: {
+        atMs: number;
+        memory?: "normal" | "warn" | "critical" | null;
+        swapUsedMb?: number | null;
+        load1?: number | null;
+        cpus: number;
+        diskFreeMb?: number | null;
+      } | null;
+    };
+  };
   /** Every terminal on this machine and on your other machines, in one list. */
   "machine.terminals": {
     params: Record<string, never>;
@@ -4000,6 +4023,10 @@ export interface CoreMethods {
           client?: string | null;
           label?: string | null;
           cwd?: string | null;
+        } | null;
+        outcome?: {
+          source: string;
+          text: string;
         } | null;
         atMs: number;
       }>;
@@ -6018,6 +6045,7 @@ export interface CoreMethods {
           behind: number;
           ahead: number;
           fetchError?: string | null;
+          fromUpstream?: boolean;
         } | null;
         subdir?: string | null;
       };
@@ -6041,6 +6069,8 @@ export interface CoreMethods {
       landedBase?: string | null;
       pending?: {
         do: "nothing";
+      } | {
+        do: "launch";
       } | {
         do: "check";
       } | {
@@ -6133,6 +6163,7 @@ export interface CoreMethods {
       context?: string | null;
       contextFrom?: "person" | "overseer";
       createdAtMs: number;
+      launchedAtMs?: number | null;
       updatedAtMs: number;
     };
   };
@@ -6158,6 +6189,7 @@ export interface CoreMethods {
           behind: number;
           ahead: number;
           fetchError?: string | null;
+          fromUpstream?: boolean;
         } | null;
         subdir?: string | null;
       };
@@ -6181,6 +6213,8 @@ export interface CoreMethods {
       landedBase?: string | null;
       pending?: {
         do: "nothing";
+      } | {
+        do: "launch";
       } | {
         do: "check";
       } | {
@@ -6273,6 +6307,7 @@ export interface CoreMethods {
       context?: string | null;
       contextFrom?: "person" | "overseer";
       createdAtMs: number;
+      launchedAtMs?: number | null;
       updatedAtMs: number;
     };
   };
@@ -6304,6 +6339,7 @@ export interface CoreMethods {
             behind: number;
             ahead: number;
             fetchError?: string | null;
+            fromUpstream?: boolean;
           } | null;
           subdir?: string | null;
         };
@@ -6327,6 +6363,8 @@ export interface CoreMethods {
         landedBase?: string | null;
         pending?: {
           do: "nothing";
+        } | {
+          do: "launch";
         } | {
           do: "check";
         } | {
@@ -6419,6 +6457,7 @@ export interface CoreMethods {
         context?: string | null;
         contextFrom?: "person" | "overseer";
         createdAtMs: number;
+        launchedAtMs?: number | null;
         updatedAtMs: number;
       };
       phase: "work" | "review" | "security" | "fix" | "answer";
@@ -6466,6 +6505,7 @@ export interface CoreMethods {
             behind: number;
             ahead: number;
             fetchError?: string | null;
+            fromUpstream?: boolean;
           } | null;
           subdir?: string | null;
         };
@@ -6489,6 +6529,8 @@ export interface CoreMethods {
         landedBase?: string | null;
         pending?: {
           do: "nothing";
+        } | {
+          do: "launch";
         } | {
           do: "check";
         } | {
@@ -6581,6 +6623,7 @@ export interface CoreMethods {
         context?: string | null;
         contextFrom?: "person" | "overseer";
         createdAtMs: number;
+        launchedAtMs?: number | null;
         updatedAtMs: number;
       }>;
     };
@@ -6623,6 +6666,7 @@ export interface CoreMethods {
           behind: number;
           ahead: number;
           fetchError?: string | null;
+          fromUpstream?: boolean;
         } | null;
         subdir?: string | null;
       };
@@ -6646,6 +6690,8 @@ export interface CoreMethods {
       landedBase?: string | null;
       pending?: {
         do: "nothing";
+      } | {
+        do: "launch";
       } | {
         do: "check";
       } | {
@@ -6738,6 +6784,7 @@ export interface CoreMethods {
       context?: string | null;
       contextFrom?: "person" | "overseer";
       createdAtMs: number;
+      launchedAtMs?: number | null;
       updatedAtMs: number;
     };
   };
@@ -6752,6 +6799,30 @@ export interface CoreMethods {
       run: string;
       text: string;
       state: string;
+    };
+  };
+  /** A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript. */
+  "run.outcome": {
+    params: {
+      run: string;
+      waitMs?: number | null;
+    };
+    result: {
+      run: string;
+      project: string;
+      task: string;
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      reason?: string | null;
+      branch: string;
+      summary?: string | null;
+      verified: Array<{
+        kind: string;
+        what: string;
+        ok?: boolean | null;
+        detail?: string;
+      }>;
+      pr?: string | null;
+      costUsd: number;
     };
   };
   /** Record verification evidence on the run's task. */
@@ -6801,6 +6872,7 @@ export interface CoreMethods {
           behind: number;
           ahead: number;
           fetchError?: string | null;
+          fromUpstream?: boolean;
         } | null;
         subdir?: string | null;
       };
@@ -6824,6 +6896,8 @@ export interface CoreMethods {
       landedBase?: string | null;
       pending?: {
         do: "nothing";
+      } | {
+        do: "launch";
       } | {
         do: "check";
       } | {
@@ -6916,6 +6990,7 @@ export interface CoreMethods {
       context?: string | null;
       contextFrom?: "person" | "overseer";
       createdAtMs: number;
+      launchedAtMs?: number | null;
       updatedAtMs: number;
     };
   };
@@ -6943,6 +7018,7 @@ export interface CoreMethods {
           behind: number;
           ahead: number;
           fetchError?: string | null;
+          fromUpstream?: boolean;
         } | null;
         subdir?: string | null;
       };
@@ -6966,6 +7042,8 @@ export interface CoreMethods {
       landedBase?: string | null;
       pending?: {
         do: "nothing";
+      } | {
+        do: "launch";
       } | {
         do: "check";
       } | {
@@ -7058,6 +7136,7 @@ export interface CoreMethods {
       context?: string | null;
       contextFrom?: "person" | "overseer";
       createdAtMs: number;
+      launchedAtMs?: number | null;
       updatedAtMs: number;
     };
   };
@@ -7076,6 +7155,7 @@ export interface CoreMethods {
         [k: string]: string;
       } | null;
       context?: string | null;
+      wait?: boolean;
     };
     result: {
       id: string;
@@ -7094,6 +7174,7 @@ export interface CoreMethods {
           behind: number;
           ahead: number;
           fetchError?: string | null;
+          fromUpstream?: boolean;
         } | null;
         subdir?: string | null;
       };
@@ -7117,6 +7198,8 @@ export interface CoreMethods {
       landedBase?: string | null;
       pending?: {
         do: "nothing";
+      } | {
+        do: "launch";
       } | {
         do: "check";
       } | {
@@ -7209,8 +7292,26 @@ export interface CoreMethods {
       context?: string | null;
       contextFrom?: "person" | "overseer";
       createdAtMs: number;
+      launchedAtMs?: number | null;
       updatedAtMs: number;
       notice?: string | null;
+      outcome?: {
+        run: string;
+        project: string;
+        task: string;
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        reason?: string | null;
+        branch: string;
+        summary?: string | null;
+        verified: Array<{
+          kind: string;
+          what: string;
+          ok?: boolean | null;
+          detail?: string;
+        }>;
+        pr?: string | null;
+        costUsd: number;
+      } | null;
     };
   };
   /** Stop a run: end its agent and free its task. Its worktree stays. */
@@ -7235,6 +7336,7 @@ export interface CoreMethods {
           behind: number;
           ahead: number;
           fetchError?: string | null;
+          fromUpstream?: boolean;
         } | null;
         subdir?: string | null;
       };
@@ -7258,6 +7360,8 @@ export interface CoreMethods {
       landedBase?: string | null;
       pending?: {
         do: "nothing";
+      } | {
+        do: "launch";
       } | {
         do: "check";
       } | {
@@ -7350,6 +7454,7 @@ export interface CoreMethods {
       context?: string | null;
       contextFrom?: "person" | "overseer";
       createdAtMs: number;
+      launchedAtMs?: number | null;
       updatedAtMs: number;
     };
   };

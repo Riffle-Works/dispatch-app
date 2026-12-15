@@ -139,6 +139,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `machine.call` | `machine`: string, `method`: string, `params?`: any | Call a method on one of your other machines and return its answer. |
 | `machine.list` |  | List your machines and whether each is reachable. |
 | `machine.remove` | `name`: string | Forget a machine. Refused while a project's home is on it. |
+| `machine.status` |  | Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it. |
 | `machine.terminals` |  | Every terminal on this machine and on your other machines, in one list. |
 | `machine.whoami` |  | This core's machine id. |
 | `memory.decide` | `project`: string, `proposal`: string, `approve`: boolean, `reason?`: string, `cid?`: string | Approve or reject a memory proposal. Only a person can. |
@@ -269,11 +270,12 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
 | `run.merge` | `run`: string | Merge a run. |
 | `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
+| `run.outcome` | `run`: string, `waitMs?`: integer | A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript. |
 | `run.record` | `kind`: string, `entry`: any | Record verification evidence on the run's task. |
 | `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer | Report a run's log entries and what its agent has used. |
 | `run.review` | `run`: string | Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. |
 | `run.sendBack` | `run`: string, `why?`: string, `security?`: boolean | Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it. |
-| `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object, `context?`: string | Dispatch a task: start its agent in a worktree, in a held terminal. |
+| `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object, `context?`: string, `wait?`: boolean | Dispatch a task: start its agent in a worktree, in a held terminal. |
 | `run.stop` | `run`: string | Stop a run: end its agent and free its task. Its worktree stays. |
 | `sealed.create` | `team`: string | Make a sealed project for a hosted team. |
 | `sealed.hello` | `project`: string, `after`: integer | A sealed project's entries after `after`, and its snapshot when behind it. |

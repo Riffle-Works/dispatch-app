@@ -4,7 +4,7 @@
 // refetches: data streams in, so a panel reads local state and never spins.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { CoreMethod, CoreMethods } from './methods.gen';
 import type { RunLogMsg } from './runlog';
@@ -23,6 +23,7 @@ export type Line = CoreMethods['overseer.conversation']['result']['lines'][numbe
 export type Conversation = CoreMethods['overseer.conversation']['result']['conversation'];
 export type Item = CoreMethods['overseer.attention']['result']['items'][number];
 export type Watch = CoreMethods['watch.list']['result']['watches'][number];
+export type MachineStatus = CoreMethods['machine.status']['result'];
 
 export interface Overseer {
   conversation: Conversation | null;
@@ -205,4 +206,32 @@ export function followRunLog<E>(
     runLogSubs.delete(on);
     invoke('run_unfollow', { run }).catch(() => {});
   };
+}
+
+/** How this Mac is doing (`machine.status`), kept current by its event; null
+ *  until the core has said, or where it cannot. Not in the snapshot, so it is
+ *  read once per connection and then followed. */
+export function useMachine(): MachineStatus | null {
+  const core = useCoreState();
+  const session = core.state === 'connected' ? core.session : null;
+  const [status, setStatus] = useState<MachineStatus | null>(null);
+  // An event newer than the read wins over the read's answer.
+  const heard = useRef(false);
+  useEffect(() => {
+    heard.current = false;
+    setStatus(null);
+    if (session === null) return;
+    let live = true;
+    call('machine.status', {})
+      .then((s) => live && !heard.current && setStatus(s))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [session]);
+  useCoreEvent(['machine.status'], (e) => {
+    heard.current = true;
+    setStatus(e.params as unknown as MachineStatus);
+  });
+  return status;
 }

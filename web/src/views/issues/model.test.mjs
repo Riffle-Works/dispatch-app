@@ -13,6 +13,7 @@ import {
   normalizeDisplay,
   queryParams,
   liveRuns,
+  sameLive,
   progressSections,
   reorder,
   sameList,
@@ -289,6 +290,23 @@ test('a row compares by its task, place and section order, not identity', () => 
   assert.ok(sameRowProps(withFindings(0), props(task())));
   assert.ok(!sameRowProps(withFindings(0), withFindings(2)), 'a row redraws when its findings change');
   assert.ok(!sameRowProps(withFindings(1), withFindings(2)));
+  const withRun = (held) => {
+    const p = props(task());
+    p.row.run = { id: 'r', since: 1, held };
+    return p;
+  };
+  assert.ok(sameRowProps(withRun(false), withRun(undefined)));
+  assert.ok(!sameRowProps(withRun(true), withRun(false)), 'a row redraws when its run starts after waiting');
+});
+
+test('a run held until the Mac has room is live, marked held, and its change is seen', () => {
+  const run = (pending) => ({ id: 'r-1', project: 'p', task: 't-1', state: 'starting', pending, createdAtMs: 1, updatedAtMs: 2 });
+  const held = liveRuns([run({ do: 'launch' })]);
+  assert.equal(held.get('p/t-1').held, true);
+  const started = liveRuns([run(null)]);
+  assert.equal(started.get('p/t-1').held, false);
+  assert.ok(!sameLive(held, started), 'held and started differ');
+  assert.ok(sameLive(held, liveRuns([run({ do: 'launch' })])));
 });
 
 // ---------------------------------------------------------------- progress
@@ -310,7 +328,7 @@ test('progress groups by live runs, then by finished statuses, in the core\'s or
     ]
   );
   const shown = withRuns(list, live);
-  assert.deepEqual(shown[0].rows[0].run, { id: 'r-1', since: 100, at: 200 });
+  assert.deepEqual(shown[0].rows[0].run, { id: 'r-1', since: 100, held: false, at: 200 });
   assert.equal(shown[1].rows[0].run, null);
   const flagged = withRuns(list, live, new Map([['p/t-1', { run: 'r-9', count: 2, high: 1 }]]));
   assert.deepEqual(flagged[1].rows[0].findings, { run: 'r-9', count: 2, high: 1 }, 'open findings ride on the row');
