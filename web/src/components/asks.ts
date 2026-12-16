@@ -1,0 +1,159 @@
+// An ask (a gate or a question waiting on the person) in plain words: a title
+// that is the question (`Search Linear?`), one line of what it will do
+// (`Looks for “in progress” in Intranet`), and the raw request for a Details
+// disclosure. No tool names, no JSON, no ids up front. Pure, for node --test.
+
+export type AskItem = {
+  kind: string;
+  gateType?: string | null;
+  choices: string[];
+  asked?: { tool?: string | null; text: string } | null;
+};
+
+export type AskView = {
+  title: string;
+  /** What it will do, one line; null when the title says it all. */
+  line: string | null;
+  /** Whether `line` is a command or path, shown in code. */
+  code: boolean;
+  /** The request as asked, for Details; null when there is nothing more. */
+  raw: string | null;
+};
+
+/** Whether an item is an ask: something the person answers to let work go on. */
+export const isAsk = (it: { kind: string }) => it.kind === 'gate' || it.kind === 'question';
+
+const SERVERS: Record<string, string> = {
+  linear: 'Linear',
+  github: 'GitHub',
+  slack: 'Slack',
+  dispatch: 'Dispatch',
+  posthog: 'PostHog',
+  notion: 'Notion',
+  figma: 'Figma',
+  sentry: 'Sentry',
+  context7: 'the docs',
+  canva: 'Canva',
+};
+
+const ID = /\b(?:[a-z]{1,2}-[0-9a-f]{6,}|rq-[0-9a-f]{8,})\b/g;
+const noIds = (s: string) =>
+  s
+    .replace(/\s*\((?:[a-z]{1,2})-[0-9a-f]{6,}\)/g, '')
+    .replace(ID, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+const cap = (s: string) => (s[0]?.toUpperCase() ?? '') + s.slice(1);
+const cut = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const file = (p: string) => p.replace(/\/+$/, '').split('/').pop() || p;
+
+/** A tool's input as fields: JSON when it parses, else the `"key": "value"`
+ *  pairs a cut-off JSON still shows. Null when the text is not JSON. */
+export function fieldsOf(text: string): Record<string, unknown> | null {
+  const t = text.trim();
+  if (!t.startsWith('{')) return null;
+  try {
+    const v = JSON.parse(t);
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    const out: Record<string, unknown> = {};
+    for (const m of t.matchAll(/"(\w+)"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|(-?\d+(?:\.\d+)?|true|false))/g))
+      out[m[1]] = m[2] !== undefined ? m[2].replace(/\\(.)/g, '$1') : m[3];
+    return Object.keys(out).length > 0 ? out : null;
+  }
+}
+
+const str = (f: Record<string, unknown>, ...keys: string[]) => {
+  for (const k of keys) {
+    const v = f[k];
+    if (typeof v === 'string' && v.trim() !== '') return v.trim();
+  }
+  return null;
+};
+
+/** What a tool's fields say it will do, in one line: `Looks for “x” in Intranet`. */
+function doing(f: Record<string, unknown>): string | null {
+  const q = str(f, 'query', 'search', 'q', 'term', 'pattern');
+  const title = str(f, 'title', 'name', 'subject');
+  const where = str(f, 'team', 'teamName', 'project', 'projectName', 'repo', 'channel', 'state', 'status');
+  const body = str(f, 'body', 'text', 'message', 'description', 'content', 'comment');
+  const at = str(f, 'url', 'path', 'file_path', 'id', 'issueId', 'key');
+  const parts: string[] = [];
+  if (q) parts.push(`Looks for “${cut(q, 60)}”`);
+  else if (title) parts.push(`“${cut(title, 80)}”`);
+  if (where) parts.push(parts.length > 0 ? `in ${where}` : cap(`in ${where}`));
+  if (parts.length === 0 && body) parts.push(`“${cut(body.replace(/\s+/g, ' '), 100)}”`);
+  if (parts.length === 0 && at) parts.push(noIds(at) || at);
+  const s = noIds(parts.join(' '));
+  return s === '' ? null : s;
+}
+
+/** An MCP tool's question: `mcp__linear__search_issues` → `Search Linear?`. */
+function mcpTitle(server: string, tool: string): string {
+  const name = SERVERS[server.toLowerCase()] ?? cap(server.replace(/[-_]+/g, ' '));
+  const [verb = '', ...rest] = tool.toLowerCase().split(/[_\-.]+/).filter(Boolean);
+  const noun = rest.join(' ').replace(/s$/, '');
+  const thing = noun ? `${name} ${noun}` : name;
+  if (/^(search|find|query|lookup)$/.test(verb)) return `Search ${name}?`;
+  if (/^(list|get|read|fetch|view|show|retrieve)$/.test(verb)) return `Read from ${name}?`;
+  if (/^(create|add|new|open|start|dispatch)$/.test(verb)) return `Create a ${thing}?`;
+  if (/^(update|edit|set|save|change|move|assign|rename)$/.test(verb)) return `Change a ${thing}?`;
+  if (/^(delete|remove|archive|close|drop|cancel)$/.test(verb)) return `Delete a ${thing}?`;
+  if (/^(send|post|comment|reply|message|notify)$/.test(verb)) return `Post to ${name}?`;
+  const words = [verb, ...rest].join(' ');
+  return words ? `${cap(words)} in ${name}?` : `Use ${name}?`;
+}
+
+/** An ask as the person reads it. */
+export function askView(it: AskItem): AskView {
+  const tool = it.asked?.tool?.trim() || null;
+  const text = (it.asked?.text ?? '').trim();
+  const raw = [tool, text].filter(Boolean).join('\n') || null;
+  if (it.kind === 'question' || !tool) {
+    const said = noIds(text);
+    if (said === '') return { title: it.kind === 'question' ? 'A question for you' : 'Allow this?', line: null, code: false, raw };
+    // A long question: its first sentence is the title, the rest the line.
+    const first = /^(.{8,140}?[.?!])\s+(.+)$/s.exec(said);
+    if (said.length > 140 && first) return { title: first[1], line: cut(first[2].replace(/\s+/g, ' ')), code: false, raw };
+    return { title: cut(said, 200), line: null, code: false, raw: said.length > 200 ? raw : null };
+  }
+  const f = fieldsOf(text);
+  switch (tool) {
+    case 'Bash':
+      return { title: 'Run a command?', line: text || null, code: true, raw: null };
+    case 'Edit':
+    case 'MultiEdit':
+    case 'NotebookEdit':
+      return { title: text ? `Edit ${file(text)}?` : 'Edit a file?', line: text || null, code: true, raw: null };
+    case 'Write':
+      return { title: text ? `Write ${file(text)}?` : 'Write a file?', line: text || null, code: true, raw: null };
+    case 'Read':
+      return { title: text ? `Read ${file(text)}?` : 'Read a file?', line: text || null, code: true, raw: null };
+    case 'WebFetch': {
+      const host = /^https?:\/\/([^/]+)/.exec(text)?.[1];
+      return { title: host ? `Open ${host}?` : 'Open a web page?', line: text || null, code: false, raw: null };
+    }
+    case 'WebSearch':
+      return { title: 'Search the web?', line: text ? `Looks for “${cut(f ? (str(f, 'query') ?? text) : text, 80)}”` : null, code: false, raw };
+  }
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
+  const title = mcp ? mcpTitle(mcp[1], mcp[2]) : `Use ${cap(tool.replace(/[_-]+/g, ' '))}?`;
+  const line = f ? doing(f) : text ? cut(noIds(text)) : null;
+  return { title, line, code: false, raw };
+}
+
+/** A choice as an ask's button says it. */
+export function askChoiceLabel(c: string): string {
+  if (c === 'approve' || c === 'allow') return 'Allow';
+  if (c === 'approve-session') return 'Allow for this session';
+  if (c === 'deny') return 'Deny';
+  if (c === 'reply') return 'Reply';
+  return cap(c.replace(/[-_]/g, ' '));
+}
+
+/** The order an ask's buttons go in: allow first, deny last. */
+export function askChoices(choices: readonly string[]): string[] {
+  const rank = (c: string) => (c === 'approve' || c === 'allow' ? 0 : c === 'deny' ? 2 : c === 'dismiss' ? 3 : 1);
+  return choices.filter((c) => c !== 'dismiss').sort((a, b) => rank(a) - rank(b));
+}

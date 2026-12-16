@@ -8,6 +8,7 @@ import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, u
 
 import { inTauri, isLoaded, useCore, useCoreState } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { AskAlerts } from '@/shell/AskAlerts';
 import { runBench } from '@/shell/bench';
 import { ResizeEdge, useFlag, useWidth } from '@/shell/layout';
 import { usePanelFiles } from '@/shell/panel-files';
@@ -234,6 +235,7 @@ export function Shell() {
         </Suspense>
       )}
       <Toaster position="bottom-right" />
+      <AskAlerts />
       {palette !== null && (
         <Suspense fallback={null}>
           <Palette open={palette} onOpenChange={setPalette} />

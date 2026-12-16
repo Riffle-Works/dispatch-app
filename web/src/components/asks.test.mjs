@@ -1,0 +1,48 @@
+// node --test web/src/components/asks.test.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { askChoiceLabel, askChoices, askView, fieldsOf, isAsk } from './asks.ts';
+
+const gate = (tool, text) => ({ kind: 'gate', choices: ['approve', 'deny'], asked: { tool, text } });
+
+test('an MCP tool reads as a plain question with what it will do, no tool name or JSON', () => {
+  const v = askView(gate('mcp__linear__search_issues', '{"query":"in progress","team":"Intranet"}'));
+  assert.equal(v.title, 'Search Linear?');
+  assert.equal(v.line, 'Looks for “in progress” in Intranet');
+  assert.match(v.raw, /mcp__linear__search_issues/);
+  for (const s of [v.title, v.line]) assert.doesNotMatch(s, /mcp__|[{}]/);
+});
+
+test('verbs map to plain questions', () => {
+  assert.equal(askView(gate('mcp__linear__create_issue', '{"title":"Fix login","team":"Web"}')).title, 'Create a Linear issue?');
+  assert.equal(askView(gate('mcp__linear__create_issue', '{"title":"Fix login","team":"Web"}')).line, '“Fix login” in Web');
+  assert.equal(askView(gate('mcp__github__list_pull_requests', '{}')).title, 'Read from GitHub?');
+  assert.equal(askView(gate('mcp__slack__send_message', '{"channel":"eng","text":"hi"}')).title, 'Post to Slack?');
+  assert.equal(askView(gate('mcp__acme__frobnicate', 'x')).title, 'Frobnicate in Acme?');
+});
+
+test('a cut-off JSON input still gives its fields', () => {
+  assert.deepEqual(fieldsOf('{"query":"open bugs","team":"Intr'), { query: 'open bugs' });
+  assert.equal(fieldsOf('not json'), null);
+});
+
+test('built-in tools say the command or file', () => {
+  assert.deepEqual(askView(gate('Bash', 'cargo test')), { title: 'Run a command?', line: 'cargo test', code: true, raw: null });
+  assert.equal(askView(gate('Edit', '/repo/src/a.ts')).title, 'Edit a.ts?');
+  assert.equal(askView(gate('WebFetch', 'https://example.com/x')).title, 'Open example.com?');
+});
+
+test('a question is its own title, without ids', () => {
+  const q = { kind: 'question', choices: ['reply'], asked: { text: 'Which branch should I use (m-1a2b3c4d5e)?' } };
+  assert.equal(askView(q).title, 'Which branch should I use?');
+  assert.equal(askView({ kind: 'question', choices: ['reply'], asked: null }).title, 'A question for you');
+  assert.ok(isAsk(q));
+  assert.ok(!isAsk({ kind: 'review' }));
+});
+
+test('buttons say Allow and Deny, allow first, deny last', () => {
+  assert.deepEqual(askChoices(['deny', 'approve-session', 'approve', 'dismiss']), ['approve', 'approve-session', 'deny']);
+  assert.equal(askChoiceLabel('approve'), 'Allow');
+  assert.equal(askChoiceLabel('deny'), 'Deny');
+});

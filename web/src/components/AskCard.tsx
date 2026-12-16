@@ -1,0 +1,166 @@
+// One ask, answered where it shows: the question in plain words, one line of
+// what it will do, who asks (the task, by name), then Allow / Deny, or a reply
+// box for a question. Details opens the raw request. The same card is pinned
+// above the Overseer's composer, in Needs you, in a run's row and on its page.
+import { CheckIcon, ChevronRightIcon, ShieldQuestionIcon } from 'lucide-react';
+import { useState } from 'react';
+
+import { answer, useNamer } from '@/components/attention';
+import { askChoiceLabel, askChoices, askView } from '@/components/asks';
+import type { Item } from '@/core/store';
+import { cn } from '@/lib/utils';
+import { openTaskModal } from '@/shell/task-modal';
+import { Button } from '@/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collapsible';
+import { Input } from '@/ui/input';
+
+const DONE: Record<string, string> = { approve: 'Allowed', 'approve-session': 'Allowed for this session', deny: 'Denied', reply: 'Replied' };
+
+/** Who asks: the task by name, opening the task (never a terminal). */
+function Who({ it, who }: { it: Item; who?: string }) {
+  const s = useNamer()(it);
+  if (who) return <span className="font-medium">{who}</span>;
+  if (!it.task || !it.project) return <span className="font-medium">{s.name}</span>;
+  return (
+    <Button
+      variant="link"
+      className="text-muted-foreground h-auto min-w-0 justify-start truncate p-0 text-[12px] font-medium"
+      onClick={() => openTaskModal(it.project!, it.task!)}
+    >
+      {s.name}
+    </Button>
+  );
+}
+
+export function AskCard({
+  it,
+  who,
+  className,
+  pinned = false,
+}: {
+  it: Item;
+  /** Who asks, when it is not a task's (`The Overseer`). */
+  who?: string;
+  className?: string;
+  /** Pinned above the composer: the strongest look. */
+  pinned?: boolean;
+}) {
+  const v = askView(it);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reply, setReply] = useState('');
+  const go = async (choice: string, body?: string) => {
+    setBusy(choice);
+    setError(null);
+    try {
+      if (body !== undefined) await answer(it.item, choice, body);
+      else await answer(it.item, choice);
+      setDone(choice);
+    } catch (e) {
+      setError(String((e as { message?: string })?.message ?? e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (done) {
+    return (
+      <div className={cn('text-muted-foreground font-book flex items-center gap-1.5 text-[12px]', className)}>
+        <CheckIcon className="size-3 shrink-0" />
+        <span className="truncate">
+          {DONE[done] ?? askChoiceLabel(done)}: {v.title}
+        </span>
+      </div>
+    );
+  }
+  const choices = askChoices(it.choices);
+  const replies = choices.includes('reply');
+  return (
+    <div
+      data-slot="ask-card"
+      role="group"
+      aria-label={v.title}
+      className={cn(
+        'bg-surface-quaternary rounded-card shadow-card flex flex-col gap-1.5 p-2.5',
+        pinned && 'ring-state-waiting/60 ring-1',
+        className
+      )}
+    >
+      <div className="flex items-start gap-2">
+        <ShieldQuestionIcon aria-hidden className="text-state-waiting mt-[2px] size-3.5 shrink-0" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="text-[13px] font-medium [overflow-wrap:anywhere]">{v.title}</p>
+          {v.line && (
+            <p
+              className={cn(
+                'text-muted-foreground max-h-32 overflow-auto leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]',
+                v.code ? 'font-mono text-[11px]' : 'font-book text-[12px]'
+              )}
+            >
+              {v.line}
+            </p>
+          )}
+          <p className="text-muted-foreground font-book flex min-w-0 items-center gap-1 text-[12px]">
+            <span className="shrink-0">Asked by</span>
+            <Who it={it} who={who} />
+          </p>
+        </div>
+      </div>
+      {replies ? (
+        <form
+          className="flex gap-1 pl-[22px]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (reply.trim() !== '') void go('reply', reply.trim());
+          }}
+        >
+          <Input
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            placeholder="Your answer"
+            aria-label={`Answer: ${v.title}`}
+            className="h-6 flex-1 text-[12px]"
+          />
+          <Button type="submit" size="xs" disabled={busy !== null || reply.trim() === ''}>
+            Reply
+          </Button>
+          {choices
+            .filter((c) => c !== 'reply')
+            .map((c) => (
+              <Button key={c} type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => void go(c)}>
+                {askChoiceLabel(c)}
+              </Button>
+            ))}
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1 pl-[22px]">
+          {choices.map((c, i) => (
+            <Button
+              key={c}
+              size="xs"
+              variant={i === 0 ? 'default' : c === 'deny' ? 'secondary' : 'ghost'}
+              disabled={busy !== null}
+              onClick={() => void go(c)}
+            >
+              {askChoiceLabel(c)}
+            </Button>
+          ))}
+        </div>
+      )}
+      {error && <p className="text-state-failed font-book pl-[22px] text-[12px]">Not answered: {error}</p>}
+      {v.raw && (
+        <Collapsible className="pl-[22px]">
+          <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground flex items-center gap-1 text-[11px]">
+            <ChevronRightIcon className="size-3 transition-transform group-data-panel-open:rotate-90" />
+            Details
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <pre className="text-muted-foreground mt-1 max-h-40 overflow-auto font-mono text-[11px] whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {v.raw}
+            </pre>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </div>
+  );
+}

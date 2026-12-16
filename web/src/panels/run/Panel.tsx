@@ -8,8 +8,11 @@
 import { CircleAlertIcon, MessageCircleQuestionIcon, PlaneLandingIcon, ShieldCheckIcon } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
+import { AskCard } from '@/components/AskCard';
+import { isAsk } from '@/components/asks';
 import { Empty } from '@/components/Empty';
 import { RUN_ENDED, RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
+import { StopRun } from '@/components/StopRun';
 import { call, type Item, type Run, useCoreState, useList, useOverseer, useProjects, useRuns, useTasks } from '@/core/store';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -219,6 +222,7 @@ export default function RunPage() {
           <div className="truncate pl-1 font-medium">Run</div>
         )}
         <div className="flex-1" />
+        {r && live && <StopRun key={r.id} run={r.id} />}
         {found && (
           <span className="font-book flex shrink-0 items-center gap-1.5 pr-1 text-[12px]">
             <RunStateGlyph state={state} />
@@ -260,9 +264,9 @@ export default function RunPage() {
               }
             />
             <div className="mx-auto flex w-full max-w-[720px] flex-col gap-1.5 px-4 pt-1 pb-3">
-              {waiting.map((it) => (
-                <Waiting key={it.item} it={it} onReply={setReplyTo} />
-              ))}
+              {waiting.map((it) =>
+                isAsk(it) ? <AskCard key={it.item} it={it} pinned /> : <Waiting key={it.item} it={it} onReply={setReplyTo} />
+              )}
               {said && (
                 <div
                   className={`font-book flex items-start gap-1.5 text-[12px] ${said.ok ? 'text-muted-foreground' : 'text-state-failed'}`}

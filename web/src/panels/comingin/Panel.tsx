@@ -18,7 +18,11 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
+import { AskCard } from '@/components/AskCard';
+import { isAsk } from '@/components/asks';
 import { answer, askedLine, ProjectTag, SubjectLink, useNamer } from '@/components/attention';
+import { StopRun } from '@/components/StopRun';
+import { isLive } from '@/views/issue/run-action';
 import { Empty } from '@/components/Empty';
 import { call, type Item, type Line, type Run, useList, useOverseer, useRuns, type Watch } from '@/core/store';
 import { highCount, issuesLabel } from '@/lib/security';
@@ -58,7 +62,17 @@ const ago = (ms: number) => {
 /** What makes two items the same news: the kind and what it is about. */
 const sameAs = (it: Item) => `${it.kind}:${it.task ?? it.session ?? it.item}`;
 
-function Waiting({ it, count, verb }: { it: Item; count: number; verb: string }) {
+/** An ask in Needs you: the card itself, with Stop when a live run asks. */
+function Ask({ it, live }: { it: Item; live: Run | null }) {
+  return (
+    <div className="flex flex-col gap-1 px-0.5 py-1">
+      <AskCard it={it} />
+      {live && <StopRun run={live.id} className="h-5 self-start" />}
+    </div>
+  );
+}
+
+function Waiting({ it, count, verb, live }: { it: Item; count: number; verb: string; live: Run | null }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const subject = useNamer()(it);
@@ -84,19 +98,12 @@ function Waiting({ it, count, verb }: { it: Item; count: number; verb: string })
         </span>
         {subject.project && <ProjectTag name={subject.project} className="ml-auto max-w-24 shrink" />}
         <span
-          className={cn(
-            'text-muted-foreground font-book shrink-0 text-[11px] tabular-nums group-hover:hidden',
-            !subject.project && 'ml-auto'
-          )}
+          className={cn('text-muted-foreground font-book shrink-0 text-[11px] tabular-nums', !subject.project && 'ml-auto')}
         >
           {ago(it.atMs)}
         </span>
         {it.choices.includes('dismiss') && !done && (
-          <IconButton
-            label="Dismiss"
-            className="-my-1 hidden size-5 group-hover:flex"
-            onClick={() => void go('dismiss')}
-          >
+          <IconButton label="Dismiss" className="-my-1 size-5" onClick={() => void go('dismiss')}>
             <XIcon />
           </IconButton>
         )}
@@ -113,6 +120,11 @@ function Waiting({ it, count, verb }: { it: Item; count: number; verb: string })
           {detail}
           {subject.where && !subject.project && <span className="font-book"> · {subject.where}</span>}
         </p>
+      )}
+      {live && !done && (
+        <div className="pl-[18px]">
+          <StopRun run={live.id} className="h-5" />
+        </div>
       )}
       {done ? (
         <div className="text-muted-foreground flex items-center gap-1 pl-[18px] text-[12px]">
@@ -156,10 +168,8 @@ function Notice({ l, count, onDismiss }: { l: Line; count: number; onDismiss: ()
         {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
       </span>
       {subject.project && <ProjectTag name={subject.project} className="mt-[2px] max-w-24 shrink" />}
-      <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums group-hover:hidden">
-        {ago(l.atMs)}
-      </span>
-      <IconButton label="Dismiss" className="-my-0.5 hidden size-5 group-hover:flex" onClick={onDismiss}>
+      <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums">{ago(l.atMs)}</span>
+      <IconButton label="Dismiss" className="-my-0.5 size-5" onClick={onDismiss}>
         <XIcon />
       </IconButton>
     </div>
@@ -274,7 +284,14 @@ export default function ComingIn() {
           {items.length === 0 ? (
             <Empty>Nothing.</Empty>
           ) : (
-            items.map(({ row, count }) => <Waiting key={row.item} it={row} count={count} verb={verbOf(row, runs)} />)
+            items.map(({ row, count }) => {
+              const run = row.run ? (runs.find((r) => r.id === row.run && isLive(r)) ?? null) : null;
+              return isAsk(row) ? (
+                <Ask key={row.item} it={row} live={run} />
+              ) : (
+                <Waiting key={row.item} it={row} count={count} verb={verbOf(row, runs)} live={run} />
+              );
+            })
           )}
         </Section>
         {watches.length > 0 && (

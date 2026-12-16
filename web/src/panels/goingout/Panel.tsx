@@ -4,7 +4,10 @@ import { CircleAlertIcon, LoaderCircleIcon, PanelRightCloseIcon, PlaneLandingIco
 import { type ReactNode, useMemo } from 'react';
 
 import { Empty } from '@/components/Empty';
-import { type Run, useRuns, useTasks } from '@/core/store';
+import { AskCard } from '@/components/AskCard';
+import { isAsk } from '@/components/asks';
+import { StopRun } from '@/components/StopRun';
+import { type Item, type Run, useOverseer, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { openTaskModal } from '@/shell/task-modal';
@@ -29,36 +32,45 @@ const STATE_WORDS: Record<string, string> = {
   'checks-failed': 'checks failed',
 };
 
-function RunRow({ r, title }: { r: Run; title: string }) {
+/** A run's row; a run held on an ask says Needs you, with the ask under it. */
+function RunRow({ r, title, ask }: { r: Run; title: string; ask: Item | null }) {
   const Icon = WORKING.has(r.state)
     ? LoaderCircleIcon
     : READY.has(r.state)
       ? PlaneLandingIcon
       : CircleAlertIcon;
   return (
-    <ListRow
-      role="button"
-      className="h-8 px-2"
-      onClick={() => openTaskModal(r.project, r.task)}
-      leading={
-        <Icon
-          className={cn(
-            WORKING.has(r.state)
-              ? 'text-state-working'
-              : READY.has(r.state)
-                ? 'text-state-ready'
-                : 'text-state-failed',
-            r.state === 'waiting' && 'text-state-waiting'
-          )}
-        />
-      }
-      title={title}
-      trailing={
-        <span className="text-muted-foreground font-book text-[11px] tabular-nums">
-          {STATE_WORDS[r.state] ?? r.state}
-        </span>
-      }
-    />
+    <div className="flex flex-col">
+      <ListRow
+        role="button"
+        className="h-8 px-2"
+        onClick={() => openTaskModal(r.project, r.task)}
+        leading={
+          <Icon
+            className={cn(
+              WORKING.has(r.state)
+                ? 'text-state-working'
+                : READY.has(r.state)
+                  ? 'text-state-ready'
+                  : 'text-state-failed',
+              r.state === 'waiting' && 'text-state-waiting'
+            )}
+          />
+        }
+        title={title}
+        trailing={
+          <span className="flex items-center gap-1.5">
+            <span
+              className={cn('font-book text-[11px] tabular-nums', ask ? 'text-state-waiting font-medium' : 'text-muted-foreground')}
+            >
+              {ask ? 'Needs you' : (STATE_WORDS[r.state] ?? r.state)}
+            </span>
+            {WORKING.has(r.state) && <StopRun run={r.id} className="h-5" />}
+          </span>
+        }
+      />
+      {ask && <AskCard it={ask} className="mx-1 mb-1" />}
+    </div>
   );
 }
 
@@ -87,7 +99,15 @@ export default function GoingOut() {
     }),
     [runs]
   );
-  const row = (r: Run) => <RunRow key={r.id} r={r} title={titles.get(r.task) ?? r.task} />;
+  const items = useOverseer().items;
+  const row = (r: Run) => (
+    <RunRow
+      key={r.id}
+      r={r}
+      title={titles.get(r.task) ?? r.task}
+      ask={items.find((i) => i.run === r.id && isAsk(i)) ?? null}
+    />
+  );
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader title="Going out">

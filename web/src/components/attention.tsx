@@ -138,9 +138,9 @@ export function askedLine(it: Pick<Item, 'kind' | 'asked'> | null, kind: string)
   return KIND_VERB[kind] ?? kind;
 }
 
-/** Answers an item through the core; answers `true` once it took. */
-export async function answer(item: string, choice: string) {
-  await call('overseer.answer', { item, choice } as never);
+/** Answers an item through the core (`body`: a reply's words). */
+export async function answer(item: string, choice: string, body?: string) {
+  await call('overseer.answer', (body === undefined ? { item, choice } : { item, choice, body }) as never);
 }
 
 const ago = (ms: number) => {

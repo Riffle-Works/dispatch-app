@@ -6,6 +6,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import {
   ArrowDownIcon,
+  CheckIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   EyeIcon,
@@ -13,12 +14,17 @@ import {
   FlagIcon,
   PanelLeftIcon,
   PanelRightIcon,
+  RotateCwIcon,
+  ShieldQuestionIcon,
   SquarePenIcon,
   WrenchIcon,
 } from 'lucide-react';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
+import { AskCard } from '@/components/AskCard';
+import { askView, isAsk } from '@/components/asks';
+import { answer, AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
+import { StopButton } from '@/components/StopRun';
 import { IdMarkdown, useNamedIds } from '@/components/IdText';
 import { labelColor } from '@/components/colors';
 import { call, inTauri, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
@@ -50,6 +56,7 @@ import { type Exchange, exchangeOf, foldAnswer } from './delegation';
 import { HistoryMenu, openScope, ScopeMenu } from './Scope';
 import { useShown } from './shown';
 import { stepsLine } from './tools';
+import { type MessageState, messageStates, retryHow } from './turn';
 import { watchFired } from './watch';
 
 const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
@@ -59,7 +66,7 @@ const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release
 type Attachment = NonNullable<Line['attachments']>[number];
 
 type Entry =
-  | { key: string; kind: 'you'; text: string; files: Attachment[]; at: number; writing?: boolean }
+  | { key: string; kind: 'you'; n: number; delivered: boolean; text: string; files: Attachment[]; at: number }
   | {
       key: string;
       kind: 'says' | 'flag' | 'quiet' | 'error';
@@ -78,7 +85,12 @@ type Entry =
 export const signInFailed = (text: string) =>
   /not logged in|failed to authenticate|please run \/login|invalid api key|authentication_error/i.test(text);
 
-export function entries(lines: Line[], main = true): Entry[] {
+/** The core's notes about the Overseer's own asks (`asked a person (m-…): …`,
+ *  `Bash: a person answered approve`): the pinned ask card says these. */
+export const askNote = (text: string) => /^(?:System: )?(?:asked a person\b|\S+: a person answered \w)/.test(text);
+
+/** `hidden`: lines said elsewhere (an error under the message it failed). */
+export function entries(lines: Line[], main = true, hidden: ReadonlySet<number> = new Set()): Entry[] {
   const out: Entry[] = [];
   const asks: Exchange[] = [];
   const step = (key: string, at: number, name: string, failed: boolean) => {
@@ -88,6 +100,7 @@ export function entries(lines: Line[], main = true): Entry[] {
   };
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
+    if (hidden.has(l.n) || (l.role !== 'user' && askNote(l.text))) continue;
     const key = `l-${l.n}`;
     const x = exchangeOf(l, main);
     if (x) {
@@ -100,7 +113,8 @@ export function entries(lines: Line[], main = true): Entry[] {
       continue;
     }
     if (l.role === 'watch') out.push({ key, kind: 'watch', ...watchFired(l.text), at: l.atMs });
-    else if (l.role === 'user') out.push({ key, kind: 'you', text: l.text, files: l.attachments ?? [], at: l.atMs });
+    else if (l.role === 'user')
+      out.push({ key, kind: 'you', n: l.n, delivered: l.delivered, text: l.text, files: l.attachments ?? [], at: l.atMs });
     else if (l.role === 'report') {
       if (l.refs) out.push({ key, kind: 'card', refs: l.refs, at: l.atMs });
       else if (legacyLive(l.text)) out.push({ key, kind: 'flag', text: l.text, at: l.atMs });
@@ -165,6 +179,94 @@ function WatchLine({ head, output }: { head: string; output: string }) {
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+/** Where an ask stood in the conversation, while the pinned card answers it. */
+function AskedLine({ it }: { it: Item }) {
+  return (
+    <div className="text-state-waiting font-book flex items-center gap-1.5 self-start text-[12px]">
+      <ShieldQuestionIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="text-foreground">{askView(it).title}</span>
+      <span className="text-muted-foreground">· answer it below</span>
+    </div>
+  );
+}
+
+/** What became of a message, right under it. Never nothing while it waits. */
+function MessageStatus({
+  state,
+  last,
+  gate,
+  onRetry,
+}: {
+  state: MessageState | undefined;
+  /** Whether this is the newest message: only it says Answered. */
+  last: boolean;
+  /** The ask the turn waits on, when it is in Needs you. */
+  gate: Item | null;
+  onRetry: () => Promise<unknown>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!state) return null;
+  const retry = (label: string) => (
+    <Button
+      size="xs"
+      variant="secondary"
+      className="h-5"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        setError(null);
+        onRetry()
+          .catch((e) => setError(String((e as { message?: string })?.message ?? e)))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <RotateCwIcon /> {label}
+    </Button>
+  );
+  const row = 'font-book flex flex-wrap items-center justify-end gap-1.5 self-end text-[12px] -mt-1.5';
+  switch (state.kind) {
+    case 'answered':
+      return last ? (
+        <div className={cn(row, 'text-muted-foreground')}>
+          <CheckIcon className="size-3" /> Answered
+        </div>
+      ) : null;
+    case 'sent':
+      return <ShimmerLabel className={cn(row, 'text-[12px]')}>Sending…</ShimmerLabel>;
+    case 'queued':
+      return <div className={cn(row, 'text-muted-foreground')}>Goes when the current reply finishes</div>;
+    case 'thinking':
+      return <ShimmerLabel className={cn(row, 'text-[12px]')}>The Overseer is thinking…</ShimmerLabel>;
+    case 'waiting':
+      return (
+        <div className={cn(row, 'text-state-waiting')}>
+          <ShieldQuestionIcon className="size-3.5" />
+          <span className="text-foreground">Waiting for you: {gate ? askView(gate).title : 'an answer'}</span>
+          {gate && <StopButton className="h-5" stop={() => answer(gate.item, 'deny')} />}
+        </div>
+      );
+    case 'failed':
+      return (
+        <div className={cn(row, 'text-state-failed')}>
+          <CircleAlertIcon className="size-3.5" />
+          <span>{state.failure.words}</span>
+          {state.failure.kind !== 'signed-out' && retry('Try again')}
+          {error && <span className="basis-full text-right">Not sent: {error}</span>}
+        </div>
+      );
+    case 'unanswered':
+      return (
+        <div className={cn(row, 'text-muted-foreground')}>
+          <CircleAlertIcon className="text-state-waiting size-3.5" />
+          Not answered yet
+          {retry('Retry')}
+          {error && <span className="text-state-failed basis-full text-right">Not sent: {error}</span>}
+        </div>
+      );
+  }
+}
+
 /** A care report: a session that holds a task went quiet, waits or finished. */
 function SessionReport({ refs }: { refs: Refs }) {
   const subject = useNamer()({ ...refs });
@@ -189,21 +291,27 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
   const waiting = x.side === 'to' && x.reply === null;
   return (
     <div className="self-stretch text-[13px]">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="hover:bg-surface-hover rounded-control -mx-1.5 flex w-[calc(100%+12px)] items-center gap-1.5 px-1.5 py-0.5 text-left"
-      >
-        <ChevronRightIcon className={cn('text-muted-foreground size-3 shrink-0 transition-transform', open && 'rotate-90')} />
-        <span className="text-muted-foreground shrink-0">{x.side === 'to' ? '→' : '←'}</span>
-        {x.side === 'to' && (
-          <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
+      <div className="hover:bg-surface-hover rounded-control -mx-1.5 flex w-[calc(100%+12px)] items-center gap-1.5 px-1.5 py-0.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+        >
+          <ChevronRightIcon className={cn('text-muted-foreground size-3 shrink-0 transition-transform', open && 'rotate-90')} />
+          <span className="text-muted-foreground shrink-0">{x.side === 'to' ? '→' : '←'}</span>
+          {x.side === 'to' && (
+            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
+          )}
+          <span className="shrink-0 font-medium">{name}:</span>
+          <span className="font-book min-w-0 truncate">{named(x.text)}</span>
+          {waiting && <ShimmerLabel className="ml-auto shrink-0 text-[12px]">Working</ShimmerLabel>}
+        </button>
+        {/* Stops the project's turn: its conversation ends (History can continue it). */}
+        {waiting && x.conversation && (
+          <StopButton className="h-5 shrink-0" stop={() => call('overseer.end', { conversation: x.conversation! })} />
         )}
-        <span className="shrink-0 font-medium">{name}:</span>
-        <span className="font-book min-w-0 truncate">{named(x.text)}</span>
-        {waiting && <ShimmerLabel className="ml-auto shrink-0 text-[12px]">Working</ShimmerLabel>}
-      </button>
+      </div>
       {open && (
         <div className="border-border ml-[7px] flex flex-col gap-1.5 border-l py-1 pl-3">
           {/* The row above shows a short ask whole; only a long one repeats here. */}
@@ -302,6 +410,8 @@ const Row = memo(function Row({
       return <Ask x={e.x} onOpen={onOpen} />;
     case 'card': {
       if (e.refs.kind === 'session') return <SessionReport refs={e.refs} />;
+      // An ask waiting now is the pinned card above the composer; here it is one line.
+      if (live && isAsk(live)) return <AskedLine it={live} />;
       return <AttentionCard refs={e.refs} live={live ?? null} at={e.at} />;
     }
     case 'watch':
@@ -454,6 +564,29 @@ function SideToggle({ side }: { side: 'left' | 'right' }) {
   );
 }
 
+/** The asks pinned above the composer: the one asked for first, then oldest
+ *  first, two at most; the rest are a count. */
+const PINNED = 2;
+function pinnedAsks(items: Item[], first?: string) {
+  const all = items.filter(isAsk).sort((a, b) => (a.item === first ? -1 : b.item === first ? 1 : a.atMs - b.atMs));
+  return { shown: all.slice(0, PINNED), more: Math.max(0, all.length - PINNED) };
+}
+
+/** The time, ticking while a message waits out its grace (so "Not answered
+ *  yet" comes on its own), still otherwise. */
+function useNow(lines: Line[]) {
+  const [now, setNow] = useState(() => Date.now());
+  const last = lines.findLast((l) => l.role === 'user')?.atMs ?? 0;
+  useEffect(() => {
+    setNow(Date.now());
+    const left = last + 6500 - Date.now();
+    if (left <= 0) return;
+    const t = setTimeout(() => setNow(Date.now()), left);
+    return () => clearTimeout(t);
+  }, [last, lines.length]);
+  return now;
+}
+
 /** A file waiting to go with the next message. */
 type Waiting = PromptBarAttachment & { file: File };
 
@@ -518,7 +651,8 @@ export default function Overseer() {
   const [model, setModel] = useModel();
   // `show('overseer', { draft })` puts words in the box (setup's first prompt).
   // `show('overseer', { project })` opens that project's conversation.
-  const args = usePanelArgs<{ draft?: string; project?: string }>('overseer');
+  // `{ ask }` (a notification, Needs you) puts that ask first above the composer.
+  const args = usePanelArgs<{ draft?: string; project?: string; ask?: string }>('overseer');
   useEffect(() => {
     if (args.draft) setDraft(args.draft);
   }, [args]);
@@ -532,13 +666,23 @@ export default function Overseer() {
     if (args.project !== undefined) void openScope(args.project, choose);
   }, [args, choose]);
   const lines = shown.lines;
-  const list = useMemo(() => entries(lines, shown.scope === null), [lines, shown.scope]);
-  const live = useLiveItems(list, o.items);
   const c = shown.conversation;
+  const now = useNow(lines);
+  const turn = useMemo(() => messageStates(lines, c, now), [lines, c, now]);
+  const list = useMemo(() => entries(lines, shown.scope === null, turn.said), [lines, shown.scope, turn.said]);
+  const live = useLiveItems(list, o.items);
+  const lastYou = useMemo(() => list.findLast((e) => e.kind === 'you')?.key, [list]);
+  const asks = useMemo(() => pinnedAsks(o.items, args.ask), [o.items, args.ask]);
+  const gate = (s: MessageState | undefined) =>
+    s?.kind === 'waiting' ? (o.items.find((i) => i.item === s.gate) ?? null) : null;
+  // A turn with no message of the person's (it woke on its own) still shows it thinks.
+  const unprompted = ![...turn.states.values()].some((s) => s.kind === 'thinking' || s.kind === 'waiting');
   const openConversation = useCallback((id: string) => choose({ id }), [choose]);
   const open = c !== null && c.state !== 'ended';
   const ended = c !== null && c.state === 'ended';
   const thinking = c?.state === 'thinking';
+  const retry = (e: Extract<Entry, { kind: 'you' }>) =>
+    c && retryHow(e) === 'retry' ? call('overseer.retry', { conversation: c.id }) : send(e.text, true);
   const switching = open && c !== null && choiceForConversation(c.agent, c.model).id !== choiceOf(model).id;
   // The core marks it (`signedOut`); an older core only left the error line.
   const lastError = [...lines].reverse().find((l) => l.role === 'error' || l.role === 'assistant');
@@ -555,15 +699,18 @@ export default function Overseer() {
   }, [list.length, thinking, shown.typing, atEnd]);
   useEffect(() => setError(null), [c?.id]);
 
-  const send = async (text = draft) => {
+  const send = async (text = draft, again = false) => {
     const t = text.trim();
-    const files = waiting.files;
+    // Saying a message again sends its words alone, and leaves the box as it is.
+    const files = again ? [] : waiting.files;
     if ((t === '' && files.length === 0) || sending) return;
     setSending(true);
     setError(null);
     waiting.setRefused(null);
-    setDraft('');
-    waiting.setFiles([]);
+    if (!again) {
+      setDraft('');
+      waiting.setFiles([]);
+    }
     setAtEnd(true);
     try {
       let conv = c;
@@ -585,6 +732,7 @@ export default function Overseer() {
       });
       files.forEach(unpreview);
     } catch (e) {
+      if (again) throw e;
       setError(`Not sent: ${e}`);
       setDraft(t);
       // Back in the box with their previews, to send again.
@@ -662,14 +810,27 @@ export default function Overseer() {
               ) : (
                 <div className="mt-auto" />
               )}
-              {list.map((e) => (
-                <Row key={e.key} e={e} live={live.get(e.key)} onOpen={openConversation} />
-              ))}
+              {list.map((e) =>
+                e.kind === 'you' ? (
+                  <Fragment key={e.key}>
+                    <Row e={e} />
+                    <MessageStatus
+                      state={turn.states.get(e.n)}
+                      last={e.key === lastYou}
+                      gate={gate(turn.states.get(e.n))}
+                      onRetry={() => retry(e)}
+                    />
+                  </Fragment>
+                ) : (
+                  <Row key={e.key} e={e} live={live.get(e.key)} onOpen={openConversation} />
+                )
+              )}
+              {sending && <ShimmerLabel className="self-end text-[12px]">Sending…</ShimmerLabel>}
               {/* The reply being written, until its line arrives. */}
               {shown.typing !== '' ? (
                 <Row e={{ key: 'typing', kind: 'says', text: shown.typing, at: Date.now(), writing: true }} />
               ) : (
-                thinking && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>
+                thinking && unprompted && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>
               )}
             </div>
           </div>
@@ -684,6 +845,18 @@ export default function Overseer() {
             </Button>
           )}
           <div className="mx-auto flex w-full max-w-[720px] flex-col gap-1.5 px-4 pb-3">
+            {asks.shown.length > 0 && (
+              <section aria-label="Needs you" className="flex flex-col gap-1.5">
+                {asks.shown.map((it) => (
+                  <AskCard key={it.item} it={it} pinned who={it.item === c?.waitingOn ? 'The Overseer' : undefined} />
+                ))}
+                {asks.more > 0 && (
+                  <Button size="xs" variant="ghost" className="self-start" onClick={() => frame.left.present && frame.left.collapsed && frame.left.toggle()}>
+                    {asks.more} more in Needs you
+                  </Button>
+                )}
+              </section>
+            )}
             {signedOut && c && <SignIn agent={c.agent} conversation={c.id} />}
             {o.willing === false && (
               <div className="text-muted-foreground font-book flex items-center gap-2 text-[12px]">

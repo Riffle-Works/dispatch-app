@@ -7,6 +7,7 @@ import { ArrowUpRightIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import { StopRun } from '@/components/StopRun';
 import { call, runsNow, type Task, useRuns } from '@/core/store';
 import { show } from '@/shell/nav';
 import { closeTaskModal } from '@/shell/task-modal';
@@ -100,10 +101,13 @@ function TaskDispatchButton({ task }: { task: Task }) {
         </span>
       )}
       {action.kind === 'open' ? (
-        <Button size="xs" variant="secondary" disabled={busy} onClick={() => void go()}>
-          <ArrowUpRightIcon />
-          {runActionLabel(action)}
-        </Button>
+        <>
+          <StopRun key={action.run} run={action.run} />
+          <Button size="xs" variant="secondary" disabled={busy} onClick={() => void go()}>
+            <ArrowUpRightIcon />
+            {runActionLabel(action)}
+          </Button>
+        </>
       ) : (
         <DispatchSplit disabled={busy} onDispatch={(context) => void go(context)} />
       )}

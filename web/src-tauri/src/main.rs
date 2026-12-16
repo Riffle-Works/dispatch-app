@@ -10,6 +10,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod asks;
 mod attachments;
 mod browser;
 mod coach;
@@ -199,6 +200,8 @@ fn main() {
             });
         })
         .invoke_handler(browser::only_main(tauri::generate_handler![
+            asks::ask_notify,
+            asks::ask_badge,
             attachments::overseer_attachment,
             browser::browser_open,
             browser::browser_bounds,
