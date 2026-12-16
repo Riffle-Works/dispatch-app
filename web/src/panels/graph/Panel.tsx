@@ -33,6 +33,8 @@ import {
   UNIT,
 } from './model';
 import { openTaskModal } from '@/shell/task-modal';
+import { queuedTasks } from '@/views/issue/milestone-dispatch';
+import { MilestoneDispatch, useMilestoneProgress } from '@/views/issue/MilestoneDispatch';
 
 type ScopeKind = 'workspace' | CardLevel;
 type Scope = { kind: ScopeKind; id: string | null };
@@ -175,8 +177,26 @@ export default function Graph() {
     store('level', next);
   };
 
-  const ctx = useMemo(() => chartContext(pid ?? '', overseer.items, runs, tasks), [pid, overseer.items, runs, tasks]);
   const fresh = data;
+  // Every milestone in the scope (and the scope itself, when it is one): their dispatches.
+  const milestoneIds = useMemo(() => {
+    const ids = new Set((fresh?.scoped.nodes ?? []).filter((n) => n.kind === 'milestone').map((n) => n.id));
+    if (scope.kind === 'milestone' && scope.id !== null) ids.add(scope.id);
+    return [...ids];
+  }, [fresh, scope]);
+  const { progress, reload } = useMilestoneProgress(pid, milestoneIds);
+  const queued = useMemo(() => queuedTasks(progress.values()), [progress]);
+  const ctx = useMemo(
+    () => chartContext(pid ?? '', overseer.items, runs, tasks, queued),
+    [pid, overseer.items, runs, tasks, queued]
+  );
+  const renderDispatch = useCallback(
+    (milestone: string) =>
+      pid === null || !progress.has(milestone) ? null : (
+        <MilestoneDispatch project={pid} milestone={milestone} progress={progress.get(milestone)} onChanged={reload} />
+      ),
+    [pid, progress, reload]
+  );
   const chart = useMemo(() => {
     if (fresh === null) return null;
     const c = chartModel(fresh.scoped, ctx, fresh.whole);
@@ -312,6 +332,7 @@ export default function Graph() {
           onOpenCard={(id) => pid !== null && openTask(pid, id)}
           onDrill={onDrill}
           onLevel={pickLevel}
+          renderDispatch={renderDispatch}
         />
       )}
     </div>

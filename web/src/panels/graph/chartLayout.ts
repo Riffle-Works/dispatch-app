@@ -18,6 +18,8 @@ interface ChartGroupSpec {
   label: string;
   /** The group box this one sits in, if any (a milestone inside its project). */
   parent?: string | null;
+  /** Its band holds controls (a milestone's Dispatch): taller, and wide enough for them. */
+  controls?: boolean;
 }
 
 interface ChartEdgeSpec {
@@ -46,8 +48,9 @@ export interface PlacedBox {
   height: number;
 }
 
-interface PlacedGroup extends PlacedBox {
+export interface PlacedGroup extends PlacedBox {
   label: string;
+  controls: boolean;
   /** Nesting depth: 0 for a group at the root. */
   depth: number;
 }
@@ -123,6 +126,15 @@ const GROUP_OPTIONS: LayoutOptions = {
   'elk.padding': '[top=40,left=14,bottom=14,right=14]',
 };
 
+/** A group band with controls: two rows (title and button, then a status line). */
+export const CONTROLS_BAND = 64;
+const CONTROLS_GROUP_OPTIONS: LayoutOptions = {
+  ...SPACING,
+  'elk.padding': `[top=${CONTROLS_BAND},left=14,bottom=14,right=14]`,
+  'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+  'elk.nodeSize.minimum': '(340, 0)',
+};
+
 // Enough for flipping between a handful of views (filters, grouping on and off) and back.
 const CACHE_LIMIT = 12;
 
@@ -138,7 +150,7 @@ interface CleanSpec {
   nodes: { id: string; width: number; height: number; group: string | null }[];
   edges: ChartEdgeSpec[];
   /** Parents before the groups inside them. */
-  groups: { id: string; label: string; parent: string | null }[];
+  groups: { id: string; label: string; parent: string | null; controls: boolean }[];
 }
 
 /**
@@ -151,9 +163,11 @@ interface CleanSpec {
 function cleanSpec(spec: ChartSpec): CleanSpec {
   const labels = new Map<string, string>();
   const parents = new Map<string, string | null>();
+  const withControls = new Set<string>();
   for (const group of spec.groups ?? []) {
     if (labels.has(group.id)) continue;
     labels.set(group.id, group.label);
+    if (group.controls === true) withControls.add(group.id);
     parents.set(group.id, group.parent ?? null);
   }
   // The parent each group really sits in: a known one that leads back to the root.
@@ -196,7 +210,7 @@ function cleanSpec(spec: ChartSpec): CleanSpec {
     const parent = parentOf(id);
     if (parent !== null) place(parent);
     placed.add(id);
-    groups.push({ id, label: labels.get(id) ?? id, parent });
+    groups.push({ id, label: labels.get(id) ?? id, parent, controls: withControls.has(id) });
   };
   for (const id of labels.keys()) if (usedGroups.has(id)) place(id);
 
@@ -218,7 +232,7 @@ function cacheKey(spec: CleanSpec): string {
   return JSON.stringify([
     spec.nodes.map((n) => [n.id, n.width, n.height, n.group]),
     spec.edges.map((e) => [e.id, e.from, e.to]),
-    spec.groups.map((g) => [g.id, g.label, g.parent]),
+    spec.groups.map((g) => [g.id, g.label, g.parent, g.controls]),
   ]);
 }
 
@@ -245,7 +259,7 @@ function toElkGraph(spec: CleanSpec): ElkNode {
     const p = parent === null ? undefined : groupIndex.get(parent);
     (p === undefined ? children : membersOf(p)).push({
       id: `g${g}`,
-      layoutOptions: GROUP_OPTIONS,
+      layoutOptions: spec.groups[g].controls ? CONTROLS_GROUP_OPTIONS : GROUP_OPTIONS,
       children: list,
     });
     return list;
@@ -421,7 +435,7 @@ function readLayout(spec: CleanSpec, root: ElkNode): ChartLayout {
   const groups: PlacedGroup[] = spec.groups.map((group, i) => {
     const d = group.parent === null ? 0 : (depth.get(group.parent) ?? -1) + 1;
     depth.set(group.id, d);
-    return { ...boxOf(`g${i}`, group.id), label: group.label, depth: d };
+    return { ...boxOf(`g${i}`, group.id), label: group.label, controls: group.controls, depth: d };
   });
 
   const edges: PlacedEdge[] = [];

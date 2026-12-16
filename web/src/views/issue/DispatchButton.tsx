@@ -1,7 +1,8 @@
 // Dispatch: start an agent run on a task (the core's default agent) and show
 // it, or open the run already live on it. The issue page's header button, the
 // issue rows' menu and `d` key, and the ⌘K entry all go through `dispatchOrOpen`;
-// the issue list's selection bar goes through `dispatchMany`.
+// the issue list's selection bar goes through `dispatchMany`. A milestone's
+// header dispatches the whole milestone (MilestoneDispatch.tsx).
 import { ArrowUpRightIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -13,6 +14,8 @@ import { Button } from '@/ui/button';
 
 import { dispatchReport, planDispatch } from './bulk-dispatch';
 import { DispatchSplit } from './DispatchSplit';
+import { MilestoneHeaderDispatch } from './MilestoneDispatch';
+import { kindOf } from './place';
 import { failureText, runAction, runActionLabel, startParams, type TaskLike } from './run-action';
 
 // Tasks with a start on its way: a second press meanwhile does nothing.
@@ -64,8 +67,14 @@ export async function dispatchMany(tasks: readonly (TaskLike & { key?: string | 
   else toast.error(report.title, { description: report.description });
 }
 
-/** The task's Dispatch split button (or Open run), with the core's error beside it on failure. */
+/** The task's Dispatch split button (or Open run), with the core's error beside it on failure;
+ * a milestone's dispatches the whole milestone. */
 export function DispatchButton({ task }: { task: Task }) {
+  if (kindOf(task) === 'milestone') return <MilestoneHeaderDispatch key={task.id} project={task.project} milestone={task.id} />;
+  return <TaskDispatchButton task={task} />;
+}
+
+function TaskDispatchButton({ task }: { task: Task }) {
   const runs = useRuns();
   const action = runAction(runs, task);
   const [busy, setBusy] = useState(false);

@@ -148,6 +148,29 @@
   position: absolute;
   transition: opacity 150ms;
 }
+.band {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 0 14px;
+}
+.bandTitle {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+/* A milestone card's Dispatch row, over the bottom of its card (a sibling of its button). */
+.cardFoot {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  left: 12px;
+}
 .node[data-trace='dim'] {
   opacity: 0.18;
 }
@@ -298,6 +321,14 @@
 .card[data-state='ready'] {
   border-color: var(--text-ghost);
   box-shadow: 0 0 0 0.5px var(--text-ghost), var(--shadow-card);
+}
+.card[data-state='queued'],
+.swatch[data-state='queued'] {
+  border-style: dashed;
+  border-color: var(--state-working-edge);
+}
+.card[data-state='queued'] .stateWord {
+  color: var(--state-working-fg);
 }
 .card[data-state='landed'] {
   border-style: dashed;

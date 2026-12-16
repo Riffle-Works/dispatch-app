@@ -7,6 +7,7 @@
 import { PanelRightIcon, SearchIcon, SlidersHorizontalIcon } from 'lucide-react';
 import {
   type KeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -25,6 +26,7 @@ import { PillButton } from '@/ui/ai/pill';
 import { Switch } from '@/ui/ai/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
 
+import s from './chart.module.css';
 import { type CanvasEdge, ChartCanvas, type EdgeTone, LegendItem, NO_MILESTONE_GROUP, type NodeTrace, PillSwatch, TraceSwatch } from './ChartCanvas';
 import { CardInspector, InspectorOverview, LinkInspector, SetInspector, TaskInspector } from './ChartInspector';
 import { CARD_NODE, CardChartNode, StateSwatch, TASK_NODE, TaskChartNode } from './ChartNodes';
@@ -302,6 +304,8 @@ export interface ChartProps {
   onDrill: (id: string) => void;
   /** The Issues level offered from the too-large state. */
   onLevel: (level: Level) => void;
+  /** A milestone's Dispatch: under each milestone card, and in each milestone's box on Issues. */
+  renderDispatch?: (milestone: string) => ReactNode;
 }
 
 export function Chart({
@@ -318,7 +322,11 @@ export function Chart({
   onOpenCard,
   onDrill,
   onLevel,
+  renderDispatch,
 }: ChartProps) {
+  // Milestone cards keep a row for their Dispatch; milestone boxes a band.
+  const dispatchCards = renderDispatch !== undefined && level === 'milestone';
+  const dispatchBoxes = renderDispatch !== undefined;
   const [prefs, setPrefs] = useState<ChartPrefs>(() => storedPrefs(prefsKey));
   const [copied, setCopied] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -392,7 +400,7 @@ export function Chart({
         return {
           id,
           width: CARD_NODE.width,
-          height: CARD_NODE.height,
+          height: CARD_NODE.height + (dispatchCards ? CARD_NODE.dispatch : 0),
           group: parent === null ? null : `parent:${parent.id}`,
         };
       });
@@ -414,10 +422,10 @@ export function Chart({
       edges: chart.edges
         .filter(([a, b]) => drawnSet.has(a) && drawnSet.has(b))
         .map(([a, b]) => ({ id: pairKey(a, b), from: a, to: b })),
-      groups: [...boxes].map(([id, label]) => ({ id, label })),
+      groups: [...boxes].map(([id, label]) => ({ id, label, controls: dispatchBoxes && id !== NO_MILESTONE_GROUP })),
     };
     return JSON.stringify(spec);
-  }, [cards, chart, drawn, drawnSet, prefs.grouped, tooLarge, cardParent]);
+  }, [cards, chart, drawn, drawnSet, prefs.grouped, tooLarge, cardParent, dispatchCards, dispatchBoxes]);
   const spec = useMemo((): ChartSpec | null => (specJson === '' ? null : (JSON.parse(specJson) as ChartSpec)), [specJson]);
 
   // The laid-out chart, tagged with the spec and level it answers so a stale layout of another
@@ -727,7 +735,7 @@ export function Chart({
     const title = cards.titleOf.get(id);
     if (title === undefined) return null;
     const mix = cards.mixes.get(id) ?? EMPTY_MIX;
-    return (
+    const card = (
       <CardChartNode
         id={id}
         title={title}
@@ -740,6 +748,15 @@ export function Chart({
         onSelect={onSelectCard}
         onOpen={onDrillNode}
       />
+    );
+    if (!dispatchCards) return card;
+    return (
+      <>
+        {card}
+        <div data-chart-ignore="" className={s.cardFoot}>
+          {renderDispatch?.(id)}
+        </div>
+      </>
     );
   };
 
@@ -1023,6 +1040,9 @@ export function Chart({
               message={layoutError ?? (spec !== null && shown === null ? 'Laying out the chart…' : null)}
               edges={canvasEdges}
               renderNode={(box) => renderNode(box.id)}
+              renderBand={(group) =>
+                group.id.startsWith('group:') ? renderDispatch?.(group.id.slice('group:'.length)) : null
+              }
               nodeTrace={highlight.node}
               onBackgroundClick={clear}
               onKeyDown={onKeyDown}

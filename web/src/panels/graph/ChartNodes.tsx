@@ -14,9 +14,10 @@ import { CELLS, CHART_STATE, HEALTH, shortDate } from './tones';
 /** Fixed footprints: the layout needs every box before anything renders. A task card is 8px
  * padding around a 16px id row and two 17px title lines, plus a 16px kicker (and its gap)
  * when cards are not boxed by milestone. A container card is 12px padding around the title
- * row, the bar, the counts and next rows and three 8px gaps. */
+ * row, the bar, the counts and next rows and three 8px gaps; a milestone's adds its Dispatch
+ * row under them. */
 export const TASK_NODE = { width: 220, height: 68, kicker: 18 };
-export const CARD_NODE = { width: 268, height: 112 };
+export const CARD_NODE = { width: 268, height: 112, dispatch: 36 };
 
 /** States with a hue of their own; the rest stay neutral. */
 const HUED = new Set<ChartState>(['need-you', 'failed', 'working', 'review', 'landing']);

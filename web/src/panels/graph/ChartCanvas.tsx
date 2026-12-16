@@ -11,7 +11,7 @@ import { Kbd } from '@/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import s from './chart.module.css';
-import { type ChartLayout, type PlacedBox, type Point, roundedPath } from './chartLayout';
+import { type ChartLayout, CONTROLS_BAND, type PlacedBox, type PlacedGroup, type Point, roundedPath } from './chartLayout';
 import type { ChartViewportApi } from './useChartViewport';
 
 /** How a node reads while something is selected: the selection, what it waits on, what it
@@ -171,6 +171,7 @@ export function ChartCanvas({
   message,
   edges,
   renderNode,
+  renderBand,
   nodeTrace,
   onBackgroundClick,
   onKeyDown,
@@ -185,6 +186,8 @@ export function ChartCanvas({
   edges: readonly CanvasEdge[];
   /** A node's body; it fills the placed box. */
   renderNode: (box: PlacedBox) => ReactNode;
+  /** The controls in a group's band (a milestone's Dispatch), for groups laid out with one. */
+  renderBand?: (group: PlacedGroup) => ReactNode;
   nodeTrace: (id: string) => NodeTrace | null;
   /** A plain click on the canvas itself (not a node, an edge or a control). */
   onBackgroundClick: () => void;
@@ -253,15 +256,30 @@ export function ChartCanvas({
               data-loose={group.id === NO_MILESTONE_GROUP ? '' : undefined}
             >
               <rect x={group.x} y={group.y} width={group.width} height={group.height} rx={8} />
-              <text x={group.x + 14} y={group.y + 24}>
-                {group.label}
-              </text>
+              {!group.controls && (
+                <text x={group.x + 14} y={group.y + 24}>
+                  {group.label}
+                </text>
+              )}
             </g>
           ))}
           {edges.map((edge) => (
             <ChartEdge key={edge.id} edge={edge} markerId={markerId} />
           ))}
         </svg>
+        {layout?.groups
+          .filter((group) => group.controls)
+          .map((group) => (
+            <div
+              key={group.id}
+              data-chart-ignore=""
+              className={s.band}
+              style={{ left: group.x, top: group.y, width: group.width, height: CONTROLS_BAND }}
+            >
+              <span className={s.bandTitle}>{group.label}</span>
+              {renderBand?.(group)}
+            </div>
+          ))}
         {layout !== null &&
           [...layout.nodes.values()].map((box) => (
             <div

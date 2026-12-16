@@ -33,6 +33,7 @@ export const UNIT: Record<CardLevel, ChartUnit> = {
 export type ChartState =
   | 'landed'
   | 'ready'
+  | 'queued'
   | 'working'
   | 'review'
   | 'landing'
@@ -63,6 +64,8 @@ export interface ChartContext {
   lastRun: ReadonlyMap<string, string>;
   /** Each task's key, by id. */
   keys?: ReadonlyMap<string, string>;
+  /** Tasks a milestone dispatch holds, to start once their blockers are done. */
+  queued?: ReadonlySet<string>;
 }
 
 export interface ChartModel {
@@ -101,6 +104,8 @@ const canceled = (n: GraphNode) =>
 export function stateOf(n: GraphNode, ctx: ChartContext): ChartState {
   if (closedState(n)) return 'landed';
   if (ctx.asks.get(n.id)) return 'need-you';
+  // A queued task has no live run: the dispatch starts one when its blockers are done.
+  if (ctx.queued?.has(n.id)) return 'queued';
   const run = ctx.lastRun.get(n.id);
   if (run === 'failed' || run === 'checks-failed') return 'failed';
   if (run !== undefined && LANDING_RUN.has(run)) return 'landing';
@@ -122,7 +127,8 @@ export function chartContext(
   project: string,
   items: readonly { task?: string | null; project?: string | null }[],
   runs: readonly { task?: string; project?: string; state: string; startedAtMs?: number | null; createdAtMs?: number | null }[],
-  tasks: readonly { id: string; key?: string | null }[] = []
+  tasks: readonly { id: string; key?: string | null }[] = [],
+  queued: ReadonlySet<string> = new Set()
 ): ChartContext {
   const keys = new Map<string, string>();
   for (const t of tasks) if (t.key) keys.set(t.id, t.key);
@@ -140,7 +146,7 @@ export function chartContext(
       lastRun.set(r.task, r.state);
     }
   }
-  return { asks, lastRun, keys };
+  return { asks, lastRun, keys, queued };
 }
 
 /**
