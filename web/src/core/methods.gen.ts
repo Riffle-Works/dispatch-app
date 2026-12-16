@@ -63,6 +63,129 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** Set up a machine for runs: your own box over SSH, or a service in your Railway account. */
+  "cloud.add": {
+    params: {
+      target: string;
+      host?: string | null;
+      name?: string | null;
+      signIns?: Array<string>;
+      claudeToken?: string | null;
+      workspace?: string | null;
+      waitSeconds?: number | null;
+      teams?: Array<string>;
+      approval?: string | null;
+    };
+    result: {
+      machine?: {
+        name: string;
+        command: Array<string>;
+        server?: string | null;
+        addedAtMs: number;
+        status: {
+          state: string;
+          sinceMs: number;
+          error?: string | null;
+          attempts: number;
+          machineId?: string | null;
+          teams?: Array<{
+            team: string;
+            state: string;
+            why: string;
+            retryAtMs: number;
+            tries: number;
+          }>;
+        };
+        cloud?: string | null;
+      };
+      steps?: Array<{
+        name: string;
+        said: string;
+      }>;
+      core?: {
+        ok: boolean;
+        said: string;
+      };
+      agent?: {
+        ok: boolean;
+        said: string;
+      } | null;
+      notes?: Array<string>;
+      teams?: Array<{
+        team: string;
+        host: string;
+        ok: boolean;
+        said: string;
+        signIn?: string | null;
+      }>;
+      asked?: string | null;
+    };
+  };
+  /** What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied. */
+  "cloud.check": {
+    params: Record<string, never>;
+    result: {
+      sshHosts: Array<string>;
+      railway: {
+        installed: boolean;
+        signedIn: boolean;
+        workspaces: Array<{
+          id: string;
+          name: string;
+        }>;
+        said?: string | null;
+      };
+      signIns: Array<{
+        name: string;
+        found: boolean;
+        from: string;
+      }>;
+      teams: Array<{
+        id: string;
+        host: string;
+      }>;
+    };
+  };
+  /** Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set. */
+  "cloud.clone": {
+    params: {
+      url: string;
+      name: string;
+    };
+    result: {
+      path: string;
+      cloned: boolean;
+    };
+  };
+  /** Join one of your machines to the teams you name, so runs started `--on` it reach those shared projects. It is given this core's way to each team's host and an invite from here. An agent asks you first through a gate. */
+  "cloud.join": {
+    params: {
+      machine: string;
+      teams: Array<string>;
+      approval?: string | null;
+    };
+    result: {
+      teams: Array<{
+        team: string;
+        host: string;
+        ok: boolean;
+        said: string;
+        signIn?: string | null;
+      }>;
+      asked?: string | null;
+    };
+  };
+  /** The id of a machine's copy of one of your shared projects, made when missing: it clones the repo and links the project. The machine must be in the project's team already (`cloud join`); a project only on this machine is refused with the command that shares it. */
+  "cloud.place": {
+    params: {
+      machine: string;
+      project: string;
+      task?: string | null;
+    };
+    result: {
+      project: string;
+    };
+  };
   /** List the live items of one collection in a project. */
   "collection.list": {
     params: {
@@ -1252,6 +1375,7 @@ export interface CoreMethods {
         writes: Array<string>;
         reason?: string | null;
         asked?: Array<string>;
+        waitingOn?: Array<string>;
         approvedTools: Array<string>;
         landed?: string | null;
         landedBase?: string | null;
@@ -1353,6 +1477,8 @@ export interface CoreMethods {
         createdAtMs: number;
         launchedAtMs?: number | null;
         updatedAtMs: number;
+        machine?: string | null;
+        unreachableSinceMs?: number | null;
       }>;
       docs: Array<{
         project: string;
@@ -1727,7 +1853,7 @@ export interface CoreMethods {
   /** Ask a person to decide something you cannot go on without. */
   "gate.ask": {
     params: {
-      type: "tool-approval" | "scope" | "wake" | "agent-registration" | "overseer-action";
+      type: "tool-approval" | "scope" | "wake" | "agent-registration" | "overseer-action" | "cloud-setup";
       body: string;
       data: {
         [k: string]: unknown;
@@ -2932,6 +3058,7 @@ export interface CoreMethods {
           tries: number;
         }>;
       };
+      cloud?: string | null;
     };
   };
   /** Call a method on one of your other machines and return its answer. */
@@ -2966,7 +3093,47 @@ export interface CoreMethods {
             tries: number;
           }>;
         };
+        cloud?: string | null;
       }>;
+    };
+  };
+  /** The thresholds that make this machine busy: load per core, swap growth (MB a minute) and free disk (MB), each where busy starts and the calm mark it must cross to end; which memory pressure counts; and whether it is judged at all. */
+  "machine.pace.get": {
+    params: Record<string, never>;
+    result: {
+      on?: boolean;
+      memory?: "normal" | "warn" | "critical";
+      loadBusy?: number;
+      loadCalm?: number;
+      swapBusyMbPerMin?: number;
+      swapCalmMbPerMin?: number;
+      diskBusyMb?: number;
+      diskCalmMb?: number;
+    };
+  };
+  /** Change the thresholds that make this machine busy; each one given replaces the stored one, and the next sample uses them. A busy mark given alone brings its calm mark at today's ratio. `off` stops judging, `on` starts again, `reset` goes back to the defaults. */
+  "machine.pace.set": {
+    params: {
+      load?: number | null;
+      loadCalm?: number | null;
+      swap?: number | null;
+      swapCalm?: number | null;
+      disk?: number | null;
+      diskCalm?: number | null;
+      memory?: "normal" | "warn" | "critical" | null;
+      on?: boolean;
+      off?: boolean;
+      reset?: boolean;
+    };
+    result: {
+      on?: boolean;
+      memory?: "normal" | "warn" | "critical";
+      loadBusy?: number;
+      loadCalm?: number;
+      swapBusyMbPerMin?: number;
+      swapCalmMbPerMin?: number;
+      diskBusyMb?: number;
+      diskCalmMb?: number;
     };
   };
   /** Forget a machine. Refused while a project's home is on it. */
@@ -2978,7 +3145,7 @@ export interface CoreMethods {
       removed: string;
     };
   };
-  /** Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it. */
+  /** Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, how many runs wait on it, and which cloud machines could take new runs. */
   "machine.status": {
     params: Record<string, never>;
     result: {
@@ -2995,6 +3162,18 @@ export interface CoreMethods {
         cpus: number;
         diskFreeMb?: number | null;
       } | null;
+      pace: {
+        on?: boolean;
+        memory?: "normal" | "warn" | "critical";
+        loadBusy?: number;
+        loadCalm?: number;
+        swapBusyMbPerMin?: number;
+        swapCalmMbPerMin?: number;
+        diskBusyMb?: number;
+        diskCalmMb?: number;
+      };
+      cloud: Array<string>;
+      offer?: string | null;
     };
   };
   /** Every terminal on this machine and on your other machines, in one list. */
@@ -3641,6 +3820,50 @@ export interface CoreMethods {
       wake?: "never" | "direct" | "blocking" | null;
     };
   };
+  /** Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest. */
+  "milestone.dispatch": {
+    params: {
+      project: string;
+      milestone: string;
+      context?: string | null;
+      mode?: "auto" | "manual" | "acceptEdits" | "bypassPermissions" | null;
+    };
+    result: {
+      milestone: string;
+      started: Array<{
+        id: string;
+        key: string;
+        title: string;
+        wave: number;
+        run?: string | null;
+        reason?: string | null;
+      }>;
+      queued: Array<{
+        id: string;
+        key: string;
+        title: string;
+        wave: number;
+        run?: string | null;
+        reason?: string | null;
+      }>;
+      skipped: Array<{
+        id: string;
+        key: string;
+        title: string;
+        wave: number;
+        run?: string | null;
+        reason?: string | null;
+      }>;
+      failed: Array<{
+        id: string;
+        key: string;
+        title: string;
+        wave: number;
+        run?: string | null;
+        reason?: string | null;
+      }>;
+    };
+  };
   /** Land a finished milestone: open its one pull request from its branch into the default branch. */
   "milestone.land": {
     params: {
@@ -3649,7 +3872,7 @@ export interface CoreMethods {
     };
     result: unknown;
   };
-  /** Show a milestone's children: each one's wave and where it stands. */
+  /** Show a milestone's children: each one's wave and where it stands, and its dispatch: whether it was dispatched and which wave is running. */
   "milestone.progress": {
     params: {
       project: string;
@@ -3665,7 +3888,26 @@ export interface CoreMethods {
         wave: number;
         phase: string;
         run?: string | null;
+        done: boolean;
+        queued: boolean;
       }>;
+      dispatch?: {
+        state: string;
+        wave?: number | null;
+        atMs: number;
+      } | null;
+    };
+  };
+  /** Stop a milestone's dispatch: end the live runs it started, and drop the tasks still queued so they do not start. */
+  "milestone.stop": {
+    params: {
+      project: string;
+      milestone: string;
+    };
+    result: {
+      milestone: string;
+      runs: Array<string>;
+      unqueued: Array<string>;
     };
   };
   /** Archive a notification, or bring it back with `archived: false`. */
@@ -3878,6 +4120,8 @@ export interface CoreMethods {
         cwd?: string | null;
       } | null;
       security?: boolean | null;
+      on?: string | null;
+      milestone?: string | null;
     };
     result: {
       id: string;
@@ -4321,6 +4565,28 @@ export interface CoreMethods {
       task: string;
       agent?: string | null;
       model?: string | null;
+      context?: string | null;
+      why?: string | null;
+    };
+    result: {
+      id: string;
+      kind: string;
+      summary: string;
+      state: string;
+      gate?: string | null;
+      outcome?: string | null;
+      done: boolean;
+      queued: boolean;
+      consent?: string | null;
+      tasks: Array<string>;
+      runs: Array<string>;
+    };
+  };
+  /** Dispatch a whole milestone (`milestone.dispatch`): start runs on its tasks whose blockers are done, and the rest wave by wave as their blockers land. */
+  "overseer.dispatchMilestone": {
+    params: {
+      project: string;
+      milestone: string;
       context?: string | null;
       why?: string | null;
     };
@@ -6064,6 +6330,7 @@ export interface CoreMethods {
       writes: Array<string>;
       reason?: string | null;
       asked?: Array<string>;
+      waitingOn?: Array<string>;
       approvedTools: Array<string>;
       landed?: string | null;
       landedBase?: string | null;
@@ -6165,6 +6432,8 @@ export interface CoreMethods {
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
     };
   };
   /** Show one run. */
@@ -6208,6 +6477,7 @@ export interface CoreMethods {
       writes: Array<string>;
       reason?: string | null;
       asked?: Array<string>;
+      waitingOn?: Array<string>;
       approvedTools: Array<string>;
       landed?: string | null;
       landedBase?: string | null;
@@ -6309,6 +6579,8 @@ export interface CoreMethods {
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
     };
   };
   /** What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered. */
@@ -6358,6 +6630,7 @@ export interface CoreMethods {
         writes: Array<string>;
         reason?: string | null;
         asked?: Array<string>;
+        waitingOn?: Array<string>;
         approvedTools: Array<string>;
         landed?: string | null;
         landedBase?: string | null;
@@ -6459,6 +6732,8 @@ export interface CoreMethods {
         createdAtMs: number;
         launchedAtMs?: number | null;
         updatedAtMs: number;
+        machine?: string | null;
+        unreachableSinceMs?: number | null;
       };
       phase: "work" | "review" | "security" | "fix" | "answer";
       adapter: "claude" | "codex" | "one-shot";
@@ -6486,6 +6761,7 @@ export interface CoreMethods {
     params: {
       all?: boolean;
       project?: string | null;
+      everywhere?: boolean;
     };
     result: {
       runs: Array<{
@@ -6524,6 +6800,7 @@ export interface CoreMethods {
         writes: Array<string>;
         reason?: string | null;
         asked?: Array<string>;
+        waitingOn?: Array<string>;
         approvedTools: Array<string>;
         landed?: string | null;
         landedBase?: string | null;
@@ -6625,6 +6902,13 @@ export interface CoreMethods {
         createdAtMs: number;
         launchedAtMs?: number | null;
         updatedAtMs: number;
+        machine?: string | null;
+        unreachableSinceMs?: number | null;
+      }>;
+      unreachable: Array<{
+        machine: string;
+        error: string;
+        sinceMs: number;
       }>;
     };
   };
@@ -6685,6 +6969,7 @@ export interface CoreMethods {
       writes: Array<string>;
       reason?: string | null;
       asked?: Array<string>;
+      waitingOn?: Array<string>;
       approvedTools: Array<string>;
       landed?: string | null;
       landedBase?: string | null;
@@ -6786,6 +7071,8 @@ export interface CoreMethods {
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
     };
   };
   /** Say something to a run's agent, as its person. */
@@ -6813,6 +7100,7 @@ export interface CoreMethods {
       task: string;
       state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       reason?: string | null;
+      waitingOn?: Array<string>;
       branch: string;
       summary?: string | null;
       verified: Array<{
@@ -6891,6 +7179,7 @@ export interface CoreMethods {
       writes: Array<string>;
       reason?: string | null;
       asked?: Array<string>;
+      waitingOn?: Array<string>;
       approvedTools: Array<string>;
       landed?: string | null;
       landedBase?: string | null;
@@ -6992,6 +7281,8 @@ export interface CoreMethods {
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
     };
   };
   /** Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it. */
@@ -7037,6 +7328,7 @@ export interface CoreMethods {
       writes: Array<string>;
       reason?: string | null;
       asked?: Array<string>;
+      waitingOn?: Array<string>;
       approvedTools: Array<string>;
       landed?: string | null;
       landedBase?: string | null;
@@ -7138,6 +7430,8 @@ export interface CoreMethods {
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
     };
   };
   /** Dispatch a task: start its agent in a worktree, in a held terminal. */
@@ -7156,6 +7450,7 @@ export interface CoreMethods {
       } | null;
       context?: string | null;
       wait?: boolean;
+      on?: string | null;
     };
     result: {
       id: string;
@@ -7193,6 +7488,7 @@ export interface CoreMethods {
       writes: Array<string>;
       reason?: string | null;
       asked?: Array<string>;
+      waitingOn?: Array<string>;
       approvedTools: Array<string>;
       landed?: string | null;
       landedBase?: string | null;
@@ -7294,6 +7590,8 @@ export interface CoreMethods {
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
       notice?: string | null;
       outcome?: {
         run: string;
@@ -7301,6 +7599,7 @@ export interface CoreMethods {
         task: string;
         state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
         reason?: string | null;
+        waitingOn?: Array<string>;
         branch: string;
         summary?: string | null;
         verified: Array<{
@@ -7355,6 +7654,7 @@ export interface CoreMethods {
       writes: Array<string>;
       reason?: string | null;
       asked?: Array<string>;
+      waitingOn?: Array<string>;
       approvedTools: Array<string>;
       landed?: string | null;
       landedBase?: string | null;
@@ -7456,6 +7756,8 @@ export interface CoreMethods {
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
     };
   };
   /** Make a sealed project for a hosted team. */

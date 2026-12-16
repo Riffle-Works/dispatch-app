@@ -44,6 +44,11 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `channel.join` | `channel`: string, `member?`: string | Join a channel, creating it if it is new. |
 | `channel.leave` | `channel`: string, `member?`: string | Leave a channel. |
 | `channel.list` |  | List channels and their members. |
+| `cloud.add` | `target`: string, `host?`: string, `name?`: string, `signIns?`: array, `claudeToken?`: string, `workspace?`: string, `waitSeconds?`: integer, `teams?`: array, `approval?`: string | Set up a machine for runs: your own box over SSH, or a service in your Railway account. |
+| `cloud.check` |  | What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied. |
+| `cloud.clone` | `url`: string, `name`: string | Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set. |
+| `cloud.join` | `machine`: string, `teams`: array, `approval?`: string | Join one of your machines to the teams you name, so runs started `--on` it reach those shared projects. It is given this core's way to each team's host and an invite from here. An agent asks you first through a gate. |
+| `cloud.place` | `machine`: string, `project`: string, `task?`: string | The id of a machine's copy of one of your shared projects, made when missing: it clones the repo and links the project. The machine must be in the project's team already (`cloud join`); a project only on this machine is refused with the command that shares it. |
 | `collection.list` | `project`: string, `kind`: string | List the live items of one collection in a project. |
 | `comment.add` | `project`: string, `task`: string, `body`: string, `replyTo?`: string | Comment on a task, or reply to a comment (the reply joins its root's thread). |
 | `comment.delete` | `project`: string, `id`: string | Delete your comment. Its replies stay, under an empty root. |
@@ -138,8 +143,10 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `machine.add` | `name`: string, `target?`: string, `command?`: array, `server?`: string, `install?`: boolean | Add one of your other machines, or a Dispatch server. |
 | `machine.call` | `machine`: string, `method`: string, `params?`: any | Call a method on one of your other machines and return its answer. |
 | `machine.list` |  | List your machines and whether each is reachable. |
+| `machine.pace.get` |  | The thresholds that make this machine busy: load per core, swap growth (MB a minute) and free disk (MB), each where busy starts and the calm mark it must cross to end; which memory pressure counts; and whether it is judged at all. |
+| `machine.pace.set` | `load?`: number, `loadCalm?`: number, `swap?`: integer, `swapCalm?`: integer, `disk?`: integer, `diskCalm?`: integer, `memory?`: string, `on?`: boolean, `off?`: boolean, `reset?`: boolean | Change the thresholds that make this machine busy; each one given replaces the stored one, and the next sample uses them. A busy mark given alone brings its calm mark at today's ratio. `off` stops judging, `on` starts again, `reset` goes back to the defaults. |
 | `machine.remove` | `name`: string | Forget a machine. Refused while a project's home is on it. |
-| `machine.status` |  | Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it. |
+| `machine.status` |  | Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, how many runs wait on it, and which cloud machines could take new runs. |
 | `machine.terminals` |  | Every terminal on this machine and on your other machines, in one list. |
 | `machine.whoami` |  | This core's machine id. |
 | `memory.decide` | `project`: string, `proposal`: string, `approve`: boolean, `reason?`: string, `cid?`: string | Approve or reject a memory proposal. Only a person can. |
@@ -163,8 +170,10 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `message.unread` | `session?`: string | Count unread mail, and say who it is from. |
 | `message.wait` | `message`: string, `timeoutMs?`: integer | Wait for the answer to a question or handoff you sent. |
 | `message.wake` | `wake?`: any, `address?`: string | Say what may start a turn of a session's agent, or read the setting. |
+| `milestone.dispatch` | `project`: string, `milestone`: string, `context?`: string, `mode?`: any | Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest. |
 | `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: open its one pull request from its branch into the default branch. |
-| `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands. |
+| `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands, and its dispatch: whether it was dispatched and which wave is running. |
+| `milestone.stop` | `project`: string, `milestone`: string | Stop a milestone's dispatch: end the live runs it started, and drop the tasks still queued so they do not start. |
 | `notification.archive` | `project`: string, `id`: string, `archived?`: boolean | Archive a notification, or bring it back with `archived: false`. |
 | `notification.delete` | `project`: string, `id`: string | Delete a notification. Its cause never notifies you again. |
 | `notification.deliver` |  | Hand your fresh notifications to the desktop and your phone, each once. |
@@ -175,7 +184,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `notification.settings` |  | Where each kind of notification goes: the desktop, your phone, both or neither. |
 | `notification.snooze` | `project`: string, `id`: string, `untilMs`: integer | Hide a notification until a time; it comes back unread then. |
 | `notification.unread` | `project`: string, `id`: string | Mark a notification unread. |
-| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array, `watch?`: object, `security?`: boolean | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
+| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array, `watch?`: object, `security?`: boolean, `on?`: string, `milestone?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
 | `overseer.answerRequest` | `request`: string, `outcome`: string, `task?`: string, `why?`: string, `title?`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `blockedBy?`: array, `writes?`: array, `dispatch?`: object | Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread. |
@@ -194,6 +203,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
 | `overseer.dismiss` | `conversation?`: string, `lines?`: array | Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation. |
 | `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `context?`: string, `why?`: string | Dispatch a run on a task that exists. |
+| `overseer.dispatchMilestone` | `project`: string, `milestone`: string, `context?`: string, `why?`: string | Dispatch a whole milestone (`milestone.dispatch`): start runs on its tasks whose blockers are done, and the rest wave by wave as their blockers land. |
 | `overseer.editTask` | `project`: string, `task`: string, `edit`: object, `why?`: string | Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee. |
 | `overseer.end` | `conversation?`: string | End a conversation. A turn running now is stopped, and the grants made in the conversation end with it. |
 | `overseer.files` | `project`: string, `under?`: string | The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read. |
@@ -266,7 +276,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.get` | `run`: string | Show one run. |
 | `run.heard` |  | What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered. |
 | `run.hello` |  | What a run's host starts: its phase, agent, prompt and caps. |
-| `run.list` | `all?`: boolean, `project?`: string | List runs: live ones unless --all, of every project unless --project. |
+| `run.list` | `all?`: boolean, `project?`: string, `everywhere?`: boolean | List runs: live ones unless --all, of every project unless --project. |
 | `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
 | `run.merge` | `run`: string | Merge a run. |
 | `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
@@ -275,7 +285,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer | Report a run's log entries and what its agent has used. |
 | `run.review` | `run`: string | Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. |
 | `run.sendBack` | `run`: string, `why?`: string, `security?`: boolean | Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it. |
-| `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object, `context?`: string, `wait?`: boolean | Dispatch a task: start its agent in a worktree, in a held terminal. |
+| `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object, `context?`: string, `wait?`: boolean, `on?`: string | Dispatch a task: start its agent in a worktree, in a held terminal. |
 | `run.stop` | `run`: string | Stop a run: end its agent and free its task. Its worktree stays. |
 | `sealed.create` | `team`: string | Make a sealed project for a hosted team. |
 | `sealed.hello` | `project`: string, `after`: integer | A sealed project's entries after `after`, and its snapshot when behind it. |
