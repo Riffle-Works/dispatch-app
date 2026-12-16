@@ -28,7 +28,8 @@ test("a tab reads the person's name, then its own, then its project's, then its 
   assert.equal(tabTitle(shell, {}, projects), 'App');
   assert.equal(tabTitle(shell, { 't-1': 'logs' }, projects), 'logs');
   assert.equal(tabTitle({ ...shell, name: 'agent' }, {}, projects), 'agent');
-  assert.equal(tabTitle({ ...shell, cwd: '/tmp' }, {}, projects), '/bin/zsh');
+  assert.equal(tabTitle({ ...shell, cwd: '/tmp' }, {}, projects), 'zsh');
+  assert.equal(tabTitle({ ...shell, cwd: '/tmp', argv: ['/bin/sh', '-c', 'make'] }, {}, projects), 'sh -c make');
   assert.equal(tabTitle({ ...shell, cwd: '/tmp', argv: [] }, {}, projects), 'Terminal');
 });
 

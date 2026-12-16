@@ -16,13 +16,13 @@ export function defaultProject<Q extends P>(projects: Q[], prefer: (string | nul
   return undefined;
 }
 
-/** A tab's words: the person's name for it, else its own, else its project's, else its program. */
+/** A tab's words: the person's name for it, else its own, else its project's, else its program (no folder). */
 export function tabTitle(t: T, labels: Record<string, string>, projects: P[]): string {
   return (
     labels[t.id] ||
     t.name ||
     projectAt(projects, t.cwd)?.name ||
-    t.argv.join(' ') ||
+    [t.argv[0]?.split('/').pop(), ...t.argv.slice(1)].join(' ').trim() ||
     'Terminal'
   );
 }
