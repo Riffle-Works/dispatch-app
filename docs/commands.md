@@ -170,7 +170,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `message.unread` | `session?`: string | Count unread mail, and say who it is from. |
 | `message.wait` | `message`: string, `timeoutMs?`: integer | Wait for the answer to a question or handoff you sent. |
 | `message.wake` | `wake?`: any, `address?`: string | Say what may start a turn of a session's agent, or read the setting. |
-| `milestone.dispatch` | `project`: string, `milestone`: string, `context?`: string, `mode?`: any | Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest. |
+| `milestone.approveTask` | `project`: string, `milestone`: string, `task`: string, `choice`: string | Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out. |
+| `milestone.dispatch` | `project`: string, `milestone`: string, `context?`: string, `mode?`: any, `tasks?`: array | Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest. |
 | `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: open its one pull request from its branch into the default branch. |
 | `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands, and its dispatch: whether it was dispatched and which wave is running. |
 | `milestone.stop` | `project`: string, `milestone`: string | Stop a milestone's dispatch: end the live runs it started, and drop the tasks still queued so they do not start. |

@@ -3820,6 +3820,20 @@ export interface CoreMethods {
       wake?: "never" | "direct" | "blocking" | null;
     };
   };
+  /** Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out. */
+  "milestone.approveTask": {
+    params: {
+      project: string;
+      milestone: string;
+      task: string;
+      choice: string;
+    };
+    result: {
+      task: string;
+      choice: string;
+      runs: Array<string>;
+    };
+  };
   /** Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest. */
   "milestone.dispatch": {
     params: {
@@ -3827,6 +3841,7 @@ export interface CoreMethods {
       milestone: string;
       context?: string | null;
       mode?: "auto" | "manual" | "acceptEdits" | "bypassPermissions" | null;
+      tasks?: Array<string> | null;
     };
     result: {
       milestone: string;
@@ -3890,6 +3905,7 @@ export interface CoreMethods {
         run?: string | null;
         done: boolean;
         queued: boolean;
+        held: boolean;
       }>;
       dispatch?: {
         state: string;
