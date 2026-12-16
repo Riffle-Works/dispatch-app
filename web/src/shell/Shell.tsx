@@ -1,7 +1,7 @@
 // The frame: the sidebar on the window's surface, then the view in a panel
-// inset into it, with the `left`/`right` columns beside views that ask for
-// them. Every column resizes by its edge and collapses; widths and states are
-// kept per viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] back and forward, ⌥⌘[ / ⌥⌘] the side columns, ⌘1… the pinned views, ⌘, Settings.
+// inset into it, with the `right` column beside views that ask for it. Every
+// column resizes by its edge and collapses; widths and states are kept per
+// viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] back and forward, ⌥⌘] the right column, ⌘1… the pinned views, ⌘, Settings.
 // On a first launch the welcome (`src/onboarding`) covers it all.
 import { invoke } from '@tauri-apps/api/core';
 import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -55,13 +55,11 @@ function Interactive() {
 }
 
 function Column({
-  place,
   width,
   setWidth,
   reset,
   children,
 }: {
-  place: 'left' | 'right';
   width: number;
   setWidth: (w: number) => void;
   reset: () => void;
@@ -70,12 +68,7 @@ function Column({
   return (
     <aside className="relative h-full min-h-0 shrink-0" style={{ width }}>
       {children}
-      <ResizeEdge
-        side={place === 'left' ? 'right' : 'left'}
-        width={width}
-        onWidth={setWidth}
-        onReset={reset}
-      />
+      <ResizeEdge side="left" width={width} onWidth={setWidth} onReset={reset} />
     </aside>
   );
 }
@@ -85,10 +78,8 @@ export function Shell() {
   const files = usePanelFiles();
   const [hidden, setHidden] = useFlag('frame.sidebar.hidden');
   const [sideW, setSideW, resetSideW] = useWidth('frame.sidebar.width', 200, 176, 320);
-  // The Overseer opens as the conversation alone; ⌥⌘[ / ⌥⌘] bring the columns back.
-  const [leftOff, setLeftOff] = useFlag('frame.left.hidden', true);
+  // The Overseer opens as the conversation alone; ⌥⌘] brings the column back.
   const [rightOff, setRightOff] = useFlag('frame.right.hidden', true);
-  const [leftW, setLeftW, resetLeftW] = useWidth('frame.left.width', 288, 220, 440);
   const [rightW, setRightW, resetRightW] = useWidth('frame.right.width', 256, 200, 420);
   // ⌘K; the palette's chunk loads the first time it opens.
   const [palette, setPalette] = useState<boolean | null>(null);
@@ -103,9 +94,7 @@ export function Shell() {
   const file = files.find((f) => f.name === fileName);
   const shown = panel(view) ?? (file ? undefined : panel('overseer'));
   const sides = shown?.sides === true;
-  const Left = sidePanel('left');
   const Right = sidePanel('right');
-  const leftFile = Left && files.find((f) => f.name === Left.name);
   const rightFile = Right && files.find((f) => f.name === Right.name);
 
   // Launch options: screenshots and benches pick the view, theme and board.
@@ -138,10 +127,9 @@ export function Shell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || welcome.open) return;
-      // ⌥ changes e.key ([ becomes “), so the columns go by the key's place.
+      // ⌥ changes e.key (] becomes ‘), so the column goes by the key's place.
       if (e.altKey) {
-        if (e.code === 'BracketLeft') setLeftOff((c) => !c);
-        else if (e.code === 'BracketRight') setRightOff((c) => !c);
+        if (e.code === 'BracketRight') setRightOff((c) => !c);
         else return;
       } else if (e.key === 'k') setPalette((o) => !o);
       else if (e.key === '\\') setHidden((h) => !h);
@@ -156,17 +144,16 @@ export function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setHidden, setLeftOff, setRightOff, welcome.open]);
+  }, [setHidden, setRightOff, welcome.open]);
   useHistoryGestures();
 
   const frame: Frame = useMemo(
     () => ({
       sidebarHidden: hidden,
       toggleSidebar: () => setHidden((h) => !h),
-      left: { collapsed: leftOff, toggle: () => setLeftOff((c) => !c), present: sides && !!Left },
       right: { collapsed: rightOff, toggle: () => setRightOff((c) => !c), present: sides && !!Right },
     }),
-    [hidden, leftOff, rightOff, sides, Left, Right, setHidden, setLeftOff, setRightOff]
+    [hidden, rightOff, sides, Right, setHidden, setRightOff]
   );
 
   // Views stay mounted once shown (React's <Activity>: hidden ones keep their
@@ -208,13 +195,6 @@ export function Shell() {
           )}
         >
           <Suspense fallback={null}>
-            {sidesSeen.current && Left && (
-              <Activity mode={sides && !leftOff ? 'visible' : 'hidden'}>
-                <Column place="left" width={leftW} setWidth={setLeftW} reset={resetLeftW}>
-                  {leftFile ? <FilePanel file={leftFile} /> : <Left.Component />}
-                </Column>
-              </Activity>
-            )}
             {[...visited.current].map((key) => (
               <Activity key={key} mode={key === current ? 'visible' : 'hidden'}>
                 <section className="min-h-0 min-w-0 flex-1">{render(key)}</section>
@@ -222,7 +202,7 @@ export function Shell() {
             ))}
             {sidesSeen.current && Right && (
               <Activity mode={sides && !rightOff ? 'visible' : 'hidden'}>
-                <Column place="right" width={rightW} setWidth={setRightW} reset={resetRightW}>
+                <Column width={rightW} setWidth={setRightW} reset={resetRightW}>
                   {rightFile ? <FilePanel file={rightFile} /> : <Right.Component />}
                 </Column>
               </Activity>

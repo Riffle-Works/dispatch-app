@@ -33,7 +33,7 @@ export const meta: PanelMeta = {
   name: 'week',                         // = the folder's name
   title: 'My week',
   icon: CalendarIcon,
-  place: 'main',                        // 'left' / 'right' are the Overseer's side columns
+  place: 'main',                        // 'right' is the column beside the Overseer
   nav: { section: 'main', order: 30 },  // leave out to keep it off the sidebar
   // Optional: a count beside it in the sidebar, from the core's state (a pure,
   // cheap selector), and the attention dot when it means "waits on you".
@@ -41,6 +41,11 @@ export const meta: PanelMeta = {
   attention: false,
 };
 ```
+
+A `Slot.tsx` beside `meta.ts` (default export, `{ active }`) puts the panel
+at the sidebar's very top, above the pins, drawn by the panel itself: Coming
+in's row, the oldest few that wait on you, and All. A slotted panel is never
+a pin and never in More.
 
 Sections: `main` is the unlabeled top group, kept to the few daily views
 (Overseer, Issues, My week); `⌘1…` opens them in order. Everything else goes

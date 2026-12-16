@@ -7,7 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
 
 import { inTauri } from '@/core/store';
-import { mainPanels } from '@/shell/registry';
+import { mainPanels, pinnable } from '@/shell/registry';
 
 const CACHE = 'dispatch.sidebar.pinned';
 const subs = new Set<() => void>();
@@ -24,10 +24,10 @@ let chosen: string[] | null = (() => {
   }
 })();
 
-// Names of panels that exist, in pin order (a pin of a panel since removed is skipped).
+// Names of panels that may be pinned, in pin order (a pin of a panel since removed is skipped).
 let pins: string[] = resolve();
 function resolve() {
-  return (chosen ?? defaults).filter((n) => mainPanels.some((p) => p.name === n));
+  return (chosen ?? defaults).filter((n) => pinnable.some((p) => p.name === n));
 }
 
 function take(v: unknown) {

@@ -1,22 +1,13 @@
-// Coming in, beside the Overseer: what waits on you (oldest first, each named
-// by its task or session, with its answers as buttons, `overseer.answer`), then
+// Coming in, in the middle (the sidebar's top slot opens it): what waits on you
+// (oldest first, each named by its task or session, with its answers as
+// buttons, `overseer.answer`; `show('comingin', { item })` brings one into
+// view), then
 // the Overseer's other reports. Rows saying the same again fold into one with a
 // count; a notification goes with ×, or all with Clear all (`overseer.dismiss`,
 // kept in the core). What Needs you shows, or that resolved, is never repeated
 // as a notification. Watching lists live watches, each with Stop (`watch.stop`).
-import {
-  BellIcon,
-  CheckIcon,
-  CircleAlertIcon,
-  EyeIcon,
-  MessageCircleQuestionIcon,
-  PanelLeftCloseIcon,
-  PlaneLandingIcon,
-  ShieldAlertIcon,
-  ShieldCheckIcon,
-  XIcon,
-} from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { CheckIcon, EyeIcon, XIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
@@ -30,17 +21,11 @@ import { choiceLabel, collapse, isCode, KIND_LABEL, KIND_VERB, legacyLive, SESSI
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
+import { usePanelArgs } from '@/shell/nav';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
 
-const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
-  gate: { icon: ShieldCheckIcon, tone: 'text-state-waiting' },
-  question: { icon: MessageCircleQuestionIcon, tone: 'text-state-waiting' },
-  review: { icon: PlaneLandingIcon, tone: 'text-state-review' },
-  failed: { icon: CircleAlertIcon, tone: 'text-state-failed' },
-  'checks-failed': { icon: CircleAlertIcon, tone: 'text-state-failed' },
-  security: { icon: ShieldAlertIcon, tone: 'text-state-failed' },
-};
+import { iconOf, waiting } from './model';
 
 /** What happened, after the subject's name: a security item counts its run's issues. */
 function verbOf(it: Item, runs: readonly Run[]): string {
@@ -59,24 +44,50 @@ const ago = (ms: number) => {
   return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 };
 
-/** What makes two items the same news: the kind and what it is about. */
-const sameAs = (it: Item) => `${it.kind}:${it.task ?? it.session ?? it.item}`;
+/** `focus`: the arguments it was opened with from the sidebar (a new object each time), else null. */
+type Focus = object | null;
+
+/** Opened from its row in the sidebar: brought into view. */
+function useFocus(focus: Focus) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus !== null) ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [focus]);
+  return ref;
+}
 
 /** An ask in Needs you: the card itself, with Stop when a live run asks. */
-function Ask({ it, live }: { it: Item; live: Run | null }) {
+function Ask({ it, live, focus }: { it: Item; live: Run | null; focus: Focus }) {
+  const ref = useFocus(focus);
   return (
-    <div className="flex flex-col gap-1 px-0.5 py-1">
+    <div
+      ref={ref}
+      className={cn('rounded-control flex flex-col gap-1 px-0.5 py-1', focus !== null && 'bg-surface-selected')}
+    >
       <AskCard it={it} />
       {live && <StopRun run={live.id} className="h-5 self-start" />}
     </div>
   );
 }
 
-function Waiting({ it, count, verb, live }: { it: Item; count: number; verb: string; live: Run | null }) {
+function Waiting({
+  it,
+  count,
+  verb,
+  live,
+  focus,
+}: {
+  it: Item;
+  count: number;
+  verb: string;
+  live: Run | null;
+  focus: Focus;
+}) {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const subject = useNamer()(it);
-  const k = ICON[it.kind] ?? { icon: BellIcon, tone: 'text-muted-foreground' };
+  const k = iconOf(it.kind);
+  const ref = useFocus(focus);
   const go = async (choice: string) => {
     setBusy(choice);
     try {
@@ -89,7 +100,10 @@ function Waiting({ it, count, verb, live }: { it: Item; count: number; verb: str
   const buttons = it.choices.filter((c) => c !== 'dismiss');
   const detail = it.kind === 'gate' || it.kind === 'question' ? askedLine(it, it.kind) : null;
   return (
-    <div className="group hover:bg-surface-hover rounded-control flex flex-col gap-1 px-2 py-1.5">
+    <div
+      ref={ref}
+      className={cn('rounded-control flex flex-col gap-1 px-2 py-1.5', focus !== null && 'bg-surface-selected')}
+    >
       <div className="flex items-center gap-1.5 text-[13px]">
         <k.icon className={cn('size-3 shrink-0', k.tone)} />
         <span className="font-book min-w-0 truncate">
@@ -98,7 +112,10 @@ function Waiting({ it, count, verb, live }: { it: Item; count: number; verb: str
         </span>
         {subject.project && <ProjectTag name={subject.project} className="ml-auto max-w-24 shrink" />}
         <span
-          className={cn('text-muted-foreground font-book shrink-0 text-[11px] tabular-nums', !subject.project && 'ml-auto')}
+          className={cn(
+            'text-muted-foreground font-book shrink-0 text-[11px] tabular-nums',
+            !subject.project && 'ml-auto'
+          )}
         >
           {ago(it.atMs)}
         </span>
@@ -155,7 +172,7 @@ function Waiting({ it, count, verb, live }: { it: Item; count: number; verb: str
 function Notice({ l, count, onDismiss }: { l: Line; count: number; onDismiss: () => void }) {
   const subject = useNamer()({ ...(l.refs ?? {}) });
   return (
-    <div className="group hover:bg-surface-hover rounded-control flex items-start gap-2 px-2 py-1.5 text-[13px]">
+    <div className="rounded-control flex items-start gap-2 px-2 py-1.5 text-[13px]">
       <span className="font-book line-clamp-3 min-w-0 flex-1">
         {l.refs ? (
           <>
@@ -188,7 +205,7 @@ function Watching({ w }: { w: Watch }) {
     }
   };
   return (
-    <div className="group hover:bg-surface-hover rounded-control flex items-center gap-1.5 px-2 py-1.5 text-[13px]">
+    <div className="rounded-control flex items-center gap-1.5 px-2 py-1.5 text-[13px]">
       <EyeIcon
         className={cn('size-3 shrink-0', w.state === 'asking' ? 'text-state-waiting' : 'text-muted-foreground')}
       />
@@ -239,12 +256,9 @@ function Section({
 export default function ComingIn() {
   const o = useOverseer();
   const frame = useFrame();
+  const args = usePanelArgs<{ item?: string }>('comingin');
   const [gone, setGone] = useState<Set<number>>(() => new Set());
-  const items = collapse(
-    [...o.items].sort((a, b) => a.atMs - b.atMs),
-    sameAs,
-    (it) => it.atMs
-  );
+  const items = waiting(o.items);
   // A flag's report is Needs you's while it waits and nothing once it doesn't:
   // what stays is care's word on a session that holds a task, and older lines.
   const flags = o.lines.filter(
@@ -273,23 +287,26 @@ export default function ComingIn() {
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader inset={frame.sidebarHidden} title="Coming in">
-        <div className="flex-1" />
-        <IconButton label="Hide Coming in (⌥⌘[)" onClick={frame.left.toggle}>
-          <PanelLeftCloseIcon />
-        </IconButton>
-      </PanelHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+      <PanelHeader inset={frame.sidebarHidden} title="Coming in" />
+      <div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-3 pb-2">
         <Section title="Needs you" count={items.length}>
           {items.length === 0 ? (
             <Empty>Nothing.</Empty>
           ) : (
-            items.map(({ row, count }) => {
+            items.map(({ row, count, all }) => {
               const run = row.run ? (runs.find((r) => r.id === row.run && isLive(r)) ?? null) : null;
+              const focus = all.some((x) => x.item === args.item) ? args : null;
               return isAsk(row) ? (
-                <Ask key={row.item} it={row} live={run} />
+                <Ask key={row.item} it={row} live={run} focus={focus} />
               ) : (
-                <Waiting key={row.item} it={row} count={count} verb={verbOf(row, runs)} live={run} />
+                <Waiting
+                  key={row.item}
+                  it={row}
+                  count={count}
+                  verb={verbOf(row, runs)}
+                  live={run}
+                  focus={focus}
+                />
               );
             })
           )}

@@ -13,10 +13,10 @@ export type PanelMeta = {
   title: string;
   icon: LucideIcon;
   /**
-   * Where it shows. `main` panels are views picked in the sidebar; `left` and
-   * `right` are the columns beside a view that asks for them (`sides`).
+   * Where it shows. `main` panels are views picked in the sidebar; `right` is
+   * the column beside a view that asks for it (`sides`).
    */
-  place: 'main' | 'left' | 'right';
+  place: 'main' | 'right';
   /**
    * Where it sits in the sidebar: a section (`main` is the unlabeled top
    * group; any other name makes or joins a labeled section, ordered by
@@ -31,7 +31,7 @@ export type PanelMeta = {
    */
   count?: (s: Snapshot) => number | undefined;
   attention?: boolean;
-  /** For a main panel: show the `left`/`right` columns beside it. */
+  /** For a main panel: show the `right` column beside it. */
   sides?: boolean;
   /** A detail page, opened with arguments (`show('task', { project, id })`):
    *  never offered as a pin. */
@@ -40,14 +40,28 @@ export type PanelMeta = {
   key?: string;
 };
 
+/** What a panel's `Slot.tsx` gets: whether its page is the one shown. */
+export type SlotProps = { active: boolean };
+
 export type PanelEntry = PanelMeta & {
   Component: LazyExoticComponent<ComponentType>;
+  /**
+   * From the folder's `Slot.tsx`, if it has one: drawn at the sidebar's top,
+   * above the pins, in place of a row (Coming in and what waits under it).
+   * Such a panel is never a pin and never in More.
+   */
+  Slot?: ComponentType<SlotProps>;
   /** Starts loading the chunk (on hover, or before it is needed). */
   preload: () => Promise<unknown>;
 };
 
 const metas = import.meta.glob<PanelMeta>('../panels/*/meta.ts', { eager: true, import: 'meta' });
 const loaders = import.meta.glob<{ default: ComponentType }>('../panels/*/Panel.tsx');
+// Slots show at launch, so they load with the shell.
+const slots = import.meta.glob<ComponentType<SlotProps>>('../panels/*/Slot.tsx', {
+  eager: true,
+  import: 'default',
+});
 
 function folder(path: string) {
   return path.split('/').at(-2) ?? path;
@@ -58,7 +72,8 @@ export const panels: PanelEntry[] = Object.entries(metas)
     const load = loaders[path.replace('meta.ts', 'Panel.tsx')];
     if (!load) throw new Error(`${folder(path)}: meta.ts without Panel.tsx`);
     if (meta.name !== folder(path)) throw new Error(`${folder(path)}: meta.name must be the folder's name`);
-    return { ...meta, Component: lazy(load), preload: load };
+    const Slot = slots[path.replace('meta.ts', 'Slot.tsx')];
+    return { ...meta, Component: lazy(load), preload: load, Slot };
   })
   .sort((a, b) => (a.nav?.order ?? 999) - (b.nav?.order ?? 999));
 
@@ -70,6 +85,8 @@ export const SECTIONS: Record<string, { label: string; order: number }> = {
 
 export const panel = (name: string) => panels.find((p) => p.name === name);
 export const mainPanels = panels.filter((p) => p.place === 'main');
-/** What may be pinned to the sidebar: every main panel but the detail pages. */
-export const pinnable = mainPanels.filter((p) => !p.detail);
-export const sidePanel = (place: 'left' | 'right') => panels.find((p) => p.place === place);
+/** What may be pinned to the sidebar: every main panel but the detail pages and slotted ones. */
+export const pinnable = mainPanels.filter((p) => !p.detail && !p.Slot);
+/** The panels drawn at the sidebar's top by their `Slot`. */
+export const slotted = mainPanels.filter((p) => p.Slot);
+export const sidePanel = (place: 'right') => panels.find((p) => p.place === place);

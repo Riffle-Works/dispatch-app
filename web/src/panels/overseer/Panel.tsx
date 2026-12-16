@@ -1,8 +1,8 @@
 // The Overseer: the open conversation and its composer. Calls as the GPUI mod
 // made them: overseer.open (with the chosen model) when none is open,
 // overseer.say, overseer.end for a new one, overseer.willing to turn it on.
-// "Needs you" and "Coming in" are the left column (panels/comingin), runs going
-// out the right one (panels/goingout).
+// What waits on you is Coming in, at the sidebar's top (panels/comingin); runs
+// going out are the right column (panels/goingout).
 import { invoke } from '@tauri-apps/api/core';
 import {
   ArrowDownIcon,
@@ -12,7 +12,6 @@ import {
   EyeIcon,
   FileIcon,
   FlagIcon,
-  PanelLeftIcon,
   PanelRightIcon,
   RotateCwIcon,
   ShieldQuestionIcon,
@@ -532,36 +531,26 @@ function SignIn({ agent, conversation }: { agent: string; conversation: string }
   );
 }
 
-function SideToggle({ side }: { side: 'left' | 'right' }) {
-  const f = useFrame();
-  const s = f[side];
-  // With Coming in hidden, what waits on you still shows: as a count by its toggle.
-  const waiting = useOverseer().items.length;
+/** Shows or hides Going out, the right column. */
+function GoingOutToggle() {
+  const s = useFrame().right;
   if (!s.present) return null;
-  const name = side === 'left' ? 'Coming in' : 'Going out';
-  const Icon = side === 'left' ? PanelLeftIcon : PanelRightIcon;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <IconButton
-            label={`${s.collapsed ? 'Show' : 'Hide'} ${name}`}
+            label={`${s.collapsed ? 'Show' : 'Hide'} Going out`}
             active={!s.collapsed}
-            className={side === 'left' && s.collapsed && waiting > 0 ? 'w-auto gap-1 px-1.5' : undefined}
-            data-bench={`toggle-${side}`}
+            data-bench="toggle-right"
             onClick={s.toggle}
           />
         }
       >
-        <Icon />
-        {side === 'left' && s.collapsed && waiting > 0 && (
-          <span className="text-primary text-[11px] font-medium tabular-nums">{waiting}</span>
-        )}
+        <PanelRightIcon />
       </TooltipTrigger>
       <TooltipContent>
-        {s.collapsed ? 'Show' : 'Hide'} {name}
-        {side === 'left' && waiting > 0 && ` · ${waiting} need you`}{' '}
-        <span className="text-tooltip-muted ml-1">⌘{side === 'left' ? '[' : ']'}</span>
+        {s.collapsed ? 'Show' : 'Hide'} Going out <span className="text-tooltip-muted ml-1">⌥⌘]</span>
       </TooltipContent>
     </Tooltip>
   );
@@ -757,10 +746,7 @@ export default function Overseer() {
   const connected = core.state === 'connected';
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader
-        inset={frame.sidebarHidden && !(frame.left.present && !frame.left.collapsed)}
-        title="Overseer"
-      >
+      <PanelHeader inset={frame.sidebarHidden} title="Overseer">
         <ScopeMenu scope={shown.scope} choose={shown.choose} />
         {open && c && (
           <span className="text-muted-foreground font-book truncate text-[12px] tabular-nums">
@@ -789,8 +775,7 @@ export default function Overseer() {
             <TooltipContent>New conversation</TooltipContent>
           </Tooltip>
         )}
-        <SideToggle side="left" />
-        <SideToggle side="right" />
+        <GoingOutToggle />
       </PanelHeader>
 
       {!connected ? (
@@ -877,7 +862,7 @@ export default function Overseer() {
                   <AskCard key={it.item} it={it} pinned who={it.item === c?.waitingOn ? 'The Overseer' : undefined} />
                 ))}
                 {asks.more > 0 && (
-                  <Button size="xs" variant="ghost" className="self-start" onClick={() => frame.left.present && frame.left.collapsed && frame.left.toggle()}>
+                  <Button size="xs" variant="ghost" className="self-start" onClick={() => show('comingin', {})}>
                     {asks.more} more in Needs you
                   </Button>
                 )}

@@ -82,7 +82,7 @@ const KEYS: [string, string][] = [
   ['⌘,', 'Settings'],
   ['⌘\\', 'Sidebar'],
   ['⌘[  ⌘]', 'Back and forward'],
-  ['⌥⌘[  ⌥⌘]', 'Overseer’s side columns'],
+  ['⌥⌘]', 'Going out, beside the Overseer'],
 ];
 
 export default function Settings() {

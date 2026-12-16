@@ -107,10 +107,9 @@ async function interact() {
   await waitFor(() => q('[data-bench="toggle-sidebar"]'));
   if (!q('[data-nav-item="board"]')) q('[data-bench="toggle-sidebar"]')!.click();
   (await waitFor(() => q<HTMLElement>(`[data-nav-item="overseer"]`))).click();
-  await waitFor(() => q('[data-bench="toggle-left"]'));
-  for (const side of ['left', 'right'])
-    if (q(`[data-bench="toggle-${side}"]`)?.getAttribute('data-active') !== 'true')
-      q(`[data-bench="toggle-${side}"]`)!.click();
+  await waitFor(() => q('[data-bench="toggle-right"]'));
+  if (q('[data-bench="toggle-right"]')?.getAttribute('data-active') !== 'true')
+    q('[data-bench="toggle-right"]')!.click();
   await waitFor(() => q('[data-nav-item="board"]'));
   await sleep(1500); // panel chunks preload after the window is interactive
   const results: Record<string, { work: number[]; frame: number[] }> = {};
@@ -141,8 +140,8 @@ async function interact() {
     await sleep(300);
     add('open overseer', await measure(() => q('[data-nav-item="overseer"]')!.click()));
     await waitFor(() => q('[role="log"]'));
-    add('collapse coming in', await measure(() => q('[data-bench="toggle-left"]')!.click()));
-    add('expand coming in', await measure(() => q('[data-bench="toggle-left"]')!.click()));
+    add('collapse going out', await measure(() => q('[data-bench="toggle-right"]')!.click()));
+    add('expand going out', await measure(() => q('[data-bench="toggle-right"]')!.click()));
     add('collapse sidebar', await measure(() => q('[data-bench="toggle-sidebar"]')!.click()));
     add('expand sidebar', await measure(() => q('[data-bench="toggle-sidebar"]')!.click()));
   }

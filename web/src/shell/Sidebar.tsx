@@ -1,5 +1,5 @@
-// The left rail: the pinned panels (right-click any row to pin, unpin or
-// move it), projects, a closed More with the rest, panel files from the app
+// The left rail: the panels with a `Slot` (Coming in and what waits under it),
+// the pinned panels (right-click any row to pin, unpin or move it), projects, a closed More with the rest, panel files from the app
 // folder, a quiet "Mac busy" row while the core holds new runs for room, and
 // one quiet footer row (core status, update, appearance, Settings). 28px rows, 8px gutters, resizable 176–320px,
 // hidden with ⌘\.
@@ -30,7 +30,7 @@ import { show } from '@/shell/nav';
 import { NavArrows } from '@/shell/NavArrows';
 import type { PanelFile } from '@/shell/panel-files';
 import { movePin, pin, unpin, usePins } from '@/shell/pins';
-import { mainPanels, panel, type PanelEntry } from '@/shell/registry';
+import { mainPanels, panel, type PanelEntry, slotted } from '@/shell/registry';
 import { type Appearance, setAppearance, useAppearance } from '@/shell/theme';
 import { IconButton } from '@/ui/ai/icon-button';
 import { SidebarNav, type SidebarNavItem } from '@/ui/ai/sidebar-nav';
@@ -244,6 +244,11 @@ export function Sidebar({
         activeId={view}
         onSelect={(id) => (id.startsWith('project:') ? onProject(id.slice(8)) : onView(id))}
         sections={[
+          ...slotted.map((p) => ({
+            id: `slot:${p.name}`,
+            items: [],
+            content: p.Slot && <p.Slot active={view === p.name} />,
+          })),
           { id: 'main', items: [...pinned, ...surfaced].map(item) },
           ...(projects.length > 0
             ? [

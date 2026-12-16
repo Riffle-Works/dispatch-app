@@ -1,0 +1,34 @@
+// What Coming in's page and its sidebar slot share: each kind's icon and tone,
+// what makes two items the same news, and the waiting items in order.
+import {
+  BellIcon,
+  CircleAlertIcon,
+  MessageCircleQuestionIcon,
+  PlaneLandingIcon,
+  ShieldAlertIcon,
+  ShieldCheckIcon,
+} from 'lucide-react';
+
+import type { Item } from '@/core/store';
+import { collapse } from '../../lib/names.ts';
+
+export const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
+  gate: { icon: ShieldCheckIcon, tone: 'text-state-waiting' },
+  question: { icon: MessageCircleQuestionIcon, tone: 'text-state-waiting' },
+  review: { icon: PlaneLandingIcon, tone: 'text-state-review' },
+  failed: { icon: CircleAlertIcon, tone: 'text-state-failed' },
+  'checks-failed': { icon: CircleAlertIcon, tone: 'text-state-failed' },
+  security: { icon: ShieldAlertIcon, tone: 'text-state-failed' },
+};
+export const iconOf = (kind: string) => ICON[kind] ?? { icon: BellIcon, tone: 'text-muted-foreground' };
+
+/** What makes two items the same news: the kind and what it is about. */
+export const sameAs = (it: Item) => `${it.kind}:${it.task ?? it.session ?? it.item}`;
+
+/** What waits on you, oldest first, repeats folded into one with a count. */
+export const waiting = (items: readonly Item[]) =>
+  collapse(
+    [...items].sort((a, b) => a.atMs - b.atMs),
+    sameAs,
+    (it) => it.atMs
+  );
