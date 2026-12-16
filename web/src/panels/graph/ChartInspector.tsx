@@ -1,5 +1,5 @@
 // The chart's side column (Vadim's ChartInspector, on the kit): with nothing
-// selected, how to read the chart and the lists worth starting from; with a
+// selected, the lists worth starting from; with a
 // task, what it waits on and unblocks (direct links listed, the transitive
 // reach counted); with a card, its neighbours and the task waits behind each
 // line; with a line or a highlight, its tasks.
@@ -10,10 +10,11 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 import { Kbd } from '@/ui/kbd';
 import { Pill } from '@/ui/ai/pill';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import { TraceSwatch } from './ChartCanvas';
 import { type ChartModel, type ChartTask, type ChartUnit, type ContainerStatus, traceChart } from './model';
-import { article, capital, CHART_STATE, HEALTH, shortDate } from './tones';
+import { capital, CHART_STATE, HEALTH, shortDate } from './tones';
 
 // How many rows a list shows before folding the rest into "+N more".
 const LIST_LIMIT = 8;
@@ -72,6 +73,24 @@ function Hint({ children }: { children: ReactNode }) {
 }
 
 const chip = 'h-5 px-1.5 text-[11px]';
+
+/** Clears the selection; its key is in the tooltip. */
+function ClearButton({ onClear }: { onClear: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button size="xs" variant="ghost" onClick={onClear}>
+            Clear
+          </Button>
+        }
+      />
+      <TooltipContent>
+        Clear <Kbd>Esc</Kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** A task as a row: status glyph, id, title, and a muted note; a click hands the id back. */
 function TaskRow({
@@ -140,14 +159,10 @@ function TaskList({
   );
 }
 
-const up = <span className="text-(--amber)">amber</span>;
-const down = <span className="text-(--teal)">teal</span>;
-
-/** With nothing selected: how to read the chart, the headline numbers, and where to start. */
+/** With nothing selected: where to start. */
 export function InspectorOverview({
   chart,
   cards,
-  unit,
   unlinkedHidden,
   onPick,
   onShowUnlinked,
@@ -155,47 +170,12 @@ export function InspectorOverview({
   chart: ChartModel;
   /** The card levels; false on Issues. */
   cards: boolean;
-  unit: ChartUnit | null;
   unlinkedHidden: number;
   onPick: (id: string) => void;
   onShowUnlinked: () => void;
 }) {
-  const open = [...chart.tasks.values()].filter((t) => t.state !== 'landed').length;
-  const facts: [string, number][] = [
-    ['Open', open],
-    ['Ready', chart.readyNow.length],
-    ['In progress', chart.inProgress.length],
-    ['Needs you', chart.needsYou.length],
-    ['Waits', chart.edges.length],
-    ['Longest chain', chart.longestChain.length],
-  ];
   return (
     <div className="flex flex-col gap-3 p-3">
-      <div className="font-book flex flex-col gap-2 text-[12px] leading-snug text-(--text-secondary)">
-        {cards && unit !== null ? (
-          <p>
-            Click {article(unit.one)} {unit.one} to see its neighbours. Lines turn {up} to the {unit.many} it waits
-            on and {down} to the ones it unblocks. The number on a line counts the task waits behind it; click it to
-            list them.{unit.drill !== undefined && ` Double-click ${article(unit.one)} ${unit.one} to go into it.`}
-          </p>
-        ) : (
-          <p>
-            Click a task to trace it. Lines turn {up} back through everything it waits on and {down} forward through
-            everything it unblocks. Double-click a task to open it.
-          </p>
-        )}
-        <p className="text-muted-foreground flex flex-wrap items-center gap-1 text-[11px]">
-          <Kbd>/</Kbd> find · <Kbd>Esc</Kbd> clear · <Kbd>0</Kbd> fit · <Kbd>+</Kbd> <Kbd>−</Kbd> zoom
-        </p>
-      </div>
-      <dl className="grid grid-cols-3 gap-x-2 gap-y-2">
-        {facts.map(([label, n]) => (
-          <div key={label} className="flex flex-col">
-            <dt className="text-muted-foreground truncate text-[11px]">{label}</dt>
-            <dd className="text-[15px] font-semibold tabular-nums">{n}</dd>
-          </div>
-        ))}
-      </dl>
       <Section label="Longest open chain" count={chart.longestChain.length}>
         <TaskList
           ids={chart.longestChain}
@@ -283,9 +263,7 @@ export function TaskInspector({
           <Button size="xs" variant="secondary" onClick={() => onFitChain(new Set([...upstream, ...downstream, id]))}>
             Fit its chain
           </Button>
-          <Button size="xs" variant="ghost" onClick={onClear}>
-            Clear
-          </Button>
+          <ClearButton onClear={onClear} />
         </>
       }
     >
@@ -402,8 +380,8 @@ export function CardInspector({
           <Pill className={chip}>
             {status.done}/{status.total} landed
           </Pill>
-          <Pill className={chip}>{HEALTH[status.health]}</Pill>
-          {dueDate !== null && <Pill className={chip}>due {shortDate(dueDate)}</Pill>}
+          {status.health === 'attention' && <Pill className={chip}>{HEALTH.attention}</Pill>}
+          {dueDate !== null && <Pill className={chip}>{shortDate(dueDate)}</Pill>}
         </>
       }
       actions={
@@ -418,9 +396,7 @@ export function CardInspector({
               Open {unit.one}
             </Button>
           )}
-          <Button size="xs" variant="ghost" onClick={onClear}>
-            Clear
-          </Button>
+          <ClearButton onClear={onClear} />
         </>
       }
     >
@@ -461,9 +437,7 @@ export function LinkInspector({
       kicker={`${capital(unit.one)} link`}
       title={`${to.title} waits on ${from.title}`}
       actions={
-        <Button size="xs" variant="ghost" onClick={onClear}>
-          Clear
-        </Button>
+        <ClearButton onClear={onClear} />
       }
     >
       <Section label="Task waits" count={behind.length}>
@@ -494,9 +468,7 @@ export function SetInspector({
       kicker="Highlighted"
       title={`${label} · ${ids.length}`}
       actions={
-        <Button size="xs" variant="ghost" onClick={onClear}>
-          Clear
-        </Button>
+        <ClearButton onClear={onClear} />
       }
     >
       <Hint>{blurb}</Hint>

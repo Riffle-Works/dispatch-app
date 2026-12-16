@@ -13,14 +13,6 @@ export const HEALTH: Record<ContainerStatus['health'], string> = {
   finished: 'Finished',
 };
 
-/** The four urgent counts on a card, in the top bar's glyphs. */
-export const CELLS = [
-  { key: 'asks', glyph: '●', tone: 'need-you', label: 'asks' },
-  { key: 'failed', glyph: '✕', tone: 'failed', label: 'failed' },
-  { key: 'working', glyph: '◐', tone: 'working', label: 'working' },
-  { key: 'review', glyph: '◇', tone: 'review', label: 'in review' },
-] as const satisfies readonly { key: keyof ContainerStatus; glyph: string; tone: ChartState; label: string }[];
-
 /** How each task state reads on the chart. Ready keeps no hue (a heavier neutral ring says it
  * can start); blocked and draft are quiet; landed is dashed and quiet. */
 export const CHART_STATE: Record<ChartState, string> = {

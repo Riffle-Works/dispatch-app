@@ -59,15 +59,6 @@ export function TraceSwatch({ dir }: { dir: 'up' | 'down' }) {
   return <span aria-hidden className={s.traceSwatch} data-dir={dir} />;
 }
 
-/** A count pill for the legend: what the numbers on card lines look like. */
-export function PillSwatch({ attention = false }: { attention?: boolean }) {
-  return (
-    <span aria-hidden className={s.pillSwatch} data-attention={attention ? '' : undefined}>
-      2
-    </span>
-  );
-}
-
 /** One legend entry: a swatch and its words. */
 export function LegendItem({ swatch, children }: { swatch: ReactNode; children: ReactNode }) {
   return (
@@ -306,7 +297,6 @@ export function ChartCanvas({
       </div>
       <div data-chart-ignore="" className={s.legend}>
         {legend}
-        <span className={s.legendHint}>Drag to pan · scroll to zoom</span>
       </div>
       {message !== null && <div className={s.message}>{message}</div>}
     </div>

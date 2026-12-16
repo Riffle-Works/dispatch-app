@@ -218,9 +218,6 @@
   gap: 6px;
   align-items: center;
 }
-.legendHint {
-  color: var(--text-ghost);
-}
 
 .message {
   position: absolute;
@@ -243,26 +240,6 @@
 }
 .traceSwatch[data-dir='down'] {
   border-top-color: var(--teal);
-}
-.pillSwatch {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 14px;
-  padding: 0 4px;
-  border: 1px solid var(--border-strong);
-  border-radius: 9999px;
-  font-size: 10px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-  background: var(--surface-quaternary);
-}
-.pillSwatch[data-attention] {
-  border-color: var(--amber);
-  color: var(--amber);
 }
 
 /* ---- tones: each state's hue, from the app's state tokens ---- */
@@ -446,14 +423,6 @@
   color: var(--amber);
   background: var(--amber-bg);
 }
-.health[data-health='moving'] {
-  color: var(--state-working-fg);
-  background: var(--state-working-surface);
-}
-.health[data-health='finished'] {
-  color: var(--green);
-  background: var(--green-bg);
-}
 
 .mix {
   display: flex;
@@ -489,16 +458,6 @@
 }
 .quiet {
   color: var(--text-muted);
-}
-.spacer {
-  flex: 1;
-}
-.cell {
-  color: var(--text-ghost);
-}
-.cell[data-state] {
-  font-weight: 600;
-  color: var(--tone);
 }
 .next {
   display: flex;

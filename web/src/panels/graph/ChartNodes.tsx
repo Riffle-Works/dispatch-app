@@ -1,6 +1,6 @@
 // The chart's two cards (Vadim's ChartNodes): a task, and a container
-// (initiative, project or milestone) with its progress bar, counts and what to
-// start next. Each card is the node's one control, a native button: a click
+// (initiative, project or milestone) with its progress bar, landed count and what
+// to start next. Each card is the node's one control, a native button: a click
 // selects (traces), a double-click opens or drills. Memoised with handlers that
 // take the id, so a selection re-renders only the cards whose `selected` flips.
 import { memo } from 'react';
@@ -9,12 +9,13 @@ import { StatusGlyph } from '@/components/task-glyphs';
 
 import s from './chart.module.css';
 import { type ChartState, type ChartTask, type ContainerStatus, type Mix, MIX_ORDER } from './model';
-import { CELLS, CHART_STATE, HEALTH, shortDate } from './tones';
+import { CHART_STATE, HEALTH, shortDate } from './tones';
 
 /** Fixed footprints: the layout needs every box before anything renders. A task card is 8px
  * padding around a 16px id row and two 17px title lines, plus a 16px kicker (and its gap)
  * when cards are not boxed by milestone. A container card is 12px padding around the title
- * row, the bar, the counts and next rows and three 8px gaps; a milestone's adds its Dispatch
+ * row, the bar, the landed count and next rows (next left empty when nothing is ready) and
+ * three 8px gaps; a milestone's adds its Dispatch
  * row under them. */
 export const TASK_NODE = { width: 220, height: 68, kicker: 18 };
 export const CARD_NODE = { width: 268, height: 112, dispatch: 36 };
@@ -106,7 +107,6 @@ export const CardChartNode = memo(function CardChartNode({
   status,
   mix,
   next,
-  openCount,
   dueDate,
   selected,
   onSelect,
@@ -117,13 +117,11 @@ export const CardChartNode = memo(function CardChartNode({
   status: ContainerStatus;
   mix: Mix;
   next: ChartTask | null;
-  openCount: number;
   dueDate: string | null;
   selected: boolean;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
 }) {
-  const pct = status.total === 0 ? 0 : Math.round((status.done / status.total) * 100);
   const finished = status.total > 0 && status.done === status.total;
   return (
     <button
@@ -142,45 +140,27 @@ export const CardChartNode = memo(function CardChartNode({
     >
       <span className={s.head}>
         <span className={s.cardTitle}>{title}</span>
-        {dueDate !== null && <span className={s.due}>due {shortDate(dueDate)}</span>}
-        <span className={s.health} data-health={status.health}>
-          {HEALTH[status.health]}
-        </span>
+        {dueDate !== null && <span className={s.due}>{shortDate(dueDate)}</span>}
+        {status.health === 'attention' && (
+          <span className={s.health} data-health="attention">
+            {HEALTH.attention}
+          </span>
+        )}
       </span>
       <MixBar mix={mix} />
       <span className={s.counts}>
         <span>
           <span className={s.strong}>{status.done}</span>
-          <span className={s.quiet}>
-            /{status.total} landed · {pct}%
-          </span>
+          <span className={s.quiet}>/{status.total}</span>
         </span>
-        <span className={s.spacer} />
-        {CELLS.map((cell) => {
-          const n = status[cell.key];
-          return (
-            <span
-              key={cell.key}
-              title={`${n} ${cell.label}`}
-              data-state={n > 0 ? cell.tone : undefined}
-              className={s.cell}
-            >
-              {cell.glyph} {n}
-            </span>
-          );
-        })}
       </span>
       <span className={s.next}>
-        {next !== null ? (
+        {next !== null && (
           <>
             <span>Next</span>
             {next.key && <span className={s.nextId}>{next.key}</span>}
             <span className={s.nextTitle}>{next.title}</span>
           </>
-        ) : (
-          <span className={s.nextTitle}>
-            {finished ? 'All landed' : openCount === 0 ? 'No open tasks' : `${openCount} open, none ready to start`}
-          </span>
         )}
       </span>
     </button>

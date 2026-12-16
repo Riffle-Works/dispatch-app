@@ -115,7 +115,7 @@ export function MilestoneDispatch({
       )}
       <span className="ml-auto shrink-0">
         <DispatchSplit
-          label={button.canStop ? 'Dispatch' : 'Dispatch milestone'}
+          label="Dispatch"
           disabled={busy}
           canDispatch={button.canDispatch}
           onDispatch={(context) => void dispatch(context)}

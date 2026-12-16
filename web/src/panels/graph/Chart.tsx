@@ -24,10 +24,12 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { IconButton } from '@/ui/ai/icon-button';
 import { PillButton } from '@/ui/ai/pill';
 import { Switch } from '@/ui/ai/switch';
+import { Kbd } from '@/ui/kbd';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import s from './chart.module.css';
-import { type CanvasEdge, ChartCanvas, type EdgeTone, LegendItem, NO_MILESTONE_GROUP, type NodeTrace, PillSwatch, TraceSwatch } from './ChartCanvas';
+import { type CanvasEdge, ChartCanvas, type EdgeTone, LegendItem, NO_MILESTONE_GROUP, type NodeTrace, TraceSwatch } from './ChartCanvas';
 import { CardInspector, InspectorOverview, LinkInspector, SetInspector, TaskInspector } from './ChartInspector';
 import { CARD_NODE, CardChartNode, StateSwatch, TASK_NODE, TaskChartNode } from './ChartNodes';
 import { type ChartLayout, type ChartSpec, layoutChart } from './chartLayout';
@@ -262,18 +264,8 @@ function TasksLegend({ chart, drawn }: { chart: ChartModel; drawn: readonly stri
 function TraceLegend() {
   return (
     <>
-      <LegendItem swatch={<TraceSwatch dir="up" />}>Waits on</LegendItem>
+      <LegendItem swatch={<TraceSwatch dir="up" />}>Waits</LegendItem>
       <LegendItem swatch={<TraceSwatch dir="down" />}>Unblocks</LegendItem>
-    </>
-  );
-}
-
-function CardsLegend({ attention, unit }: { attention: boolean; unit: ChartUnit }) {
-  return (
-    <>
-      <TraceLegend />
-      <LegendItem swatch={<PillSwatch />}>Task waits</LegendItem>
-      {attention && <LegendItem swatch={<PillSwatch attention />}>From {unit.one === 'initiative' ? 'an' : 'a'} {unit.one} that needs attention</LegendItem>}
     </>
   );
 }
@@ -706,7 +698,6 @@ export function Chart({
       };
     });
   }, [shown, highlight, chart, cards, edgeOf]);
-  const attentionEdges = (cards?.edges ?? []).some((e) => cards?.status.get(e.from)?.health === 'attention');
 
   // Stable handlers for the memoised cards; they read the latest props through a ref.
   const handlersRef = useRef({ onOpenTask, onDrill });
@@ -742,7 +733,6 @@ export function Chart({
         status={cards.status.get(id) ?? EMPTY_STATUS}
         mix={mix.mix}
         next={mix.next === null ? null : (chart.tasks.get(mix.next) ?? null)}
-        openCount={mix.open.length}
         dueDate={dueOf(id)}
         selected={active?.kind === 'card' && active.id === id}
         onSelect={onSelectCard}
@@ -827,7 +817,6 @@ export function Chart({
       <InspectorOverview
         chart={chart}
         cards={isCards}
-        unit={unit}
         unlinkedHidden={unlinkedHidden}
         onPick={goTo}
         onShowUnlinked={() => updatePrefs({ showUnlinked: true })}
@@ -866,11 +855,7 @@ export function Chart({
     total++;
     if (task.state === 'landed') landed++;
   }
-  const waits = cards !== null ? cards.edges.reduce((sum, e) => sum + e.count, 0) : chart.edges.length;
-  const summary =
-    cards !== null && unit !== null
-      ? `${cards.ids.length} ${cards.ids.length === 1 ? unit.one : unit.many} · ${waits === 0 ? 'no waits between them' : `${waits} ${waits === 1 ? 'wait' : 'waits'} between them`} · ${landed}/${total} landed`
-      : `${chart.tasks.size} ${chart.tasks.size === 1 ? 'task' : 'tasks'} · ${waits} ${waits === 1 ? 'wait' : 'waits'} · ${landed}/${total} landed`;
+  const summary = `${landed}/${total} landed`;
 
   const onSearchPick = (value: string) => {
     setSearchOpen(false);
@@ -891,14 +876,23 @@ export function Chart({
         {empty === null && (
           <>
             <Popover open={searchOpen} onOpenChange={setSearchOpen}>
-              <PopoverTrigger
-                render={
-                  <PillButton aria-label="Find on the chart" className="h-6 px-2 text-[11.5px]">
-                    <SearchIcon />
-                    Find
-                  </PillButton>
-                }
-              />
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <PopoverTrigger
+                      render={
+                        <PillButton aria-label="Find on the chart" className="h-6 px-2 text-[11.5px]">
+                          <SearchIcon />
+                          Find
+                        </PillButton>
+                      }
+                    />
+                  }
+                />
+                <TooltipContent>
+                  Find <Kbd>/</Kbd>
+                </TooltipContent>
+              </Tooltip>
               <PopoverContent align="start" className="w-80 p-0">
                 <Command>
                   <CommandInput placeholder={cards === null ? 'Find a task' : `Find a task or ${unit?.one ?? 'card'}`} />
@@ -1051,7 +1045,7 @@ export function Chart({
                 cards === null ? (
                   <TasksLegend chart={chart} drawn={drawn} />
                 ) : (
-                  unit !== null && <CardsLegend attention={attentionEdges} unit={unit} />
+                  <TraceLegend />
                 )
               }
               ariaLabel={cards === null ? 'Task dependencies' : `${capital(unit?.one ?? 'card')} map`}
