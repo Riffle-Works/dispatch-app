@@ -165,6 +165,10 @@
   color: var(--text-muted);
 }
 /* A milestone card's Dispatch row, over the bottom of its card (a sibling of its button). */
+/* A card with a dispatch row below keeps its own rows clear of it. */
+.card[data-kind='container']:has(+ .cardFoot) {
+  padding-bottom: 46px;
+}
 .cardFoot {
   position: absolute;
   right: 12px;

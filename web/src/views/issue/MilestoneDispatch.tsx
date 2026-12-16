@@ -108,10 +108,14 @@ export function MilestoneDispatch({
     );
   return (
     <span className={cn('flex min-w-0 items-center gap-2', className)}>
-      {button.line && <span className="text-muted-foreground min-w-0 truncate text-[11.5px] tabular-nums">{button.line}</span>}
+      {button.line && (
+        <span title={button.line} className="text-muted-foreground min-w-0 truncate text-[11.5px] tabular-nums">
+          {button.running} running · {button.queued} queued
+        </span>
+      )}
       <span className="ml-auto shrink-0">
         <DispatchSplit
-          label="Dispatch milestone"
+          label={button.canStop ? 'Dispatch' : 'Dispatch milestone'}
           disabled={busy}
           canDispatch={button.canDispatch}
           onDispatch={(context) => void dispatch(context)}
