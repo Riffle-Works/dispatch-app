@@ -1,14 +1,25 @@
 // ⌘K: jump to any panel (the sidebar shows only a few), a project's board or a
 // task, or switch the appearance.
 // What GPUI's topbar search did, as Linear's command menu. Loaded on first use.
-import { ArrowUpRightIcon, MonitorIcon, MoonIcon, PinIcon, PinOffIcon, PlayIcon, SunIcon } from 'lucide-react';
+import {
+  ArrowUpRightIcon,
+  MonitorIcon,
+  MoonIcon,
+  PinIcon,
+  PinOffIcon,
+  PlayIcon,
+  SquareTerminalIcon,
+  SunIcon,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useEffect, useMemo, useState } from 'react';
 
 import { labelColor } from '@/components/colors';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { type Task, useProjects, useRuns, useTasks } from '@/core/store';
-import { show, usePanelArgs, useView } from '@/shell/nav';
+import { defaultProject } from '@/panels/terminal/model';
+import { newTerminal } from '@/panels/terminal/open';
+import { projectInView, show, usePanelArgs, useView } from '@/shell/nav';
 import { pin, unpin, usePins } from '@/shell/pins';
 import { mainPanels, panel, type PanelEntry, pinnable } from '@/shell/registry';
 import { useTaskModal } from '@/shell/task-modal';
@@ -71,6 +82,8 @@ export default function Palette({
     ...mainPanels.filter((p) => !pins.includes(p.name)).sort((a, b) => a.title.localeCompare(b.title)),
   ];
   const names = useMemo(() => new Map(projects.map((p) => [p.id, p.name || 'Unnamed project'])), [projects]);
+  // A new terminal starts in the project in view: the open task's, else the one last shown.
+  const here = defaultProject(projects, [current?.project, projectInView()]);
   const go = (f: () => void) => {
     onOpenChange(false);
     f();
@@ -130,6 +143,24 @@ export default function Palette({
               )}
             </CommandGroup>
             )}
+            <CommandGroup heading="Terminal">
+              <CommandItem value="new terminal shell" onSelect={() => go(() => void newTerminal(here))}>
+                <SquareTerminalIcon /> New terminal
+                {here && <CommandShortcut className="font-book">{here.name || 'Unnamed project'}</CommandShortcut>}
+              </CommandItem>
+              {q.trim() !== '' &&
+                projects
+                  .filter((p) => p.path && p !== here)
+                  .map((p) => (
+                    <CommandItem
+                      key={p.id}
+                      value={`new terminal shell in ${p.name || 'Unnamed project'}`}
+                      onSelect={() => go(() => void newTerminal(p))}
+                    >
+                      <SquareTerminalIcon /> New terminal in {p.name || 'Unnamed project'}
+                    </CommandItem>
+                  ))}
+            </CommandGroup>
             {projects.length > 0 && (
               <CommandGroup heading="Projects">
                 {projects.map((p) => (

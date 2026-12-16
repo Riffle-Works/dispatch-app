@@ -1,22 +1,38 @@
 // The terminal pane (defaults/mods/terminal): one terminal the core holds,
 // attached and typed into. It shows the terminal it was opened with
 // (`show('terminal', {terminal})`, which is how a session opens its own),
-// else the newest live one. Tabs along the top switch between live ones.
-import { lazy, Suspense, useMemo } from 'react';
+// else the newest live one. Tabs along the top switch between live ones; +
+// starts the person's shell in the project in view (the chevron picks
+// another); a tab closes (its program ends) and is renamed (double-click).
+import { ChevronDownIcon, HouseIcon, PlusIcon, XIcon } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 
+import { labelColor } from '@/components/colors';
 import { Empty } from '@/components/Empty';
 import { StateDot } from '@/components/session-state';
-import { useCoreState, useList } from '@/core/store';
+import { useCoreState, useList, useProjects } from '@/core/store';
 import { PanelHeader } from '@/shell/layout';
-import { show, usePanelArgs } from '@/shell/nav';
+import { projectInView, show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
+import { IconButton } from '@/ui/ai/icon-button';
+import { Button } from '@/ui/button';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/ui/context-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/ui/dropdown-menu';
+import { Input } from '@/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import type { Session, Terminal } from '../sessions/model';
+import { defaultProject, nextTab, projectAt, tabTitle } from './model';
+import { closeTerminal, newTerminal, renameTerminal, useTerminalNames } from './open';
 
 const XTerm = lazy(() => import('./XTerm'));
-
-const title = (t: Terminal) => t.name || t.argv.join(' ') || 'Terminal';
 
 export default function TerminalPanel() {
   const frame = useFrame();
@@ -24,6 +40,9 @@ export default function TerminalPanel() {
   const all = useList<Terminal>('terminals');
   const sessions = useList<Session>('sessions');
   const args = usePanelArgs<{ terminal?: string }>('terminal');
+  const projects = useProjects();
+  const names = useTerminalNames();
+  const [renaming, setRenaming] = useState<string | null>(null);
   const live = useMemo(() => all.filter((t) => t.state === 'live'), [all]);
   const shown = all.find((t) => t.id === args.terminal || t.name === args.terminal) ?? live.at(-1) ?? null;
   // An ended terminal opened by name keeps its tab while it is shown.
@@ -32,6 +51,14 @@ export default function TerminalPanel() {
     const by = new Map(sessions.filter((s) => s.terminal).map((s) => [s.terminal!, s.state]));
     return (t: Terminal) => (t.state === 'ended' ? 'ended' : (by.get(t.id) ?? t.status?.state ?? null));
   }, [sessions]);
+  const title = (t: Terminal) => tabTitle(t, names, projects);
+  // The project in view: the one last opened anywhere, else the shown terminal's.
+  const start = () =>
+    void newTerminal(defaultProject(projects, [projectInView(), projectAt(projects, shown?.cwd)?.id]));
+  const close = (t: Terminal) => {
+    if (t === shown) show('terminal', { terminal: nextTab(tabs.map((x) => x.id), t.id) ?? undefined });
+    if (t.state === 'live') void closeTerminal(t.id);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -43,26 +70,97 @@ export default function TerminalPanel() {
             className="min-w-0"
           >
             <TabsList className="max-w-full overflow-x-auto [scrollbar-width:none]">
-              {tabs.map((t) => {
-                const st = stateOf(t);
-                return (
-                  <TabsTrigger key={t.id} value={t.id} data-terminal-tab={t.id} className="max-w-56">
-                    <StateDot state={st} className="size-1.5" />
-                    <span className="truncate">{title(t)}</span>
-                  </TabsTrigger>
-                );
-              })}
+              {tabs.map((t) =>
+                renaming === t.id ? (
+                  <Input
+                    key={t.id}
+                    autoFocus
+                    aria-label="Name"
+                    defaultValue={title(t)}
+                    className="h-7 w-40"
+                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={(e) => {
+                      renameTerminal(t.id, e.currentTarget.value);
+                      setRenaming(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                      if (e.key === 'Escape') setRenaming(null);
+                    }}
+                  />
+                ) : (
+                  <ContextMenu key={t.id}>
+                    <ContextMenuTrigger className="group/tab relative flex shrink-0 items-center">
+                      <TabsTrigger
+                        value={t.id}
+                        data-terminal-tab={t.id}
+                        className="max-w-56 pr-6"
+                        onDoubleClick={() => setRenaming(t.id)}
+                      >
+                        <StateDot state={stateOf(t)} className="size-1.5" />
+                        <span className="truncate">{title(t)}</span>
+                      </TabsTrigger>
+                      <IconButton
+                        label="Close"
+                        className="absolute right-0.5 size-5 opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100"
+                        onClick={() => close(t)}
+                      >
+                        <XIcon className="size-3" />
+                      </IconButton>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem onClick={() => setRenaming(t.id)}>Rename</ContextMenuItem>
+                      <ContextMenuItem onClick={() => close(t)}>Close</ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                )
+              )}
             </TabsList>
           </Tabs>
+        )}
+        {core.state === 'connected' && (
+          <div className="flex shrink-0 items-center">
+            <Tooltip>
+              <TooltipTrigger render={<IconButton label="New terminal" onClick={start} />}>
+                <PlusIcon />
+              </TooltipTrigger>
+              <TooltipContent>New terminal</TooltipContent>
+            </Tooltip>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<IconButton label="New terminal in…" className="w-4" />}>
+                <ChevronDownIcon className="size-3" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-44">
+                {projects
+                  .filter((p) => p.path)
+                  .map((p) => (
+                    <DropdownMenuItem key={p.id} onClick={() => void newTerminal(p)}>
+                      <span
+                        className="mx-[3px] size-2 rounded-[3px]"
+                        style={{ background: labelColor(p.name ?? p.id) }}
+                      />
+                      {p.name || 'Unnamed project'}
+                    </DropdownMenuItem>
+                  ))}
+                {projects.some((p) => p.path) && <DropdownMenuSeparator />}
+                <DropdownMenuItem onClick={() => void newTerminal()}>
+                  <HouseIcon /> Home
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         )}
         <div data-tauri-drag-region className="h-full flex-1" />
       </PanelHeader>
       {core.state !== 'connected' ? (
         <Empty className="m-auto">Waiting for the core…</Empty>
       ) : !shown ? (
-        <Empty className="m-auto">
-          No terminals.
-        </Empty>
+        <div className="m-auto flex flex-col items-center gap-2">
+          <Empty>No terminals.</Empty>
+          <Button size="sm" variant="outline" onClick={start}>
+            <PlusIcon /> New terminal
+          </Button>
+        </div>
       ) : (
         <>
           <div className="text-muted-foreground font-book shadow-hairline-bottom flex h-7 shrink-0 items-center gap-3 px-3 text-[11px]">
