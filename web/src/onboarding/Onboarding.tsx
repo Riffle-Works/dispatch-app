@@ -3,13 +3,17 @@
 // Back, Skip and Continue under each. Every step can be skipped; finishing
 // or skipping writes the `onboarded` flag (`closeWelcome`) and lands in the
 // Overseer with a first prompt in its box. Every change is saved, so a
-// restart resumes here. Modeled on Rex's first run.
+// restart resumes here. Someone with a team invite link (opened elsewhere,
+// or "I have a team invite link") gets Join your team first. Modeled on
+// Rex's first run.
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeftIcon, CheckIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { inTauri } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { JoinForm } from '@/panels/team/Setup';
+import { useInvite } from '@/shell/invite';
 import { show } from '@/shell/nav';
 import { closeWelcome, useWelcome } from '@/shell/welcome';
 import { Button } from '@/ui/button';
@@ -18,7 +22,7 @@ import { handOff, Import } from './Import';
 import { Linear } from './Linear';
 import logo from './logo.png';
 import { type Made, madeNow, useMade } from './made';
-import { COUNTED, nextStep, type Progress, prevStep, STEP_NAMES, type Step } from './model';
+import { countedSteps, nextStep, type Progress, prevStep, STEP_NAMES, type Step } from './model';
 import { Permissions } from './Permissions';
 import { Agents, Look, Phone } from './steps';
 
@@ -28,6 +32,7 @@ const SPLASH_MS = 1400;
 type Page = { title: string; line?: string; wide?: boolean; fill?: boolean };
 
 const PAGES: Record<Exclude<Step, 'splash' | 'welcome'>, Page> = {
+  team: { title: 'Join your team', line: 'Paste the link a teammate sent you.' },
   look: { title: 'Look' },
   agents: { title: 'Connect your agents' },
   permissions: { title: 'Permissions' },
@@ -62,6 +67,13 @@ export default function Onboarding({ first }: { first: Step }) {
   }, [step, seen, made]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // Join your team is a step once there is a link, and stays one after joining.
+  const invite = useInvite();
+  const [joining, setJoining] = useState(() => first === 'team' || resumed.includes('team'));
+  useEffect(() => {
+    if (invite) setJoining(true);
+  }, [invite]);
+  const counted = countedSteps(joining);
   const go = (s: Step) => {
     setStep(s);
     setSeen((v) => new Set(v).add(s));
@@ -87,11 +99,18 @@ export default function Onboarding({ first }: { first: Step }) {
         <div className="flex flex-1 flex-col">
           {/* The traffic lights sit here; the strip moves the window. */}
           <div data-tauri-drag-region className="h-10 shrink-0" />
-          <Welcome onStart={() => go('look')} onSkip={closeWelcome} />
+          <Welcome
+            onStart={() => go(nextStep('welcome', joining))}
+            onInvite={() => {
+              setJoining(true);
+              go('team');
+            }}
+            onSkip={closeWelcome}
+          />
         </div>
       ) : (
         <>
-          <Rail step={step} seen={seen} onGo={go} />
+          <Rail step={step} steps={counted} seen={seen} onGo={go} />
           <main className="flex min-w-0 flex-1 flex-col">
             <div data-tauri-drag-region className="h-10 shrink-0" />
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -104,14 +123,14 @@ export default function Onboarding({ first }: { first: Step }) {
                 )}
               >
                 <div className="text-muted-foreground text-[11.5px] font-medium tabular-nums">
-                  Step {COUNTED.indexOf(step) + 1} of {COUNTED.length}
+                  Step {counted.indexOf(step) + 1} of {counted.length}
                 </div>
                 <h1 className="mt-1.5 text-[24px] font-semibold tracking-[-0.015em]">{PAGES[step].title}</h1>
                 {PAGES[step].line && (
                   <p className="text-muted-foreground font-book mt-1 text-[13px]">{PAGES[step].line}</p>
                 )}
                 <div className={cn('mt-6', PAGES[step].fill && 'flex min-h-[320px] flex-1 flex-col')}>
-                  <Body step={step} />
+                  <Body step={step} invite={invite} onJoined={() => go(nextStep('team'))} />
                 </div>
               </div>
             </div>
@@ -121,7 +140,7 @@ export default function Onboarding({ first }: { first: Step }) {
                 PAGES[step].wide ? 'max-w-[880px]' : 'max-w-[640px]'
               )}
             >
-              <Button variant="ghost" size="lg" onClick={() => go(prevStep(step))}>
+              <Button variant="ghost" size="lg" onClick={() => go(prevStep(step, joining))}>
                 <ArrowLeftIcon />
                 Back
               </Button>
@@ -139,10 +158,10 @@ export default function Onboarding({ first }: { first: Step }) {
                 </>
               ) : (
                 <>
-                  <Button variant="ghost" size="lg" onClick={() => go(nextStep(step))}>
+                  <Button variant="ghost" size="lg" onClick={() => go(nextStep(step, joining))}>
                     Skip
                   </Button>
-                  <Button size="lg" className="min-w-[112px]" onClick={() => go(nextStep(step))}>
+                  <Button size="lg" className="min-w-[112px]" onClick={() => go(nextStep(step, joining))}>
                     Continue
                   </Button>
                 </>
@@ -155,8 +174,10 @@ export default function Onboarding({ first }: { first: Step }) {
   );
 }
 
-function Body({ step }: { step: Step }): ReactNode {
+function Body({ step, invite, onJoined }: { step: Step; invite: string | null; onJoined: () => void }): ReactNode {
   switch (step) {
+    case 'team':
+      return <JoinForm initial={invite ?? ''} onJoined={onJoined} />;
     case 'look':
       return <Look />;
     case 'agents':
@@ -176,9 +197,19 @@ function Body({ step }: { step: Step }): ReactNode {
 
 /** The steps down the left: done ones ticked, this one marked, any one
  *  already seen a click away. "Skip setup" ends it from anywhere. */
-function Rail({ step, seen, onGo }: { step: Step; seen: Set<Step>; onGo: (s: Step) => void }) {
+function Rail({
+  step,
+  steps,
+  seen,
+  onGo,
+}: {
+  step: Step;
+  steps: Step[];
+  seen: Set<Step>;
+  onGo: (s: Step) => void;
+}) {
   const made = useMade();
-  const at = COUNTED.indexOf(step);
+  const at = steps.indexOf(step);
   return (
     <aside className="border-border-subtle flex w-[216px] shrink-0 flex-col border-r-[0.5px] px-3 pb-5">
       <div data-tauri-drag-region className="h-12 shrink-0" />
@@ -187,7 +218,7 @@ function Rail({ step, seen, onGo }: { step: Step; seen: Set<Step>; onGo: (s: Ste
         <span className="text-[13px] font-semibold">Set up Dispatch</span>
       </div>
       <nav className="flex flex-col gap-px" aria-label="Setup steps">
-        {COUNTED.map((s, i) => {
+        {steps.map((s, i) => {
           const done = i < at && finished(s, made);
           const here = s === step;
           return (
@@ -226,7 +257,7 @@ function Rail({ step, seen, onGo }: { step: Step; seen: Set<Step>; onGo: (s: Ste
         <div className="bg-border-subtle h-1 overflow-hidden rounded-full">
           <div
             className="bg-primary h-full rounded-full transition-all duration-500"
-            style={{ width: `${((at + 1) / COUNTED.length) * 100}%` }}
+            style={{ width: `${((at + 1) / steps.length) * 100}%` }}
           />
         </div>
         <Button variant="ghost" size="sm" className="mt-3 -ml-2" onClick={closeWelcome}>
@@ -263,7 +294,7 @@ function Splash({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Welcome({ onStart, onSkip }: { onStart: () => void; onSkip: () => void }) {
+function Welcome({ onStart, onInvite, onSkip }: { onStart: () => void; onInvite: () => void; onSkip: () => void }) {
   return (
     <div className="animate-in fade-in flex flex-1 flex-col items-center justify-center px-6 pb-24 text-center duration-500">
       <img src={logo} alt="" width={52} height={52} draggable={false} />
@@ -274,7 +305,10 @@ function Welcome({ onStart, onSkip }: { onStart: () => void; onSkip: () => void 
       <Button size="lg" className="mt-8 w-[220px]" onClick={onStart}>
         Continue
       </Button>
-      <Button variant="ghost" size="sm" className="mt-2" onClick={onSkip}>
+      <Button variant="ghost" size="sm" className="mt-2" onClick={onInvite}>
+        I have a team invite link
+      </Button>
+      <Button variant="ghost" size="sm" onClick={onSkip}>
         Skip setup
       </Button>
       <p className="text-muted-foreground font-book mt-10 text-[11.5px]">About 2 minutes</p>

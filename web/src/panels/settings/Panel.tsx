@@ -18,6 +18,7 @@ import {
   SmartphoneIcon,
   SparklesIcon,
   SunriseIcon,
+  UsersIcon,
   WaypointsIcon,
 } from 'lucide-react';
 import { type ReactNode, Suspense, useMemo, useState } from 'react';
@@ -26,6 +27,7 @@ import { call, useCore, useCoreState, useProjects } from '@/core/store';
 import { Embedded, PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
+import { useInvite } from '@/shell/invite';
 import { panel } from '@/shell/registry';
 import { openWelcome } from '@/shell/welcome';
 import { Switch } from '@/ui/ai/switch';
@@ -35,6 +37,7 @@ import { Input } from '@/ui/input';
 import { Kbd } from '@/ui/kbd';
 
 import { panelList, useArea } from '../customize/area';
+import { TeamSetup } from '../team/Setup';
 import { Connectors } from './Connectors';
 import { Linear } from './Linear';
 import { Row, Section, useNote, why } from './parts';
@@ -55,6 +58,7 @@ const PAGES: Page[] = [
   { id: 'projects', title: 'Projects', icon: FolderKanbanIcon, group: 'Work' },
   { id: 'skills', title: 'Skills', icon: BookOpenIcon, group: 'Work' },
   { id: 'worktrees', title: 'Worktrees', icon: HardDriveIcon, group: 'Work' },
+  { id: 'team', title: 'Team', icon: UsersIcon, group: 'Connections' },
   { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
   { id: 'connectors', title: 'Connectors', icon: PlugIcon, group: 'Connections' },
   { id: 'iphone', title: 'iPhone', icon: SmartphoneIcon, group: 'Connections' },
@@ -116,6 +120,7 @@ export default function Settings() {
     linear: <Linear projects={projects} live={live} />,
     connectors: <Connectors projects={projects} live={live} />,
     iphone: <Phone live={live} />,
+    team: <Team />,
   };
   const Embed = page.embeds ? panel(page.embeds)?.Component : undefined;
 
@@ -162,6 +167,19 @@ export default function Settings() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The Team page's top, here too: who is on your team, Invite and Leave;
+ *  or Create a team and Join with a link. */
+function Team() {
+  const invite = useInvite();
+  return (
+    <Section id="team">
+      <div className="py-3">
+        <TeamSetup invite={invite} />
+      </div>
+    </Section>
   );
 }
 

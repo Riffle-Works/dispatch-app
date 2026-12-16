@@ -5,7 +5,8 @@
 //! terminal's output on its own connection, `updates` is the 1.0.2
 //! updater, `hub` lists and installs what dispatch.foo/hub reviewed, `outside` opens links in the browser, `onboarding` is the
 //! first-run welcome's host side, `coach` its spotlight over macOS's prompts and `setup` what it
-//! offers to import. The webview is hidden until its first view with data is laid
+//! offers to import, `invites` hands the page a team invite link opened
+//! elsewhere. The webview is hidden until its first view with data is laid
 //! out, so the window never shows a blank or half-drawn page.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -16,6 +17,7 @@ mod browser;
 mod coach;
 mod feed;
 mod hub;
+mod invites;
 mod onboarding;
 mod outside;
 mod panels;
@@ -184,6 +186,7 @@ fn main() {
             app.manage(onboarding::Onboarding::new(&home, core_bin.clone()));
             app.manage(coach::Spec::default());
             app.manage(coach::DiskSeen::default());
+            app.manage(invites::Pending::default());
             app.manage(terminals::Terminals::default());
             app.manage(updates::Updates::new(core_bin.clone()));
             updates::schedule(&handle);
@@ -219,6 +222,7 @@ fn main() {
             hub::hub_preview,
             hub::hub_install,
             hub::hub_remove,
+            invites::invite_take,
             onboarding::onboarding_state,
             onboarding::onboarding_set,
             onboarding::onboarding_progress,
@@ -250,6 +254,7 @@ fn main() {
             bench_report,
             launch_options
         ]))
-        .run(tauri::generate_context!())
-        .expect("run the window");
+        .build(tauri::generate_context!())
+        .expect("build the window")
+        .run(|app, event| invites::on_event(app, &event));
 }

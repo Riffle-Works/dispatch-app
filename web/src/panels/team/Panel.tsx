@@ -6,7 +6,9 @@
 // task (`task.comment`, which reaches them through the shared board). Their
 // core runs their agents: this view watches and writes, never takes over.
 // Same data and words as defaults/mods/team; `show('team', {session})`
-// opens a session's message box.
+// opens a session's message box. Above them, the team itself (`Setup.tsx`):
+// who is on it, Invite and Leave; not on one, Create a team and Join with a
+// link (`show('team', {invite})` fills the link in).
 import { CheckIcon, CircleAlertIcon } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 
@@ -26,13 +28,13 @@ import {
   plain,
   useFailed,
   useInbox,
-  useTeam,
 } from '@/components/mail';
 import { applyRunLog } from '@/core/runlog';
 import { call, followRunLog, type Task, useList, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { sessionName } from '@/lib/names';
 import { PanelHeader } from '@/shell/layout';
+import { useInvite } from '@/shell/invite';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { panels } from '@/shell/registry';
@@ -40,6 +42,8 @@ import { GroupHeader } from '@/ui/ai/group-header';
 import { Button } from '@/ui/button';
 import { InputGroup, InputGroupInput } from '@/ui/input-group';
 import { openTaskModal } from '@/shell/task-modal';
+
+import { Members, Phrase, Start, useTeams } from './Setup';
 
 type Session = {
   id: string;
@@ -160,10 +164,13 @@ function waitingOn(s: Session) {
 
 export default function Team() {
   const frame = useFrame();
-  const args = usePanelArgs<{ session?: string }>('team');
+  const args = usePanelArgs<{ session?: string; invite?: string }>('team');
+  const waiting = useInvite();
+  const invite = args.invite ?? waiting;
   const theirs = useList<Session>('teammates');
   const tasks = useTasks();
-  const { teams, missing } = useTeam();
+  const { teams: mine, error: missing, refresh: reread } = useTeams();
+  const teams = useMemo(() => (mine ?? []) as TeamList[], [mine]);
   const inbox = useInbox(100);
   // Messages from teammates not answered yet, minus the ones handled here
   // until the inbox says so.
@@ -200,18 +207,29 @@ export default function Team() {
         <div data-tauri-drag-region className="h-full flex-1" />
       </PanelHeader>
       <div className="border-border-subtle min-h-0 flex-1 overflow-y-auto border-t-[0.5px] px-1.5 pt-1.5 pb-2">
-        {people.length === 0 ? (
-          <div className="mx-auto flex max-w-[560px] flex-col items-start gap-1.5 px-4 pt-24">
-            <p className="text-muted-foreground font-book text-[13px]">No teammates yet.</p>
-            {has('settings') && (
-              <Button size="xs" variant="ghost" className="-ml-2" onClick={() => show('settings')}>
-                Open Settings
-              </Button>
-            )}
+        {mine && !mine.length && !people.length ? (
+          <div className="mx-auto flex max-w-[480px] flex-col gap-4 px-4 pt-20">
+            <Phrase />
+            <div>
+              <h1 className="text-[15px] font-semibold">Work with your team</h1>
+              <p className="text-muted-foreground font-book mt-1 text-[13px] leading-[1.5]">
+                Share projects, see what teammates’ agents are doing, and write to them.
+              </p>
+            </div>
+            <Start invite={invite} onDone={reread} />
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {missing && <Empty>Team unavailable.</Empty>}
+            <div className="px-2 empty:hidden">
+              <Phrase />
+            </div>
+            {missing && !mine && <Empty>Team unavailable: {missing}</Empty>}
+            {(mine ?? []).map((t) => (
+              <Members key={t.team} team={t} all={mine ?? []} onLeft={reread} />
+            ))}
+            {people.length > 0 && (mine?.length ?? 0) > 0 && (
+              <h2 className="text-muted-foreground flex h-8 items-center px-2 text-[11px] font-medium">At work</h2>
+            )}
             {people.map((p) => (
               <PersonGroup
                 key={p.key}
@@ -467,7 +485,7 @@ function useLatest(run: string | null | undefined, who: string | null | undefine
 }
 
 /** One session: its task, state, client and age, the latest thing it did,
- * what you can do with it (on hover), and the inline box when one is open. */
+ * what you can do with it, and the inline box when one is open. */
 const SessionRow = memo(function SessionRow({
   s,
   p,
@@ -517,10 +535,10 @@ const SessionRow = memo(function SessionRow({
   };
   const waiting = p.mail.some((m) => m.from === s.address);
   return (
-    <div data-session={s.id} className="group/row hover:bg-surface-hover rounded-control flex flex-col gap-0.5 px-2 py-1.5">
+    <div data-session={s.id} className="hover:bg-surface-hover rounded-control flex flex-col gap-0.5 px-2 py-1.5">
       <div className="flex h-5 items-center gap-2 text-[13px]">
         <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-        <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 has-[[data-on]]:opacity-100">
+        <span className="flex shrink-0 items-center gap-0.5">
           {s.run && has('run') && (
             <Button size="xs" variant="ghost" onClick={() => show('run', { run: s.run! })}>
               Follow

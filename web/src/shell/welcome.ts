@@ -55,6 +55,9 @@ export function closeWelcome() {
   if (inTauri) void invoke('onboarding_set', { done: true }).catch(() => {});
 }
 
+/** Whether setup covers the window now. */
+export const welcomeIsOpen = () => state.open;
+
 export const useWelcome = () =>
   useSyncExternalStore(
     (f) => (subs.add(f), () => void subs.delete(f)),

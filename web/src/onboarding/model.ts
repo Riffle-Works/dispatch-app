@@ -6,6 +6,7 @@
 export const STEPS = [
   'splash',
   'welcome',
+  'team',
   'look',
   'agents',
   'permissions',
@@ -15,13 +16,18 @@ export const STEPS = [
 ] as const;
 export type Step = (typeof STEPS)[number];
 
-/** The steps the progress rail lists: the splash and the welcome are before them. */
+/** The steps the progress rail lists: the splash and the welcome are before
+ *  them. Join your team is one only when the person has an invite link. */
 export const COUNTED: Step[] = ['look', 'agents', 'permissions', 'phone', 'linear', 'bring'];
+
+/** The counted steps, with Join your team first when there is an invite. */
+export const countedSteps = (invite: boolean): Step[] => (invite ? ['team', ...COUNTED] : COUNTED);
 
 /** Each counted step's name in the rail. */
 export const STEP_NAMES: Record<Step, string> = {
   splash: '',
   welcome: '',
+  team: 'Your team',
   look: 'Look',
   agents: 'Agents',
   permissions: 'Permissions',
@@ -33,12 +39,17 @@ export const STEP_NAMES: Record<Step, string> = {
 export const isStep = (v: unknown): v is Step =>
   typeof v === 'string' && (STEPS as readonly string[]).includes(v);
 
-export function nextStep(s: Step): Step {
-  return STEPS[Math.min(STEPS.indexOf(s) + 1, STEPS.length - 1)];
+/** The steps in order; Join your team only with an invite link. */
+const order = (invite: boolean) => STEPS.filter((s) => invite || s !== 'team');
+
+export function nextStep(s: Step, invite = false): Step {
+  const steps = order(invite || s === 'team');
+  return steps[Math.min(steps.indexOf(s) + 1, steps.length - 1)];
 }
 
-export function prevStep(s: Step): Step {
-  return STEPS[Math.max(STEPS.indexOf(s) - 1, 1)];
+export function prevStep(s: Step, invite = false): Step {
+  const steps = order(invite || s === 'team');
+  return steps[Math.max(steps.indexOf(s) - 1, 1)];
 }
 
 /** Where setup was left (`onboarding.json`, saved on every change): the

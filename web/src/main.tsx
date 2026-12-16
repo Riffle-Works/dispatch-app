@@ -16,6 +16,7 @@ import { initialView } from './shell/nav';
 import { openOutside } from './shell/outside';
 import { panel, panels } from './shell/registry';
 import { Shell } from './shell/Shell';
+import { startInvites } from './shell/invite';
 import { startPins } from './shell/pins';
 import { startTheme } from './shell/theme';
 
@@ -50,5 +51,6 @@ function start() {
   void connect().then(() => {
     mark('snapshot');
     createRoot(document.getElementById('root')!).render(<Shell />);
+    startInvites();
   });
 }

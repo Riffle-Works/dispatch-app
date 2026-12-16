@@ -1,0 +1,98 @@
+// node --test web/src/panels/team/model.test.mjs  (Node 22.6+ strips the types)
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  devicesInOrder,
+  findInvite,
+  hostChoices,
+  hostOf,
+  lacksLeave,
+  machineFrom,
+  machineName,
+  teamTitle,
+  worksFor,
+} from './model.ts';
+
+const LINK = 'dispatch-join:tm-AbC123@https://app.dispatch.foo#c2VjcmV0LXNlY3JldA';
+
+test('an invite link is found whole, pasted alone or inside a message', () => {
+  assert.equal(findInvite(LINK), LINK);
+  assert.equal(findInvite(`  ${LINK}\n`), LINK);
+  assert.equal(findInvite(`Join us: ${LINK} (works once)`), LINK);
+  assert.equal(findInvite('dispatch-join:tm-1@m-0a1b2c#abc'), 'dispatch-join:tm-1@m-0a1b2c#abc');
+  for (const bad of ['', 'https://app.dispatch.foo', 'dispatch-join:tm-1@home', 'dispatch-join:tm-1#abc']) {
+    assert.equal(findInvite(bad), null, bad);
+  }
+});
+
+test('a link says where its team lives, never an id', () => {
+  assert.equal(hostOf(LINK), 'app.dispatch.foo');
+  assert.equal(hostOf('dispatch-join:tm-1@m-0a1b2c#abc'), 'a teammate’s machine');
+});
+
+const d = (id, name, more = {}) => ({ id, name, ...more });
+
+test('a team is named by who else is on it, only when there are several', () => {
+  const a = { team: 'tm-a', devices: [d('1', 'Wyat', { me: true }), d('2', 'Hadi'), d('3', 'Sam')] };
+  const b = { team: 'tm-b', devices: [d('1', 'Wyat', { me: true })] };
+  assert.equal(teamTitle(a, [a]), 'Your team');
+  assert.equal(teamTitle(a, [a, b]), 'With Hadi and Sam');
+  assert.equal(teamTitle(b, [a, b]), 'Just you');
+  const big = { team: 'tm-c', devices: [d('1', 'Wyat', { me: true }), d('2', 'A'), d('3', 'B'), d('4', 'C'), d('5', 'D')] };
+  assert.equal(teamTitle(big, [a, big]), 'With A, B and 2 more');
+});
+
+test('this device first, then who is online, then by name', () => {
+  const team = {
+    team: 'tm-a',
+    devices: [
+      d('2', 'Zed', { presence: { state: 'online' } }),
+      d('3', 'Amy'),
+      d('1', 'Wyat', { me: true }),
+      d('4', 'Bo', { presence: { state: 'away' } }),
+    ],
+  };
+  assert.deepEqual(
+    devicesInOrder(team).map((x) => x.name),
+    ['Wyat', 'Zed', 'Bo', 'Amy']
+  );
+});
+
+test('reachable hosts come first and say what they are', () => {
+  const got = hostChoices([
+    { name: 'box', status: { state: 'failed' } },
+    { name: 'hub', server: 'https://app.dispatch.foo', status: { state: 'connected' } },
+    { name: 'rail', cloud: 'railway', status: { state: 'connected' } },
+  ]);
+  assert.deepEqual(got, [
+    { name: 'hub', about: 'Server', ok: true },
+    { name: 'rail', about: 'Cloud machine', ok: true },
+    { name: 'box', about: 'Machine, not reachable', ok: false },
+  ]);
+});
+
+test('an address becomes a server or an SSH target, and a short name', () => {
+  assert.deepEqual(machineFrom('https://app.dispatch.foo/'), { server: 'https://app.dispatch.foo' });
+  assert.deepEqual(machineFrom(' me@box.local '), { target: 'me@box.local' });
+  assert.deepEqual(machineFrom('box'), { target: 'box' });
+  assert.equal(machineFrom('ftp://x'), null);
+  assert.equal(machineFrom('two words'), null);
+  assert.equal(machineFrom('  '), null);
+  assert.equal(machineName('https://app.dispatch.foo'), 'app');
+  assert.equal(machineName('me@box.local'), 'box');
+  assert.equal(machineName('Studio_Mac'), 'studio-mac');
+});
+
+test('how long a link works, in hours then days', () => {
+  const now = 1_000_000_000;
+  assert.equal(worksFor(now + 72 * 3_600_000, now), '3 days');
+  assert.equal(worksFor(now + 5 * 3_600_000, now), '5 hours');
+  assert.equal(worksFor(now + 10, now), '1 hour');
+});
+
+test('only a core without team.leave falls back to removing this device', () => {
+  assert.equal(lacksLeave('the core has no method `team.leave`'), true);
+  assert.equal(lacksLeave(new Error('the core has no method `team.leave`')), true);
+  assert.equal(lacksLeave('you are the team’s only device'), false);
+});

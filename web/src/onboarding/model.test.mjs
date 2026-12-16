@@ -7,6 +7,7 @@ import {
   allInstalled,
   coachFor,
   COUNTED,
+  countedSteps,
   diskProposal,
   bringPrompt,
   isGuarded,
@@ -27,6 +28,14 @@ test('steps run splash to bringing your work, last, and back stops at the welcom
   assert.equal(nextStep('bring'), 'bring');
   assert.equal(prevStep('look'), 'welcome');
   assert.equal(prevStep('welcome'), 'welcome');
+  // Join your team, only for someone with an invite link.
+  assert.equal(nextStep('welcome'), 'look');
+  assert.equal(nextStep('welcome', true), 'team');
+  assert.equal(nextStep('team'), 'look');
+  assert.equal(prevStep('look', true), 'team');
+  assert.equal(prevStep('team', true), 'welcome');
+  assert.deepEqual(countedSteps(false), COUNTED);
+  assert.deepEqual(countedSteps(true), ['team', ...COUNTED]);
   assert.ok(isStep('agents'));
   assert.ok(!isStep('board'));
 });
