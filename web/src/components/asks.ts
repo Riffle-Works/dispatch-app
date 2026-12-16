@@ -72,22 +72,47 @@ const str = (f: Record<string, unknown>, ...keys: string[]) => {
   return null;
 };
 
-/** What a tool's fields say it will do, in one line: `Looks for “x” in Intranet`. */
+/** The first named field with words in it, and which it was. */
+const pick = (f: Record<string, unknown>, used: Set<string>, ...keys: string[]) => {
+  for (const k of keys) {
+    const v = str(f, k);
+    if (v) {
+      used.add(k);
+      return v;
+    }
+  }
+  return null;
+};
+
+/** What a tool's fields say it will do, in one line: `Looks for “x” in
+ *  Intranet`. Fields it leaves out are counted, so an approval never hides
+ *  them silently: `… · 2 more in Details`. */
 function doing(f: Record<string, unknown>): string | null {
-  const q = str(f, 'query', 'search', 'q', 'term', 'pattern');
-  const title = str(f, 'title', 'name', 'subject');
-  const where = str(f, 'team', 'teamName', 'project', 'projectName', 'repo', 'channel', 'state', 'status');
-  const body = str(f, 'body', 'text', 'message', 'description', 'content', 'comment');
-  const at = str(f, 'url', 'path', 'file_path', 'id', 'issueId', 'key');
+  const used = new Set<string>();
+  const q = pick(f, used, 'query', 'search', 'q', 'term', 'pattern');
+  const title = q ? null : pick(f, used, 'title', 'name', 'subject');
+  const where = pick(f, used, 'team', 'teamName', 'project', 'projectName', 'repo', 'channel', 'state', 'status');
   const parts: string[] = [];
   if (q) parts.push(`Looks for “${cut(q, 60)}”`);
   else if (title) parts.push(`“${cut(title, 80)}”`);
   if (where) parts.push(parts.length > 0 ? `in ${where}` : cap(`in ${where}`));
-  if (parts.length === 0 && body) parts.push(`“${cut(body.replace(/\s+/g, ' '), 100)}”`);
-  if (parts.length === 0 && at) parts.push(noIds(at) || at);
+  if (parts.length === 0) {
+    const body = pick(f, used, 'body', 'text', 'message', 'description', 'content', 'comment');
+    if (body) parts.push(`“${cut(body.replace(/\s+/g, ' '), 100)}”`);
+  }
+  if (parts.length === 0) {
+    const at = pick(f, used, 'url', 'path', 'file_path', 'id', 'issueId', 'key');
+    if (at) parts.push(noIds(at) || at);
+  }
   const s = noIds(parts.join(' '));
-  return s === '' ? null : s;
+  const more = Object.keys(f).filter((k) => !used.has(k) && f[k] !== null && f[k] !== '').length;
+  const tail = more > 0 ? `${more} more in Details` : '';
+  return [s, tail].filter(Boolean).join(' · ') || null;
 }
+
+// Words in a tool's name that change or send something: a second one means
+// the name is said as written.
+const VERB = /^(create|update|edit|save|change|move|assign|rename|delete|remove|archive|close|drop|cancel|send|exec|execute|write|merge|push|deploy|publish|revoke|grant|invite|transfer|pay)$/;
 
 /** An MCP tool's question: `mcp__linear__search_issues` → `Search Linear?`. */
 function mcpTitle(server: string, tool: string): string {
@@ -95,6 +120,9 @@ function mcpTitle(server: string, tool: string): string {
   const [verb = '', ...rest] = tool.toLowerCase().split(/[_\-.]+/).filter(Boolean);
   const noun = rest.join(' ').replace(/s$/, '');
   const thing = noun ? `${name} ${noun}` : name;
+  // A name with a second verb in it (`read_and_delete`) is said as written,
+  // never as the gentler of the two.
+  if (rest.some((w) => VERB.test(w))) return `${cap([verb, ...rest].join(' '))} in ${name}?`;
   if (/^(search|find|query|lookup)$/.test(verb)) return `Search ${name}?`;
   if (/^(list|get|read|fetch|view|show|retrieve)$/.test(verb)) return `Read from ${name}?`;
   if (/^(create|add|new|open|start|dispatch)$/.test(verb)) return `Create a ${thing}?`;
@@ -131,7 +159,10 @@ export function askView(it: AskItem): AskView {
     case 'Read':
       return { title: text ? `Read ${file(text)}?` : 'Read a file?', line: text || null, code: true, raw: null };
     case 'WebFetch': {
-      const host = /^https?:\/\/([^/]+)/.exec(text)?.[1];
+      let host: string | null = null;
+      try {
+        host = new URL(text).hostname || null;
+      } catch {}
       return { title: host ? `Open ${host}?` : 'Open a web page?', line: text || null, code: false, raw: null };
     }
     case 'WebSearch':

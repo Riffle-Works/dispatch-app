@@ -22,6 +22,13 @@ test('verbs map to plain questions', () => {
   assert.equal(askView(gate('mcp__acme__frobnicate', 'x')).title, 'Frobnicate in Acme?');
 });
 
+test('an approval never reads gentler than the tool, nor hides fields silently', () => {
+  assert.equal(askView(gate('mcp__linear__read_and_delete_issues', '{}')).title, 'Read and delete issues in Linear?');
+  const v = askView(gate('mcp__linear__search_issues', '{"query":"x","team":"Web","includeArchived":true,"limit":5}'));
+  assert.equal(v.line, 'Looks for “x” in Web · 2 more in Details');
+  assert.equal(askView(gate('WebFetch', 'https://linear.app@evil.example/x')).title, 'Open evil.example?');
+});
+
 test('a cut-off JSON input still gives its fields', () => {
   assert.deepEqual(fieldsOf('{"query":"open bugs","team":"Intr'), { query: 'open bugs' });
   assert.equal(fieldsOf('not json'), null);
