@@ -9,3 +9,6 @@ landing:
   remote: origin
 milestone:
   prs: main
+runner:
+  # Run worktrees may hold this many bytes in all (64 GiB), across every run on the machine.
+  worktreeBudget: 68719476736
