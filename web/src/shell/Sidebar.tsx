@@ -1,7 +1,7 @@
 // The left rail: the pinned panels (right-click any row to pin, unpin or
 // move it), projects, a closed More with the rest, panel files from the app
 // folder, a quiet "Mac busy" row while the core holds new runs for room, and
-// one quiet footer row (core status, update, appearance, Settings). 28px rows, 8px gutters, resizable 168–320px,
+// one quiet footer row (core status, update, appearance, Settings). 28px rows, 8px gutters, resizable 176–320px,
 // hidden with ⌘\.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { labelColor } from '@/components/colors';
 import { useFlag } from '@/shell/layout';
 import { show } from '@/shell/nav';
+import { NavArrows } from '@/shell/NavArrows';
 import type { PanelFile } from '@/shell/panel-files';
 import { movePin, pin, unpin, usePins } from '@/shell/pins';
 import { mainPanels, panel, type PanelEntry } from '@/shell/registry';
@@ -228,6 +229,7 @@ export function Sidebar({
         <IconButton label="Hide the sidebar (⌘\)" data-bench="toggle-sidebar" onClick={onHide}>
           <PanelLeftIcon />
         </IconButton>
+        <NavArrows />
       </div>
       <ContextMenu>
         <ContextMenuTrigger

@@ -173,7 +173,7 @@ in your PR, and cite them in the PR description.
 | Secondary text, meta | 12 px / 11 px | `text-[12px]` / `text-[11px]`, `text-muted-foreground font-book` |
 | Section headings | 11 px, medium, muted | `text-[11px] font-medium text-muted-foreground` |
 | Titles | 15–16 px semibold, only in sheets and empty pages | |
-| Sidebar | 200 px (168–320) | the shell's |
+| Sidebar | 200 px (176–320) | the shell's |
 | Side columns | 288 px left, 256 px right | the shell's |
 | Reading width (prose, chat) | max 720 px, centered | `max-w-[720px] mx-auto px-4` |
 | Radius | 6 px controls, 8 px cards, 10 px the panel | |

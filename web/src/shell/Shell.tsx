@@ -1,7 +1,7 @@
 // The frame: the sidebar on the window's surface, then the view in a panel
 // inset into it, with the `left`/`right` columns beside views that ask for
 // them. Every column resizes by its edge and collapses; widths and states are
-// kept per viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] the side columns, ⌘1… the pinned views, ⌘, Settings.
+// kept per viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] back and forward, ⌥⌘[ / ⌥⌘] the side columns, ⌘1… the pinned views, ⌘, Settings.
 // On a first launch the welcome (`src/onboarding`) covers it all.
 import { invoke } from '@tauri-apps/api/core';
 import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,7 +18,8 @@ import { panel, panels, sidePanel } from '@/shell/registry';
 import { Sidebar } from '@/shell/Sidebar';
 import { type Frame, FrameContext } from '@/shell/frame';
 import { forceTheme } from '@/shell/theme';
-import { show, useView } from '@/shell/nav';
+import { goBack, goForward, show, useView } from '@/shell/nav';
+import { useHistoryGestures } from '@/shell/NavArrows';
 import { useTaskModal } from '@/shell/task-modal';
 import { startWelcome, useWelcome } from '@/shell/welcome';
 import { isStep } from '@/onboarding/model';
@@ -83,8 +84,8 @@ export function Shell() {
   const view = useView();
   const files = usePanelFiles();
   const [hidden, setHidden] = useFlag('frame.sidebar.hidden');
-  const [sideW, setSideW, resetSideW] = useWidth('frame.sidebar.width', 200, 168, 320);
-  // The Overseer opens as the conversation alone; ⌘[ / ⌘] bring the columns back.
+  const [sideW, setSideW, resetSideW] = useWidth('frame.sidebar.width', 200, 176, 320);
+  // The Overseer opens as the conversation alone; ⌥⌘[ / ⌥⌘] bring the columns back.
   const [leftOff, setLeftOff] = useFlag('frame.left.hidden', true);
   const [rightOff, setRightOff] = useFlag('frame.right.hidden', true);
   const [leftW, setLeftW, resetLeftW] = useWidth('frame.left.width', 288, 220, 440);
@@ -136,11 +137,16 @@ export function Shell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.altKey || e.ctrlKey || welcome.open) return;
-      if (e.key === 'k') setPalette((o) => !o);
+      if (!e.metaKey || e.ctrlKey || welcome.open) return;
+      // ⌥ changes e.key ([ becomes “), so the columns go by the key's place.
+      if (e.altKey) {
+        if (e.code === 'BracketLeft') setLeftOff((c) => !c);
+        else if (e.code === 'BracketRight') setRightOff((c) => !c);
+        else return;
+      } else if (e.key === 'k') setPalette((o) => !o);
       else if (e.key === '\\') setHidden((h) => !h);
-      else if (e.key === '[') setLeftOff((c) => !c);
-      else if (e.key === ']') setRightOff((c) => !c);
+      else if (e.key === '[') goBack();
+      else if (e.key === ']') goForward();
       else if (e.key === ',') show('settings');
       else if (/^[1-9]$/.test(e.key)) {
         const p = getPins()[Number(e.key) - 1];
@@ -151,6 +157,7 @@ export function Shell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [setHidden, setLeftOff, setRightOff, welcome.open]);
+  useHistoryGestures();
 
   const frame: Frame = useMemo(
     () => ({

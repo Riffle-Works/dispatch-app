@@ -275,7 +275,7 @@ export default function ComingIn() {
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Coming in">
         <div className="flex-1" />
-        <IconButton label="Hide Coming in (⌘[)" onClick={frame.left.toggle}>
+        <IconButton label="Hide Coming in (⌥⌘[)" onClick={frame.left.toggle}>
           <PanelLeftCloseIcon />
         </IconButton>
       </PanelHeader>

@@ -77,7 +77,8 @@ const KEYS: [string, string][] = [
   ['⌘1–9', 'Pinned panels, in order'],
   ['⌘,', 'Settings'],
   ['⌘\\', 'Sidebar'],
-  ['⌘[  ⌘]', 'Overseer’s side columns'],
+  ['⌘[  ⌘]', 'Back and forward'],
+  ['⌥⌘[  ⌥⌘]', 'Overseer’s side columns'],
 ];
 
 export default function Settings() {
