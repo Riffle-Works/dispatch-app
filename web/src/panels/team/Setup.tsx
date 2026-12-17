@@ -2,7 +2,7 @@
 // Team page, and setup's Join your team step. Not on a team: Create a team
 // (`team.found` on a machine that hosts its device list, then the recovery
 // phrase, once) or Join with a link (`team.join`). On one: who is on it,
-// Invite (a one-time link, `team.invite`) and Leave.
+// Invite (a one-time link, `team.invite`) and Leave (`team.leave`).
 import { CheckIcon, CircleAlertIcon, CopyIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
@@ -35,17 +35,31 @@ import {
   type Machine,
   machineFrom,
   machineName,
-  meOn,
   presenceWord,
   type TeamList,
   teamTitle,
   worksFor,
 } from './model';
 
-/** The teams this device is on, read again whenever a team changes. */
+/** The teams this device is on, read again whenever a team changes.
+ *  `team.members` answers from the list this core last verified, which only
+ *  a shared project's sync or `team.devices` brings up to date, so each
+ *  team's list is checked with its host too; out of reach, the kept one. */
+async function readTeams(): Promise<TeamList[]> {
+  const { teams } = await call('team.members', {});
+  return Promise.all(
+    teams.map((t) =>
+      call('team.devices', { team: t.team }).then(
+        (fresh) => ({ team: t.team, devices: fresh.devices }),
+        () => t as TeamList
+      )
+    )
+  );
+}
+
 export function useTeams() {
-  const { data, error, refresh } = useCoreRead(() => call('team.members', {}), ['team.', 'presence.']);
-  return { teams: (data?.teams ?? null) as TeamList[] | null, error, refresh };
+  const { data, error, refresh } = useCoreRead(readTeams, ['team.', 'presence.']);
+  return { teams: data, error, refresh };
 }
 
 type Said = { ok: boolean; text: string } | null;
@@ -59,7 +73,7 @@ const setPhrase = (next: string | null) => {
   phrase = next;
   phraseSubs.forEach((f) => f());
 };
-const usePhrase = () =>
+export const usePhrase = () =>
   useSyncExternalStore(
     (f) => (phraseSubs.add(f), () => void phraseSubs.delete(f)),
     () => phrase
@@ -159,8 +173,8 @@ function CreateForm({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said>(null);
   const loaded = machines.data !== null;
-  // The first reachable machine, until one is picked; adding one when there is none.
-  const picked = host || hosts.find((h) => h.ok)?.name || (loaded && !hosts.length ? ADD : '');
+  // The first reachable machine, until one is picked; adding one when none is reachable.
+  const picked = host || hosts.find((h) => h.ok)?.name || (loaded ? ADD : '');
   const adding = picked === ADD;
 
   const addMachine = async () => {
@@ -400,7 +414,6 @@ export function Members({ team, all, onLeft }: { team: TeamList; all: TeamList[]
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said>(null);
   const [leaving, setLeaving] = useState(false);
-  const me = meOn(team);
   const devices = devicesInOrder(team);
 
   const makeInvite = async () => {
@@ -418,16 +431,17 @@ export function Members({ team, all, onLeft }: { team: TeamList; all: TeamList[]
     setBusy(true);
     setSaid(null);
     try {
-      try {
-        await callAny('team.leave', { team: team.team });
-      } catch (e) {
-        // A core without `team.leave`: take this device off the list.
-        if (!lacksLeave(refusal(e)) || !me) throw e;
-        await call('team.remove', { team: team.team, device: me.id });
-      }
+      await callAny('team.leave', { team: team.team });
       onLeft();
     } catch (e) {
-      setSaid({ ok: false, text: refusal(e) });
+      // `team.remove` of this device is no stand-in: it takes the device off
+      // the list, then fails to hand the rest a new key and keeps the team here.
+      setSaid({
+        ok: false,
+        text: lacksLeave(refusal(e))
+          ? 'Leaving needs a newer Dispatch core. Nothing changed.'
+          : refusal(e),
+      });
     }
     setBusy(false);
   };
@@ -436,7 +450,9 @@ export function Members({ team, all, onLeft }: { team: TeamList; all: TeamList[]
     <section className="flex flex-col" data-team={team.team}>
       <div className="flex h-8 items-center gap-2 px-2">
         <h2 className="text-muted-foreground text-[11px] font-medium">{teamTitle(team, all)}</h2>
-        <span className="text-muted-foreground font-book text-[11px] tabular-nums">{team.devices.length}</span>
+        {team.devices.length > 0 && (
+          <span className="text-muted-foreground font-book text-[11px] tabular-nums">{team.devices.length}</span>
+        )}
         <span className="flex-1" />
         <Button size="xs" variant="outline" disabled={busy} onClick={() => void makeInvite()}>
           Invite
@@ -468,13 +484,17 @@ export function Members({ team, all, onLeft }: { team: TeamList; all: TeamList[]
           const word = presenceWord(d);
           return (
             <li key={d.id} className="flex h-8 items-center gap-2 px-2 text-[13px]" data-device={d.id}>
-              <span className={cn('size-1.5 shrink-0 rounded-full', DOT[word])} />
+              <span className={cn('size-1.5 shrink-0 rounded-full', d.me ? DOT.online : DOT[word])} />
               <span className="min-w-0 truncate font-medium">{deviceName(d)}</span>
               {d.me && <span className="text-muted-foreground font-book text-[12px]">this Mac</span>}
               <span className="flex-1" />
-              <span className={cn('font-book text-[12px]', word === 'online' ? 'text-state-review' : 'text-muted-foreground')}>
-                {word}
-              </span>
+              {!d.me && (
+                <span
+                  className={cn('font-book text-[12px]', word === 'online' ? 'text-state-review' : 'text-muted-foreground')}
+                >
+                  {word}
+                </span>
+              )}
             </li>
           );
         })}

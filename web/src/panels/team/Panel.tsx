@@ -43,7 +43,7 @@ import { Button } from '@/ui/button';
 import { InputGroup, InputGroupInput } from '@/ui/input-group';
 import { openTaskModal } from '@/shell/task-modal';
 
-import { Members, Phrase, Start, useTeams } from './Setup';
+import { Members, Phrase, Start, usePhrase, useTeams } from './Setup';
 
 type Session = {
   id: string;
@@ -171,6 +171,7 @@ export default function Team() {
   const tasks = useTasks();
   const { teams: mine, error: missing, refresh: reread } = useTeams();
   const teams = useMemo(() => (mine ?? []) as TeamList[], [mine]);
+  const phrase = usePhrase();
   const inbox = useInbox(100);
   // Messages from teammates not answered yet, minus the ones handled here
   // until the inbox says so.
@@ -184,9 +185,14 @@ export default function Team() {
   );
   const base = useMemo(() => gather(theirs, teams, mail), [theirs, teams, mail]);
   const lost = useFailed(useMemo(() => base.flatMap((p) => p.addresses), [base]));
+  // With the members listed above, someone with nothing going on is left
+  // out here rather than shown twice.
   const people = useMemo(
-    () => base.map((p) => ({ ...p, lost: lost.filter((x) => p.addresses.includes(x.delivery.recipient)) })),
-    [base, lost]
+    () =>
+      base
+        .map((p) => ({ ...p, lost: lost.filter((x) => p.addresses.includes(x.delivery.recipient)) }))
+        .filter((p) => !teams.length || p.live.length + p.today.length + p.mail.length + p.lost.length > 0),
+    [base, lost, teams]
   );
   const live = theirs.filter((s) => s.state !== 'ended').length;
   const [box, setBox] = useState<Box | null>(null);
@@ -207,9 +213,12 @@ export default function Team() {
         <div data-tauri-drag-region className="h-full flex-1" />
       </PanelHeader>
       <div className="border-border-subtle min-h-0 flex-1 overflow-y-auto border-t-[0.5px] px-1.5 pt-1.5 pb-2">
-        {mine && !mine.length && !people.length ? (
-          <div className="mx-auto flex max-w-[480px] flex-col gap-4 px-4 pt-20">
+        {phrase ? (
+          <div className="px-2 pt-1">
             <Phrase />
+          </div>
+        ) : mine && !mine.length && !people.length ? (
+          <div className="mx-auto flex max-w-[480px] flex-col gap-4 px-4 pt-20">
             <div>
               <h1 className="text-[15px] font-semibold">Work with your team</h1>
               <p className="text-muted-foreground font-book mt-1 text-[13px] leading-[1.5]">
@@ -220,9 +229,6 @@ export default function Team() {
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <div className="px-2 empty:hidden">
-              <Phrase />
-            </div>
             {missing && !mine && <Empty>Team unavailable: {missing}</Empty>}
             {(mine ?? []).map((t) => (
               <Members key={t.team} team={t} all={mine ?? []} onLeft={reread} />

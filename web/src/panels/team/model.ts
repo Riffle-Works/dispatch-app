@@ -45,9 +45,6 @@ export function presenceWord(d: Device): 'online' | 'away' | 'offline' {
   return 'offline';
 }
 
-/** This device on `team`, if it is on it. */
-export const meOn = (team: TeamList) => team.devices.find((d) => d.me) ?? null;
-
 /** What a team is called: "Your team" when you have one, else by who else
  *  is on it ("With Hadi and Sam"), so two teams read apart. */
 export function teamTitle(team: TeamList, all: TeamList[]): string {
@@ -76,9 +73,11 @@ export function devicesInOrder(team: TeamList): Device[] {
 export function hostChoices(machines: Machine[]): { name: string; about: string; ok: boolean }[] {
   return machines
     .map((m) => {
-      const ok = m.status.state === 'connected';
+      // A link's state is `up`, `connecting` or `down`.
+      const ok = m.status.state === 'up';
       const kind = m.server ? 'Server' : m.cloud ? 'Cloud machine' : 'Machine';
-      return { name: m.name, about: ok ? kind : `${kind}, not reachable`, ok };
+      const why = m.status.state === 'connecting' ? 'connecting' : 'not reachable';
+      return { name: m.name, about: ok ? kind : `${kind}, ${why}`, ok };
     })
     .sort((a, b) => Number(b.ok) - Number(a.ok) || a.name.localeCompare(b.name));
 }
@@ -110,5 +109,6 @@ export function worksFor(expiresMs: number, now = Date.now()): string {
   return `${Math.round(h / 24)} days`;
 }
 
-/** Whether a refusal says the core lacks `team.leave` (an older core). */
+/** Whether a refusal says the core lacks `team.leave` (an older core): Leave
+ *  then says so and changes nothing. */
 export const lacksLeave = (e: unknown) => /has no method `team\.leave`/.test(String(e));

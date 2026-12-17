@@ -61,14 +61,16 @@ test('this device first, then who is online, then by name', () => {
 
 test('reachable hosts come first and say what they are', () => {
   const got = hostChoices([
-    { name: 'box', status: { state: 'failed' } },
-    { name: 'hub', server: 'https://app.dispatch.foo', status: { state: 'connected' } },
-    { name: 'rail', cloud: 'railway', status: { state: 'connected' } },
+    { name: 'box', status: { state: 'down' } },
+    { name: 'hub', server: 'https://app.dispatch.foo', status: { state: 'up' } },
+    { name: 'mini', status: { state: 'connecting' } },
+    { name: 'rail', cloud: 'railway', status: { state: 'up' } },
   ]);
   assert.deepEqual(got, [
     { name: 'hub', about: 'Server', ok: true },
     { name: 'rail', about: 'Cloud machine', ok: true },
     { name: 'box', about: 'Machine, not reachable', ok: false },
+    { name: 'mini', about: 'Machine, connecting', ok: false },
   ]);
 });
 
@@ -91,7 +93,7 @@ test('how long a link works, in hours then days', () => {
   assert.equal(worksFor(now + 10, now), '1 hour');
 });
 
-test('only a core without team.leave falls back to removing this device', () => {
+test('only a missing team.leave reads as an older core', () => {
   assert.equal(lacksLeave('the core has no method `team.leave`'), true);
   assert.equal(lacksLeave(new Error('the core has no method `team.leave`')), true);
   assert.equal(lacksLeave('you are the team’s only device'), false);
