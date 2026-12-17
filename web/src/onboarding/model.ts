@@ -3,11 +3,20 @@
 // each permission, which found repositories the last step ticks, and what
 // the Overseer is then asked about them.
 
-export const STEPS = ['splash', 'welcome', 'look', 'agents', 'permissions', 'phone', 'bring'] as const;
+export const STEPS = [
+  'splash',
+  'welcome',
+  'look',
+  'agents',
+  'permissions',
+  'phone',
+  'linear',
+  'bring',
+] as const;
 export type Step = (typeof STEPS)[number];
 
 /** The steps the progress rail lists: the splash and the welcome are before them. */
-export const COUNTED: Step[] = ['look', 'agents', 'permissions', 'phone', 'bring'];
+export const COUNTED: Step[] = ['look', 'agents', 'permissions', 'phone', 'linear', 'bring'];
 
 /** Each counted step's name in the rail. */
 export const STEP_NAMES: Record<Step, string> = {
@@ -17,6 +26,7 @@ export const STEP_NAMES: Record<Step, string> = {
   agents: 'Agents',
   permissions: 'Permissions',
   phone: 'iPhone',
+  linear: 'Linear',
   bring: 'Your work',
 };
 

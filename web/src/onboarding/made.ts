@@ -8,6 +8,8 @@ export type Made = {
   agents: boolean;
   notifications: boolean;
   disk: boolean;
+  /** Signed in to Linear. */
+  linear: boolean;
   /** Folders added as projects in this run. */
   added: string[];
   scan: Scan | null;
@@ -20,6 +22,7 @@ const fresh = (): Made => ({
   agents: false,
   notifications: false,
   disk: false,
+  linear: false,
   added: [],
   scan: null,
   proposal: null,

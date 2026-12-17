@@ -19,8 +19,9 @@ import {
 
 test('steps run splash to bringing your work, last, and back stops at the welcome', () => {
   assert.equal(nextStep('splash'), 'welcome');
-  assert.deepEqual(COUNTED, ['look', 'agents', 'permissions', 'phone', 'bring']);
-  assert.equal(nextStep('phone'), 'bring');
+  assert.deepEqual(COUNTED, ['look', 'agents', 'permissions', 'phone', 'linear', 'bring']);
+  assert.equal(nextStep('phone'), 'linear');
+  assert.equal(nextStep('linear'), 'bring');
   assert.equal(nextStep('bring'), 'bring');
   assert.equal(prevStep('look'), 'welcome');
   assert.equal(prevStep('welcome'), 'welcome');

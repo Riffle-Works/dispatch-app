@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { call, type Project } from '@/core/store';
+import { openOutside } from '@/shell/outside';
 import { Switch } from '@/ui/ai/switch';
 import { Button } from '@/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/ui/native-select';
@@ -98,7 +99,7 @@ export function Connectors({ projects, live }: { projects: Project[]; live: bool
             variant="link"
             size="xs"
             className="h-auto p-0 text-[12px]"
-            onClick={() => window.open(DOCS, '_blank', 'noopener')}
+            onClick={() => void openOutside(DOCS).catch(() => undefined)}
           >
             How to add one
           </Button>

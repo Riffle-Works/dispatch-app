@@ -3,7 +3,7 @@
 //! changes to the webview), `panels` serves panels kept as files in the app
 //! folder, `settings` is `app-core`'s settings.json, `terminals` streams a
 //! terminal's output on its own connection, `updates` is the 1.0.2
-//! updater, `hub` lists and installs what dispatch.foo/hub reviewed, `onboarding` is the
+//! updater, `hub` lists and installs what dispatch.foo/hub reviewed, `outside` opens links in the browser, `onboarding` is the
 //! first-run welcome's host side, `coach` its spotlight over macOS's prompts and `setup` what it
 //! offers to import. The webview is hidden until its first view with data is laid
 //! out, so the window never shows a blank or half-drawn page.
@@ -17,6 +17,7 @@ mod coach;
 mod feed;
 mod hub;
 mod onboarding;
+mod outside;
 mod panels;
 mod settings;
 mod setup;
@@ -231,6 +232,7 @@ fn main() {
             coach::coach_spec,
             coach::coach_frame,
             onboarding::setup_scan,
+            outside::open_url,
             panels::panel_files,
             panels::panel_source,
             settings::settings_get,

@@ -12,6 +12,7 @@ import { closeWelcome } from '@/shell/welcome';
 import { Button } from '@/ui/button';
 
 import { handOff, Import } from './Import';
+import { Linear } from './Linear';
 import logo from './logo.png';
 import { type Made, madeNow, useMade } from './made';
 import { COUNTED, nextStep, prevStep, STEP_NAMES, type Step } from './model';
@@ -20,20 +21,28 @@ import { Agents, Look, Phone } from './steps';
 
 const SPLASH_MS = 1400;
 
-type Page = { title: string; line?: string; wide?: boolean };
+/** `fill`: the body takes the window's height and scrolls inside itself. */
+type Page = { title: string; line?: string; wide?: boolean; fill?: boolean };
 
 const PAGES: Record<Exclude<Step, 'splash' | 'welcome'>, Page> = {
   look: { title: 'Look' },
   agents: { title: 'Connect your agents' },
   permissions: { title: 'Permissions' },
   phone: { title: 'Your iPhone', line: 'Answer agents from anywhere.' },
-  bring: { title: 'Bring your work', line: 'Your Overseer turns open work into tasks.', wide: true },
+  linear: { title: 'Connect Linear' },
+  bring: {
+    title: 'Bring your work',
+    line: 'Your Overseer turns open work into tasks.',
+    wide: true,
+    fill: true,
+  },
 };
 
 /** Whether a step's work is done, for the tick beside it in the list. */
 function finished(step: Step, made: Made): boolean {
   if (step === 'agents') return made.agents;
   if (step === 'permissions') return made.notifications;
+  if (step === 'linear') return made.linear;
   return false;
 }
 
@@ -80,7 +89,8 @@ export default function Onboarding({ first }: { first: Step }) {
                 key={step}
                 className={cn(
                   'animate-in fade-in slide-in-from-bottom-1 mx-auto flex flex-col px-10 pt-[5vh] pb-6 duration-300',
-                  PAGES[step].wide ? 'max-w-[880px]' : 'max-w-[640px]'
+                  PAGES[step].wide ? 'max-w-[880px]' : 'max-w-[640px]',
+                  PAGES[step].fill && 'h-full'
                 )}
               >
                 <div className="text-muted-foreground text-[11.5px] font-medium tabular-nums">
@@ -90,7 +100,7 @@ export default function Onboarding({ first }: { first: Step }) {
                 {PAGES[step].line && (
                   <p className="text-muted-foreground font-book mt-1 text-[13px]">{PAGES[step].line}</p>
                 )}
-                <div className="mt-6">
+                <div className={cn('mt-6', PAGES[step].fill && 'flex min-h-[320px] flex-1 flex-col')}>
                   <Body step={step} />
                 </div>
               </div>
@@ -145,6 +155,8 @@ function Body({ step }: { step: Step }): ReactNode {
       return <Permissions />;
     case 'phone':
       return <Phone />;
+    case 'linear':
+      return <Linear />;
     case 'bring':
       return <Import />;
     default:

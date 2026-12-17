@@ -6,8 +6,11 @@ import { useCallback, useRef, useState } from 'react';
 
 import type { CoreMethods } from '@/core/methods.gen';
 import { call, type Project } from '@/core/store';
+import { signInWith } from '@/lib/outside';
+import { openOutside } from '@/shell/outside';
 import { Button } from '@/ui/button';
 
+import { LinearWaiting } from './LinearWaiting';
 import { ago, Row, Section, useEvery, useNote, why } from './parts';
 
 type Who = CoreMethods['linear.whoami']['result'];
@@ -32,7 +35,7 @@ const SUGGESTED: Record<string, string> = {
 // every 30 seconds runs into Linear's rate limit.
 const INTERVAL_SEC = 120;
 
-const TIP = 'Linear approves the workspace open in your browser, so switch to the one you want before you approve.';
+const TIP = 'It uses the workspace open there.';
 
 const nameOf = (p: Project) => p.name || 'Unnamed project';
 
@@ -41,6 +44,12 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
   const [teams, setTeams] = useState<Team[]>([]);
   const [links, setLinks] = useState<Record<string, Link | null>>({});
   const [busy, setBusy] = useState<Record<string, string>>({});
+  // The last sign-in's link (the core gives it once), and whether the
+  // browser opened on it.
+  const [pending, setPending] = useState<{ url: string | null; opened: boolean }>({
+    url: null,
+    opened: true,
+  });
   const [note, say] = useNote();
   const teamsRef = useRef<Team[]>([]);
   const projectsRef = useRef(projects);
@@ -87,9 +96,9 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
 
   const signIn = () =>
     act('account', 'Signing in', async () => {
-      const started = await call('linear.signIn', {});
+      const { who: started, opened } = await signInWith(() => call('linear.signIn', {}), openOutside);
       setWho(started);
-      if (started.authorizeUrl) window.open(started.authorizeUrl, '_blank', 'noopener');
+      setPending({ url: started.authorizeUrl ?? null, opened });
       return null;
     });
 
@@ -123,12 +132,15 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
   if (!who) head = <Row label="Linear" about="Asking the core…" />;
   else if (who.waiting)
     head = (
-      <Row label="Waiting for Linear" about={`Approve Dispatch in the browser tab that opened. ${TIP}`}>
-        {who.authorizeUrl && (
-          <Button size="xs" variant="ghost" onClick={() => window.open(who.authorizeUrl!, '_blank', 'noopener')}>
-            Open again
-          </Button>
-        )}
+      <Row
+        label="Waiting for Linear"
+        about={
+          pending.opened
+            ? `Approve Dispatch in your browser. ${TIP}`
+            : 'Your browser did not open. Open the link to approve Dispatch.'
+        }
+      >
+        <LinearWaiting url={who.authorizeUrl ?? pending.url} restart={() => void signIn()} />
       </Row>
     );
   else if (!who.signedIn)

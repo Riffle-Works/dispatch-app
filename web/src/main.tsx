@@ -11,7 +11,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { createRoot } from 'react-dom/client';
 
 import { connect, inTauri } from './core/store';
+import { routeLinks } from './lib/outside';
 import { initialView } from './shell/nav';
+import { openOutside } from './shell/outside';
 import { panel, panels } from './shell/registry';
 import { Shell } from './shell/Shell';
 import { startPins } from './shell/pins';
@@ -35,6 +37,8 @@ if (coach) {
 
 function start() {
   startPins();
+  // Every link to another site opens in the browser, not in this webview.
+  routeLinks(document, openOutside);
   // The first view's chunks start loading now, beside the snapshot, instead of
   // one by one when React first meets them.
   const first = panel(initialView()) ?? panel('overseer');

@@ -5,11 +5,10 @@
 // Overseer, in the person's own chat and on their chosen agent, to bring in
 // their open work, proposing tasks before it makes any.
 import { invoke } from '@tauri-apps/api/core';
-import { FolderPlusIcon, ShieldIcon, WaypointsIcon } from 'lucide-react';
+import { FolderPlusIcon, ShieldIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { call, useCoreState, useProjects } from '@/core/store';
-import { Linear } from '@/panels/settings/Linear';
 import { why } from '@/panels/settings/parts';
 import { openParams, storedChoice } from '@/shell/overseer-choice';
 import { ShimmerLabel } from '@/ui/ai/shimmer';
@@ -67,7 +66,6 @@ export function Import() {
   const live = useCoreState().state === 'connected';
   const made = useMade();
   const have = useMemo(() => projects.map((p) => p.path).filter((p): p is string => !!p), [projects]);
-  const [linear, setLinear] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -125,7 +123,7 @@ export function Import() {
   };
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_248px] gap-4">
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_248px] grid-rows-[minmax(0,1fr)] gap-4">
       <Card className="flex min-h-0 flex-col">
         <div className="flex items-center gap-2.5 px-4 py-3">
           <div className="min-w-0 flex-1 text-[12.5px] leading-[1.4]">
@@ -146,15 +144,17 @@ export function Import() {
             </Button>
           )}
         </div>
-        <ScrollArea className="h-[min(44vh,380px)]">
+        <ScrollArea className="min-h-0 flex-1">
           {picks.length === 0 && made.proposal && (
             <div className="text-muted-foreground font-book px-4 py-6 text-center text-[12px]">
               No repositories found.
             </div>
           )}
-          {picks.map((p) => (
-            <Row key={p.path} pick={p} onToggle={(c) => toggle(p.path, c)} />
-          ))}
+          <div className="divide-border-subtle divide-y">
+            {picks.map((p) => (
+              <Row key={p.path} pick={p} onToggle={(c) => toggle(p.path, c)} />
+            ))}
+          </div>
         </ScrollArea>
         <div className="flex items-center gap-2 px-4 py-2.5">
           <Button size="sm" variant="ghost" disabled={!live} onClick={() => void addFolder()}>
@@ -167,15 +167,6 @@ export function Import() {
       <div className="flex flex-col gap-3">
         <AgentCard title="Claude Code" a={made.scan?.claude} />
         <AgentCard title="Codex" a={made.scan?.codex} />
-        <Card>
-          <div className="px-3.5 py-3">
-            <div className="flex items-center gap-1.5 text-[12.5px] font-medium">
-              <WaypointsIcon className="text-muted-foreground size-3.5" />
-              Linear
-            </div>
-            <LinearLine onOpen={() => setLinear((v) => !v)} open={linear} live={live} />
-          </div>
-        </Card>
         {!!made.scan?.homes.length && (
           <Card>
             <div className="px-3.5 py-3">
@@ -193,22 +184,17 @@ export function Import() {
           </Card>
         )}
       </div>
-      {linear && (
-        <Card className="col-span-2 px-2 py-0.5 [&_section>div:last-child]:border-t-0">
-          <Linear projects={projects} live={live} />
-        </Card>
-      )}
     </div>
   );
 }
 
 function Row({ pick, onToggle }: { pick: Pick; onToggle: (checked: boolean) => void }) {
   return (
-    <label className="hover:bg-surface-secondary/60 flex cursor-default items-center gap-3 px-4 py-2">
+    <label className="flex cursor-default items-center gap-3.5 px-4 py-3">
       <Checkbox checked={pick.checked} onCheckedChange={(c) => onToggle(!!c)} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="truncate text-[12.5px] font-medium">{pick.name}</span>
+          <span className="truncate text-[13.5px] font-medium">{pick.name}</span>
           {pick.board && (
             <Badge variant="secondary" className="h-4 px-1 text-[10px]">
               Board
@@ -221,14 +207,11 @@ function Row({ pick, onToggle }: { pick: Pick; onToggle: (checked: boolean) => v
             </Badge>
           )}
         </div>
-        <div className="text-muted-foreground font-book truncate text-[11px]">
+        <div className="text-muted-foreground font-book mt-0.5 truncate text-[12px]">
           {pick.path.replace(/^\/Users\/[^/]+/, '~')}
         </div>
       </div>
-      <div
-        className="text-muted-foreground font-book max-w-[42%] shrink-0 truncate text-right text-[11.5px]"
-        title={pick.why}
-      >
+      <div className="text-muted-foreground font-book max-w-[40%] shrink-0 text-right text-[12px] leading-[1.4]">
         {pick.why}
       </div>
     </label>
@@ -260,23 +243,5 @@ function AgentCard({ title, a }: { title: string; a?: AgentSetup }) {
         </div>
       </div>
     </Card>
-  );
-}
-
-function LinearLine({ onOpen, open, live }: { onOpen: () => void; open: boolean; live: boolean }) {
-  const [who, setWho] = useState<{ signedIn: boolean; org?: string } | null>(null);
-  useEffect(() => {
-    if (!live) return;
-    void call('linear.whoami', {})
-      .then((w) => setWho({ signedIn: w.signedIn, org: w.person?.organizationName }))
-      .catch(() => setWho({ signedIn: false }));
-  }, [live, open]);
-  return (
-    <div className="text-muted-foreground font-book mt-1 text-[11.5px] leading-[1.45]">
-      {who?.signedIn ? `Signed in to ${who.org ?? 'Linear'}. ` : 'Not signed in. '}
-      <Button size="xs" variant="link" className="h-auto p-0 text-[11.5px]" onClick={onOpen}>
-        {open ? 'Hide' : who?.signedIn ? 'Link projects to teams' : 'Sign in'}
-      </Button>
-    </div>
   );
 }
