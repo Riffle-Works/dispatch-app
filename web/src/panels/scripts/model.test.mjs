@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { groupScripts, memberOf, pinState, runningIn, scriptKey, setPin } from './model.ts';
+import { groupScripts, memberOf, pinState, runningIn, scriptId, scriptKey, setPin, toConfirm } from './model.ts';
 
 const dev = { name: 'dev', command: 'pnpm run dev', cwd: '/src/app', source: 'package', file: 'package.json' };
 const check = { name: 'check', command: 'just check', cwd: '/src/app', source: 'just', file: 'justfile' };
@@ -87,13 +87,26 @@ test('a pin holds the command itself: one that differs anywhere, however slightl
   assert.equal(pinState(multi, [scriptKey(multi)]), 'pinned');
 });
 
+test('a newline in one field never passes for the next field', () => {
+  // Joined by newlines, these two keys were the same text: `/a\njust\nx\ny\nz`.
+  const a = { name: 'x\ny', command: 'z', cwd: '/a', source: 'just', file: 'justfile' };
+  const b = { name: 'x', command: 'y\nz', cwd: '/a', source: 'just', file: 'justfile' };
+  assert.notEqual(scriptKey(a), scriptKey(b));
+  assert.notEqual(scriptId(a), scriptId(b));
+  assert.equal(pinState(b, [scriptKey(a)]), null, "a's pin is not b's, pinned or changed");
+  assert.equal(pinState(a, [scriptKey(a)]), 'pinned');
+  const c = { ...a, cwd: '/a\njust', source: 'x', name: 'y' };
+  assert.equal(pinState(c, [scriptKey(a)]), null);
+  assert.deepEqual(setPin([scriptKey(a)], b, false), [scriptKey(a)], "unpinning b leaves a's pin");
+});
+
 test('a pin saved as a 32-bit hash of its command reads changed until pinned again', () => {
-  // The old form: the script id, then FNV-1a of the command as 8 hex digits.
+  // The old form: the fields, then FNV-1a of the command as 8 hex digits, joined by newlines.
   const hashPin = (s, hex) => `${s.cwd}\n${s.source}\n${s.name}\n${hex}`;
   const old = [hashPin(check, '1c2d3e4f'), scriptKey(dev)];
   assert.equal(pinState(check, old), 'changed');
-  const named = { ...check, command: '1c2d3e4f' };
-  assert.equal(pinState(named, old), 'changed', 'a command spelling the old hash does not match it');
+  assert.equal(pinState({ ...check, command: '1c2d3e4f' }, old), 'changed', 'a command spelling the hash does not match it');
+  assert.equal(pinState(check, [hashPin(check, 'not-hex!')]), null, 'only a hash pin carries over');
   assert.deepEqual(
     groupScripts([check, dev], old).find((g) => g.id === 'pinned')?.items.map((s) => s.name),
     ['check', 'dev']
@@ -101,4 +114,13 @@ test('a pin saved as a 32-bit hash of its command reads changed until pinned aga
   const repinned = setPin(old, check, true);
   assert.deepEqual(repinned, [scriptKey(dev), scriptKey(check)]);
   assert.equal(pinState(check, repinned), 'pinned');
+});
+
+test('⌘K asks to confirm a script only while its pin reads changed', () => {
+  const edited = { ...dev, command: 'pnpm run dev -- --host' };
+  const pins = [scriptKey(dev)];
+  assert.equal(toConfirm([check, edited], pins, scriptId(dev)), edited);
+  assert.equal(toConfirm([check, dev], pins, scriptId(dev)), undefined, 'unchanged: nothing to confirm');
+  assert.equal(toConfirm([edited], setPin(pins, edited, true), scriptId(dev)), undefined, 'confirmed: pinned again');
+  assert.equal(toConfirm([edited], pins, undefined), undefined);
 });

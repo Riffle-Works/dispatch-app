@@ -13,28 +13,41 @@ export const SOURCES: [string, string][] = [
   ['file', 'scripts/ and bin/'],
 ];
 
-/** Which script it is: where it runs, where it came from, its name. */
-export const scriptId = (s: S) => `${s.cwd}\n${s.source}\n${s.name}`;
+/** Which script it is: where it runs, where it came from, its name. JSON, so no field's text
+ *  (a newline in a name, say) can pass for another field's. */
+export const scriptId = (s: S) => JSON.stringify([s.cwd, s.source, s.name]);
 
-/** The script and its command in full: a pin holds this, so only the exact command it was
- *  pinned with matches. `$ ` marks the command; a pin saved before it (a script id and a 32-bit
- *  hash of the command, which a repo could collide) never matches and reads changed. */
-export const scriptKey = (s: S) => `${scriptId(s)}\n$ ${s.command}`;
+/** The script and its command in full: a pin holds this, and matches only that exact command. */
+export const scriptKey = (s: S) => JSON.stringify([s.cwd, s.source, s.name, s.command]);
+
+/** Whether pin `p` is a pin of `s`, with any command. A pin saved before keys were JSON (the
+ *  fields and a 32-bit hash of the command, joined by newlines) still counts, so it reads changed. */
+function pinOf(p: string, s: S): boolean {
+  let v: unknown;
+  try {
+    v = JSON.parse(p);
+  } catch {
+    const id = `${s.cwd}\n${s.source}\n${s.name}\n`;
+    return p.startsWith(id) && /^[0-9a-f]{8}$/.test(p.slice(id.length));
+  }
+  return Array.isArray(v) && v.length === 4 && v[0] === s.cwd && v[1] === s.source && v[2] === s.name;
+}
 
 /** Whether `s` is pinned: `pinned` as pinned, `changed` when pinned with another command, else null. */
 export function pinState(s: S, pins: readonly string[]): 'pinned' | 'changed' | null {
-  const key = scriptKey(s);
-  if (pins.includes(key)) return 'pinned';
-  const id = `${scriptId(s)}\n`;
-  return pins.some((p) => p.startsWith(id)) ? 'changed' : null;
+  if (pins.includes(scriptKey(s))) return 'pinned';
+  return pins.some((p) => pinOf(p, s)) ? 'changed' : null;
 }
 
 /** `pins` with every pin of `s` (any command) replaced by `s` as it is now, or removed. */
 export function setPin(pins: readonly string[], s: S, on: boolean): string[] {
-  const id = `${scriptId(s)}\n`;
-  const rest = pins.filter((p) => !p.startsWith(id));
+  const rest = pins.filter((p) => !pinOf(p, s));
   return on ? [...rest, scriptKey(s)] : rest;
 }
+
+/** The script ⌘K asked to confirm (by `scriptId`), while its pin still reads changed. */
+export const toConfirm = <Q extends S>(scripts: Q[], pins: readonly string[], id: unknown): Q | undefined =>
+  scripts.find((s) => scriptId(s) === id && pinState(s, pins) === 'changed');
 
 /** The live terminal running `s`: `terminal.run` with `command` runs `/bin/sh -c <command>` in its folder. */
 export const runningIn = <Q extends T>(s: S, terminals: Q[]): Q | undefined =>

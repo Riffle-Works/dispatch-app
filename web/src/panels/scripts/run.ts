@@ -80,7 +80,7 @@ function savePins(next: string[]) {
 /** Pins `s` as it is now, or unpins it (with whatever command it was pinned). */
 export const togglePin = (s: Script) => savePins(setPin(pins, s, pinState(s, pins) === null));
 
-/** Runs a pinned script whose command changed, once its new command was shown and clicked;
+/** Runs a pinned script whose command changed, once Run in its confirm (`ConfirmRun`) was clicked;
  *  the pin then holds the new command. */
 export function runChanged(s: Script, terminals: Terminal[]) {
   savePins(setPin(pins, s, true));

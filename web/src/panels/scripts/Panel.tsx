@@ -2,10 +2,11 @@
 // just, make, mise, moon, scripts/ and bin/), grouped by where they come from.
 // A click runs one in a new Terminal tab named after it and shows it; a
 // running one is shown instead of started again. Pins go first; a pin whose
-// command changed since runs only from its new command, clicked.
-// `show('scripts', {project})` opens it on any project.
+// command changed since runs only from a confirm that shows the new command
+// in full. `show('scripts', {project})` opens it on any project; with
+// `confirm: scriptId(s)` (⌘K) it opens that confirm too.
 import { PinIcon, PlayIcon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { StateDot } from '@/components/session-state';
@@ -21,8 +22,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import type { Terminal } from '../sessions/model';
-import { groupScripts, memberOf, pinState, runningIn, scriptId } from './model';
-import { runChanged, runScript, type Script, togglePin, useScriptPins, useScripts } from './run';
+import { ConfirmRun } from './ConfirmRun';
+import { groupScripts, memberOf, pinState, runningIn, scriptId, toConfirm } from './model';
+import { runScript, type Script, togglePin, useScriptPins, useScripts } from './run';
 
 const SAVED = 'scripts.project';
 
@@ -36,10 +38,22 @@ function saved(): string | null {
 
 type Pin = 'pinned' | 'changed' | null;
 
-function Row({ s, root, terminals, pin }: { s: Script; root: string; terminals: Terminal[]; pin: Pin }) {
+function Row({
+  s,
+  root,
+  terminals,
+  pin,
+  confirm,
+}: {
+  s: Script;
+  root: string;
+  terminals: Terminal[];
+  pin: Pin;
+  confirm: (s: Script) => void;
+}) {
   const running = runningIn(s, terminals);
   const member = memberOf(root, s.cwd);
-  // A pin whose command changed runs only from its new command, clicked where it shows.
+  // A pin whose command changed runs only from the confirm its new command opens.
   const unseen = pin === 'changed' && !running;
   const pinned = pin !== null;
   return (
@@ -60,7 +74,7 @@ function Row({ s, root, terminals, pin }: { s: Script; root: string; terminals: 
                 variant="outline"
                 className="min-w-0 font-mono text-[11px]"
                 aria-label={`Run ${s.command}`}
-                onClick={() => void runChanged(s, terminals)}
+                onClick={() => confirm(s)}
               >
                 <PlayIcon />
                 <span className="truncate">{s.command}</span>
@@ -109,7 +123,8 @@ export default function ScriptsPanel() {
   const projects = useProjects();
   const terminals = useList<Terminal>('terminals');
   const pins = useScriptPins();
-  const args = usePanelArgs<{ project?: string }>('scripts');
+  const args = usePanelArgs<{ project?: string; confirm?: string }>('scripts');
+  const [confirming, setConfirming] = useState<Script | null>(null);
   const withFolder = useMemo(() => projects.filter((p) => p.path), [projects]);
   const [chosen, setChosen] = useState<string | null>(() => args.project ?? projectInView() ?? saved());
   useEffect(() => {
@@ -121,6 +136,17 @@ export default function ScriptsPanel() {
     () => (read && 'scripts' in read ? groupScripts(read.scripts, pins) : null),
     [read, pins]
   );
+
+  // ⌘K's confirm, once per `show`, as soon as the script is read.
+  const asked = useRef<object | null>(null);
+  useEffect(() => {
+    if (args.confirm === undefined || asked.current === args || !read || !('scripts' in read)) return;
+    // Wait for the scripts of the project ⌘K named, not the one shown before.
+    if (!read.scripts.some((s) => scriptId(s) === args.confirm)) return;
+    asked.current = args;
+    const s = toConfirm(read.scripts, pins, args.confirm);
+    if (s && !runningIn(s, terminals)) setConfirming(s);
+  }, [args, read, pins, terminals]);
 
   // Through `show`, so the project is the one in view (⌘K's scripts, a new terminal).
   const pick = (id: string) => {
@@ -171,12 +197,14 @@ export default function ScriptsPanel() {
                   root={read && 'path' in read ? read.path : ''}
                   terminals={terminals}
                   pin={pinState(s, pins)}
+                  confirm={setConfirming}
                 />
               ))}
             </div>
           ))}
         </div>
       )}
+      <ConfirmRun s={confirming} terminals={terminals} onClose={() => setConfirming(null)} />
     </div>
   );
 }
