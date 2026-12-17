@@ -20,6 +20,7 @@ import {
   SunriseIcon,
   UsersIcon,
   WaypointsIcon,
+  ZapIcon,
 } from 'lucide-react';
 import { type ReactNode, Suspense, useMemo, useState } from 'react';
 
@@ -57,6 +58,7 @@ const PAGES: Page[] = [
   { id: 'welcome', title: 'Setup', icon: SunriseIcon, group: 'General' },
   { id: 'overseer', title: 'Overseer', icon: BotIcon, group: 'Work' },
   { id: 'projects', title: 'Projects', icon: FolderKanbanIcon, group: 'Work' },
+  { id: 'automations', title: 'Automations', icon: ZapIcon, group: 'Work', embeds: 'automations' },
   { id: 'skills', title: 'Skills', icon: BookOpenIcon, group: 'Work' },
   { id: 'worktrees', title: 'Worktrees', icon: HardDriveIcon, group: 'Work' },
   { id: 'team', title: 'Team', icon: UsersIcon, group: 'Connections' },
