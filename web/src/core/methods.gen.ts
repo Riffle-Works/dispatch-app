@@ -905,6 +905,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -957,6 +961,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1003,6 +1011,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1058,6 +1070,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       from?: number | null;
       to?: number | null;
@@ -1123,6 +1139,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1167,6 +1187,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       rev?: number | null;
       title: string;
@@ -1244,6 +1268,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1289,6 +1317,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       }>;
     };
   };
@@ -1326,6 +1358,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1414,6 +1450,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1459,6 +1499,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1502,6 +1546,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1549,6 +1597,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1595,6 +1647,61 @@ export interface CoreMethods {
       notice: string;
     };
   };
+  /** Where a project's team docs live: the core, or a folder of a repo. */
+  "doc.source.get": {
+    params: {
+      project: string;
+    };
+    result: {
+      project: string;
+      kind: "core" | "folder";
+      from?: string | null;
+      folder?: string | null;
+      path?: string | null;
+      docs: number;
+      skipped: Array<{
+        path: string;
+        why: string;
+      }>;
+    };
+  };
+  /** Copy the core's team docs into the project's docs folder, pages into their parent's folder, keeping status and links. A file already there is left as it is; archived docs stay behind, and the core's copies are kept. */
+  "doc.source.import": {
+    params: {
+      project: string;
+    };
+    result: {
+      written: Array<{
+        doc: string;
+        path: string;
+      }>;
+      skipped: Array<{
+        path: string;
+        why: string;
+      }>;
+      notice: string;
+    };
+  };
+  /** Keep a project's team docs as Markdown files in a folder of its repo, or of another project's repo; with no folder, the core keeps them again. */
+  "doc.source.set": {
+    params: {
+      project: string;
+      folder?: string | null;
+      from?: string | null;
+    };
+    result: {
+      project: string;
+      kind: "core" | "folder";
+      from?: string | null;
+      folder?: string | null;
+      path?: string | null;
+      docs: number;
+      skipped: Array<{
+        path: string;
+        why: string;
+      }>;
+    };
+  };
   /** Accept, reopen, archive or restore a doc. Only a person can. */
   "doc.status": {
     params: {
@@ -1627,6 +1734,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1671,6 +1782,10 @@ export interface CoreMethods {
           updatedMs: number;
           parent?: string | null;
           order: number;
+          file?: {
+            path: string;
+            uncommitted?: boolean | null;
+          } | null;
         };
         children: Array<unknown>;
       }>;
@@ -1864,6 +1979,7 @@ export interface CoreMethods {
         } | {
           do: "retired";
         } | null;
+        merging?: string | null;
         pr?: {
           number: number;
           url: string;
@@ -1881,8 +1997,10 @@ export interface CoreMethods {
           name: string;
           command: string;
           ok: boolean;
+          timedOut?: boolean;
           output?: string;
         }>;
+        checkRetried?: string | null;
         reviewAsked?: boolean;
         verdict?: string | null;
         security?: {
@@ -1969,6 +2087,10 @@ export interface CoreMethods {
         updatedMs: number;
         parent?: string | null;
         order: number;
+        file?: {
+          path: string;
+          uncommitted?: boolean | null;
+        } | null;
       }>;
       memory: Array<{
         project?: string | null;
@@ -4385,6 +4507,7 @@ export interface CoreMethods {
       milestone: string;
       branch: string;
       children: Array<{
+        project: string;
         id: string;
         title: string;
         status: string;
@@ -4626,6 +4749,16 @@ export interface CoreMethods {
       security?: boolean | null;
       on?: string | null;
       milestone?: string | null;
+      policy?: {
+        kind: "approach" | "split" | "send-back" | "merge" | "release" | "permission" | "ui-call" | "keys" | "outside" | "irreversible" | "direction" | "stuck";
+        mode: "decide" | "propose" | "ask";
+        scope?: {
+          level: "main";
+        } | {
+          level: "workspace";
+          project: string;
+        } | null;
+      } | null;
     };
     result: {
       id: string;
@@ -4718,10 +4851,34 @@ export interface CoreMethods {
       updatedAtMs: number;
     };
   };
-  /** Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line. */
+  /** Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line. */
   "overseer.ask": {
     params: {
-      project: string;
+      project?: string | null;
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | null;
       text: string;
       wait?: boolean | null;
       timeoutMs?: number | null;
@@ -4729,6 +4886,30 @@ export interface CoreMethods {
     result: {
       conversation: string;
       project: string;
+      scope: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
       reply?: string | null;
       gate?: string | null;
       pending: boolean;
@@ -4782,6 +4963,7 @@ export interface CoreMethods {
           description: string;
           updated: string;
         } | null;
+        head?: string | null;
         atMs: number;
       }>;
       summary: string;
@@ -4815,6 +4997,133 @@ export interface CoreMethods {
         nudged: boolean;
         atMs: number;
       }>;
+    };
+  };
+  /** Record who a board container's manager answers to: `above`, or what the board says now. Managers escalate along what is recorded, never along task fields as edited since; with nothing recorded a milestone answers to its workspace, and a board project or initiative to Main. Yours alone to call. */
+  "overseer.chain": {
+    params: {
+      scope: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
+      above?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | null;
+    };
+    result: {
+      scope: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
+      above: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
+      board: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
     };
   };
   /** Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work. */
@@ -4880,6 +5189,30 @@ export interface CoreMethods {
       } | null;
       retriedAtReset?: boolean;
       project?: string | null;
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
       title?: string | null;
       automation?: string | null;
     };
@@ -4913,6 +5246,30 @@ export interface CoreMethods {
         } | null;
         retriedAtReset?: boolean;
         project?: string | null;
+        scope?: {
+          level: "main";
+        } | {
+          level: "workspace";
+          project: string;
+        } | {
+          level: "initiative";
+          task: {
+            project: string;
+            id: string;
+          };
+        } | {
+          level: "board-project";
+          task: {
+            project: string;
+            id: string;
+          };
+        } | {
+          level: "milestone";
+          task: {
+            project: string;
+            id: string;
+          };
+        };
         title?: string | null;
         automation?: string | null;
       };
@@ -4937,6 +5294,7 @@ export interface CoreMethods {
           consent?: boolean;
           spent?: number | null;
           on?: number | null;
+          manager?: string | null;
         } | null;
         dismissed?: boolean;
         attachments?: Array<{
@@ -4977,6 +5335,30 @@ export interface CoreMethods {
         } | null;
         retriedAtReset?: boolean;
         project?: string | null;
+        scope?: {
+          level: "main";
+        } | {
+          level: "workspace";
+          project: string;
+        } | {
+          level: "initiative";
+          task: {
+            project: string;
+            id: string;
+          };
+        } | {
+          level: "board-project";
+          task: {
+            project: string;
+            id: string;
+          };
+        } | {
+          level: "milestone";
+          task: {
+            project: string;
+            id: string;
+          };
+        };
         title?: string | null;
         automation?: string | null;
       }>;
@@ -5198,6 +5580,30 @@ export interface CoreMethods {
       } | null;
       retriedAtReset?: boolean;
       project?: string | null;
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
       title?: string | null;
       automation?: string | null;
     };
@@ -5243,6 +5649,30 @@ export interface CoreMethods {
       } | null;
       retriedAtReset?: boolean;
       project?: string | null;
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
       title?: string | null;
       automation?: string | null;
     };
@@ -5296,6 +5726,30 @@ export interface CoreMethods {
         } | null;
         retriedAtReset?: boolean;
         project?: string | null;
+        scope?: {
+          level: "main";
+        } | {
+          level: "workspace";
+          project: string;
+        } | {
+          level: "initiative";
+          task: {
+            project: string;
+            id: string;
+          };
+        } | {
+          level: "board-project";
+          task: {
+            project: string;
+            id: string;
+          };
+        } | {
+          level: "milestone";
+          task: {
+            project: string;
+            id: string;
+          };
+        };
         title?: string | null;
         automation?: string | null;
       };
@@ -5400,6 +5854,30 @@ export interface CoreMethods {
         [k: string]: string;
       } | null;
       project?: string | null;
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | null;
     };
     result: {
       id: string;
@@ -5424,6 +5902,30 @@ export interface CoreMethods {
       } | null;
       retriedAtReset?: boolean;
       project?: string | null;
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
       title?: string | null;
       automation?: string | null;
     };
@@ -5570,6 +6072,30 @@ export interface CoreMethods {
       } | null;
       retriedAtReset?: boolean;
       project?: string | null;
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
       title?: string | null;
       automation?: string | null;
     };
@@ -5621,6 +6147,30 @@ export interface CoreMethods {
       } | null;
       retriedAtReset?: boolean;
       project?: string | null;
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | {
+        level: "initiative";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "board-project";
+        task: {
+          project: string;
+          id: string;
+        };
+      } | {
+        level: "milestone";
+        task: {
+          project: string;
+          id: string;
+        };
+      };
       title?: string | null;
       automation?: string | null;
       reply?: string | null;
@@ -6485,6 +7035,57 @@ export interface CoreMethods {
       };
     };
   };
+  /** Per kind of decision, whether managers decide it, propose it for the person's yes, or ask the person; and where each mode comes from. */
+  "policy.get": {
+    params: {
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | null;
+    };
+    result: {
+      policy: Array<{
+        kind: "approach" | "split" | "send-back" | "merge" | "release" | "permission" | "ui-call" | "keys" | "outside" | "irreversible" | "direction" | "stuck";
+        mode: "decide" | "propose" | "ask";
+        from: string;
+      }>;
+    };
+  };
+  /** Set whether managers decide, propose or ask a kind of decision, everywhere or for one workspace project. */
+  "policy.set": {
+    params: {
+      kind: "approach" | "split" | "send-back" | "merge" | "release" | "permission" | "ui-call" | "keys" | "outside" | "irreversible" | "direction" | "stuck";
+      mode: "decide" | "propose" | "ask";
+      scope?: {
+        level: "main";
+      } | {
+        level: "workspace";
+        project: string;
+      } | null;
+    };
+    result: {
+      policy: Array<{
+        kind: "approach" | "split" | "send-back" | "merge" | "release" | "permission" | "ui-call" | "keys" | "outside" | "irreversible" | "direction" | "stuck";
+        mode: "decide" | "propose" | "ask";
+        from: string;
+      }>;
+      action?: {
+        id: string;
+        kind: string;
+        summary: string;
+        state: string;
+        gate?: string | null;
+        outcome?: string | null;
+        done: boolean;
+        queued: boolean;
+        consent?: string | null;
+        tasks: Array<string>;
+        runs: Array<string>;
+      } | null;
+    };
+  };
   /** Comment on a pull request. */
   "pr.comment": {
     params: {
@@ -6990,6 +7591,7 @@ export interface CoreMethods {
       } | {
         do: "retired";
       } | null;
+      merging?: string | null;
       pr?: {
         number: number;
         url: string;
@@ -7007,8 +7609,10 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        timedOut?: boolean;
         output?: string;
       }>;
+      checkRetried?: string | null;
       reviewAsked?: boolean;
       verdict?: string | null;
       security?: {
@@ -7159,6 +7763,7 @@ export interface CoreMethods {
       } | {
         do: "retired";
       } | null;
+      merging?: string | null;
       pr?: {
         number: number;
         url: string;
@@ -7176,8 +7781,10 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        timedOut?: boolean;
         output?: string;
       }>;
+      checkRetried?: string | null;
       reviewAsked?: boolean;
       verdict?: string | null;
       security?: {
@@ -7334,6 +7941,7 @@ export interface CoreMethods {
         } | {
           do: "retired";
         } | null;
+        merging?: string | null;
         pr?: {
           number: number;
           url: string;
@@ -7351,8 +7959,10 @@ export interface CoreMethods {
           name: string;
           command: string;
           ok: boolean;
+          timedOut?: boolean;
           output?: string;
         }>;
+        checkRetried?: string | null;
         reviewAsked?: boolean;
         verdict?: string | null;
         security?: {
@@ -7526,6 +8136,7 @@ export interface CoreMethods {
         } | {
           do: "retired";
         } | null;
+        merging?: string | null;
         pr?: {
           number: number;
           url: string;
@@ -7543,8 +8154,10 @@ export interface CoreMethods {
           name: string;
           command: string;
           ok: boolean;
+          timedOut?: boolean;
           output?: string;
         }>;
+        checkRetried?: string | null;
         reviewAsked?: boolean;
         verdict?: string | null;
         security?: {
@@ -7635,6 +8248,7 @@ export interface CoreMethods {
   "run.merge": {
     params: {
       run: string;
+      expectedHead?: string | null;
     };
     result: {
       id: string;
@@ -7717,6 +8331,7 @@ export interface CoreMethods {
       } | {
         do: "retired";
       } | null;
+      merging?: string | null;
       pr?: {
         number: number;
         url: string;
@@ -7734,8 +8349,10 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        timedOut?: boolean;
         output?: string;
       }>;
+      checkRetried?: string | null;
       reviewAsked?: boolean;
       verdict?: string | null;
       security?: {
@@ -7950,6 +8567,7 @@ export interface CoreMethods {
       } | {
         do: "retired";
       } | null;
+      merging?: string | null;
       pr?: {
         number: number;
         url: string;
@@ -7967,8 +8585,10 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        timedOut?: boolean;
         output?: string;
       }>;
+      checkRetried?: string | null;
       reviewAsked?: boolean;
       verdict?: string | null;
       security?: {
@@ -8119,6 +8739,7 @@ export interface CoreMethods {
       } | {
         do: "retired";
       } | null;
+      merging?: string | null;
       pr?: {
         number: number;
         url: string;
@@ -8136,8 +8757,10 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        timedOut?: boolean;
         output?: string;
       }>;
+      checkRetried?: string | null;
       reviewAsked?: boolean;
       verdict?: string | null;
       security?: {
@@ -8290,6 +8913,7 @@ export interface CoreMethods {
       } | {
         do: "retired";
       } | null;
+      merging?: string | null;
       pr?: {
         number: number;
         url: string;
@@ -8307,8 +8931,10 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        timedOut?: boolean;
         output?: string;
       }>;
+      checkRetried?: string | null;
       reviewAsked?: boolean;
       verdict?: string | null;
       security?: {
@@ -8472,6 +9098,7 @@ export interface CoreMethods {
       } | {
         do: "retired";
       } | null;
+      merging?: string | null;
       pr?: {
         number: number;
         url: string;
@@ -8489,8 +9116,10 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        timedOut?: boolean;
         output?: string;
       }>;
+      checkRetried?: string | null;
       reviewAsked?: boolean;
       verdict?: string | null;
       security?: {
@@ -8661,6 +9290,7 @@ export interface CoreMethods {
       } | {
         do: "retired";
       } | null;
+      merging?: string | null;
       pr?: {
         number: number;
         url: string;
@@ -8678,8 +9308,10 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        timedOut?: boolean;
         output?: string;
       }>;
+      checkRetried?: string | null;
       reviewAsked?: boolean;
       verdict?: string | null;
       security?: {
@@ -9483,6 +10115,39 @@ export interface CoreMethods {
       branch: string;
     };
   };
+  /** The tasks under a container, from every board: those whose `parent`, `milestone` or `initiatives` names it, every status included. */
+  "task.children": {
+    params: {
+      project: string;
+      id: string;
+    };
+    result: {
+      tasks: Array<{
+        project: string;
+        id: string;
+        key?: string | null;
+        fields: {
+          [k: string]: unknown;
+        };
+        revs: {
+          [k: string]: number;
+        };
+        records: Array<{
+          seq: number;
+          kind: string;
+          entry: unknown;
+          actor: string;
+          atMs: number;
+        }>;
+        pending: boolean;
+        blocks?: Array<string>;
+        subIssues?: {
+          total: number;
+          done: number;
+        } | null;
+      }>;
+    };
+  };
   /** Claim a task for a holder, declaring the paths it expects to change. */
   "task.claim": {
     params: {
@@ -9868,6 +10533,19 @@ export interface CoreMethods {
         subGroups?: Array<unknown>;
       }>;
       csv?: string | null;
+    };
+  };
+  /** Which task an id or key names from a project's board, on any board. */
+  "task.ref": {
+    params: {
+      project: string;
+      text: string;
+    };
+    result: {
+      found?: {
+        project: string;
+        id: string;
+      } | null;
     };
   };
   /** Release a claim. Only its holder can. */

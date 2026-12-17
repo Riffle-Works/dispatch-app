@@ -98,6 +98,9 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `doc.save` | `project`: string, `doc`: string, `body`: string, `base`: integer, `title?`: string, `author?`: string, `cid?`: string | Save a doc's whole body against the revision you read. |
 | `doc.search` | `project`: string, `query`: string, `includeArchived?`: boolean, `limit?`: integer | Search docs by words: titles count most, then headings, then text. |
 | `doc.shareLinear` | `project`: string, `doc`: string | Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied. |
+| `doc.source.get` | `project`: string | Where a project's team docs live: the core, or a folder of a repo. |
+| `doc.source.import` | `project`: string | Copy the core's team docs into the project's docs folder, pages into their parent's folder, keeping status and links. A file already there is left as it is; archived docs stay behind, and the core's copies are kept. |
+| `doc.source.set` | `project`: string, `folder?`: string, `from?`: string | Keep a project's team docs as Markdown files in a folder of its repo, or of another project's repo; with no folder, the core keeps them again. |
 | `doc.status` | `project`: string, `doc`: string, `status`: string, `cid?`: string | Accept, reopen, archive or restore a doc. Only a person can. |
 | `doc.tree` | `project`: string, `scope?`: string, `includeArchived?`: boolean | List docs as a tree: each doc with its pages, in order. |
 | `events.subscribe` | `snapshot?`: boolean | Follow every change: a snapshot now, then each event in order. |
@@ -197,14 +200,15 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `notification.settings` |  | Where each kind of notification goes: the desktop, your phone, both or neither. |
 | `notification.snooze` | `project`: string, `id`: string, `untilMs`: integer | Hide a notification until a time; it comes back unread then. |
 | `notification.unread` | `project`: string, `id`: string | Mark a notification unread. |
-| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array, `watch?`: object, `security?`: boolean, `on?`: string, `milestone?`: string | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
+| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array, `watch?`: object, `security?`: boolean, `on?`: string, `milestone?`: string, `policy?`: object | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
 | `overseer.answerRequest` | `request`: string, `outcome`: string, `task?`: string, `why?`: string, `title?`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `blockedBy?`: array, `writes?`: array, `dispatch?`: object | Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread. |
-| `overseer.ask` | `project`: string, `text`: string, `wait?`: boolean, `timeoutMs?`: integer | Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line. |
+| `overseer.ask` | `project?`: string, `scope?`: any, `text`: string, `wait?`: boolean, `timeoutMs?`: integer | Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line. |
 | `overseer.attention` |  | What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it. |
 | `overseer.cap` | `usd?`: number | Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. |
 | `overseer.care` |  | Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once. |
+| `overseer.chain` | `scope`: any, `above?`: any | Record who a board container's manager answers to: `above`, or what the board says now. Managers escalate along what is recorded, never along task fields as edited since; with nothing recorded a milestone answers to its workspace, and a board project or initiative to Main. Yours alone to call. |
 | `overseer.cleanWorktrees` | `project`: string, `paths`: array, `why?`: string | Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work. |
 | `overseer.collisions` |  | Open tasks that declare paths a claim already writes. |
 | `overseer.continue` | `conversation?`: string | Take up an ended conversation again: the next thing said resumes its agent's session where it left off. |
@@ -228,7 +232,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.leads` |  | Who leads each project, and whom a server last named for its team. |
 | `overseer.messageRun` | `project`: string, `run`: string, `body`: string, `why?`: string | Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer. |
 | `overseer.next` | `timeoutMs?`: integer | Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop. |
-| `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object, `project?`: string | Open a conversation with this machine's Overseer. |
+| `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object, `project?`: string, `scope?`: any | Open a conversation with this machine's Overseer. |
 | `overseer.projects` |  | This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. |
 | `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer, `typing?`: string | Report what the Overseer's agent said and spent. |
 | `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
@@ -266,6 +270,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `planning.settings` | `project`: string | The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds. |
 | `planning.timeline` | `project`: string, `today?`: string | The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs. |
 | `planning.week` | `project`: string, `person?`: string, `today?`: string | One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity. |
+| `policy.get` | `scope?`: any | Per kind of decision, whether managers decide it, propose it for the person's yes, or ask the person; and where each mode comes from. |
+| `policy.set` | `kind`: any, `mode`: any, `scope?`: any | Set whether managers decide, propose or ask a kind of decision, everywhere or for one workspace project. |
 | `pr.comment` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Comment on a pull request. |
 | `pr.diff` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | Read a pull request's diff. |
 | `pr.list` | `project`: string, `number?`: integer, `body?`: string, `review?`: string | List the repository's open pull requests. |
@@ -293,7 +299,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.hello` |  | What a run's host starts: its phase, agent, prompt and caps. |
 | `run.list` | `all?`: boolean, `project?`: string, `everywhere?`: boolean | List runs: live ones unless --all, of every project unless --project. |
 | `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
-| `run.merge` | `run`: string | Merge a run. |
+| `run.merge` | `run`: string, `expectedHead?`: string | Merge a run. |
 | `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
 | `run.outcome` | `run`: string, `waitMs?`: integer | A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript. |
 | `run.record` | `kind`: string, `entry`: any | Record verification evidence on the run's task. |
@@ -342,6 +348,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `task.append` | `project`: string, `id`: string, `kind`: string, `entry`: any, `cid?`: string | Append a record to a task: a comment, finding, ledger entry or evidence. |
 | `task.attach` | `project`: string, `id`: string, `file`: string, `title?`: string | Attach a file to a task; refer to it in Markdown as `asset:<name>`. |
 | `task.branch` | `project`: string, `id`: string, `person?`: string | The git branch name for a task: `<person>/dis-123-short-title`. |
+| `task.children` | `project`: string, `id`: string | The tasks under a container, from every board: those whose `parent`, `milestone` or `initiatives` names it, every status included. |
 | `task.claim` | `project`: string, `id`: string, `holder`: string, `writes?`: array, `cid?`: string | Claim a task for a holder, declaring the paths it expects to change. |
 | `task.comment` | `project`: string, `id`: string, `text`: string, `cid?`: string | Comment on a task. |
 | `task.create` | `project`: string, `title`: string, `body?`: string, `status?`: string, `kind?`: string, `priority?`: string, `parent?`: string, `labels?`: array, `blockedBy?`: array, `writes?`: array, `assignee?`: string, `fields?`: object, `id?`: string, `cid?`: string | Create a task. |
@@ -354,6 +361,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `task.next` | `project`: string, `limit?`: integer | What to work on next: ready, unblocked, unclaimed work, best first. |
 | `task.number` | `project`: string, `cid?`: string | Give every task without a number one, oldest first, so each has a key. |
 | `task.query` | `project?`: string, `everywhere?`: boolean, `q?`: string, `filter?`: any, `sort?`: array, `group?`: string, `subGroup?`: string, `emptyGroups?`: boolean, `archived?`: boolean, `limit?`: integer, `format?`: string, `columns?`: array | Find tasks with Linear's filters, sorted and grouped, with counts. |
+| `task.ref` | `project`: string, `text`: string | Which task an id or key names from a project's board, on any board. |
 | `task.release` | `project`: string, `id`: string, `holder`: string, `cid?`: string | Release a claim. Only its holder can. |
 | `task.remind` | `project`: string, `id`: string, `atMs`: integer, `note?`: string, `who?`: string | Remind someone (you, by default) of a task at a time; it lands in their inbox then. |
 | `task.remove` | `project`: string, `id`: string, `purge?`: boolean, `cid?`: string | Remove a task to the trash, where it can be restored for thirty days. |
