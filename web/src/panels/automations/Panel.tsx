@@ -24,7 +24,8 @@ import { Sheet, SheetContent } from '@/ui/sheet';
 import { why } from '../settings/parts';
 import { type Automation, Detail } from './Detail';
 import { AutomationForm, BLANK, type Draft } from './Form';
-import { canSwitch, type Trigger, triggerWords } from './model';
+import { core } from './core';
+import { actOnShown, canSwitch, type Trigger, triggerWords } from './model';
 
 type Template = CoreMethods['automation.templates']['result']['templates'][number];
 
@@ -59,6 +60,8 @@ export default function Automations() {
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The automation whose version changed under an action: its sheet says so.
+  const [changed, setChanged] = useState<string | null>(null);
 
   const read = useCallback(() => {
     if (!live || !project) return;
@@ -80,13 +83,21 @@ export default function Automations() {
   const shown = list?.for === project ? list.all : null;
   const opened = shown?.find((a) => a.id === open) ?? null;
 
+  /** A version other than the one shown: put it on screen to approve. */
+  const showNew = (latest: Automation) => {
+    setList((l) => l && { ...l, all: l.all.map((x) => (x.id === latest.id ? latest : x)) });
+    setDraft(null);
+    setChanged(latest.id);
+    setOpen(latest.id);
+  };
+
   const enable = async (a: Automation, on: boolean) => {
     // Writing it unread would approve it: approving goes through its sheet.
     if (!canSwitch(a)) return;
     setError(null);
-    setList((l) => l && { ...l, all: l.all.map((x) => (x.id === a.id ? { ...x, enabled: on } : x)) });
     try {
-      await call('automation.set', { project, id: a.id, enabled: on });
+      const r = await actOnShown<Automation>(core, project, a, 'automation.set', { id: a.id, enabled: on });
+      if (!r.done) showNew(r.latest);
     } catch (e) {
       setError(why(e));
     }
@@ -182,7 +193,14 @@ export default function Automations() {
         ))}
       </div>
 
-      <Sheet open={opened !== null} onOpenChange={(o) => !o && setOpen(null)}>
+      <Sheet
+        open={opened !== null}
+        onOpenChange={(o) => {
+          if (o) return;
+          setOpen(null);
+          setChanged(null);
+        }}
+      >
         <SheetContent className="w-[520px] gap-0 p-0 sm:max-w-[520px]">
           {opened && (
             <Detail
@@ -196,6 +214,7 @@ export default function Automations() {
                   trigger: opened.trigger as Trigger,
                   instructions: opened.instructions,
                   grants: opened.grants,
+                  fingerprint: opened.fingerprint,
                 })
               }
               onRemoved={() => {
@@ -204,7 +223,12 @@ export default function Automations() {
               }}
               onEnable={(on) => void enable(opened, on)}
               onLeave={() => setOpen(null)}
-              onApproved={read}
+              onApproved={() => {
+                setChanged(null);
+                read();
+              }}
+              onChanged={showNew}
+              changed={changed === opened.id}
             />
           )}
         </SheetContent>
@@ -214,6 +238,7 @@ export default function Automations() {
         project={project}
         draft={draft}
         onClose={() => setDraft(null)}
+        onChanged={showNew}
         onSaved={(id) => {
           setDraft(null);
           read();

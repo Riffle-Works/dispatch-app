@@ -162,12 +162,14 @@ export function touched(actions: { id: string; tasks: string[]; runs: string[] }
 /** What gates an automation until this machine approves it as it stands. */
 type Gated = { approved: boolean };
 
-/** Switching it on, or running it for real, waits on approval: either would
- *  write it through `automation.set`/`run` without the person reading it. */
+/** Switching it on, running it (even dry), or editing it waits on approval:
+ *  each would act on, or rewrite, a version the person hasn't read. */
 export function canSwitch(a: Gated): boolean {
   return a.approved;
 }
 export const canRun = canSwitch;
+export const canDryRun = canSwitch;
+export const canEdit = canSwitch;
 
 /** What approving sends: the fingerprint of the version on screen, so a
  *  change made since is refused rather than approved unread. */
@@ -178,26 +180,73 @@ export function approveParams(
   return { project, automation: shown.id, fingerprint: shown.fingerprint };
 }
 
-/** Triggers whose text other people write: their words reach its turn. */
+/** A core call, passed in so the rule below runs against a fake. */
+export type Caller = (method: string, params: Record<string, unknown>) => Promise<unknown>;
+
+/** The core refused `fingerprint` as a field it doesn't know yet. */
+export function isUnknownFingerprint(e: unknown): boolean {
+  return /unknown field `fingerprint`/.test(typeof e === 'string' ? e : e instanceof Error ? e.message : '');
+}
+
+export type Shown = { id: string; fingerprint: string };
+export type Acted<A> = { done: true; result: unknown } | { done: false; latest: A };
+
+/** Switch, run or save only the version on screen: re-read it first and, if
+ *  it changed, act on nothing and hand back the new version to approve.
+ *  The call carries the fingerprint shown; a core that doesn't take it yet
+ *  gets the call without it (the re-read above still guards it). */
+export async function actOnShown<A extends { fingerprint: string }>(
+  call: Caller,
+  project: string,
+  shown: Shown,
+  method: 'automation.set' | 'automation.run',
+  params: Record<string, unknown>
+): Promise<Acted<A>> {
+  const got = (await call('automation.get', { project, automation: shown.id })) as { automation: A };
+  if (got.automation.fingerprint !== shown.fingerprint) return { done: false, latest: got.automation };
+  const sent: Record<string, unknown> = { ...params, project, fingerprint: shown.fingerprint };
+  try {
+    return { done: true, result: await call(method, sent) };
+  } catch (e) {
+    if (!isUnknownFingerprint(e)) throw e;
+    const bare = { ...sent };
+    delete bare.fingerprint;
+    return { done: true, result: await call(method, bare) };
+  }
+}
+
+/** Triggers whose turn reads words other people write: those words can
+ *  steer it. A schedule's turn reads the board. */
 const OPEN_TRIGGERS: Record<string, string> = {
   'slack.message': 'Anyone who can post in this channel can steer it.',
   'pr.reviewComment': 'Anyone who can comment on a pull request can steer it.',
   'pr.opened': 'Anyone who can open a pull request can steer it.',
+  'pr.merged': 'Anyone who can open a pull request can steer it.',
   'task.created': 'Anyone who can create a task can steer it.',
+  'task.triage': 'Anyone who can create a task can steer it.',
+  'task.status': 'Anyone who can write a task can steer it.',
+  schedule: 'Anyone who can write a task can steer it.',
 };
 
-/** Grants that act outside the board or start agents. */
+/** Grants that change work or reach past the board without asking. */
 export const STRONG_GRANTS = [
   'send-as-person',
   'start-run',
   'dispatch',
+  'dispatch-milestone',
   'message-run',
   'send-back',
   'clean-worktrees',
+  'reassign',
+  'requeue',
+  'split',
+  'create-plan',
+  'create-task',
+  'edit-task',
 ];
 
-/** The one warning a trigger fed by other people's text earns when paired
- *  with a strong grant; saving it then takes a second confirm. */
+/** The one warning such a trigger earns when paired with a strong grant;
+ *  saving it then takes a second confirm. */
 export function steerWarning(on: string, grants: string[]): string | null {
   const open = OPEN_TRIGGERS[on];
   return open && grants.some((g) => STRONG_GRANTS.includes(g)) ? open : null;

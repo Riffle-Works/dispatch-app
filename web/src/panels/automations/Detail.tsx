@@ -14,8 +14,12 @@ import { Button } from '@/ui/button';
 import { SheetHeader, SheetTitle } from '@/ui/sheet';
 
 import { ago, why } from '../settings/parts';
+import { core } from './core';
 import {
+  actOnShown,
   approveParams,
+  canDryRun,
+  canEdit,
   canRun,
   canSwitch,
   costWord,
@@ -43,6 +47,8 @@ export function Detail({
   onEnable,
   onLeave,
   onApproved,
+  onChanged,
+  changed,
 }: {
   project: string;
   automation: Automation;
@@ -53,10 +59,16 @@ export function Detail({
   onLeave: () => void;
   /** Approval lives in this machine's database, which no event announces. */
   onApproved: () => void;
+  /** It changed since it was shown: the new version, to approve. */
+  onChanged: (latest: Automation) => void;
+  /** This is a version that changed under an action. */
+  changed: boolean;
 }) {
   const [history, setHistory] = useState<Firing[] | null>(null);
   const [links, setLinks] = useState<Touched>(new Map());
   const [dry, setDry] = useState(false);
+  // Edit was pressed before approving: the form opens once it is approved.
+  const [editAfter, setEditAfter] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const read = useCallback(() => {
@@ -87,7 +99,12 @@ export function Detail({
     act(async () => {
       setDry(true);
       try {
-        await call('automation.run', { project, automation: automation.id, dryRun: true, wait: true });
+        const r = await actOnShown<Automation>(core, project, automation, 'automation.run', {
+          automation: automation.id,
+          dryRun: true,
+          wait: true,
+        });
+        if (!r.done) onChanged(r.latest);
       } finally {
         setDry(false);
         read();
@@ -95,14 +112,23 @@ export function Detail({
     });
   const runNow = () =>
     act(async () => {
-      await call('automation.run', { project, automation: automation.id, wait: false });
+      const r = await actOnShown<Automation>(core, project, automation, 'automation.run', {
+        automation: automation.id,
+        wait: false,
+      });
+      if (!r.done) onChanged(r.latest);
       read();
     });
   const approve = () =>
     act(async () => {
       await call('automation.approve', approveParams(project, automation));
       onApproved();
+      if (editAfter) {
+        setEditAfter(false);
+        onEdit();
+      }
     });
+  const edit = () => (canEdit(automation) ? onEdit() : setEditAfter(true));
   const remove = () =>
     act(async () => {
       await call('automation.remove', { project, automation: automation.id });
@@ -127,7 +153,17 @@ export function Detail({
         {!automation.approved && (
           <Alert className="mt-3">
             <AlertDescription>
-              Changed elsewhere. It fires here once you approve what is above.
+              {changed
+                ? 'It changed since you looked. Nothing was done. This is the new version.'
+                : 'Changed elsewhere. It fires here once you approve what is above.'}
+              {editAfter && ' Approve it to edit.'}
+            </AlertDescription>
+          </Alert>
+        )}
+        {automation.approved && changed && (
+          <Alert className="mt-3">
+            <AlertDescription>
+              It changed since you looked. Nothing was done. This is the new version.
             </AlertDescription>
           </Alert>
         )}
@@ -141,7 +177,7 @@ export function Detail({
           <Button
             size="sm"
             variant={automation.approved ? 'default' : 'outline'}
-            disabled={dry}
+            disabled={dry || !canDryRun(automation)}
             onClick={() => void dryRun()}
           >
             Dry run
@@ -154,7 +190,7 @@ export function Detail({
           >
             Run now
           </Button>
-          <Button size="sm" variant="outline" onClick={onEdit}>
+          <Button size="sm" variant="outline" onClick={edit}>
             Edit
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void remove()}>

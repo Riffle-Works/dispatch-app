@@ -22,7 +22,9 @@ import { NativeSelect, NativeSelectOption } from '@/ui/native-select';
 import { Textarea } from '@/ui/textarea';
 
 import { why } from '../settings/parts';
-import { GRANTS, steerWarning, type Trigger, TRIGGERS, triggerExtra, triggerOf } from './model';
+import { core } from './core';
+import { type Automation } from './Detail';
+import { actOnShown, GRANTS, steerWarning, type Trigger, TRIGGERS, triggerExtra, triggerOf } from './model';
 
 /** What the form starts from: a template, an automation, or nothing. */
 export type Draft = {
@@ -34,6 +36,8 @@ export type Draft = {
   trigger: Trigger;
   instructions: string;
   grants: string[];
+  /** Changing it: the fingerprint of the version the form started from. */
+  fingerprint?: string;
 };
 
 export const BLANK: Draft = {
@@ -54,11 +58,14 @@ export function AutomationForm({
   draft,
   onClose,
   onSaved,
+  onChanged,
 }: {
   project: string;
   draft: Draft | null;
   onClose: () => void;
   onSaved: (id: string) => void;
+  /** It changed since the form opened: the new version, to approve. */
+  onChanged: (latest: Automation) => void;
 }) {
   return (
     <Dialog open={draft !== null} onOpenChange={(open) => !open && onClose()}>
@@ -70,6 +77,7 @@ export function AutomationForm({
             draft={draft}
             onClose={onClose}
             onSaved={onSaved}
+            onChanged={onChanged}
           />
         )}
       </DialogContent>
@@ -82,11 +90,13 @@ function Body({
   draft,
   onClose,
   onSaved,
+  onChanged,
 }: {
   project: string;
   draft: Draft;
   onClose: () => void;
   onSaved: (id: string) => void;
+  onChanged: (latest: Automation) => void;
 }) {
   const [name, setName] = useState(draft.name);
   const [on, setOn] = useState(draft.trigger.on);
@@ -113,15 +123,23 @@ function Body({
     setBusy(true);
     setError(null);
     try {
+      const fields = { name: name.trim(), trigger, instructions: instructions.trim(), grants };
+      if (draft.id !== undefined && draft.fingerprint !== undefined) {
+        // Only over the version the form started from.
+        const shown = { id: draft.id, fingerprint: draft.fingerprint };
+        const r = await actOnShown<Automation>(core, project, shown, 'automation.set', {
+          id: draft.id,
+          ...fields,
+        });
+        if (r.done) onSaved(draft.id);
+        else onChanged(r.latest);
+        return;
+      }
       const made = await call('automation.set', {
         project,
-        id: draft.id ?? null,
         template: draft.template ?? null,
-        name: name.trim(),
-        trigger,
-        instructions: instructions.trim(),
-        grants,
-        ...(editing ? {} : { enabled: false }),
+        ...fields,
+        enabled: false,
       });
       onSaved(made.id);
     } catch (e) {

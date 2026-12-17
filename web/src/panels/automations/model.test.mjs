@@ -3,9 +3,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  actOnShown,
   approveParams,
+  canDryRun,
+  canEdit,
   canRun,
   canSwitch,
+  GRANTS,
+  isUnknownFingerprint,
+  STRONG_GRANTS,
   costWord,
   cronWords,
   firingState,
@@ -103,11 +109,11 @@ test('actions map to the tasks and runs they touched', () => {
   assert.equal(t.get('a2'), undefined);
 });
 
-test('an automation waiting on approval cannot be switched on or run', () => {
-  assert.equal(canSwitch({ approved: false }), false);
-  assert.equal(canRun({ approved: false }), false);
-  assert.equal(canSwitch({ approved: true }), true);
-  assert.equal(canRun({ approved: true }), true);
+test('an automation waiting on approval cannot be switched on, run, dry-run or edited', () => {
+  for (const rule of [canSwitch, canRun, canDryRun, canEdit]) {
+    assert.equal(rule({ approved: false }), false, rule.name);
+    assert.equal(rule({ approved: true }), true, rule.name);
+  }
 });
 
 test('approving sends the fingerprint of the version shown', () => {
@@ -118,27 +124,98 @@ test('approving sends the fingerprint of the version shown', () => {
   });
 });
 
-test('other people’s text with a strong grant earns one warning', () => {
+/** A fake core: `automation.get` answers `latest`; other calls are recorded,
+ *  and refused with `refuse` when given. */
+function fakeCore(latest, refuse) {
+  const calls = [];
+  const call = async (method, params) => {
+    calls.push([method, params]);
+    if (method === 'automation.get') return { automation: latest };
+    if (refuse && 'fingerprint' in params) throw refuse;
+    return { ok: true };
+  };
+  return { call, calls };
+}
+
+test('acting on the version shown re-reads it and passes its fingerprint', async () => {
+  const core = fakeCore({ id: 'a1', fingerprint: 'fp1' });
+  const r = await actOnShown(core.call, 'p1', { id: 'a1', fingerprint: 'fp1' }, 'automation.set', {
+    id: 'a1',
+    enabled: true,
+  });
+  assert.equal(r.done, true);
+  assert.deepEqual(core.calls, [
+    ['automation.get', { project: 'p1', automation: 'a1' }],
+    ['automation.set', { id: 'a1', enabled: true, project: 'p1', fingerprint: 'fp1' }],
+  ]);
+});
+
+test('a version changed since it was shown is not acted on: it comes back for approval', async () => {
+  const latest = { id: 'a1', fingerprint: 'fp2', approved: false };
+  const core = fakeCore(latest);
+  const r = await actOnShown(core.call, 'p1', { id: 'a1', fingerprint: 'fp1' }, 'automation.run', {
+    automation: 'a1',
+  });
+  assert.deepEqual(r, { done: false, latest });
+  assert.deepEqual(
+    core.calls.map(([m]) => m),
+    ['automation.get'],
+    'no run after a changed re-read'
+  );
+});
+
+test('a core that does not take the fingerprint yet gets the call without it', async () => {
+  const refuse =
+    '{"error":{"kind":"invalid_params","message":"unknown field `fingerprint`, expected one of `project`"}}';
+  const core = fakeCore({ id: 'a1', fingerprint: 'fp1' }, refuse);
+  const r = await actOnShown(core.call, 'p1', { id: 'a1', fingerprint: 'fp1' }, 'automation.run', {
+    automation: 'a1',
+    dryRun: true,
+  });
+  assert.equal(r.done, true);
+  assert.deepEqual(core.calls.at(-1), ['automation.run', { automation: 'a1', dryRun: true, project: 'p1' }]);
+});
+
+test('any other refusal is not retried', async () => {
+  const core = fakeCore({ id: 'a1', fingerprint: 'fp1' }, 'fingerprint does not match');
+  await assert.rejects(
+    actOnShown(core.call, 'p1', { id: 'a1', fingerprint: 'fp1' }, 'automation.set', { id: 'a1' })
+  );
+  assert.equal(core.calls.length, 2);
+  assert.equal(isUnknownFingerprint(new Error('unknown field `fingerprint`')), true);
+  assert.equal(isUnknownFingerprint('unknown field `name`'), false);
+});
+
+const OPEN = [
+  'slack.message',
+  'pr.reviewComment',
+  'pr.opened',
+  'pr.merged',
+  'task.created',
+  'task.triage',
+  'task.status',
+  'schedule',
+];
+
+test('a trigger others can write to, with a strong grant, earns one warning', () => {
   assert.equal(
-    steerWarning('slack.message', ['edit-task', 'send-as-person']),
+    steerWarning('slack.message', ['send-as-person']),
     'Anyone who can post in this channel can steer it.'
   );
-  for (const on of ['pr.reviewComment', 'pr.opened', 'task.created'])
-    for (const g of [
-      'send-as-person',
-      'start-run',
-      'dispatch',
-      'message-run',
-      'send-back',
-      'clean-worktrees',
-    ])
+  for (const on of OPEN)
+    for (const g of STRONG_GRANTS)
       assert.match(steerWarning(on, [g]) ?? '', /can steer it\.$/, `${on} + ${g}`);
 });
 
-test('no warning without both an open trigger and a strong grant', () => {
-  assert.equal(steerWarning('slack.message', ['edit-task', 'create-task']), null);
-  assert.equal(steerWarning('slack.message', []), null);
-  assert.equal(steerWarning('schedule', ['dispatch', 'send-as-person']), null);
-  assert.equal(steerWarning('task.status', ['start-run']), null);
-  assert.equal(steerWarning('pr.merged', ['send-back']), null);
+test('every grant the form offers is strong', () => {
+  assert.deepEqual([...STRONG_GRANTS].sort(), GRANTS.map((g) => g.kind).sort());
+});
+
+test('the nightly triage template warns, so making it takes a second press', () => {
+  assert.equal(steerWarning('schedule', ['edit-task']), 'Anyone who can write a task can steer it.');
+});
+
+test('no warning without both such a trigger and a strong grant', () => {
+  for (const on of OPEN) assert.equal(steerWarning(on, []), null, on);
+  assert.equal(steerWarning('nope', ['dispatch']), null);
 });
