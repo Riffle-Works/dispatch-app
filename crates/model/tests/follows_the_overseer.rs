@@ -179,10 +179,12 @@ fn the_model_follows_the_conversation_and_what_waits_on_the_person() {
     });
     let item = gate(&mirror).unwrap();
     assert_eq!(item["choices"][0], "approve", "{item}");
+    // The report names the gate in its refs; its words say what waits.
     until(&mut mirror, &rx, "the flag's report line", |m| {
-        texts(m)
+        m.overseer
+            .lines
             .iter()
-            .any(|t| t.starts_with("report: ") && t.contains(item["item"].as_str().unwrap()))
+            .any(|l| l["role"] == "report" && l["refs"]["item"] == item["item"])
     });
 
     client
