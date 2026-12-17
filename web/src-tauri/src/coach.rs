@@ -8,8 +8,9 @@
 //! Access. macOS grants both to the app it holds responsible for a process,
 //! and a core this app starts (and every agent that core runs) is the app's.
 
-use std::path::Path;
-use std::process::Command;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -30,16 +31,39 @@ pub enum Grant {
 
 /// Each permission, and whether this is a bundled app (macOS only tracks
 /// permissions for one; a dev build reads `unknown` for notifications).
+/// `relaunch`: Full Disk Access arrived while this process ran, so only a
+/// new process has it; this one (its scan of guarded folders) gets it on a
+/// relaunch.
 #[tauri::command]
-pub async fn permissions_status() -> Value {
+pub async fn permissions_status(seen: tauri::State<'_, DiskSeen>) -> Result<Value, String> {
     let read = tauri::async_runtime::spawn_blocking(|| (mac::notifications(), full_disk_access()));
     let (notifications, disk) = read.await.unwrap_or((Grant::Unknown, Grant::Unknown));
-    json!({
+    Ok(json!({
         "notifications": notifications,
         "fullDiskAccess": disk,
+        "relaunch": seen.read(disk),
         "bundleId": mac::bundle_id(),
         "responsible": mac::responsible(),
-    })
+    }))
+}
+
+/// Whether this process ever read Full Disk Access as not granted. macOS
+/// gives a grant to new processes at once (the probe's `head` reads it the
+/// next second) but never to one already running, which keeps the denial
+/// until it quits.
+#[derive(Default)]
+pub struct DiskSeen(std::sync::atomic::AtomicBool);
+
+impl DiskSeen {
+    /// Notes a read; true when it is granted now but was not earlier.
+    fn read(&self, now: Grant) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        if now != Grant::Granted {
+            self.0.store(true, Relaxed);
+            return false;
+        }
+        self.0.load(Relaxed)
+    }
 }
 
 /// Asks macOS for a permission where it can ask (notifications: its prompt,
@@ -205,9 +229,18 @@ impl Spec {
 }
 
 /// Full Disk Access, read the one way an app can: whether a file only it
-/// opens (the user's TCC database) can be read. Read by a new process, since
-/// a running one may keep the answer it got first; that process is this
-/// app's as macOS sees it, as the core and its agents are.
+/// opens (the user's TCC database) can be read. `stat` works on it either
+/// way; reading its first byte needs the grant. Read by a new process, since
+/// a running one keeps the answer it got first (`DiskSeen`); that process
+/// is this app's as macOS sees it, as the core and its agents are.
+///
+/// Checked on macOS 26 with an app signed as Dispatch (`foo.dispatch.Dispatch`,
+/// team 6G9AQYBJ47) and granted: opened by Launch Services it reads the byte,
+/// in-process and through `head`; started from a terminal, macOS checks the
+/// terminal and both are refused. So the grant counts for a Dispatch that
+/// Launch Services opened (Finder, the Dock, `open`, or Relaunch below).
+/// Granted while such an app ran: `head` read it within 2 seconds, while
+/// the app's own reads stayed refused.
 fn full_disk_access() -> Grant {
     let Some(home) = std::env::home_dir() else {
         return Grant::Unknown;
@@ -224,6 +257,48 @@ fn disk_probe(db: &Path) -> Grant {
         Ok(_) => Grant::Denied,
         Err(_) => Grant::Unknown,
     }
+}
+
+/// Quits and opens Dispatch again once this process is gone, so macOS
+/// applies a permission it only gives a new process (Full Disk Access).
+/// Setup resumes at its step (`onboarding.json`).
+#[tauri::command]
+pub fn app_relaunch(app: AppHandle) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    let argv = relaunch_argv(mac::bundle_path().as_deref(), &exe, &env);
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg("while kill -0 \"$0\" 2>/dev/null; do sleep 0.1; done; exec \"$@\"")
+        .arg(std::process::id().to_string())
+        .args(argv)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("could not relaunch: {e}"))?;
+    app.exit(0);
+    Ok(())
+}
+
+/// What opens the new Dispatch. A bundle goes through Launch Services
+/// (`open -n`: a new instance even if another Dispatch runs), so macOS
+/// checks the app itself, as when opened from Finder; it keeps the
+/// `DISPATCH_*` settings this launch had, except the one-shot
+/// `DISPATCH_WELCOME`. An unbundled build is run again as is.
+fn relaunch_argv(bundle: Option<&Path>, exe: &Path, env: &[(String, String)]) -> Vec<OsString> {
+    let Some(bundle) = bundle else {
+        return vec![exe.into()];
+    };
+    let mut argv: Vec<OsString> = vec!["/usr/bin/open".into(), "-n".into()];
+    for (k, v) in env {
+        if k.starts_with("DISPATCH_") && k != "DISPATCH_WELCOME" {
+            argv.push("--env".into());
+            argv.push(format!("{k}={v}").into());
+        }
+    }
+    argv.push(PathBuf::from(bundle).into());
+    argv
 }
 
 #[cfg(target_os = "macos")]
@@ -244,12 +319,14 @@ mod mac {
     /// This app's bundle id when it runs from an `.app` (the notification
     /// center throws for a bare binary, so nothing asks it then).
     pub fn bundle_id() -> Option<String> {
-        let b = NSBundle::mainBundle();
-        let path = b.bundlePath().to_string();
-        if !path.ends_with(".app") {
-            return None;
-        }
-        b.bundleIdentifier().map(|s| s.to_string())
+        bundle_path()?;
+        NSBundle::mainBundle().bundleIdentifier().map(|s| s.to_string())
+    }
+
+    /// The `.app` this runs from; `None` for a bare binary (a dev build).
+    pub fn bundle_path() -> Option<std::path::PathBuf> {
+        let path = NSBundle::mainBundle().bundlePath().to_string();
+        path.ends_with(".app").then(|| path.into())
     }
 
     fn center() -> Option<objc2::rc::Retained<UNUserNotificationCenter>> {
@@ -366,6 +443,9 @@ mod mac {
     pub fn bundle_id() -> Option<String> {
         None
     }
+    pub fn bundle_path() -> Option<std::path::PathBuf> {
+        None
+    }
     pub fn notifications() -> Grant {
         Grant::Unknown
     }
@@ -395,12 +475,46 @@ mod tests {
     }
 
     #[test]
-    fn a_readable_database_means_granted_and_a_missing_one_unknown() {
+    fn the_probe_reads_granted_denied_or_unknown_from_the_database() {
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("TCC.db");
-        assert_eq!(disk_probe(&db), Grant::Unknown);
-        std::fs::write(&db, "x").unwrap();
-        assert_eq!(disk_probe(&db), Grant::Granted);
+        assert_eq!(disk_probe(&db), Grant::Unknown, "missing");
+        std::fs::write(&db, "SQLite format 3").unwrap();
+        assert_eq!(disk_probe(&db), Grant::Granted, "readable");
+        // What macOS does without the grant: stat works, reading is refused.
+        std::fs::set_permissions(&db, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(disk_probe(&db), Grant::Denied, "there but unreadable");
+        std::fs::write(dir.path().join("empty.db"), "").unwrap();
+        assert_eq!(disk_probe(&dir.path().join("empty.db")), Grant::Denied, "read nothing");
+    }
+
+    #[test]
+    fn a_grant_that_arrives_while_running_asks_for_a_relaunch() {
+        let fresh = DiskSeen::default();
+        assert!(!fresh.read(Grant::Granted), "granted from the start");
+        let later = DiskSeen::default();
+        assert!(!later.read(Grant::Denied));
+        assert!(!later.read(Grant::Unknown));
+        assert!(later.read(Grant::Granted), "denied, then granted");
+        assert!(later.read(Grant::Granted), "still, until it quits");
+    }
+
+    #[test]
+    fn a_bundle_relaunches_through_launch_services_with_its_settings() {
+        let env = [
+            ("DISPATCH_CORE_HOME".to_owned(), "/tmp/c".to_owned()),
+            ("DISPATCH_WELCOME".to_owned(), "permissions".to_owned()),
+            ("HOME".to_owned(), "/Users/x".to_owned()),
+        ];
+        let exe = Path::new("/Applications/Dispatch.app/Contents/MacOS/dispatch-app");
+        let argv = relaunch_argv(Some(Path::new("/Applications/Dispatch.app")), exe, &env);
+        assert_eq!(
+            argv,
+            ["/usr/bin/open", "-n", "--env", "DISPATCH_CORE_HOME=/tmp/c", "/Applications/Dispatch.app"]
+                .map(OsString::from)
+        );
+        assert_eq!(relaunch_argv(None, exe, &env), [OsString::from(exe)], "a dev build runs itself again");
     }
 
     #[cfg(target_os = "macos")]

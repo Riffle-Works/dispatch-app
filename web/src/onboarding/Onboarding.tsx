@@ -2,20 +2,23 @@
 // with the steps listed down the left (what is done, where you are), and
 // Back, Skip and Continue under each. Every step can be skipped; finishing
 // or skipping writes the `onboarded` flag (`closeWelcome`) and lands in the
-// Overseer with a first prompt in its box. Modeled on Rex's first run.
+// Overseer with a first prompt in its box. Every change is saved, so a
+// restart resumes here. Modeled on Rex's first run.
+import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeftIcon, CheckIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
+import { inTauri } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
-import { closeWelcome } from '@/shell/welcome';
+import { closeWelcome, useWelcome } from '@/shell/welcome';
 import { Button } from '@/ui/button';
 
 import { handOff, Import } from './Import';
 import { Linear } from './Linear';
 import logo from './logo.png';
 import { type Made, madeNow, useMade } from './made';
-import { COUNTED, nextStep, prevStep, STEP_NAMES, type Step } from './model';
+import { COUNTED, nextStep, type Progress, prevStep, STEP_NAMES, type Step } from './model';
 import { Permissions } from './Permissions';
 import { Agents, Look, Phone } from './steps';
 
@@ -47,9 +50,16 @@ function finished(step: Step, made: Made): boolean {
 }
 
 export default function Onboarding({ first }: { first: Step }) {
+  const resumed = useWelcome().seen;
   const [step, setStep] = useState<Step>(first);
-  const [seen, setSeen] = useState<Set<Step>>(() => new Set([first]));
+  const [seen, setSeen] = useState<Set<Step>>(() => new Set([...resumed, first]));
   const made = useMade();
+  // Saved on every step and choice; read back on launch (`startWelcome`).
+  useEffect(() => {
+    if (!inTauri || step === 'splash') return;
+    const progress: Progress = { step, seen: [...seen], made };
+    void invoke('onboarding_progress', { progress }).catch(() => {});
+  }, [step, seen, made]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const go = (s: Step) => {

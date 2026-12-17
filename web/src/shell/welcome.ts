@@ -2,17 +2,18 @@
 // launch with no `onboarded` flag in the app home, or when Settings opens it
 // again. Finishing or skipping it writes the flag. An existing install (a
 // `settings.json`, checked in Rust, or projects in the core) is marked
-// seen instead.
+// seen instead. A run cut off by a restart resumes at its saved step.
 import { invoke } from '@tauri-apps/api/core';
 import { useSyncExternalStore } from 'react';
 
 import { inTauri, whenProjects } from '@/core/store';
-import { resetMade } from '@/onboarding/made';
-import { welcomeOnLaunch, type Step } from '@/onboarding/model';
+import { resetMade, restoreMade } from '@/onboarding/made';
+import { resumeAt, welcomeOnLaunch, type Step } from '@/onboarding/model';
 
-type Welcome = { open: boolean; step: Step };
+/** `seen`: the steps already visited, when resuming. */
+type Welcome = { open: boolean; step: Step; seen: Step[] };
 
-let state: Welcome = { open: false, step: 'splash' };
+let state: Welcome = { open: false, step: 'splash', seen: [] };
 const subs = new Set<() => void>();
 const set = (next: Welcome) => {
   state = next;
@@ -22,15 +23,21 @@ const set = (next: Welcome) => {
 /** Opens the welcome when this app home has never finished it. `step` (the
  *  `DISPATCH_WELCOME` launch option) opens it at a step, for screenshots. */
 export function startWelcome(step?: Step) {
-  if (step) return set({ open: true, step });
+  if (step) return set({ open: true, step, seen: [] });
   if (!inTauri) return;
-  void invoke<{ done: boolean }>('onboarding_state')
+  void invoke<{ done: boolean; progress: unknown }>('onboarding_state')
     .then((r) => {
       if (r.done) return;
+      // Before the projects check: a run that added some is still a run.
+      const left = resumeAt(r.progress);
+      if (left) {
+        restoreMade(left.made);
+        return set({ open: true, step: left.step, seen: left.seen });
+      }
       whenProjects(3000, (projects) => {
         const what = welcomeOnLaunch(false, projects);
         if (what === 'skip') void invoke('onboarding_set', { done: true }).catch(() => {});
-        if (what === 'show') set({ open: true, step: 'splash' });
+        if (what === 'show') set({ open: true, step: 'splash', seen: [] });
       });
     })
     .catch(() => {});
@@ -39,7 +46,7 @@ export function startWelcome(step?: Step) {
 /** Runs setup again, from its first page (Settings › Setup). */
 export function openWelcome() {
   resetMade();
-  set({ open: true, step: 'welcome' });
+  set({ open: true, step: 'welcome', seen: [] });
 }
 
 /** Closes it and remembers it was seen, finished or skipped. */

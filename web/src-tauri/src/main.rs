@@ -183,6 +183,7 @@ fn main() {
             app.manage(hub::Hub { home: home.clone() });
             app.manage(onboarding::Onboarding::new(&home, core_bin.clone()));
             app.manage(coach::Spec::default());
+            app.manage(coach::DiskSeen::default());
             app.manage(terminals::Terminals::default());
             app.manage(updates::Updates::new(core_bin.clone()));
             updates::schedule(&handle);
@@ -220,6 +221,7 @@ fn main() {
             hub::hub_remove,
             onboarding::onboarding_state,
             onboarding::onboarding_set,
+            onboarding::onboarding_progress,
             onboarding::agents_status,
             onboarding::agents_install,
             onboarding::pick_folder,
@@ -231,6 +233,7 @@ fn main() {
             coach::coach_hide,
             coach::coach_spec,
             coach::coach_frame,
+            coach::app_relaunch,
             onboarding::setup_scan,
             outside::open_url,
             panels::panel_files,

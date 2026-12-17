@@ -1,9 +1,12 @@
 // Setup › Permissions: each macOS permission Dispatch uses, read live. Allow…
 // asks macOS (or opens the System Settings pane where it is turned on) and
 // shows the spotlight coach over the screen, pointing at what to click.
-// The page polls the permission and, once it reads granted, closes the coach
-// and brings this window back.
+// The page polls the permission (and reads it again when this window comes
+// back to the front) and, once it reads granted, closes the coach and brings
+// this window back. Full Disk Access granted while Dispatch runs reaches only
+// new processes: Relaunch quits and reopens it, and setup resumes here.
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { BellIcon, HardDriveIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -56,9 +59,14 @@ export function Permissions() {
         .catch(() => live && setPerms(unknown));
     read();
     const t = setInterval(read, coaching ? COACHING_MS : IDLE_MS);
+    // Back from System Settings: read now, not at the next tick.
+    const off = inTauri
+      ? getCurrentWindow().onFocusChanged(({ payload }) => payload && read())
+      : Promise.resolve(() => {});
     return () => {
       live = false;
       clearInterval(t);
+      void off.then((f) => f());
     };
   }, [coaching]);
 
@@ -96,6 +104,8 @@ export function Permissions() {
       stop(false);
     }
   };
+
+  const relaunch = () => void invoke('app_relaunch').catch((e) => setError(why(e)));
 
   const n = perms?.notifications ?? 'unknown';
   const d = perms?.fullDiskAccess ?? 'unknown';
@@ -153,6 +163,11 @@ export function Permissions() {
             busy={coaching === 'full-disk-access'}
             onAllow={() => void allow('full-disk-access')}
           />
+          {d === 'granted' && perms?.relaunch && (
+            <Button size="sm" onClick={relaunch}>
+              Relaunch to apply
+            </Button>
+          )}
         </Item>
         {error && <div className="text-red font-book px-4 py-2 text-[12px]">{error}</div>}
       </Card>

@@ -14,6 +14,8 @@ import {
   needed,
   nextStep,
   prevStep,
+  restore,
+  resumeAt,
   welcomeOnLaunch,
 } from './model.ts';
 
@@ -61,7 +63,7 @@ test('the coach points at the prompt until it was answered, then at System Setti
   assert.equal(coachFor('notifications', 'denied').target, 'settings');
   const disk = coachFor('full-disk-access', 'denied');
   assert.equal(disk.target, 'settings');
-  assert.match(disk.detail, /Later/, 'says not to quit and reopen mid-setup');
+  assert.match(disk.detail, /Quit & Reopen/, 'setup resumes after macOS reopens Dispatch');
   const other = coachFor('full-disk-access', 'denied', 'Terminal');
   assert.deepEqual(other.clicks, ['Terminal', 'Turn it on'], 'points at the app macOS checks');
 });
@@ -135,4 +137,38 @@ test('the welcome greets a new install only, and an upgrade with projects skips 
   assert.equal(welcomeOnLaunch(false, [{ id: 'p-1' }]), 'skip');
   assert.equal(welcomeOnLaunch(false, []), 'show');
   assert.equal(welcomeOnLaunch(false, null), 'show');
+});
+
+test('a launch resumes setup at the step saved, with the steps seen', () => {
+  const at = resumeAt({ step: 'permissions', seen: ['look', 'agents', 'board'], made: { agents: true } });
+  assert.deepEqual(at, {
+    step: 'permissions',
+    seen: ['look', 'agents', 'permissions'],
+    made: { agents: true },
+  });
+  assert.deepEqual(resumeAt({ step: 'welcome' }), { step: 'welcome', seen: ['welcome'], made: {} });
+});
+
+test('nothing usable saved starts setup over', () => {
+  for (const saved of [null, undefined, 'permissions', [], {}, { step: 'splash' }, { step: 'linear-v9' }]) {
+    assert.equal(resumeAt(saved), null, JSON.stringify(saved));
+  }
+  assert.deepEqual(resumeAt({ step: 'phone', seen: 'look', made: [1] }), {
+    step: 'phone',
+    seen: ['phone'],
+    made: {},
+  });
+});
+
+test('what setup made comes back field by field, and only fields of the right kind', () => {
+  const base = { agents: false, added: [], scan: null, scanNote: null };
+  const back = restore(base, {
+    agents: true,
+    added: ['/Users/a/x'],
+    scan: { repos: [] },
+    scanNote: 'no git',
+    stray: 1,
+  });
+  assert.deepEqual(back, { agents: true, added: ['/Users/a/x'], scan: { repos: [] }, scanNote: 'no git' });
+  assert.deepEqual(restore(base, { agents: 'yes', added: 'x', scan: 3 }), base, 'wrong kinds are dropped');
 });

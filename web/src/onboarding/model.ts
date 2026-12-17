@@ -41,6 +41,42 @@ export function prevStep(s: Step): Step {
   return STEPS[Math.max(STEPS.indexOf(s) - 1, 1)];
 }
 
+/** Where setup was left (`onboarding.json`, saved on every change): the
+ *  step, the steps seen, and what it made so far. */
+export type Progress = { step: Step; seen: Step[]; made: Record<string, unknown> };
+
+/** Where a launch resumes setup, from what was saved: `null` to start over
+ *  (nothing saved, a step this build does not have, or only the splash). */
+export function resumeAt(saved: unknown): Progress | null {
+  if (!saved || typeof saved !== 'object') return null;
+  const { step, seen, made } = saved as Record<string, unknown>;
+  if (!isStep(step) || step === 'splash') return null;
+  const steps = Array.isArray(seen) ? seen.filter(isStep) : [];
+  return {
+    step,
+    seen: [...new Set([...steps, step])],
+    made: made && typeof made === 'object' && !Array.isArray(made) ? (made as Record<string, unknown>) : {},
+  };
+}
+
+/** `base` with each field `saved` has of the same kind (`null` fields take
+ *  an object or `null`): a save from another build cannot break setup. */
+export function restore<T extends Record<string, unknown>>(base: T, saved: Record<string, unknown>): T {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, was] of Object.entries(base)) {
+    if (!(k in saved)) continue;
+    const v = saved[k];
+    const fits =
+      was === null
+        ? v === null || typeof v === 'object' || typeof v === 'string'
+        : Array.isArray(was)
+          ? Array.isArray(v)
+          : typeof v === typeof was && v !== null;
+    if (fits) out[k] = v;
+  }
+  return out as T;
+}
+
 /** One row of `dispatch-core mcp status --json`. */
 export type AgentStatus = {
   client: string;
@@ -85,6 +121,8 @@ export type Grant = 'granted' | 'denied' | 'not_determined' | 'unknown';
 export type Permissions = {
   notifications: Grant;
   fullDiskAccess: Grant;
+  /** Full Disk Access arrived while this process ran: it applies to Dispatch itself after a relaunch. */
+  relaunch?: boolean;
   bundleId: string | null;
   responsible?: { own: boolean; name: string; path: string } | null;
 };
@@ -133,7 +171,7 @@ export function coachFor(kind: Permission, now: Grant, checks?: string): CoachSp
     kind,
     target: 'settings',
     clicks: ['Dispatch', 'Turn it on'],
-    detail: 'Not listed? Click +. Asked to quit? Later.',
+    detail: 'Not listed? Click +. Asked to quit? Quit & Reopen.',
   };
 }
 

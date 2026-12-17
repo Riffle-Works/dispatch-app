@@ -1,8 +1,9 @@
 // What this run of setup did, and the last step's scan and ticks, kept
-// while the person moves back and forth so the Mac is read once per run.
+// while the person moves back and forth so the Mac is read once per run,
+// and saved with the step so a restart resumes with them.
 import { useSyncExternalStore } from 'react';
 
-import type { Proposal, Scan } from './model';
+import { type Proposal, restore, type Scan } from './model';
 
 export type Made = {
   agents: boolean;
@@ -40,6 +41,12 @@ export function setMade(change: Partial<Made> | ((m: Made) => Partial<Made>)) {
 /** Starts a run afresh (setup opened again from Settings). */
 export function resetMade() {
   made = fresh();
+  subs.forEach((f) => f());
+}
+
+/** Picks up a run a restart cut off (`onboarding.json`). */
+export function restoreMade(saved: Record<string, unknown>) {
+  made = restore(fresh(), saved);
   subs.forEach((f) => f());
 }
 

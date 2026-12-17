@@ -1,7 +1,9 @@
-//! The first-run welcome (`web/src/onboarding`): whether it was finished, and
-//! the host-side steps it needs. Finishing or skipping writes `onboarded` in
-//! the app's home; with no such file the window opens on the welcome, unless
-//! the home is an existing install's (it has a `settings.json`).
+//! The first-run welcome (`web/src/onboarding`): whether it was finished, where
+//! it was left, and the host-side steps it needs. Finishing or skipping writes
+//! `onboarded` in the app's home; with no such file the window opens on the
+//! welcome, unless the home is an existing install's (it has a
+//! `settings.json`). Until then each step is saved to `onboarding.json`, so a
+//! restart (macOS asks for one after Full Disk Access) resumes there.
 //!
 //! Agents: the core's own `mcp install` (no core method does it), run as the
 //! core binary so the entry it writes names that binary and this core's home.
@@ -17,6 +19,7 @@ use tauri_plugin_notification::NotificationExt;
 
 pub struct Onboarding {
     flag: PathBuf,
+    progress: PathBuf,
     settings: PathBuf,
     core_bin: Option<PathBuf>,
 }
@@ -25,6 +28,7 @@ impl Onboarding {
     pub fn new(home: &AppHome, core_bin: Option<PathBuf>) -> Onboarding {
         Onboarding {
             flag: home.root.join("onboarded"),
+            progress: home.root.join("onboarding.json"),
             settings: home.layered("settings.json").0,
             core_bin,
         }
@@ -83,25 +87,68 @@ fn seen(flag: &Path, settings: &Path) -> bool {
     true
 }
 
-#[tauri::command]
-pub fn onboarding_state(o: State<'_, Onboarding>) -> Value {
-    json!({ "done": seen(&o.flag, &o.settings) })
+/// Whether the welcome was finished and, while it is not, where it was left
+/// (`null` when never started or unreadable).
+fn state(flag: &Path, settings: &Path, progress: &Path) -> Value {
+    let done = seen(flag, settings);
+    let left = if done { Value::Null } else { read_progress(progress) };
+    json!({ "done": done, "progress": left })
 }
 
-/// Marks the welcome finished (or not, to show it on the next launch).
+fn read_progress(path: &Path) -> Value {
+    std::fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .filter(Value::is_object)
+        .unwrap_or(Value::Null)
+}
+
+/// Written whole and then renamed, so a quit mid-write leaves the last one.
+fn write_progress(path: &Path, progress: &Value) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, progress.to_string()).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+fn remove(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// Marks it finished: the flag written, the saved progress gone.
+fn finish(flag: &Path, progress: &Path) -> Result<(), String> {
+    if let Some(dir) = flag.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(flag, format!("{}\n", env!("CARGO_PKG_VERSION"))).map_err(|e| e.to_string())?;
+    remove(progress)
+}
+
+#[tauri::command]
+pub fn onboarding_state(o: State<'_, Onboarding>) -> Value {
+    state(&o.flag, &o.settings, &o.progress)
+}
+
+/// Saves where the welcome is (`{ step, seen, made }`), on every change.
+#[tauri::command]
+pub fn onboarding_progress(o: State<'_, Onboarding>, progress: Value) -> Result<(), String> {
+    write_progress(&o.progress, &progress)
+}
+
+/// Marks the welcome finished (or not, to show it from the start on the
+/// next launch).
 #[tauri::command]
 pub fn onboarding_set(o: State<'_, Onboarding>, done: bool) -> Result<(), String> {
     if done {
-        if let Some(dir) = o.flag.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(&o.flag, format!("{}\n", env!("CARGO_PKG_VERSION")))
-            .map_err(|e| e.to_string())
+        finish(&o.flag, &o.progress)
     } else {
-        match std::fs::remove_file(&o.flag) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-            _ => Ok(()),
-        }
+        remove(&o.flag)?;
+        remove(&o.progress)
     }
 }
 
@@ -157,7 +204,42 @@ pub fn notify_test(app: AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::seen;
+    use serde_json::json;
+
+    use super::{finish, seen, state, write_progress};
+
+    #[test]
+    fn a_step_saved_comes_back_until_setup_is_finished() {
+        let dir = tempfile::tempdir().unwrap();
+        let (flag, settings, progress) = (
+            dir.path().join("onboarded"),
+            dir.path().join("settings.json"),
+            dir.path().join("onboarding.json"),
+        );
+        assert_eq!(state(&flag, &settings, &progress), json!({ "done": false, "progress": null }));
+
+        let left = json!({ "step": "permissions", "seen": ["look", "agents", "permissions"], "made": { "agents": true } });
+        write_progress(&progress, &left).unwrap();
+        assert_eq!(state(&flag, &settings, &progress), json!({ "done": false, "progress": left }));
+        let later = json!({ "step": "phone", "seen": ["look", "phone"], "made": {} });
+        write_progress(&progress, &later).unwrap();
+        assert_eq!(state(&flag, &settings, &progress)["progress"], later, "the last step saved wins");
+
+        finish(&flag, &progress).unwrap();
+        assert!(!progress.exists());
+        assert_eq!(state(&flag, &settings, &progress), json!({ "done": true, "progress": null }));
+    }
+
+    #[test]
+    fn a_damaged_save_starts_setup_over_instead_of_failing() {
+        let dir = tempfile::tempdir().unwrap();
+        let progress = dir.path().join("onboarding.json");
+        for junk in ["{\"step\":", "[1,2]", "\"permissions\""] {
+            std::fs::write(&progress, junk).unwrap();
+            let s = state(&dir.path().join("onboarded"), &dir.path().join("settings.json"), &progress);
+            assert_eq!(s["progress"], serde_json::Value::Null, "{junk}");
+        }
+    }
 
     #[test]
     fn an_existing_install_is_marked_seen_and_a_new_one_is_not() {
