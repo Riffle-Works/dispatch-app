@@ -16,15 +16,10 @@ export const SOURCES: [string, string][] = [
 /** Which script it is: where it runs, where it came from, its name. */
 export const scriptId = (s: S) => `${s.cwd}\n${s.source}\n${s.name}`;
 
-/** FNV-1a of the command line, so a pin holds what it ran without keeping it in full. */
-export function commandHash(command: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < command.length; i++) h = Math.imul(h ^ command.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, '0');
-}
-
-/** The script and the command it runs: a pin holds this, so a changed command no longer matches. */
-export const scriptKey = (s: S) => `${scriptId(s)}\n${commandHash(s.command)}`;
+/** The script and its command in full: a pin holds this, so only the exact command it was
+ *  pinned with matches. `$ ` marks the command; a pin saved before it (a script id and a 32-bit
+ *  hash of the command, which a repo could collide) never matches and reads changed. */
+export const scriptKey = (s: S) => `${scriptId(s)}\n$ ${s.command}`;
 
 /** Whether `s` is pinned: `pinned` as pinned, `changed` when pinned with another command, else null. */
 export function pinState(s: S, pins: readonly string[]): 'pinned' | 'changed' | null {
