@@ -4,6 +4,7 @@
 import { useState } from 'react';
 
 import { call } from '@/core/store';
+import { Alert, AlertDescription } from '@/ui/alert';
 import { Button } from '@/ui/button';
 import { Checkbox } from '@/ui/checkbox';
 import {
@@ -21,7 +22,7 @@ import { NativeSelect, NativeSelectOption } from '@/ui/native-select';
 import { Textarea } from '@/ui/textarea';
 
 import { why } from '../settings/parts';
-import { GRANTS, type Trigger, TRIGGERS, triggerExtra, triggerOf } from './model';
+import { GRANTS, steerWarning, type Trigger, TRIGGERS, triggerExtra, triggerOf } from './model';
 
 /** What the form starts from: a template, an automation, or nothing. */
 export type Draft = {
@@ -97,10 +98,18 @@ function Body({
 
   const trigger = triggerOf(on, extra);
   const ready = name.trim() !== '' && instructions.trim() !== '' && trigger !== null;
+  const warning = steerWarning(on, grants);
+  // A second press saves it: the first only shows it was read.
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const confirming = warning !== null && confirmed === `${on}|${grants.join()}`;
   const editing = draft.id !== undefined;
 
   const save = async () => {
     if (!ready || busy) return;
+    if (warning && !confirming) {
+      setConfirmed(`${on}|${grants.join()}`);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -195,6 +204,11 @@ function Body({
             ))}
           </div>
         </Field>
+        {warning && (
+          <Alert variant="destructive">
+            <AlertDescription>{warning}</AlertDescription>
+          </Alert>
+        )}
       </DialogBody>
       <DialogFooter
         leading={error && <span className="text-red font-book truncate text-[12px]">{error}</span>}
@@ -203,7 +217,7 @@ function Body({
           Cancel
         </Button>
         <Button type="submit" size="sm" disabled={!ready || busy}>
-          {editing ? 'Save' : 'Create'}
+          {confirming ? (editing ? 'Save anyway' : 'Create anyway') : editing ? 'Save' : 'Create'}
         </Button>
       </DialogFooter>
     </form>

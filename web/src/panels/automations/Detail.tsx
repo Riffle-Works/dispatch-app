@@ -15,6 +15,9 @@ import { SheetHeader, SheetTitle } from '@/ui/sheet';
 
 import { ago, why } from '../settings/parts';
 import {
+  approveParams,
+  canRun,
+  canSwitch,
   costWord,
   type Firing,
   firingState,
@@ -97,11 +100,7 @@ export function Detail({
     });
   const approve = () =>
     act(async () => {
-      await call('automation.approve', {
-        project,
-        automation: automation.id,
-        fingerprint: automation.fingerprint,
-      });
+      await call('automation.approve', approveParams(project, automation));
       onApproved();
     });
   const remove = () =>
@@ -117,6 +116,7 @@ export function Detail({
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         <dl className="divide-border-subtle border-border-subtle divide-y border-y text-[13px]">
+          {!automation.approved && <Fact term="Name">{automation.name}</Fact>}
           <Fact term="When">{triggerWords(automation.trigger)}</Fact>
           <Fact term="Without asking">{grantsWords(automation.grants)}</Fact>
           <Fact term="Instructions">
@@ -146,7 +146,12 @@ export function Detail({
           >
             Dry run
           </Button>
-          <Button size="sm" variant="outline" disabled={dry} onClick={() => void runNow()}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={dry || !canRun(automation)}
+            onClick={() => void runNow()}
+          >
             Run now
           </Button>
           <Button size="sm" variant="outline" onClick={onEdit}>
@@ -159,6 +164,7 @@ export function Detail({
           <Switch
             label="On"
             checked={automation.enabled}
+            disabled={!canSwitch(automation)}
             onCheckedChange={(on) => onEnable(on)}
             aria-label={`${automation.name} is on`}
           />

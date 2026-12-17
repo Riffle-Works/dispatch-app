@@ -158,3 +158,47 @@ export type Touched = ReadonlyMap<string, { tasks: string[]; runs: string[] }>;
 export function touched(actions: { id: string; tasks: string[]; runs: string[] }[]): Touched {
   return new Map(actions.map((a) => [a.id, { tasks: a.tasks, runs: a.runs }]));
 }
+
+/** What gates an automation until this machine approves it as it stands. */
+type Gated = { approved: boolean };
+
+/** Switching it on, or running it for real, waits on approval: either would
+ *  write it through `automation.set`/`run` without the person reading it. */
+export function canSwitch(a: Gated): boolean {
+  return a.approved;
+}
+export const canRun = canSwitch;
+
+/** What approving sends: the fingerprint of the version on screen, so a
+ *  change made since is refused rather than approved unread. */
+export function approveParams(
+  project: string,
+  shown: { id: string; fingerprint: string }
+): { project: string; automation: string; fingerprint: string } {
+  return { project, automation: shown.id, fingerprint: shown.fingerprint };
+}
+
+/** Triggers whose text other people write: their words reach its turn. */
+const OPEN_TRIGGERS: Record<string, string> = {
+  'slack.message': 'Anyone who can post in this channel can steer it.',
+  'pr.reviewComment': 'Anyone who can comment on a pull request can steer it.',
+  'pr.opened': 'Anyone who can open a pull request can steer it.',
+  'task.created': 'Anyone who can create a task can steer it.',
+};
+
+/** Grants that act outside the board or start agents. */
+export const STRONG_GRANTS = [
+  'send-as-person',
+  'start-run',
+  'dispatch',
+  'message-run',
+  'send-back',
+  'clean-worktrees',
+];
+
+/** The one warning a trigger fed by other people's text earns when paired
+ *  with a strong grant; saving it then takes a second confirm. */
+export function steerWarning(on: string, grants: string[]): string | null {
+  const open = OPEN_TRIGGERS[on];
+  return open && grants.some((g) => STRONG_GRANTS.includes(g)) ? open : null;
+}

@@ -10,7 +10,6 @@ import { Empty } from '@/components/Empty';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
 import { Switch } from '@/ui/ai/switch';
-import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
 import {
   DropdownMenu,
@@ -25,7 +24,7 @@ import { Sheet, SheetContent } from '@/ui/sheet';
 import { why } from '../settings/parts';
 import { type Automation, Detail } from './Detail';
 import { AutomationForm, BLANK, type Draft } from './Form';
-import { type Trigger, triggerWords } from './model';
+import { canSwitch, type Trigger, triggerWords } from './model';
 
 type Template = CoreMethods['automation.templates']['result']['templates'][number];
 
@@ -82,6 +81,8 @@ export default function Automations() {
   const opened = shown?.find((a) => a.id === open) ?? null;
 
   const enable = async (a: Automation, on: boolean) => {
+    // Writing it unread would approve it: approving goes through its sheet.
+    if (!canSwitch(a)) return;
     setError(null);
     setList((l) => l && { ...l, all: l.all.map((x) => (x.id === a.id ? { ...x, enabled: on } : x)) });
     try {
@@ -166,11 +167,15 @@ export default function Automations() {
                 {triggerWords(a.trigger)}
               </span>
             </button>
-            {!a.approved && <Badge variant="outline">Needs approval</Badge>}
+            {!a.approved && (
+              <Button size="xs" variant="outline" onClick={() => setOpen(a.id)}>
+                Needs approval
+              </Button>
+            )}
             <Switch
               aria-label={`${a.name} is on`}
               checked={a.enabled}
-              disabled={!live}
+              disabled={!live || !canSwitch(a)}
               onCheckedChange={(on) => void enable(a, on)}
             />
           </div>

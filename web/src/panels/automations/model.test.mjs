@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  approveParams,
+  canRun,
+  canSwitch,
   costWord,
   cronWords,
   firingState,
   grantsWords,
   sections,
+  steerWarning,
   triggerExtra,
   triggerOf,
   triggerWords,
@@ -97,4 +101,44 @@ test('actions map to the tasks and runs they touched', () => {
   const t = touched([{ id: 'a1', tasks: ['t1'], runs: ['r1'] }]);
   assert.deepEqual(t.get('a1'), { tasks: ['t1'], runs: ['r1'] });
   assert.equal(t.get('a2'), undefined);
+});
+
+test('an automation waiting on approval cannot be switched on or run', () => {
+  assert.equal(canSwitch({ approved: false }), false);
+  assert.equal(canRun({ approved: false }), false);
+  assert.equal(canSwitch({ approved: true }), true);
+  assert.equal(canRun({ approved: true }), true);
+});
+
+test('approving sends the fingerprint of the version shown', () => {
+  assert.deepEqual(approveParams('p1', { id: 'a1', fingerprint: 'fp-shown', name: 'x' }), {
+    project: 'p1',
+    automation: 'a1',
+    fingerprint: 'fp-shown',
+  });
+});
+
+test('other people’s text with a strong grant earns one warning', () => {
+  assert.equal(
+    steerWarning('slack.message', ['edit-task', 'send-as-person']),
+    'Anyone who can post in this channel can steer it.'
+  );
+  for (const on of ['pr.reviewComment', 'pr.opened', 'task.created'])
+    for (const g of [
+      'send-as-person',
+      'start-run',
+      'dispatch',
+      'message-run',
+      'send-back',
+      'clean-worktrees',
+    ])
+      assert.match(steerWarning(on, [g]) ?? '', /can steer it\.$/, `${on} + ${g}`);
+});
+
+test('no warning without both an open trigger and a strong grant', () => {
+  assert.equal(steerWarning('slack.message', ['edit-task', 'create-task']), null);
+  assert.equal(steerWarning('slack.message', []), null);
+  assert.equal(steerWarning('schedule', ['dispatch', 'send-as-person']), null);
+  assert.equal(steerWarning('task.status', ['start-run']), null);
+  assert.equal(steerWarning('pr.merged', ['send-back']), null);
 });
