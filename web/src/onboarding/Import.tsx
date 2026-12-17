@@ -1,16 +1,15 @@
 // Setup's last step, Bring your work: Dispatch reads what is already on this
 // Mac (`setup_scan`, read-only) and lists the repositories it found, the
 // likely ones ticked. Nothing is written until "Hand it to the Overseer"
-// (`handOff`): it adds each ticked repository as a project, then asks the
-// Overseer, in the person's own chat and on their chosen agent, to bring in
-// their open work, proposing tasks before it makes any.
+// (`handOff`): it adds each ticked repository as a project, and keeps the
+// prompt asking the Overseer to bring in their open work (`offer.ts`). The
+// Overseer asks the person before it sends it.
 import { invoke } from '@tauri-apps/api/core';
 import { FolderPlusIcon, ShieldIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { call, useCoreState, useProjects } from '@/core/store';
 import { why } from '@/panels/settings/parts';
-import { openParams, storedChoice } from '@/shell/overseer-choice';
 import { ShimmerLabel } from '@/ui/ai/shimmer';
 import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
@@ -19,6 +18,7 @@ import { ScrollArea } from '@/ui/scroll-area';
 
 import { madeNow, setMade, useMade } from './made';
 import { type AgentSetup, bringPrompt, diskProposal, type Pick, type Scan } from './model';
+import { saveOffer } from './offer';
 import { Card } from './steps';
 
 /** Reads this Mac's setup once per run, and ticks what looks active. */
@@ -34,8 +34,8 @@ async function begin(added: string[]) {
 }
 
 /** Adds the ticked repositories (copying any Dispatch board in one), then
- *  hands the Overseer the rest in a new conversation. Returns what failed,
- *  if anything; the Overseer is asked about whatever was added. */
+ *  keeps the prompt for the Overseer to offer. Returns what failed, if
+ *  anything. */
 export async function handOff(): Promise<string | null> {
   const m = madeNow();
   const picks = m.proposal?.picks.filter((p) => p.checked) ?? [];
@@ -51,13 +51,7 @@ export async function handOff(): Promise<string | null> {
     }
   }
   setMade({ added: added.map((p) => p.path) });
-  if (!m.scan || !added.length) return failed.length ? failed.join('; ') : null;
-  try {
-    const conv = await call('overseer.open', openParams(storedChoice()));
-    await call('overseer.say', { text: bringPrompt(m.scan, added), conversation: conv.id });
-  } catch (e) {
-    failed.push(`The Overseer: ${why(e)}`);
-  }
+  if (m.scan && added.length) saveOffer(bringPrompt(m.scan, added));
   return failed.length ? failed.join('; ') : null;
 }
 

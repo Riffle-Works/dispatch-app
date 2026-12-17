@@ -25,22 +25,28 @@ const TOOLS: Record<string, { says: string; reads?: true }> = {
   overseer_ask: { says: 'Asked a project' },
 };
 
+/** A tool's entry, only from TOOLS' own keys (`constructor` is no tool). */
+const entry = (name: string) => {
+  const k = name.replace(/^mcp__.+?__/, '');
+  return Object.hasOwn(TOOLS, k) ? TOOLS[k] : undefined;
+};
+
 /** A tool's bare name: no `mcp__<server>__` and no `overseer_`. */
 const bare = (name: string) => name.replace(/^mcp__.+?__/, '').replace(/^overseer_/, '');
 
 /** A tool call as a person reads it: its phrase, else its name in words. */
 export function toolPhrase(name: string): string {
-  const known = TOOLS[name.replace(/^mcp__.+?__/, '')];
+  const known = entry(name);
   if (known) return known.says;
   const words = bare(name).replace(/[_.]+/g, ' ').trim().toLowerCase();
   return words ? words[0].toUpperCase() + words.slice(1) : 'Used a tool';
 }
 
 /** Whether a tool only looks things up. Unknown tools count as doing something. */
-export const toolReads = (name: string) => TOOLS[name.replace(/^mcp__.+?__/, '')]?.reads === true;
+export const toolReads = (name: string) => entry(name)?.reads === true;
 
 /** A row of steps in one line: what it did, in order and said once each, then
- *  its lookups as one count. Failed steps say so on their own. */
+ *  its lookups as one count. Refused steps (`failed`) say so on their own. */
 export function stepsLine(steps: { name: string; failed: boolean }[]): {
   did: string[];
   failed: string[];
@@ -56,6 +62,6 @@ export function stepsLine(steps: { name: string; failed: boolean }[]): {
     if (!into.includes(p)) into.push(p);
   }
   const checked = reads.length === 0 ? null : reads.length === 1 ? reads[0] : `Checked ${reads.length} things`;
-  const all = [...did, ...failed.map((f) => `${f} (failed)`), ...reads].join(', ');
+  const all = [...did, ...failed.map((f) => `${f} (not allowed)`), ...reads].join(', ');
   return { did, failed, checked, all };
 }

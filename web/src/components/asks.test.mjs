@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { askChoiceLabel, askChoices, askView, fieldsOf, isAsk } from './asks.ts';
+import { askChoiceLabel, askChoices, askDetails, askView, fieldsOf, isAsk } from './asks.ts';
 
 const gate = (tool, text) => ({ kind: 'gate', choices: ['approve', 'deny'], asked: { tool, text } });
 
@@ -52,4 +52,52 @@ test('buttons say Allow and Deny, allow first, deny last', () => {
   assert.deepEqual(askChoices(['deny', 'approve-session', 'approve', 'dismiss']), ['approve', 'approve-session', 'deny']);
   assert.equal(askChoiceLabel('approve'), 'Allow');
   assert.equal(askChoiceLabel('deny'), 'Deny');
+});
+
+test('a server named like an object key is said as written', () => {
+  for (const server of ['constructor', 'toString', '__proto__']) {
+    const v = askView({
+      kind: 'gate',
+      choices: ['approve', 'deny'],
+      asked: { tool: `mcp__${server}__search`, text: '{}' },
+    });
+    assert.equal(typeof v.title, 'string', server);
+    assert.match(v.title, /^Search .+\?$/, server);
+  }
+  assert.equal(
+    askView({ kind: 'gate', choices: [], asked: { tool: 'mcp__constructor__search', text: '{}' } }).title,
+    'Search Constructor?'
+  );
+});
+
+const details = (it, input) => askDetails(it, askView(it), input);
+
+test('Details lists the whole request, the tool first', () => {
+  const it = gate('mcp__linear__search_issues', '{"query":"in progress","team":"Intranet"}');
+  const d = details(it, { query: 'in progress', team: 'Intranet', filter: { state: ['started'] } });
+  assert.deepEqual(
+    d.fields.map((f) => f.key),
+    ['tool', 'query', 'team', 'filter']
+  );
+  assert.equal(d.fields[3].value, '{\n  "state": [\n    "started"\n  ]\n}');
+  assert.equal(details({ kind: 'question', choices: ['reply'], asked: { text: 'Which?' } }), null);
+});
+
+test('Details opens when the words drop anything, else stays shut', () => {
+  const said = gate('mcp__linear__search_issues', '{"query":"in progress","team":"Intranet"}');
+  assert.equal(details(said).open, false, 'every field is in the line');
+  assert.equal(
+    details(said, { query: 'in progress', team: 'Intranet', limit: 50 }).open,
+    true,
+    'a field not said'
+  );
+  assert.equal(details(said, { query: 'x', filter: { a: 1 } }).open, true, 'a nested value');
+  assert.equal(
+    details(gate('mcp__linear__get_issue', '{"id":"p-1a2b3c4d"}')).open,
+    true,
+    'an id the words hide'
+  );
+  assert.equal(details(gate('mcp__linear__search', '{"query":"a","notes":"lo…')).open, true, 'cut short');
+  assert.equal(details(gate('Bash', 'cargo test')).open, false);
+  assert.equal(details(gate('Bash', 'cargo test'), { command: 'cargo test', timeout: 600000 }).open, true);
 });

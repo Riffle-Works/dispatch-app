@@ -29,6 +29,7 @@ import { IdMarkdown, useNamedIds } from '@/components/IdText';
 import { labelColor } from '@/components/colors';
 import { call, inTauri, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
 import { keepSame } from '@/lib/same';
+import { clearOffer, notNow, useOffer } from '@/onboarding/offer';
 import { cn } from '@/lib/utils';
 import { clientName, legacyLive, SESSION_STATE } from '@/lib/names';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -55,6 +56,7 @@ import { admit, isImage, mimeOf, toBase64 } from './attach';
 import { type Exchange, exchangeOf, foldAnswer } from './delegation';
 import { HistoryMenu, openScope, ScopeMenu } from './Scope';
 import { useShown } from './shown';
+import { type Tidied, tidy } from './tidy';
 import { stepsLine } from './tools';
 import { type MessageState, messageStates, retryHow } from './turn';
 import { watchFired } from './watch';
@@ -77,7 +79,7 @@ type Entry =
   | { key: string; kind: 'card'; refs: Refs; at: number }
   | { key: string; kind: 'watch'; head: string; output: string; at: number }
   | { key: string; kind: 'ask'; x: Exchange; at: number }
-  | { key: string; kind: 'steps'; steps: { name: string; failed: boolean }[]; at: number };
+  | { key: string; kind: 'steps'; steps: { name: string; refused: boolean }[]; at: number };
 
 /** The log's lines as entries, as the GPUI mod reads them (`entries` in
  *  defaults/mods/overseer/main.js), with runs of tool calls joined into one row. */
@@ -90,13 +92,17 @@ export const signInFailed = (text: string) =>
 export const askNote = (text: string) => /^(?:System: )?(?:asked a person\b|\S+: a person answered \w)/.test(text);
 
 /** `hidden`: lines said elsewhere (an error under the message it failed). */
-export function entries(lines: Line[], main = true, hidden: ReadonlySet<number> = new Set()): Entry[] {
+export function entries(
+  lines: Tidied<Line>[],
+  main = true,
+  hidden: ReadonlySet<number> = new Set()
+): Entry[] {
   const out: Entry[] = [];
   const asks: Exchange[] = [];
-  const step = (key: string, at: number, name: string, failed: boolean) => {
+  const step = (key: string, at: number, name: string, refused = false) => {
     const last = out.at(-1);
-    if (last?.kind === 'steps') last.steps.push({ name, failed });
-    else out.push({ key, kind: 'steps', at, steps: [{ name, failed }] });
+    if (last?.kind === 'steps') last.steps.push({ name, refused });
+    else out.push({ key, kind: 'steps', at, steps: [{ name, refused }] });
   };
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
@@ -127,14 +133,16 @@ export function entries(lines: Line[], main = true, hidden: ReadonlySet<number> 
     } else if (l.role === 'tool' || /^mcp__\w+ /.test(l.text)) {
       const name = (/^(\S+)/.exec(l.text)?.[1] ?? l.text).replace(/^mcp__[^_]+__/, '');
       const next = lines[i + 1];
-      const said = next && next.role !== 'user' && next.text.startsWith(`${name} said: `);
-      const refused = next && next.role === 'system' && next.text.startsWith(`${name}: refused`);
-      if (said || refused) i++;
-      // An ask shows as its exchange, not as a step too.
-      if (name !== 'overseer_ask' || refused) step(key, l.atMs, name, Boolean(refused));
+      if (next && next.role !== 'user' && next.text.startsWith(`${name} said: `)) i++;
+      // An ask shows as its exchange, not as a step too. A refused call
+      // (`tidy` marked it) is a quiet "not allowed".
+      if (name !== 'overseer_ask' || l.refused) step(key, l.atMs, name, l.refused === true);
+    } else if (l.role === 'refusal') {
+      // A refusal no call line matched: its own quiet step.
+      step(key, l.atMs, l.text, true);
     } else if (/^[\w.]+ said: [{[]/.test(l.text)) {
       if (l.text.startsWith('overseer_ask said: ')) continue;
-      step(key, l.atMs, l.text.slice(0, l.text.indexOf(' said: ')), false);
+      step(key, l.atMs, l.text.slice(0, l.text.indexOf(' said: ')));
     } else if (l.role === 'assistant') out.push({ key, kind: 'says', text: l.text, at: l.atMs });
     else if (!/started/i.test(l.text))
       out.push({ key, kind: 'quiet', text: l.text.replace(/^System: /, ''), at: l.atMs });
@@ -378,19 +386,14 @@ function Named({ text }: { text: string }) {
 }
 
 /** A run of tool calls as one muted line: what it did, then its lookups as a
- *  count (each phrase in the hover). Failures read red. */
-function Steps({ steps }: { steps: { name: string; failed: boolean }[] }) {
-  const { did, failed, checked, all } = stepsLine(steps);
+ *  count (each phrase in the hover). */
+function Steps({ steps }: { steps: { name: string; refused: boolean }[] }) {
+  const { did, failed, checked, all } = stepsLine(steps.map((s) => ({ name: s.name, failed: s.refused })));
+  const refused = failed.length > 0 ? `${failed.join(', ')} not allowed` : null;
   return (
     <div title={all} className="text-muted-foreground font-book flex items-center gap-1.5 self-start text-[12px]">
       <WrenchIcon aria-hidden className="size-3 shrink-0" />
-      {[...did, checked].filter(Boolean).join(' · ')}
-      {failed.length > 0 && (
-        <span className="text-state-failed">
-          {did.length > 0 || checked ? '· ' : ''}
-          {failed.join(', ')} failed
-        </span>
-      )}
+      {[...did, checked, refused].filter(Boolean).join(' · ')}
     </div>
   );
 }
@@ -665,7 +668,7 @@ export default function Overseer() {
   useEffect(() => {
     if (args.project !== undefined) void openScope(args.project, choose);
   }, [args, choose]);
-  const lines = shown.lines;
+  const lines = useMemo(() => tidy(shown.lines), [shown.lines]);
   const c = shown.conversation;
   const now = useNow(lines);
   const turn = useMemo(() => messageStates(lines, c, now), [lines, c, now]);
@@ -742,6 +745,15 @@ export default function Overseer() {
     }
   };
 
+  // Setup's prompt, offered in Main until the person says yes.
+  const offer = useOffer();
+  const setup = shown.scope === null ? offer : null;
+  const suggestSetup = () => {
+    if (!offer) return;
+    clearOffer();
+    void send(offer.text);
+  };
+
   const connected = core.state === 'connected';
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -798,8 +810,22 @@ export default function Overseer() {
             <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-3 px-4 pt-2 pb-4 [&>*]:shrink-0">
               {list.length === 0 ? (
                 <div className="my-auto flex flex-col gap-2 py-8">
+                  {setup && !setup.asked && (
+                    <div className="bg-surface-quaternary rounded-card shadow-card mb-4 flex flex-col gap-2 p-3">
+                      <p className="text-[13px] font-medium">Let the Overseer look around and suggest a setup?</p>
+                      <div className="flex gap-1">
+                        <Button size="xs" onClick={suggestSetup}>
+                          Yes
+                        </Button>
+                        <Button size="xs" variant="ghost" onClick={notNow}>
+                          Not now
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   <h2 className="text-[15px] font-semibold">What should we work on?</h2>
                   <div className="mt-1 flex flex-wrap gap-1.5">
+                    {setup?.asked && <PillButton onClick={suggestSetup}>Suggest a setup</PillButton>}
                     {STARTERS.map((s) => (
                       <PillButton key={s} onClick={() => void send(s)}>
                         {s}

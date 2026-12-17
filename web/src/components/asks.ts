@@ -116,7 +116,9 @@ const VERB = /^(create|update|edit|save|change|move|assign|rename|delete|remove|
 
 /** An MCP tool's question: `mcp__linear__search_issues` → `Search Linear?`. */
 function mcpTitle(server: string, tool: string): string {
-  const name = SERVERS[server.toLowerCase()] ?? cap(server.replace(/[-_]+/g, ' '));
+  const key = server.toLowerCase();
+  // Own keys only: a server named `constructor` is said as written.
+  const name = Object.hasOwn(SERVERS, key) ? SERVERS[key] : cap(server.replace(/[-_]+/g, ' '));
   const [verb = '', ...rest] = tool.toLowerCase().split(/[_\-.]+/).filter(Boolean);
   const noun = rest.join(' ').replace(/s$/, '');
   const thing = noun ? `${name} ${noun}` : name;
@@ -187,4 +189,46 @@ export function askChoiceLabel(c: string): string {
 export function askChoices(choices: readonly string[]): string[] {
   const rank = (c: string) => (c === 'approve' || c === 'allow' ? 0 : c === 'deny' ? 2 : c === 'dismiss' ? 3 : 1);
   return choices.filter((c) => c !== 'dismiss').sort((a, b) => rank(a) - rank(b));
+}
+
+/** One field of a tool's request, as Details lists it. */
+export type AskField = { key: string; value: string };
+
+/** Whether a JSON text parses whole (not cut short by the core's summary). */
+const whole = (t: string) => {
+  try {
+    JSON.parse(t);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** A gate's whole request for Details: the tool and every field, nested ones
+ *  as indented JSON, and `open` when the card's words leave anything out (a
+ *  field they do not say, a nested value, an id, a request cut short), so the
+ *  person sees all of it before Allow. `input` is the gate's own input when
+ *  read (`gate.get`); without it, the item's summary. Null for a question. */
+export function askDetails(
+  it: AskItem,
+  v: Pick<AskView, 'title' | 'line'>,
+  input?: Record<string, unknown> | null
+): { fields: AskField[]; open: boolean } | null {
+  const tool = it.asked?.tool?.trim() || null;
+  if (it.kind === 'question' || !tool) return null;
+  const text = (it.asked?.text ?? '').trim();
+  const f: Record<string, unknown> = input ?? fieldsOf(text) ?? (text ? { request: text } : {});
+  const cutShort = !input && (text.endsWith('…') || (text.startsWith('{') && !whole(text)));
+  const seen = `${v.title} ${v.line ?? ''}`;
+  const said = (x: unknown) =>
+    (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean') &&
+    (String(x).trim() === '' || seen.includes(String(x).trim()));
+  const fields = [
+    { key: 'tool', value: tool },
+    ...Object.entries(f).map(([key, x]) => ({
+      key,
+      value: typeof x === 'string' ? x : (JSON.stringify(x, null, 2) ?? String(x)),
+    })),
+  ];
+  return { fields, open: cutShort || Object.values(f).some((x) => x !== null && !said(x)) };
 }

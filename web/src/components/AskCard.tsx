@@ -1,13 +1,14 @@
 // One ask, answered where it shows: the question in plain words, one line of
 // what it will do, who asks (the task, by name), then Allow / Deny, or a reply
-// box for a question. Details opens the raw request. The same card is pinned
+// box for a question. Details lists the whole request, open when the words
+// above leave anything out; Allow waits until the request is read. The same card is pinned
 // above the Overseer's composer, in Needs you, in a run's row and on its page.
 import { CheckIcon, ChevronRightIcon, ShieldQuestionIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { answer, useNamer } from '@/components/attention';
-import { askChoiceLabel, askChoices, askView } from '@/components/asks';
-import type { Item } from '@/core/store';
+import { askChoiceLabel, askChoices, askDetails, askView } from '@/components/asks';
+import { call, type Item } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { openTaskModal } from '@/shell/task-modal';
 import { Button } from '@/ui/button';
@@ -15,6 +16,32 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collap
 import { Input } from '@/ui/input';
 
 const DONE: Record<string, string> = { approve: 'Allowed', 'approve-session': 'Allowed for this session', deny: 'Denied', reply: 'Replied' };
+
+/** A gate's whole input (the item holds a summary cut short), null when it
+ *  cannot be read, and whether the read is over. A question reads nothing. */
+function useGateInput(it: Item) {
+  const gate = it.kind === 'gate' ? it.item : null;
+  // Kept with the gate it was read for: a card shown for another gate starts unread.
+  const [got, setGot] = useState<{ gate: string; input: Record<string, unknown> | null } | null>(null);
+  useEffect(() => {
+    if (gate === null) return;
+    let on = true;
+    let input: Record<string, unknown> | null = null;
+    void call('gate.get', { gate })
+      .then((r) => {
+        const i = (r.gate.data as { input?: unknown } | null | undefined)?.input;
+        if (i && typeof i === 'object' && !Array.isArray(i)) input = i as Record<string, unknown>;
+      })
+      .catch(() => {})
+      .finally(() => on && setGot({ gate, input }));
+    return () => {
+      on = false;
+    };
+  }, [gate]);
+  if (gate === null) return { input: null, read: true };
+  const mine = got?.gate === gate ? got : null;
+  return { input: mine?.input ?? null, read: mine !== null };
+}
 
 /** Who asks: the task by name, opening the task (never a terminal). */
 function Who({ it, who }: { it: Item; who?: string }) {
@@ -46,6 +73,8 @@ export function AskCard({
   pinned?: boolean;
 }) {
   const v = askView(it);
+  const { input, read } = useGateInput(it);
+  const details = askDetails(it, v, input);
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +97,7 @@ export function AskCard({
       <div className={cn('text-muted-foreground font-book flex items-center gap-1.5 text-[12px]', className)}>
         <CheckIcon className="size-3 shrink-0" />
         <span className="truncate">
-          {DONE[done] ?? askChoiceLabel(done)}: {v.title}
+          {Object.hasOwn(DONE, done) ? DONE[done] : askChoiceLabel(done)}: {v.title}
         </span>
       </div>
     );
@@ -139,7 +168,8 @@ export function AskCard({
               key={c}
               size="xs"
               variant={i === 0 ? 'default' : c === 'deny' ? 'secondary' : 'ghost'}
-              disabled={busy !== null}
+              // Nothing is allowed before the whole request is read.
+              disabled={busy !== null || (c !== 'deny' && !read)}
               onClick={() => void go(c)}
             >
               {askChoiceLabel(c)}
@@ -148,7 +178,31 @@ export function AskCard({
         </div>
       )}
       {error && <p className="text-state-failed font-book pl-[22px] text-[12px]">Not answered: {error}</p>}
-      {v.raw && (
+      {details && (
+        // Keyed on what it shows, so the whole request arriving opens it afresh.
+        <Collapsible key={`${input !== null}-${details.open}`} defaultOpen={details.open} className="pl-[22px]">
+          <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground flex items-center gap-1 text-[11px]">
+            <ChevronRightIcon className="size-3 transition-transform group-data-panel-open:rotate-90" />
+            Details
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px]">
+              {details.fields.map((f) => (
+                <div key={f.key} className="contents">
+                  <dt className="text-muted-foreground font-book">{f.key}</dt>
+                  <dd className="max-h-40 overflow-auto font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    {f.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {read && input === null && (it.asked?.text ?? '').trim().endsWith('…') && (
+              <p className="text-muted-foreground font-book mt-1 text-[11px]">Cut short: the rest could not be read.</p>
+            )}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+      {!details && v.raw && (
         <Collapsible className="pl-[22px]">
           <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground flex items-center gap-1 text-[11px]">
             <ChevronRightIcon className="size-3 transition-transform group-data-panel-open:rotate-90" />

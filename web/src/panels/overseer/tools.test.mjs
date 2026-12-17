@@ -27,3 +27,9 @@ test('lookups fold into one count; actions and failures stay', () => {
   assert.equal(line.checked, 'Checked 2 things');
   assert.equal(stepsLine([{ name: 'overseer_attention', failed: false }]).checked, 'Checked what needs you');
 });
+
+test('a tool named like an object key is no known tool', () => {
+  assert.equal(toolPhrase('constructor'), 'Constructor');
+  assert.equal(toolPhrase('mcp__x__toString'), 'Tostring');
+  assert.ok(!toolReads('constructor'));
+});
