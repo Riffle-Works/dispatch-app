@@ -85,11 +85,25 @@ export function hostChoices(machines: Machine[]): { name: string; about: string;
 /** What `machine.add` takes for an address typed in setup: a server's
  *  `https://` address, or `user@host` (or an SSH config host) for SSH. */
 export function machineFrom(address: string): { server: string } | { target: string } | null {
-  const a = address.trim();
-  if (!a || /\s/.test(a)) return null;
-  if (/^https?:\/\/[^/\s]+/.test(a)) return { server: a.replace(/\/+$/, '') };
+  const a = address;
+  // Whitespace or control characters anywhere, or a leading `-` (which ssh
+  // would read as an option), and it is not an address.
+  // `\p{Cc}` is C0, DEL and C1.
+  if (!a || /[\s\p{Cc}]/u.test(a) || a.startsWith('-')) return null;
+  if (/^https?:\/\/[^/]+/.test(a)) return { server: a.replace(/\/+$/, '') };
   if (/^[a-z]+:\/\//i.test(a)) return null;
+  // Nor a host after `user@` that starts with `-`.
+  if (/@-/.test(a)) return null;
   return { target: a };
+}
+
+/** The server to offer adding when `team.join` refused `link` because this
+ *  core has no link to the team's host: the link's `https://` home in full.
+ *  Null for any other refusal, or a team hosted on a core. */
+export function serverToAdd(link: string, refusal: string): string | null {
+  if (!/cannot reach the machine hosting/.test(refusal)) return null;
+  const home = /@(https?:\/\/[^#]+)#/.exec(link)?.[1] ?? null;
+  return home && machineFrom(home) ? home : null;
 }
 
 /** A name for a machine added from its address: the host's first word. */

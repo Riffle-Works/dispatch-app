@@ -35,6 +35,7 @@ import {
   type Machine,
   machineFrom,
   machineName,
+  serverToAdd,
   presenceWord,
   type TeamList,
   teamTitle,
@@ -319,36 +320,48 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said>(null);
+  // A server the link names that this core has no link to: added only when
+  // the person says Add, never because a link said so.
+  const [server, setServer] = useState<string | null>(null);
   useEffect(() => {
     if (initial) setText(initial);
   }, [initial]);
   const link = findInvite(text);
+  useEffect(() => setServer(null), [link]);
 
   const join = async () => {
     if (!link) return;
     setBusy(true);
     setSaid(null);
-    const go = () => call('team.join', { link, name: name.trim() });
+    setServer(null);
     try {
-      try {
-        await go();
-      } catch (e) {
-        // A team on a server this core has no link to yet: add the server, then join.
-        const home = /@(https?:\/\/[^#]+)#/.exec(link)?.[1];
-        if (!home || !/cannot reach the machine hosting/.test(refusal(e))) throw e;
-        await callAny('machine.add', { name: machineName(home), server: home }).catch(() => {
-          throw new Error(
-            `Sign this Mac in to ${hostOf(link)} first: run dispatch-core server login ${home} in a terminal, then Join again.`
-          );
-        });
-        await go();
-      }
+      await call('team.join', { link, name: name.trim() });
       clearInvite();
       onJoined();
     } catch (e) {
-      setSaid({ ok: false, text: refusal(e) });
+      const unknown = serverToAdd(link, refusal(e));
+      if (unknown) setServer(unknown);
+      else setSaid({ ok: false, text: refusal(e) });
     }
     setBusy(false);
+  };
+
+  const addServer = async () => {
+    if (!server) return;
+    setBusy(true);
+    try {
+      await callAny('machine.add', { name: machineName(server), server });
+    } catch {
+      setServer(null);
+      setSaid({
+        ok: false,
+        text: `Sign this Mac in to ${server} first: run dispatch-core server login ${server} in a terminal, then Join again.`,
+      });
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+    await join();
   };
 
   return (
@@ -391,11 +404,27 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
         />
       </Labeled>
       <SaidLine said={said} />
-      <div>
-        <Button type="submit" disabled={busy || !link || !name.trim()}>
-          {busy ? 'Joining…' : 'Join team'}
-        </Button>
-      </div>
+      {server ? (
+        <div className="flex flex-col gap-2" role="alertdialog" aria-label="Add a team server" data-add-server>
+          <p className="text-[13px] leading-[1.45]">
+            Add <span className="font-mono text-[12px] break-all">{server}</span> as a team server?
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" disabled={busy} onClick={() => void addServer()}>
+              Add
+            </Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setServer(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <Button type="submit" disabled={busy || !link || !name.trim()}>
+            {busy ? 'Joining…' : 'Join team'}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

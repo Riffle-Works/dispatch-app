@@ -10,6 +10,7 @@ import {
   lacksLeave,
   machineFrom,
   machineName,
+  serverToAdd,
   teamTitle,
   worksFor,
 } from './model.ts';
@@ -76,14 +77,43 @@ test('reachable hosts come first and say what they are', () => {
 
 test('an address becomes a server or an SSH target, and a short name', () => {
   assert.deepEqual(machineFrom('https://app.dispatch.foo/'), { server: 'https://app.dispatch.foo' });
-  assert.deepEqual(machineFrom(' me@box.local '), { target: 'me@box.local' });
+  assert.deepEqual(machineFrom('me@box.local'), { target: 'me@box.local' });
   assert.deepEqual(machineFrom('box'), { target: 'box' });
   assert.equal(machineFrom('ftp://x'), null);
   assert.equal(machineFrom('two words'), null);
   assert.equal(machineFrom('  '), null);
+});
+
+test('an address that could pass as an option, or hides characters, is refused', () => {
+  for (const bad of [
+    '-oProxyCommand=sh',
+    '--help',
+    '-',
+    'me@-oProxyCommand=sh',
+    ' me@box',
+    'me@box\n',
+    'me@box\t',
+    'me@\u0000box',
+    'me@box\u0007',
+    'me@box\u007f',
+    'me@box\u0085',
+    'https://app.dispatch.foo\r',
+    'https://app.dispatch.foo/\u0000',
+  ]) {
+    assert.equal(machineFrom(bad), null, JSON.stringify(bad));
+  }
+  assert.deepEqual(machineFrom('me@box-1.local'), { target: 'me@box-1.local' });
   assert.equal(machineName('https://app.dispatch.foo'), 'app');
   assert.equal(machineName('me@box.local'), 'box');
   assert.equal(machineName('Studio_Mac'), 'studio-mac');
+});
+
+test('only an unknown server host offers adding it, named in full', () => {
+  const why = 'this core cannot reach the machine hosting the team (https://app.dispatch.foo:8443) `machine add` it first';
+  const link = 'dispatch-join:tm-1@https://app.dispatch.foo:8443/team#c2VjcmV0';
+  assert.equal(serverToAdd(link, why), 'https://app.dispatch.foo:8443/team');
+  assert.equal(serverToAdd(link, 'the invite was already used'), null);
+  assert.equal(serverToAdd('dispatch-join:tm-1@m-0a1b2c#abc', why), null);
 });
 
 test('how long a link works, in hours then days', () => {
