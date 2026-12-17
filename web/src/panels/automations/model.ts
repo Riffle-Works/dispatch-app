@@ -191,10 +191,14 @@ export function isUnknownFingerprint(e: unknown): boolean {
 export type Shown = { id: string; fingerprint: string };
 export type Acted<A> = { done: true; result: unknown } | { done: false; latest: A };
 
+/** What a core too old to take the fingerprint is refused with. */
+export const UPDATE_DISPATCH = 'Update Dispatch to turn this on';
+
 /** Switch, run or save only the version on screen: re-read it first and, if
  *  it changed, act on nothing and hand back the new version to approve.
- *  The call carries the fingerprint shown; a core that doesn't take it yet
- *  gets the call without it (the re-read above still guards it). */
+ *  The call carries the fingerprint shown, and the core refuses it on a
+ *  mismatch; a core that doesn't take it yet is not sent the call without
+ *  it, since that would act on whatever version it holds by then. */
 export async function actOnShown<A extends { fingerprint: string }>(
   call: Caller,
   project: string,
@@ -208,10 +212,8 @@ export async function actOnShown<A extends { fingerprint: string }>(
   try {
     return { done: true, result: await call(method, sent) };
   } catch (e) {
-    if (!isUnknownFingerprint(e)) throw e;
-    const bare = { ...sent };
-    delete bare.fingerprint;
-    return { done: true, result: await call(method, bare) };
+    if (isUnknownFingerprint(e)) throw new Error(UPDATE_DISPATCH);
+    throw e;
   }
 }
 

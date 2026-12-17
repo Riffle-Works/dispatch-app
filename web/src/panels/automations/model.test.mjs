@@ -21,6 +21,7 @@ import {
   triggerExtra,
   triggerOf,
   triggerWords,
+  UPDATE_DISPATCH,
   touched,
 } from './model.ts';
 
@@ -164,16 +165,25 @@ test('a version changed since it was shown is not acted on: it comes back for ap
   );
 });
 
-test('a core that does not take the fingerprint yet gets the call without it', async () => {
+test('a core that does not take the fingerprint yet is refused: no call goes without it', async () => {
   const refuse =
     '{"error":{"kind":"invalid_params","message":"unknown field `fingerprint`, expected one of `project`"}}';
   const core = fakeCore({ id: 'a1', fingerprint: 'fp1' }, refuse);
-  const r = await actOnShown(core.call, 'p1', { id: 'a1', fingerprint: 'fp1' }, 'automation.run', {
-    automation: 'a1',
-    dryRun: true,
-  });
-  assert.equal(r.done, true);
-  assert.deepEqual(core.calls.at(-1), ['automation.run', { automation: 'a1', dryRun: true, project: 'p1' }]);
+  await assert.rejects(
+    actOnShown(core.call, 'p1', { id: 'a1', fingerprint: 'fp1' }, 'automation.run', {
+      automation: 'a1',
+      dryRun: true,
+    }),
+    { message: UPDATE_DISPATCH }
+  );
+  assert.deepEqual(
+    core.calls.map(([m, p]) => [m, 'fingerprint' in p]),
+    [
+      ['automation.get', false],
+      ['automation.run', true],
+    ],
+    'no retry without the fingerprint'
+  );
 });
 
 test('any other refusal is not retried', async () => {
