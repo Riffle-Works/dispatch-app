@@ -16,7 +16,10 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { labelColor } from '@/components/colors';
 import { StatusGlyph } from '@/components/task-glyphs';
-import { type Task, useProjects, useRuns, useTasks } from '@/core/store';
+import { type Task, useList, useProjects, useRuns, useTasks } from '@/core/store';
+import { groupScripts, runningIn, scriptKey } from '@/panels/scripts/model';
+import { runScript, type Script, useScriptPins, useScripts } from '@/panels/scripts/run';
+import type { Terminal } from '@/panels/sessions/model';
 import { defaultProject } from '@/panels/terminal/model';
 import { newTerminal } from '@/panels/terminal/open';
 import { projectInView, show, usePanelArgs, useView } from '@/shell/nav';
@@ -84,6 +87,19 @@ export default function Palette({
   const names = useMemo(() => new Map(projects.map((p) => [p.id, p.name || 'Unnamed project'])), [projects]);
   // A new terminal starts in the project in view: the open task's, else the one last shown.
   const here = defaultProject(projects, [current?.project, projectInView()]);
+  // The project in view's scripts: pinned ones always, the rest once something is typed.
+  const terminals = useList<Terminal>('terminals');
+  const scriptPins = useScriptPins();
+  const scriptsOf = here?.path ? here : projects.find((p) => p.path);
+  const read = useScripts(open ? scriptsOf?.id : null);
+  const scripts = useMemo(() => {
+    if (!read || !('scripts' in read)) return [];
+    const [first] = groupScripts(read.scripts, scriptPins);
+    const pinned: Script[] = first?.id === 'pinned' ? first.items : [];
+    if (q.trim() === '') return pinned;
+    const keys = new Set(pinned.map(scriptKey));
+    return [...pinned, ...read.scripts.filter((s) => !keys.has(scriptKey(s)))];
+  }, [read, scriptPins, q]);
   const go = (f: () => void) => {
     onOpenChange(false);
     f();
@@ -161,6 +177,28 @@ export default function Palette({
                     </CommandItem>
                   ))}
             </CommandGroup>
+            {scripts.length > 0 && (
+              <CommandGroup heading={`${scriptsOf?.name || 'Unnamed project'} scripts`}>
+                {scripts.map((sc) => (
+                  <CommandItem
+                    key={scriptKey(sc)}
+                    value={`run script ${sc.name} ${sc.file}`}
+                    onSelect={() => go(() => void runScript(sc, terminals))}
+                  >
+                    {runningIn(sc, terminals) ? (
+                      <>
+                        <ArrowUpRightIcon /> Show {sc.name}
+                      </>
+                    ) : (
+                      <>
+                        <PlayIcon /> Run {sc.name}
+                      </>
+                    )}
+                    <CommandShortcut className="font-book">{sc.file}</CommandShortcut>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
             {projects.length > 0 && (
               <CommandGroup heading="Projects">
                 {projects.map((p) => (

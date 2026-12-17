@@ -1,0 +1,160 @@
+// Scripts: the commands a project offers (`project.scripts`: package.json,
+// just, make, mise, moon, scripts/ and bin/), grouped by where they come from.
+// A click runs one in a new Terminal tab named after it and shows it; a
+// running one is shown instead of started again. Pins go first.
+// `show('scripts', {project})` opens it on any project.
+import { PinIcon, PlayIcon } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+
+import { Empty } from '@/components/Empty';
+import { StateDot } from '@/components/session-state';
+import { useCoreState, useList, useProjects } from '@/core/store';
+import { PanelHeader } from '@/shell/layout';
+import { projectInView, show, usePanelArgs } from '@/shell/nav';
+import { useFrame } from '@/shell/frame';
+import { GroupHeader } from '@/ui/ai/group-header';
+import { IconButton } from '@/ui/ai/icon-button';
+import { ListRow } from '@/ui/ai/list-row';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
+
+import type { Terminal } from '../sessions/model';
+import { groupScripts, memberOf, runningIn, scriptKey } from './model';
+import { runScript, type Script, togglePin, useScriptPins, useScripts } from './run';
+
+const SAVED = 'scripts.project';
+
+function saved(): string | null {
+  try {
+    return localStorage.getItem(SAVED);
+  } catch {
+    return null;
+  }
+}
+
+function Row({ s, root, terminals, pinned }: { s: Script; root: string; terminals: Terminal[]; pinned: boolean }) {
+  const running = runningIn(s, terminals);
+  const member = memberOf(root, s.cwd);
+  return (
+    <ListRow
+      role="button"
+      className="h-8 px-2"
+      data-script={s.name}
+      onClick={() => void runScript(s, terminals)}
+      leading={running ? <StateDot state="working" className="size-2" /> : <PlayIcon />}
+      title={
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="shrink-0">{s.name}</span>
+          {s.body && (
+            <span className="text-muted-foreground font-book min-w-0 truncate font-mono text-[11px]">{s.body}</span>
+          )}
+        </span>
+      }
+      trailing={
+        <span className="font-book flex items-center gap-2 text-[12px]">
+          {running && <span className="text-state-landing">running</span>}
+          {member && <span className="text-muted-foreground max-w-40 truncate font-mono text-[11px]">{member}</span>}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <IconButton
+                  label={pinned ? 'Unpin' : 'Pin'}
+                  active={pinned}
+                  aria-pressed={pinned}
+                  className={pinned ? undefined : 'text-(--text-ghost)'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePin(s);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  <PinIcon className={pinned ? 'fill-current' : undefined} />
+                </IconButton>
+              }
+            />
+            <TooltipContent>{pinned ? 'Unpin' : 'Pin'}</TooltipContent>
+          </Tooltip>
+        </span>
+      }
+    />
+  );
+}
+
+export default function ScriptsPanel() {
+  const frame = useFrame();
+  const core = useCoreState();
+  const projects = useProjects();
+  const terminals = useList<Terminal>('terminals');
+  const pins = useScriptPins();
+  const args = usePanelArgs<{ project?: string }>('scripts');
+  const withFolder = useMemo(() => projects.filter((p) => p.path), [projects]);
+  const [chosen, setChosen] = useState<string | null>(() => args.project ?? projectInView() ?? saved());
+  useEffect(() => {
+    if (args.project !== undefined) setChosen(args.project);
+  }, [args]);
+  const project = withFolder.find((p) => p.id === chosen || p.name === chosen) ?? withFolder[0];
+  const read = useScripts(core.state === 'connected' ? project?.id : null);
+  const groups = useMemo(
+    () => (read && 'scripts' in read ? groupScripts(read.scripts, pins) : null),
+    [read, pins]
+  );
+  const pinned = useMemo(() => new Set(pins), [pins]);
+
+  // Through `show`, so the project is the one in view (⌘K's scripts, a new terminal).
+  const pick = (id: string) => {
+    show('scripts', { project: id });
+    try {
+      localStorage.setItem(SAVED, id);
+    } catch {
+      // Kept for this window only.
+    }
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PanelHeader inset={frame.sidebarHidden} title={withFolder.length === 0 ? 'Scripts' : undefined}>
+        {project && (
+          <Select value={project.id} onValueChange={(v) => v && pick(v)}>
+            <SelectTrigger size="sm" aria-label="Project" className="font-medium">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {withFolder.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name || 'Unnamed project'}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <div data-tauri-drag-region className="h-full flex-1" />
+      </PanelHeader>
+      {core.state !== 'connected' ? (
+        <Empty className="m-auto">Waiting for the core…</Empty>
+      ) : !project ? (
+        <Empty className="m-auto">No projects with a folder.</Empty>
+      ) : read && 'error' in read ? (
+        <Empty className="m-auto">Scripts could not be read: {read.error}</Empty>
+      ) : groups === null ? null : groups.length === 0 ? (
+        <Empty className="m-auto">No scripts.</Empty>
+      ) : (
+        <div aria-label="Scripts" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+          {groups.map((g) => (
+            <div key={g.id} className="mb-2 flex flex-col">
+              <GroupHeader className="h-8" name={g.title} count={g.items.length} />
+              {g.items.map((s) => (
+                <Row
+                  key={scriptKey(s)}
+                  s={s}
+                  root={read && 'path' in read ? read.path : ''}
+                  terminals={terminals}
+                  pinned={pinned.has(scriptKey(s))}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

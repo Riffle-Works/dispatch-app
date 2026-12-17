@@ -4,7 +4,7 @@
 // the side. A row opens the container; its graph icon opens it on the Graph.
 // Same data and words as defaults/mods/projects.
 // `show('projects', {project, today})` opens it on any project.
-import { WorkflowIcon } from 'lucide-react';
+import { PlayIcon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
@@ -20,6 +20,7 @@ import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
 import { Pill } from '@/ui/ai/pill';
 import { TextButton } from '@/ui/ai/text-button';
+import { Button } from '@/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
@@ -298,6 +299,11 @@ export default function Projects() {
               </span>
             )}
             <div data-tauri-drag-region className="h-full flex-1" />
+            {project?.path && (
+              <Button size="sm" variant="ghost" onClick={() => show('scripts', { project: project.id })}>
+                <PlayIcon /> Scripts
+              </Button>
+            )}
           </>
         )}
       </PanelHeader>
