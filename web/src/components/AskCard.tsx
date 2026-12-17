@@ -1,13 +1,15 @@
 // One ask, answered where it shows: the question in plain words, one line of
 // what it will do, who asks (the task, by name), then Allow / Deny, or a reply
-// box for a question. Details lists the whole request, open when the words
+// box for a question. An agent out of usage says when it resets, with Try
+// again or Leave stopped. Details lists the whole request, open when the words
 // above leave anything out; Allow waits until the request is read. The same card is pinned
 // above the Overseer's composer, in Needs you, in a run's row and on its page.
-import { CheckIcon, ChevronRightIcon, ShieldQuestionIcon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, HourglassIcon, ShieldQuestionIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { answer, useNamer } from '@/components/attention';
 import { askChoiceLabel, askChoices, askDetails, askView } from '@/components/asks';
+import { useItemLimit } from '@/components/usage';
 import { call, type Item } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { openTaskModal } from '@/shell/task-modal';
@@ -15,7 +17,14 @@ import { Button } from '@/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collapsible';
 import { Input } from '@/ui/input';
 
-const DONE: Record<string, string> = { approve: 'Allowed', 'approve-session': 'Allowed for this session', deny: 'Denied', reply: 'Replied' };
+const DONE: Record<string, string> = {
+  approve: 'Allowed',
+  'approve-session': 'Allowed for this session',
+  deny: 'Denied',
+  reply: 'Replied',
+  retry: 'Trying again',
+  stop: 'Left stopped',
+};
 
 /** A gate's whole input (the item holds a summary cut short), null when it
  *  cannot be read, whether the read is over, and whether it failed. A question reads nothing. */
@@ -75,7 +84,9 @@ export function AskCard({
   /** Pinned above the composer: the strongest look. */
   pinned?: boolean;
 }) {
-  const v = askView(it);
+  const limit = useItemLimit(it);
+  const usage = it.kind === 'usage-limit';
+  const v = askView({ ...it, limit });
   const { input, read, failed } = useGateInput(it);
   // A gate whose whole request could not be read is never allowed on its summary.
   const unread = read && failed;
@@ -121,7 +132,11 @@ export function AskCard({
       )}
     >
       <div className="flex items-start gap-2">
-        <ShieldQuestionIcon aria-hidden className="text-state-waiting mt-[2px] size-3.5 shrink-0" />
+        {usage ? (
+          <HourglassIcon aria-hidden className="text-state-waiting mt-[2px] size-3.5 shrink-0" />
+        ) : (
+          <ShieldQuestionIcon aria-hidden className="text-state-waiting mt-[2px] size-3.5 shrink-0" />
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="text-[13px] font-medium [overflow-wrap:anywhere]">{v.title}</p>
           {v.line && (
@@ -135,7 +150,7 @@ export function AskCard({
             </p>
           )}
           <p className="text-muted-foreground font-book flex min-w-0 items-center gap-1 text-[12px]">
-            <span className="shrink-0">Asked by</span>
+            {!usage && <span className="shrink-0">Asked by</span>}
             <Who it={it} who={who} />
           </p>
         </div>

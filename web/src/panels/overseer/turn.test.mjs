@@ -61,3 +61,18 @@ test('try again starts the waiting turn, or says a taken line again', () => {
   assert.equal(retryHow({ delivered: false }), 'retry');
   assert.equal(retryHow({ delivered: true }), 'say');
 });
+
+test("out of usage: the core's reset time wins, a message no turn took fails too, and Try again resumes", () => {
+  const resetsAtMs = new Date(2026, 11, 18, 16, 0).getTime();
+  const out = { state: 'idle', outOfUsage: { failedAtMs: 0, resetsAtMs } };
+  const u = line('user', 'land it', 0);
+  const err = line('error', "You've hit your limit · resets 4pm (Europe/Berlin)");
+  const now = new Date(2026, 11, 18, 13, 0).getTime();
+  const { states } = messageStates([u, err], out, now);
+  assert.equal(states.get(u.n).failure.words, 'Out of usage. Resets 4 PM.');
+  const later = line('user', 'again', now - 60_000);
+  const after = messageStates([u, err, later], out, now).states.get(later.n);
+  assert.deepEqual(after, { kind: 'failed', failure: { kind: 'out-of-usage', words: 'Out of usage. Resets 4 PM.' } });
+  assert.equal(retryHow({ delivered: true }, out), 'retry');
+  assert.equal(retryHow({ delivered: true }, { outOfUsage: null }), 'say');
+});

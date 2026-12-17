@@ -1,13 +1,18 @@
 // An ask (a gate or a question waiting on the person) in plain words: a title
 // that is the question (`Search Linear?`), one line of what it will do
 // (`Looks for “in progress” in Intranet`), and the raw request for a Details
-// disclosure. No tool names, no JSON, no ids up front. Pure, for node --test.
+// disclosure. No tool names, no JSON, no ids up front. An agent out of usage
+// is one too: `Out of usage. Resets 4 PM.`, Try again. Pure, for node --test.
+
+import { type Limit, outOfUsageWords } from '../lib/usage.ts';
 
 export type AskItem = {
   kind: string;
   gateType?: string | null;
   choices: string[];
   asked?: { tool?: string | null; text: string } | null;
+  /** For `usage-limit`: when it resets, from its run or the Overseer's conversation. */
+  limit?: Limit | null;
 };
 
 export type AskView = {
@@ -21,7 +26,7 @@ export type AskView = {
 };
 
 /** Whether an item is an ask: something the person answers to let work go on. */
-export const isAsk = (it: { kind: string }) => it.kind === 'gate' || it.kind === 'question';
+export const isAsk = (it: { kind: string }) => it.kind === 'gate' || it.kind === 'question' || it.kind === 'usage-limit';
 
 const SERVERS: Record<string, string> = {
   linear: 'Linear',
@@ -137,6 +142,7 @@ function mcpTitle(server: string, tool: string): string {
 
 /** An ask as the person reads it. */
 export function askView(it: AskItem): AskView {
+  if (it.kind === 'usage-limit') return { title: outOfUsageWords(it.limit), line: null, code: false, raw: null };
   const tool = it.asked?.tool?.trim() || null;
   const text = (it.asked?.text ?? '').trim();
   const raw = [tool, text].filter(Boolean).join('\n') || null;
@@ -182,6 +188,8 @@ export function askChoiceLabel(c: string): string {
   if (c === 'approve-session') return 'Allow for this session';
   if (c === 'deny') return 'Deny';
   if (c === 'reply') return 'Reply';
+  if (c === 'retry') return 'Try again';
+  if (c === 'stop') return 'Leave stopped';
   return cap(c.replace(/[-_]/g, ' '));
 }
 

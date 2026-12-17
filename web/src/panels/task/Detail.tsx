@@ -1,14 +1,16 @@
 // A task's page body, shared by the full task page (`Panel.tsx`) and the task
 // modal (`shell/TaskModal.tsx`): the issue view (every field edits in place)
 // with the task's runs and the mail about it above its activity.
-import { MailIcon } from 'lucide-react';
+import { HourglassIcon, MailIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { Markdown } from '@/components/Markdown';
 import { RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
+import { TryAgain } from '@/components/usage';
 import { call, useCoreEvent, useProjects, useRuns } from '@/core/store';
 import { useDebounced } from '@/lib/debounce';
+import { isOutOfUsage, outOfUsageWords } from '@/lib/usage';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 import { ListRow } from '@/ui/ai/list-row';
@@ -110,27 +112,34 @@ export function TaskDetail({
         {mine.length === 0 ? (
           <Empty>No runs.</Empty>
         ) : (
-          mine.map((r) => (
-            <ListRow
-              key={r.id}
-              role="button"
-              className="h-8 px-2"
-              onClick={() => show('run', { run: r.id })}
-              leading={<RunStateGlyph state={r.state} />}
-              title={
-                <>
-                  {runStateLabel(r.state)}
-                  <span className="text-muted-foreground font-book ml-1.5">{r.agent}</span>
-                </>
-              }
-              trailing={
-                <span className="text-muted-foreground font-book text-[12px] tabular-nums">
-                  {r.turns} turns
-                </span>
-              }
-              date={<span title={when(r.updatedAtMs)}>{ago(r.updatedAtMs)}</span>}
-            />
-          ))
+          mine.map((r) => {
+            const out = isOutOfUsage(r);
+            return (
+              <ListRow
+                key={r.id}
+                role="button"
+                className="h-8 px-2"
+                onClick={() => show('run', { run: r.id })}
+                leading={
+                  out ? <HourglassIcon className="text-state-waiting size-3.5 shrink-0" /> : <RunStateGlyph state={r.state} />
+                }
+                title={
+                  <>
+                    {out ? outOfUsageWords(r.failure) : runStateLabel(r.state)}
+                    <span className="text-muted-foreground font-book ml-1.5">{r.agent}</span>
+                  </>
+                }
+                trailing={
+                  out ? (
+                    <TryAgain target={{ run: r.id }} />
+                  ) : (
+                    <span className="text-muted-foreground font-book text-[12px] tabular-nums">{r.turns} turns</span>
+                  )
+                }
+                date={<span title={when(r.updatedAtMs)}>{ago(r.updatedAtMs)}</span>}
+              />
+            );
+          })
         )}
       </Section>
 

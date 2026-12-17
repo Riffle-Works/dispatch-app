@@ -44,6 +44,7 @@ import { Row, Section, useNote, why } from './parts';
 import { Phone } from './Phone';
 import { Pins } from './Pins';
 import { Skills } from './Skills';
+import { Usage } from './Usage';
 import { Worktrees } from './Worktrees';
 
 type Args = { section?: string };
@@ -113,7 +114,12 @@ export default function Settings() {
     sidebar: <Pins />,
     keys: <Keys />,
     welcome: <Welcome />,
-    overseer: <Overseer live={live} />,
+    overseer: (
+      <>
+        <Overseer live={live} />
+        <Usage live={live} />
+      </>
+    ),
     projects: <Projects live={live} />,
     skills: <Skills projects={projects} live={live} />,
     worktrees: <Worktrees live={live} />,

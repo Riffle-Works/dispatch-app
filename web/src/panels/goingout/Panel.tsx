@@ -8,6 +8,7 @@ import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
 import { StopRun } from '@/components/StopRun';
 import { type Item, type Run, useOverseer, useRuns, useTasks } from '@/core/store';
+import { isOutOfUsage } from '@/lib/usage';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { openTaskModal } from '@/shell/task-modal';
@@ -63,7 +64,7 @@ function RunRow({ r, title, ask }: { r: Run; title: string; ask: Item | null }) 
             <span
               className={cn('font-book text-[11px] tabular-nums', ask ? 'text-state-waiting font-medium' : 'text-muted-foreground')}
             >
-              {ask ? 'Needs you' : (STATE_WORDS[r.state] ?? r.state)}
+              {ask ? 'Needs you' : isOutOfUsage(r) ? 'out of usage' : (STATE_WORDS[r.state] ?? r.state)}
             </span>
             {WORKING.has(r.state) && <StopRun run={r.id} className="h-5" />}
           </span>

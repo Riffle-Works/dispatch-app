@@ -3,6 +3,8 @@
 // lines (a reply or an error after it) and the conversation's state, since the
 // core marks no line as answered. Pure, for node --test.
 
+import { type Limit, outOfUsageWords } from '../../lib/usage.ts';
+
 /** Why a turn failed, in a person's words. */
 export type Failure =
   | { kind: 'out-of-usage'; words: string }
@@ -25,7 +27,13 @@ export type MessageState =
 
 /** The line fields this reads. */
 export type TurnLine = { n: number; role: string; text: string; atMs: number; delivered?: boolean };
-export type TurnConversation = { state: string; waitingOn?: string | null; signedOut?: boolean };
+export type TurnConversation = {
+  state: string;
+  waitingOn?: string | null;
+  signedOut?: boolean;
+  /** Set by the core while its agent is out of usage, with when it resets. */
+  outOfUsage?: Limit | null;
+};
 
 const SIGNED_OUT = /not logged in|failed to authenticate|please run \/login|invalid api key|authentication_error|sign in again|log in again/i;
 const OUT_OF_USAGE = /usage limit|hit your (?:\w+[ -])*limit|limit (?:reached|exceeded)|out of (?:extra )?usage|credit balance is too low|quota/i;
@@ -92,6 +100,8 @@ export function messageStates(
       open = [];
     } else if (l.role === 'error' && open.length > 0) {
       const failure = failureOf(l.text);
+      // The core's own reading of when it resets, over the agent's words.
+      if (failure.kind === 'out-of-usage' && c?.outOfUsage) failure.words = outOfUsageWords(c.outOfUsage, now);
       for (const u of open) states.set(u.n, { kind: 'failed', failure });
       said.add(l.n);
       open = [];
@@ -103,6 +113,7 @@ export function messageStates(
 
 function pending(u: TurnLine, c: TurnConversation | null, now: number, graceMs: number): MessageState {
   if (c?.signedOut) return { kind: 'failed', failure: failureOf('not logged in') };
+  if (c?.outOfUsage) return { kind: 'failed', failure: { kind: 'out-of-usage', words: outOfUsageWords(c.outOfUsage, now) } };
   if (c?.state === 'thinking' || c?.state === 'waiting') {
     if (u.delivered === false) return { kind: 'queued' };
     return c.state === 'waiting' ? { kind: 'waiting', gate: c.waitingOn ?? null } : { kind: 'thinking' };
@@ -110,6 +121,8 @@ function pending(u: TurnLine, c: TurnConversation | null, now: number, graceMs: 
   return now - u.atMs < graceMs ? { kind: 'sent' } : { kind: 'unanswered' };
 }
 
-/** How "Try again" goes: a line no turn took starts one (`overseer.retry`);
- *  one a turn already took is said again. */
-export const retryHow = (l: Pick<TurnLine, 'delivered'>): 'retry' | 'say' => (l.delivered === false ? 'retry' : 'say');
+/** How "Try again" goes: a line no turn took starts one (`overseer.retry`),
+ *  as does any while the agent is out of usage (its session resumes where it
+ *  stopped); one a turn already took is said again. */
+export const retryHow = (l: Pick<TurnLine, 'delivered'>, c?: Pick<TurnConversation, 'outOfUsage'> | null): 'retry' | 'say' =>
+  l.delivered === false || c?.outOfUsage ? 'retry' : 'say';

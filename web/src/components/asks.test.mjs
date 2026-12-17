@@ -101,3 +101,12 @@ test('Details opens when the words drop anything, else stays shut', () => {
   assert.equal(details(gate('Bash', 'cargo test')).open, false);
   assert.equal(details(gate('Bash', 'cargo test'), { command: 'cargo test', timeout: 600000 }).open, true);
 });
+
+test('an agent out of usage is an ask: when it resets, Try again or Leave stopped', () => {
+  const it = { kind: 'usage-limit', choices: ['retry', 'stop'], limit: { resetsAtMs: Date.now() + 3_600_000 } };
+  assert.equal(isAsk(it), true);
+  assert.match(askView(it).title, /^Out of usage\. Resets .+\.$/);
+  assert.equal(askView({ ...it, limit: null }).title, 'Out of usage.');
+  assert.equal(askView(it).line, null);
+  assert.deepEqual(askChoices(it.choices).map(askChoiceLabel), ['Try again', 'Leave stopped']);
+});

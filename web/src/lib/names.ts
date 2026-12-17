@@ -90,6 +90,9 @@ export const isCode = (tool?: string | null) =>
 export function choiceLabel(c: string): string {
   if (c === 'approve-session') return 'Approve for session';
   if (c === 'send-back') return 'Send back';
+  if (c === 'retry') return 'Try again';
+  // Only an agent out of usage offers it: the run is already stopped.
+  if (c === 'stop') return 'Leave stopped';
   return (c[0]?.toUpperCase() ?? '') + c.slice(1).replace(/[-_]/g, ' ');
 }
 
@@ -97,7 +100,8 @@ const DONE: Record<string, string> = {
   approve: 'approved',
   'approve-session': 'approved for the session',
   deny: 'denied',
-  retry: 'retried',
+  retry: 'tried again',
+  stop: 'left stopped',
   dismiss: 'dismissed',
   land: 'landed',
   'send-back': 'sent back',
@@ -112,6 +116,7 @@ export const KIND_LABEL: Record<string, string> = {
   question: 'Question',
   review: 'Ready to land',
   failed: 'Failed',
+  'usage-limit': 'Out of usage',
   'checks-failed': 'Checks failed',
   security: 'Security issues',
   pr: 'Pull request',
@@ -130,6 +135,7 @@ export const KIND_VERB: Record<string, string> = {
   question: 'asks',
   review: 'ready to land',
   failed: 'failed',
+  'usage-limit': 'is out of usage',
   'checks-failed': 'failed its checks',
   security: 'has security issues',
   pr: 'opened a PR',

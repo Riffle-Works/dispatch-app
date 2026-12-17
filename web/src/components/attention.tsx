@@ -72,7 +72,7 @@ export function useNamer() {
         (n?.client || n?.label || n?.cwd
           ? sessionName({ id: '', client: n.client, label: n.label, cwd: n.cwd })
           : null) ??
-        (r.kind === 'session' ? 'A session' : 'A task');
+        (r.kind === 'session' ? 'A session' : r.kind === 'usage-limit' && !r.run ? 'The Overseer' : 'A task');
       const where =
         (project && (projectBy.get(project) ?? n?.project)) || folderName(s?.cwd ?? n?.cwd) || null;
       const target: Target | null = run

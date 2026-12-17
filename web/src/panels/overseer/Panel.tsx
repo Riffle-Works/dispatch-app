@@ -674,7 +674,7 @@ export default function Overseer() {
   const ended = c !== null && c.state === 'ended';
   const thinking = c?.state === 'thinking';
   const retry = (e: Extract<Entry, { kind: 'you' }>) =>
-    c && retryHow(e) === 'retry' ? call('overseer.retry', { conversation: c.id }) : send(e.text, true);
+    c && retryHow(e, c) === 'retry' ? call('overseer.retry', { conversation: c.id }) : send(e.text, true);
   const switching = open && c !== null && choiceForConversation(c.agent, c.model).id !== choiceOf(model).id;
   // The core marks it (`signedOut`); an older core only left the error line.
   const lastError = [...lines].reverse().find((l) => l.role === 'error' || l.role === 'assistant');

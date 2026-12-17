@@ -13,6 +13,7 @@ import { isAsk } from '@/components/asks';
 import { Empty } from '@/components/Empty';
 import { RUN_ENDED, RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { StopRun } from '@/components/StopRun';
+import { TryAgain } from '@/components/usage';
 import { call, type Item, type Run, useCoreState, useList, useOverseer, useProjects, useRuns, useTasks } from '@/core/store';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -22,6 +23,7 @@ import { PromptBar } from '@/ui/ai/prompt-bar';
 import { Button } from '@/ui/button';
 
 import { clientName, plainTodo, taskName } from '@/lib/names';
+import { isOutOfUsage, outOfUsageWords } from '@/lib/usage';
 
 import { useDiff, useRunLog } from './data';
 import type { Focus } from './Diff';
@@ -143,6 +145,8 @@ export default function RunPage() {
     () => overseer.items.filter((it) => it.run === at.run && it.kind !== 'security'),
     [overseer.items, at.run]
   );
+  // Out of usage with its ask answered Leave stopped: it can still go on where it stopped.
+  const leftStopped = !!r && isOutOfUsage(r) && !waiting.some((it) => it.kind === 'usage-limit');
   useEffect(() => {
     setSaid(null);
     setReplyTo(null);
@@ -226,7 +230,7 @@ export default function RunPage() {
         {found && (
           <span className="font-book flex shrink-0 items-center gap-1.5 pr-1 text-[12px]">
             <RunStateGlyph state={state} />
-            {theirs ? `${theirs.who ?? 'A teammate'}'s run` : runStateLabel(state)}
+            {theirs ? `${theirs.who ?? 'A teammate'}'s run` : r && isOutOfUsage(r) ? 'Out of usage' : runStateLabel(state)}
           </span>
         )}
       </PanelHeader>
@@ -283,8 +287,9 @@ export default function RunPage() {
               {ended && !replyTo ? (
                 <div className="flex h-7 items-center gap-2">
                   <span className="text-muted-foreground font-book flex-1 text-[12px]">
-                    Ended.
+                    {r && leftStopped ? outOfUsageWords(r.failure) : 'Ended.'}
                   </span>
+                  {r && leftStopped && <TryAgain target={{ run: r.id }} />}
                   {r && (
                     <Button size="sm" onClick={() => void again()}>
                       Start a new run
