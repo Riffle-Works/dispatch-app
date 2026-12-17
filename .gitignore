@@ -3,3 +3,6 @@ target/
 *.png.tmp
 /app-home/
 /dist/
+
+# Run scratch (build output, screenshots tooling); never committed
+/.dispatch-scratch/
