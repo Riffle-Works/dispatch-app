@@ -243,6 +243,14 @@ pub const RULES: &[Rule] = &[
         },
     },
     Rule {
+        event: "project.changed",
+        op: Op::Upsert {
+            list: "projects",
+            item: "/project",
+            key: ID,
+        },
+    },
+    Rule {
         event: "project.removed",
         op: Op::ProjectRemoved,
     },
@@ -840,6 +848,29 @@ mod tests {
                 expected: 7,
                 got: 8
             })
+        );
+    }
+
+    #[test]
+    fn a_changed_project_replaces_its_row() {
+        let mut m = mirror();
+        m.apply(
+            5,
+            "project.added",
+            &json!({"project": {"id": "p2", "name": "web"}}),
+        )
+        .unwrap();
+        let change = m
+            .apply(
+                6,
+                "project.changed",
+                &json!({"project": {"id": "p2", "name": "web", "parent": "p1"}}),
+            )
+            .unwrap();
+        assert_eq!(change.lists, BTreeSet::from(["projects"]));
+        assert!(
+            m.list("projects")
+                .contains(&json!({"id": "p2", "name": "web", "parent": "p1"}))
         );
     }
 

@@ -31,6 +31,254 @@ export interface CoreMethods {
       partial: boolean;
     };
   };
+  /** Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved. */
+  "automation.approve": {
+    params: {
+      project: string;
+      automation: string;
+      fingerprint: string;
+    };
+    result: {
+      id: string;
+      name: string;
+      trigger: unknown;
+      instructions: string;
+      grants: Array<string>;
+      enabled: boolean;
+      maxPerHour: number;
+      template?: string | null;
+      approved: boolean;
+      fingerprint: string;
+      dropped: number;
+      lastDropped?: string | null;
+    };
+  };
+  /** One automation, by id or name, with its latest firings. */
+  "automation.get": {
+    params: {
+      project: string;
+      automation: string;
+    };
+    result: {
+      automation: {
+        id: string;
+        name: string;
+        trigger: unknown;
+        instructions: string;
+        grants: Array<string>;
+        enabled: boolean;
+        maxPerHour: number;
+        template?: string | null;
+        approved: boolean;
+        fingerprint: string;
+        dropped: number;
+        lastDropped?: string | null;
+      };
+      history: Array<{
+        id: string;
+        project: string;
+        automation: string;
+        name: string;
+        why: string;
+        dry: boolean;
+        manual: boolean;
+        state: string;
+        error?: string | null;
+        conversation?: string | null;
+        grants: Array<string>;
+        atMs: number;
+        endedAtMs?: number | null;
+        changed: Array<{
+          action: string;
+          kind: string;
+          summary: string;
+          state: string;
+          outcome?: string | null;
+        }>;
+        asked: Array<{
+          action: string;
+          kind: string;
+          summary: string;
+          state: string;
+          outcome?: string | null;
+        }>;
+        planned: Array<{
+          action: string;
+          kind: string;
+          summary: string;
+          state: string;
+          outcome?: string | null;
+        }>;
+        costUsd: number;
+      }>;
+    };
+  };
+  /** Each firing, newest first: why it fired, what it changed, what it asked you, what it planned in a dry run, and what it cost. */
+  "automation.history": {
+    params: {
+      project: string;
+      automation?: string | null;
+      limit?: number | null;
+    };
+    result: {
+      firings: Array<{
+        id: string;
+        project: string;
+        automation: string;
+        name: string;
+        why: string;
+        dry: boolean;
+        manual: boolean;
+        state: string;
+        error?: string | null;
+        conversation?: string | null;
+        grants: Array<string>;
+        atMs: number;
+        endedAtMs?: number | null;
+        changed: Array<{
+          action: string;
+          kind: string;
+          summary: string;
+          state: string;
+          outcome?: string | null;
+        }>;
+        asked: Array<{
+          action: string;
+          kind: string;
+          summary: string;
+          state: string;
+          outcome?: string | null;
+        }>;
+        planned: Array<{
+          action: string;
+          kind: string;
+          summary: string;
+          state: string;
+          outcome?: string | null;
+        }>;
+        costUsd: number;
+      }>;
+    };
+  };
+  /** The automations of a project: Overseer turns a schedule or an event starts. */
+  "automation.list": {
+    params: {
+      project: string;
+    };
+    result: {
+      automations: Array<{
+        id: string;
+        name: string;
+        trigger: unknown;
+        instructions: string;
+        grants: Array<string>;
+        enabled: boolean;
+        maxPerHour: number;
+        template?: string | null;
+        approved: boolean;
+        fingerprint: string;
+        dropped: number;
+        lastDropped?: string | null;
+      }>;
+    };
+  };
+  /** Remove an automation. Its history stays. */
+  "automation.remove": {
+    params: {
+      project: string;
+      automation: string;
+    };
+    result: unknown;
+  };
+  /** Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned. */
+  "automation.run": {
+    params: {
+      project: string;
+      automation: string;
+      dryRun?: boolean | null;
+      wait?: boolean | null;
+      timeoutMs?: number | null;
+    };
+    result: {
+      id: string;
+      project: string;
+      automation: string;
+      name: string;
+      why: string;
+      dry: boolean;
+      manual: boolean;
+      state: string;
+      error?: string | null;
+      conversation?: string | null;
+      grants: Array<string>;
+      atMs: number;
+      endedAtMs?: number | null;
+      changed: Array<{
+        action: string;
+        kind: string;
+        summary: string;
+        state: string;
+        outcome?: string | null;
+      }>;
+      asked: Array<{
+        action: string;
+        kind: string;
+        summary: string;
+        state: string;
+        outcome?: string | null;
+      }>;
+      planned: Array<{
+        action: string;
+        kind: string;
+        summary: string;
+        state: string;
+        outcome?: string | null;
+      }>;
+      costUsd: number;
+    };
+  };
+  /** Make an automation, or change one named by `id` (its id or name). */
+  "automation.set": {
+    params: {
+      project: string;
+      id?: string | null;
+      template?: string | null;
+      name?: string | null;
+      trigger?: unknown;
+      instructions?: string | null;
+      grants?: Array<string> | null;
+      enabled?: boolean | null;
+      maxPerHour?: number | null;
+    };
+    result: {
+      id: string;
+      name: string;
+      trigger: unknown;
+      instructions: string;
+      grants: Array<string>;
+      enabled: boolean;
+      maxPerHour: number;
+      template?: string | null;
+      approved: boolean;
+      fingerprint: string;
+      dropped: number;
+      lastDropped?: string | null;
+    };
+  };
+  /** The built-in automations (Autopilot) that `automation.set` takes as `template`. */
+  "automation.templates": {
+    params: Record<string, never>;
+    result: {
+      templates: Array<{
+        key: string;
+        name: string;
+        description: string;
+        trigger: unknown;
+        instructions: string;
+        grants: Array<string>;
+      }>;
+    };
+  };
   /** Join a channel, creating it if it is new. */
   "channel.join": {
     params: {
@@ -655,6 +903,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -679,6 +929,7 @@ export interface CoreMethods {
         target: string;
         rel: "plan" | "context" | "spec";
       }>;
+      parent?: string | null;
       author?: string | null;
       cid?: string | null;
     };
@@ -704,6 +955,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -748,6 +1001,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -769,6 +1024,50 @@ export interface CoreMethods {
     };
     result: {
       id: string;
+    };
+  };
+  /** What changed between two revisions of a doc: the one before the head and the head by default. */
+  "doc.diff": {
+    params: {
+      project: string;
+      doc: string;
+      from?: string | null;
+      to?: string | null;
+    };
+    result: {
+      doc: {
+        project: string;
+        id: string;
+        slug: string;
+        handle: string;
+        title: string;
+        scope: "team" | "personal";
+        status: "draft" | "accepted" | "archived";
+        rev: number;
+        bytes: number;
+        unreviewed: boolean;
+        conflicted: boolean;
+        links: Array<{
+          target: string;
+          rel: "plan" | "context" | "spec";
+          by: string;
+          atMs: number;
+        }>;
+        openProposals: number;
+        updatedBy: string;
+        updatedMs: number;
+        parent?: string | null;
+        order: number;
+      };
+      from?: number | null;
+      to?: number | null;
+      changes: Array<{
+        oldLine: number;
+        newLine: number;
+        old: Array<string>;
+        new: Array<string>;
+      }>;
+      text: string;
     };
   };
   /** Edit a doc's sections: replace, insert or append, all or none. */
@@ -822,6 +1121,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -864,6 +1165,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       rev?: number | null;
       title: string;
@@ -939,6 +1242,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -982,7 +1287,55 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       }>;
+    };
+  };
+  /** Put a doc under another doc (or at the top), before a sibling or last. */
+  "doc.move": {
+    params: {
+      project: string;
+      doc: string;
+      parent?: string | null;
+      before?: string | null;
+      author?: string | null;
+      cid?: string | null;
+    };
+    result: {
+      doc: {
+        project: string;
+        id: string;
+        slug: string;
+        handle: string;
+        title: string;
+        scope: "team" | "personal";
+        status: "draft" | "accepted" | "archived";
+        rev: number;
+        bytes: number;
+        unreviewed: boolean;
+        conflicted: boolean;
+        links: Array<{
+          target: string;
+          rel: "plan" | "context" | "spec";
+          by: string;
+          atMs: number;
+        }>;
+        openProposals: number;
+        updatedBy: string;
+        updatedMs: number;
+        parent?: string | null;
+        order: number;
+      };
+      outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
+      proposal?: string | null;
+      mine?: number | null;
+      since: Array<{
+        n: number;
+        author: string;
+        summary: string;
+      }>;
+      reason?: string | null;
     };
   };
   /** The `## Docs` section of a task's prompt: the docs it and its parents link. */
@@ -1059,6 +1412,53 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
+      };
+      outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
+      proposal?: string | null;
+      mine?: number | null;
+      since: Array<{
+        n: number;
+        author: string;
+        summary: string;
+      }>;
+      reason?: string | null;
+    };
+  };
+  /** Make an older revision's title and body the doc's head, as a new revision. */
+  "doc.revert": {
+    params: {
+      project: string;
+      doc: string;
+      rev: number;
+      author?: string | null;
+      cid?: string | null;
+    };
+    result: {
+      doc: {
+        project: string;
+        id: string;
+        slug: string;
+        handle: string;
+        title: string;
+        scope: "team" | "personal";
+        status: "draft" | "accepted" | "archived";
+        rev: number;
+        bytes: number;
+        unreviewed: boolean;
+        conflicted: boolean;
+        links: Array<{
+          target: string;
+          rel: "plan" | "context" | "spec";
+          by: string;
+          atMs: number;
+        }>;
+        openProposals: number;
+        updatedBy: string;
+        updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1100,6 +1500,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1145,6 +1547,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1221,6 +1625,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       };
       outcome: "created" | "saved" | "merged" | "proposed" | "unchanged" | "approved" | "rejected" | "done" | "failed";
       proposal?: string | null;
@@ -1231,6 +1637,43 @@ export interface CoreMethods {
         summary: string;
       }>;
       reason?: string | null;
+    };
+  };
+  /** List docs as a tree: each doc with its pages, in order. */
+  "doc.tree": {
+    params: {
+      project: string;
+      scope?: "team" | "personal" | null;
+      includeArchived?: boolean;
+    };
+    result: {
+      docs: Array<{
+        doc: {
+          project: string;
+          id: string;
+          slug: string;
+          handle: string;
+          title: string;
+          scope: "team" | "personal";
+          status: "draft" | "accepted" | "archived";
+          rev: number;
+          bytes: number;
+          unreviewed: boolean;
+          conflicted: boolean;
+          links: Array<{
+            target: string;
+            rel: "plan" | "context" | "spec";
+            by: string;
+            atMs: number;
+          }>;
+          openProposals: number;
+          updatedBy: string;
+          updatedMs: number;
+          parent?: string | null;
+          order: number;
+        };
+        children: Array<unknown>;
+      }>;
     };
   };
   /** Follow every change: a snapshot now, then each event in order. */
@@ -1251,6 +1694,7 @@ export interface CoreMethods {
         } | null;
         repo?: string | null;
         subdir?: string | null;
+        parent?: string | null;
       }>;
       terminals: Array<{
         id: string;
@@ -1360,8 +1804,8 @@ export interface CoreMethods {
           } | null;
           subdir?: string | null;
         };
-        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-        phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
         round: number;
         session?: string | null;
         agentSession?: string | null;
@@ -1374,6 +1818,11 @@ export interface CoreMethods {
         };
         writes: Array<string>;
         reason?: string | null;
+        failure?: {
+          kind: "usage-limit" | "signed-out" | "agent";
+          resetsAtMs?: number | null;
+          retryAtMs?: number | null;
+        } | null;
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
@@ -1393,6 +1842,10 @@ export interface CoreMethods {
           do: "security";
         } | {
           do: "judgeSecurity";
+        } | {
+          do: "preview";
+        } | {
+          do: "browse";
         } | {
           do: "open";
         } | {
@@ -1428,6 +1881,7 @@ export interface CoreMethods {
           name: string;
           command: string;
           ok: boolean;
+          output?: string;
         }>;
         reviewAsked?: boolean;
         verdict?: string | null;
@@ -1474,6 +1928,18 @@ export interface CoreMethods {
         model?: string | null;
         context?: string | null;
         contextFrom?: "person" | "overseer";
+        preview?: {
+          url: string;
+          session: string;
+          startedAtMs: number;
+          head?: string;
+        } | null;
+        shots?: Array<{
+          name: string;
+          when: string;
+          path: string;
+          url?: string | null;
+        }>;
         createdAtMs: number;
         launchedAtMs?: number | null;
         updatedAtMs: number;
@@ -1501,6 +1967,8 @@ export interface CoreMethods {
         openProposals: number;
         updatedBy: string;
         updatedMs: number;
+        parent?: string | null;
+        order: number;
       }>;
       memory: Array<{
         project?: string | null;
@@ -2605,6 +3073,7 @@ export interface CoreMethods {
     result: {
       dryRun: boolean;
       imported?: {
+        dryRun: boolean;
         counts: {
           [k: string]: {
             linear: number;
@@ -2612,6 +3081,14 @@ export interface CoreMethods {
             planned: number;
           };
         };
+        documents: Array<{
+          id: string;
+          title: string;
+          depth: number;
+          container?: string | null;
+          links: Array<string>;
+          present: boolean;
+        }>;
         applied: {
           done: number;
           errors: Array<string>;
@@ -2744,12 +3221,14 @@ export interface CoreMethods {
       } | null;
     };
   };
-  /** Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new. */
+  /** Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over. */
   "linear.import": {
     params: {
       project: string;
+      dryRun?: boolean;
     };
     result: {
+      dryRun: boolean;
       counts: {
         [k: string]: {
           linear: number;
@@ -2757,6 +3236,14 @@ export interface CoreMethods {
           planned: number;
         };
       };
+      documents: Array<{
+        id: string;
+        title: string;
+        depth: number;
+        container?: string | null;
+        links: Array<string>;
+        present: boolean;
+      }>;
       applied: {
         done: number;
         errors: Array<string>;
@@ -3820,13 +4307,14 @@ export interface CoreMethods {
       wake?: "never" | "direct" | "blocking" | null;
     };
   };
-  /** Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out. */
+  /** Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts the version you were shown once its blockers are done; `skip` leaves it out. A task changed again waits on you again. */
   "milestone.approveTask": {
     params: {
       project: string;
       milestone: string;
       task: string;
       choice: string;
+      updated?: string | null;
     };
     result: {
       task: string;
@@ -4288,6 +4776,12 @@ export interface CoreMethods {
           source: string;
           text: string;
         } | null;
+        changed?: {
+          source: string;
+          title: string;
+          description: string;
+          updated: string;
+        } | null;
         atMs: number;
       }>;
       summary: string;
@@ -4379,8 +4873,15 @@ export interface CoreMethods {
       createdAtMs: number;
       updatedAtMs: number;
       signedOut?: boolean;
+      outOfUsage?: {
+        failedAtMs: number;
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      retriedAtReset?: boolean;
       project?: string | null;
       title?: string | null;
+      automation?: string | null;
     };
   };
   /** A conversation with the Overseer, line by line. */
@@ -4405,8 +4906,15 @@ export interface CoreMethods {
         createdAtMs: number;
         updatedAtMs: number;
         signedOut?: boolean;
+        outOfUsage?: {
+          failedAtMs: number;
+          resetsAtMs?: number | null;
+          retryAtMs?: number | null;
+        } | null;
+        retriedAtReset?: boolean;
         project?: string | null;
         title?: string | null;
+        automation?: string | null;
       };
       lines: Array<{
         n: number;
@@ -4462,8 +4970,15 @@ export interface CoreMethods {
         createdAtMs: number;
         updatedAtMs: number;
         signedOut?: boolean;
+        outOfUsage?: {
+          failedAtMs: number;
+          resetsAtMs?: number | null;
+          retryAtMs?: number | null;
+        } | null;
+        retriedAtReset?: boolean;
         project?: string | null;
         title?: string | null;
+        automation?: string | null;
       }>;
     };
   };
@@ -4676,8 +5191,15 @@ export interface CoreMethods {
       createdAtMs: number;
       updatedAtMs: number;
       signedOut?: boolean;
+      outOfUsage?: {
+        failedAtMs: number;
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      retriedAtReset?: boolean;
       project?: string | null;
       title?: string | null;
+      automation?: string | null;
     };
   };
   /** The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read. */
@@ -4714,8 +5236,15 @@ export interface CoreMethods {
       createdAtMs: number;
       updatedAtMs: number;
       signedOut?: boolean;
+      outOfUsage?: {
+        failedAtMs: number;
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      retriedAtReset?: boolean;
       project?: string | null;
       title?: string | null;
+      automation?: string | null;
     };
   };
   /** Let the Overseer take one kind of action without asking, for a while. */
@@ -4760,8 +5289,15 @@ export interface CoreMethods {
         createdAtMs: number;
         updatedAtMs: number;
         signedOut?: boolean;
+        outOfUsage?: {
+          failedAtMs: number;
+          resetsAtMs?: number | null;
+          retryAtMs?: number | null;
+        } | null;
+        retriedAtReset?: boolean;
         project?: string | null;
         title?: string | null;
+        automation?: string | null;
       };
       phase: string;
       adapter: "claude" | "codex" | "one-shot";
@@ -4881,8 +5417,15 @@ export interface CoreMethods {
       createdAtMs: number;
       updatedAtMs: number;
       signedOut?: boolean;
+      outOfUsage?: {
+        failedAtMs: number;
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      retriedAtReset?: boolean;
       project?: string | null;
       title?: string | null;
+      automation?: string | null;
     };
   };
   /** This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. */
@@ -4999,7 +5542,7 @@ export interface CoreMethods {
       }>;
     };
   };
-  /** Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any. */
+  /** Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off. */
   "overseer.retry": {
     params: {
       conversation?: string | null;
@@ -5020,8 +5563,15 @@ export interface CoreMethods {
       createdAtMs: number;
       updatedAtMs: number;
       signedOut?: boolean;
+      outOfUsage?: {
+        failedAtMs: number;
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      retriedAtReset?: boolean;
       project?: string | null;
       title?: string | null;
+      automation?: string | null;
     };
   };
   /** Withdraw a grant: that action asks again. */
@@ -5064,8 +5614,15 @@ export interface CoreMethods {
       createdAtMs: number;
       updatedAtMs: number;
       signedOut?: boolean;
+      outOfUsage?: {
+        failedAtMs: number;
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      retriedAtReset?: boolean;
       project?: string | null;
       title?: string | null;
+      automation?: string | null;
       reply?: string | null;
       gate?: unknown;
     };
@@ -6061,6 +6618,7 @@ export interface CoreMethods {
       } | null;
       repo?: string | null;
       subdir?: string | null;
+      parent?: string | null;
       notice?: string | null;
     };
   };
@@ -6110,6 +6668,7 @@ export interface CoreMethods {
       } | null;
       repo?: string | null;
       subdir?: string | null;
+      parent?: string | null;
     };
   };
   /** List registered projects. */
@@ -6127,6 +6686,7 @@ export interface CoreMethods {
         } | null;
         repo?: string | null;
         subdir?: string | null;
+        parent?: string | null;
       }>;
     };
   };
@@ -6146,6 +6706,44 @@ export interface CoreMethods {
       } | null;
       repo?: string | null;
       subdir?: string | null;
+      parent?: string | null;
+    };
+  };
+  /** The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`. */
+  "project.scripts": {
+    params: {
+      project: string;
+    };
+    result: {
+      path: string;
+      scripts: Array<{
+        name: string;
+        command: string;
+        cwd: string;
+        source: "package" | "just" | "make" | "mise" | "moon" | "file";
+        file: string;
+        body?: string | null;
+      }>;
+    };
+  };
+  /** Nest a project under another, or put it back at the top. */
+  "project.set": {
+    params: {
+      project: string;
+      parent?: string | null;
+    };
+    result: {
+      id: string;
+      name: string;
+      path: string;
+      addedAtMs: number;
+      home?: {
+        machine: string;
+        project: string;
+      } | null;
+      repo?: string | null;
+      subdir?: string | null;
+      parent?: string | null;
     };
   };
   /** Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may. */
@@ -6176,6 +6774,7 @@ export interface CoreMethods {
       } | null;
       repo?: string | null;
       subdir?: string | null;
+      parent?: string | null;
     };
   };
   /** The project's statuses in order, with each one's type, colour and description. */
@@ -6331,8 +6930,8 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6345,6 +6944,11 @@ export interface CoreMethods {
       };
       writes: Array<string>;
       reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
@@ -6364,6 +6968,10 @@ export interface CoreMethods {
         do: "security";
       } | {
         do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
       } | {
         do: "open";
       } | {
@@ -6399,6 +7007,7 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        output?: string;
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
@@ -6445,6 +7054,18 @@ export interface CoreMethods {
       model?: string | null;
       context?: string | null;
       contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
@@ -6478,8 +7099,8 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6492,6 +7113,11 @@ export interface CoreMethods {
       };
       writes: Array<string>;
       reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
@@ -6511,6 +7137,10 @@ export interface CoreMethods {
         do: "security";
       } | {
         do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
       } | {
         do: "open";
       } | {
@@ -6546,6 +7176,7 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        output?: string;
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
@@ -6592,6 +7223,18 @@ export interface CoreMethods {
       model?: string | null;
       context?: string | null;
       contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
@@ -6631,8 +7274,8 @@ export interface CoreMethods {
           } | null;
           subdir?: string | null;
         };
-        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-        phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
         round: number;
         session?: string | null;
         agentSession?: string | null;
@@ -6645,6 +7288,11 @@ export interface CoreMethods {
         };
         writes: Array<string>;
         reason?: string | null;
+        failure?: {
+          kind: "usage-limit" | "signed-out" | "agent";
+          resetsAtMs?: number | null;
+          retryAtMs?: number | null;
+        } | null;
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
@@ -6664,6 +7312,10 @@ export interface CoreMethods {
           do: "security";
         } | {
           do: "judgeSecurity";
+        } | {
+          do: "preview";
+        } | {
+          do: "browse";
         } | {
           do: "open";
         } | {
@@ -6699,6 +7351,7 @@ export interface CoreMethods {
           name: string;
           command: string;
           ok: boolean;
+          output?: string;
         }>;
         reviewAsked?: boolean;
         verdict?: string | null;
@@ -6745,13 +7398,25 @@ export interface CoreMethods {
         model?: string | null;
         context?: string | null;
         contextFrom?: "person" | "overseer";
+        preview?: {
+          url: string;
+          session: string;
+          startedAtMs: number;
+          head?: string;
+        } | null;
+        shots?: Array<{
+          name: string;
+          when: string;
+          path: string;
+          url?: string | null;
+        }>;
         createdAtMs: number;
         launchedAtMs?: number | null;
         updatedAtMs: number;
         machine?: string | null;
         unreachableSinceMs?: number | null;
       };
-      phase: "work" | "review" | "security" | "fix" | "answer";
+      phase: "work" | "review" | "security" | "fix" | "answer" | "browse";
       adapter: "claude" | "codex" | "one-shot";
       mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
       program: string;
@@ -6801,8 +7466,8 @@ export interface CoreMethods {
           } | null;
           subdir?: string | null;
         };
-        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-        phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
         round: number;
         session?: string | null;
         agentSession?: string | null;
@@ -6815,6 +7480,11 @@ export interface CoreMethods {
         };
         writes: Array<string>;
         reason?: string | null;
+        failure?: {
+          kind: "usage-limit" | "signed-out" | "agent";
+          resetsAtMs?: number | null;
+          retryAtMs?: number | null;
+        } | null;
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
@@ -6834,6 +7504,10 @@ export interface CoreMethods {
           do: "security";
         } | {
           do: "judgeSecurity";
+        } | {
+          do: "preview";
+        } | {
+          do: "browse";
         } | {
           do: "open";
         } | {
@@ -6869,6 +7543,7 @@ export interface CoreMethods {
           name: string;
           command: string;
           ok: boolean;
+          output?: string;
         }>;
         reviewAsked?: boolean;
         verdict?: string | null;
@@ -6915,6 +7590,18 @@ export interface CoreMethods {
         model?: string | null;
         context?: string | null;
         contextFrom?: "person" | "overseer";
+        preview?: {
+          url: string;
+          session: string;
+          startedAtMs: number;
+          head?: string;
+        } | null;
+        shots?: Array<{
+          name: string;
+          when: string;
+          path: string;
+          url?: string | null;
+        }>;
         createdAtMs: number;
         launchedAtMs?: number | null;
         updatedAtMs: number;
@@ -6939,7 +7626,7 @@ export interface CoreMethods {
         n?: number;
         kind: string;
         text: string;
-        phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+        phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
         atMs?: number;
       }>;
     };
@@ -6970,8 +7657,8 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -6984,6 +7671,11 @@ export interface CoreMethods {
       };
       writes: Array<string>;
       reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
@@ -7003,6 +7695,10 @@ export interface CoreMethods {
         do: "security";
       } | {
         do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
       } | {
         do: "open";
       } | {
@@ -7038,6 +7734,7 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        output?: string;
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
@@ -7084,6 +7781,18 @@ export interface CoreMethods {
       model?: string | null;
       context?: string | null;
       contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
@@ -7114,7 +7823,7 @@ export interface CoreMethods {
       run: string;
       project: string;
       task: string;
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
       reason?: string | null;
       waitingOn?: Array<string>;
       branch: string;
@@ -7124,6 +7833,7 @@ export interface CoreMethods {
         what: string;
         ok?: boolean | null;
         detail?: string;
+        output?: string;
       }>;
       pr?: string | null;
       costUsd: number;
@@ -7154,8 +7864,8 @@ export interface CoreMethods {
       stop?: string | null;
     };
   };
-  /** Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. */
-  "run.review": {
+  /** Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now. */
+  "run.retry": {
     params: {
       run: string;
     };
@@ -7180,8 +7890,8 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -7194,6 +7904,11 @@ export interface CoreMethods {
       };
       writes: Array<string>;
       reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
@@ -7213,6 +7928,10 @@ export interface CoreMethods {
         do: "security";
       } | {
         do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
       } | {
         do: "open";
       } | {
@@ -7248,6 +7967,7 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        output?: string;
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
@@ -7294,6 +8014,187 @@ export interface CoreMethods {
       model?: string | null;
       context?: string | null;
       contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
+      createdAtMs: number;
+      launchedAtMs?: number | null;
+      updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
+    };
+  };
+  /** Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. */
+  "run.review": {
+    params: {
+      run: string;
+    };
+    result: {
+      id: string;
+      project: string;
+      task: string;
+      agent: string;
+      adapter: "claude" | "codex" | "one-shot";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
+      worktree: {
+        path: string;
+        branch: string;
+        base: string;
+        baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+          fromUpstream?: boolean;
+        } | null;
+        subdir?: string | null;
+      };
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
+      round: number;
+      session?: string | null;
+      agentSession?: string | null;
+      costUsd: number;
+      turns: number;
+      tokens: number;
+      caps: {
+        maxUsd?: number | null;
+        maxTurns?: number | null;
+      };
+      writes: Array<string>;
+      reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      asked?: Array<string>;
+      waitingOn?: Array<string>;
+      approvedTools: Array<string>;
+      landed?: string | null;
+      landedBase?: string | null;
+      pending?: {
+        do: "nothing";
+      } | {
+        do: "launch";
+      } | {
+        do: "check";
+      } | {
+        do: "review";
+      } | {
+        do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
+      } | {
+        do: "open";
+      } | {
+        do: "mergeLocal";
+      } | {
+        do: "resume";
+      } | {
+        do: "rework";
+      } | {
+        do: "release";
+        why: string;
+      } | {
+        do: "close";
+      } | {
+        do: "reopen";
+      } | {
+        do: "retired";
+      } | null;
+      pr?: {
+        number: number;
+        url: string;
+        base: string;
+        state: string;
+        pushed: string;
+        ci?: string | null;
+        mergedAs?: string | null;
+        seen?: Array<string>;
+        openedAtMs: number;
+        feedbackAtMs?: number | null;
+        movedTo?: string | null;
+      } | null;
+      checks?: Array<{
+        name: string;
+        command: string;
+        ok: boolean;
+        output?: string;
+      }>;
+      reviewAsked?: boolean;
+      verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
+      usage: {
+        work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        reviews: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        review: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+      };
+      model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
@@ -7329,8 +8230,8 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -7343,6 +8244,11 @@ export interface CoreMethods {
       };
       writes: Array<string>;
       reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
@@ -7362,6 +8268,10 @@ export interface CoreMethods {
         do: "security";
       } | {
         do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
       } | {
         do: "open";
       } | {
@@ -7397,6 +8307,7 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        output?: string;
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
@@ -7443,6 +8354,18 @@ export interface CoreMethods {
       model?: string | null;
       context?: string | null;
       contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
@@ -7489,8 +8412,8 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -7503,6 +8426,11 @@ export interface CoreMethods {
       };
       writes: Array<string>;
       reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
@@ -7522,6 +8450,10 @@ export interface CoreMethods {
         do: "security";
       } | {
         do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
       } | {
         do: "open";
       } | {
@@ -7557,6 +8489,7 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        output?: string;
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
@@ -7603,6 +8536,18 @@ export interface CoreMethods {
       model?: string | null;
       context?: string | null;
       contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
@@ -7613,7 +8558,7 @@ export interface CoreMethods {
         run: string;
         project: string;
         task: string;
-        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
         reason?: string | null;
         waitingOn?: Array<string>;
         branch: string;
@@ -7623,6 +8568,7 @@ export interface CoreMethods {
           what: string;
           ok?: boolean | null;
           detail?: string;
+          output?: string;
         }>;
         pr?: string | null;
         costUsd: number;
@@ -7655,8 +8601,8 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
-      phase?: "work" | "review" | "security" | "fix" | "answer" | null;
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
       agentSession?: string | null;
@@ -7669,6 +8615,11 @@ export interface CoreMethods {
       };
       writes: Array<string>;
       reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
@@ -7688,6 +8639,10 @@ export interface CoreMethods {
         do: "security";
       } | {
         do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
       } | {
         do: "open";
       } | {
@@ -7723,6 +8678,7 @@ export interface CoreMethods {
         name: string;
         command: string;
         ok: boolean;
+        output?: string;
       }>;
       reviewAsked?: boolean;
       verdict?: string | null;
@@ -7769,6 +8725,18 @@ export interface CoreMethods {
       model?: string | null;
       context?: string | null;
       contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
       createdAtMs: number;
       launchedAtMs?: number | null;
       updatedAtMs: number;
@@ -10099,6 +11067,22 @@ export interface CoreMethods {
       body: string;
     };
     result: unknown;
+  };
+  /** Change what the core does when an agent runs out of usage; each setting given replaces the stored one. `retryAtReset` tries a run or an Overseer conversation again by itself, once, when its agent said its usage resets. */
+  "usage.configure": {
+    params: {
+      retryAtReset?: boolean | null;
+    };
+    result: {
+      retryAtReset?: boolean;
+    };
+  };
+  /** What the core does when an agent runs out of usage: `retryAtReset`. */
+  "usage.settings": {
+    params: Record<string, never>;
+    result: {
+      retryAtReset?: boolean;
+    };
   };
   /** Save a view: a name and a `task.query` query, with how to show it. */
   "view.create": {

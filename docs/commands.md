@@ -41,6 +41,14 @@ Generated from the app's command table and the core's schema by `just generate`.
 | Command | Arguments | Does |
 | --- | --- | --- |
 | `audit.list` | `project`: string, `actor?`: string, `sinceMs?`: integer, `untilMs?`: integer, `limit?`: integer | Every change in a project, newest first, filtered by actor and time. |
+| `automation.approve` | `project`: string, `automation`: string, `fingerprint`: string | Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved. |
+| `automation.get` | `project`: string, `automation`: string | One automation, by id or name, with its latest firings. |
+| `automation.history` | `project`: string, `automation?`: string, `limit?`: integer | Each firing, newest first: why it fired, what it changed, what it asked you, what it planned in a dry run, and what it cost. |
+| `automation.list` | `project`: string | The automations of a project: Overseer turns a schedule or an event starts. |
+| `automation.remove` | `project`: string, `automation`: string | Remove an automation. Its history stays. |
+| `automation.run` | `project`: string, `automation`: string, `dryRun?`: boolean, `wait?`: boolean, `timeoutMs?`: integer | Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned. |
+| `automation.set` | `project`: string, `id?`: string, `template?`: string, `name?`: string, `trigger?`: any, `instructions?`: string, `grants?`: array, `enabled?`: boolean, `maxPerHour?`: integer | Make an automation, or change one named by `id` (its id or name). |
+| `automation.templates` |  | The built-in automations (Autopilot) that `automation.set` takes as `template`. |
 | `channel.join` | `channel`: string, `member?`: string | Join a channel, creating it if it is new. |
 | `channel.leave` | `channel`: string, `member?`: string | Leave a channel. |
 | `channel.list` |  | List channels and their members. |
@@ -73,21 +81,25 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `discord.reload` |  | Start the built-in Discord gateway again from its settings. |
 | `discord.status` |  | Where the built-in Discord gateway stands. |
 | `doc.attach` | `project`: string, `doc`: string, `file`: string, `author?`: string, `cid?`: string | Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`. |
-| `doc.create` | `project`: string, `title`: string, `body`: string, `slug?`: string, `scope?`: string, `links?`: array, `author?`: string, `cid?`: string | Create a doc. Team docs travel with the project; personal ones stay here. |
+| `doc.create` | `project`: string, `title`: string, `body`: string, `slug?`: string, `scope?`: string, `links?`: array, `parent?`: string, `author?`: string, `cid?`: string | Create a doc. Team docs travel with the project; personal ones stay here. |
 | `doc.decide` | `project`: string, `doc`: string, `proposal`: string, `approve`: boolean, `reason?`: string, `cid?`: string | Approve or reject a proposed edit. Approving merges it over the current head. |
 | `doc.delete` | `project`: string, `doc`: string, `cid?`: string | Delete a doc. Only a person can; its id and slugs are never reused. |
+| `doc.diff` | `project`: string, `doc`: string, `from?`: string, `to?`: string | What changed between two revisions of a doc: the one before the head and the head by default. |
 | `doc.edit` | `project`: string, `doc`: string, `ops`: array, `base?`: integer, `author?`: string, `cid?`: string | Edit a doc's sections: replace, insert or append, all or none. |
 | `doc.get` | `project`: string, `doc`: string, `section?`: string, `rev?`: string | Read a doc, one section of it (`slug#anchor` or --section), or an older revision. |
 | `doc.link` | `project`: string, `doc`: string, `target`: string, `rel?`: any, `remove?`: boolean, `replace?`: boolean, `author?`: string, `cid?`: string | Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry. |
 | `doc.list` | `project`: string, `task?`: string, `scope?`: string, `status?`: string, `includeArchived?`: boolean | List docs, team and personal. Archived ones only with --include-archived. |
+| `doc.move` | `project`: string, `doc`: string, `parent?`: string, `before?`: string, `author?`: string, `cid?`: string | Put a doc under another doc (or at the top), before a sibling or last. |
 | `doc.prompt` | `project`: string, `task`: string, `tools?`: boolean | The `## Docs` section of a task's prompt: the docs it and its parents link. |
 | `doc.publish` | `project`: string, `doc`: string, `path`: string, `cid?`: string | Make a task that writes an accepted doc into the repository at a path. |
 | `doc.rename` | `project`: string, `doc`: string, `slug`: string, `cid?`: string | Give a doc a new slug. The old one keeps resolving and is never reused. |
+| `doc.revert` | `project`: string, `doc`: string, `rev`: integer, `author?`: string, `cid?`: string | Make an older revision's title and body the doc's head, as a new revision. |
 | `doc.review` | `project`: string, `doc`: string, `cid?`: string | Mark a doc's head reviewed: its agent text has been read by a person. |
 | `doc.save` | `project`: string, `doc`: string, `body`: string, `base`: integer, `title?`: string, `author?`: string, `cid?`: string | Save a doc's whole body against the revision you read. |
 | `doc.search` | `project`: string, `query`: string, `includeArchived?`: boolean, `limit?`: integer | Search docs by words: titles count most, then headings, then text. |
 | `doc.shareLinear` | `project`: string, `doc`: string | Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied. |
 | `doc.status` | `project`: string, `doc`: string, `status`: string, `cid?`: string | Accept, reopen, archive or restore a doc. Only a person can. |
+| `doc.tree` | `project`: string, `scope?`: string, `includeArchived?`: boolean | List docs as a tree: each doc with its pages, in order. |
 | `events.subscribe` | `snapshot?`: boolean | Follow every change: a snapshot now, then each event in order. |
 | `favorite.add` | `kind`: string, `target?`: string, `project?`: string, `name?`: string, `folder?`: string | Favourite a task, project, view or doc, or make a folder. |
 | `favorite.list` |  | Your favourites, folder by folder, in order. |
@@ -126,7 +138,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `linear.coverage` | `project`: string | What of the board is mirrored in Linear, and why each task that is not, is not. |
 | `linear.cutover` | `project`: string, `dryRun?`: boolean | Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing. |
 | `linear.export` | `project`: string, `ids?`: array, `scope?`: any, `limit?`: integer, `dryRun?`: boolean | Send tasks that are not in Linear yet: the ones named, or every one that qualifies. |
-| `linear.import` | `project`: string | Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new. |
+| `linear.import` | `project`: string, `dryRun?`: boolean | Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over. |
 | `linear.issue` | `project`: string, `key`: string | Read a Linear issue by key: its fields, comments and the states it can move to. |
 | `linear.open` | `url`: string, `project?`: string | The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it. |
 | `linear.search` | `project`: string, `query`: string | Search the connected Linear team's issues by text (at most 25). |
@@ -170,7 +182,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `message.unread` | `session?`: string | Count unread mail, and say who it is from. |
 | `message.wait` | `message`: string, `timeoutMs?`: integer | Wait for the answer to a question or handoff you sent. |
 | `message.wake` | `wake?`: any, `address?`: string | Say what may start a turn of a session's agent, or read the setting. |
-| `milestone.approveTask` | `project`: string, `milestone`: string, `task`: string, `choice`: string | Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out. |
+| `milestone.approveTask` | `project`: string, `milestone`: string, `task`: string, `choice`: string, `updated?`: string | Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts the version you were shown once its blockers are done; `skip` leaves it out. A task changed again waits on you again. |
 | `milestone.dispatch` | `project`: string, `milestone`: string, `context?`: string, `mode?`: any, `tasks?`: array | Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest. |
 | `milestone.land` | `project`: string, `milestone`: string | Land a finished milestone: open its one pull request from its branch into the default branch. |
 | `milestone.progress` | `project`: string, `milestone`: string | Show a milestone's children: each one's wave and where it stands, and its dispatch: whether it was dispatched and which wave is running. |
@@ -222,7 +234,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
 | `overseer.requestTask` | `project`: string, `title`: string, `body`: string, `why?`: string, `parent?`: string, `priority?`: string, `labels?`: array, `blockedBy?`: array | Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why. |
 | `overseer.requests` | `state?`: string | The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data. |
-| `overseer.retry` | `conversation?`: string | Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any. |
+| `overseer.retry` | `conversation?`: string | Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off. |
 | `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
 | `overseer.say` | `text`: string, `files?`: array, `conversation?`: string, `wait?`: boolean, `timeoutMs?`: integer | Say something to the Overseer. A turn starts at once, or after the one running now. |
 | `overseer.sendAsPerson` | `project`: string, `to`: array, `body`: string, `why?`: string | Send mail or a channel message as its person. |
@@ -264,6 +276,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `project.link` | `machine`: string, `project`: string, `path`: string, `name?`: string, `team?`: string | Add a project whose home is on another of your machines. |
 | `project.list` |  | List registered projects. |
 | `project.remove` | `project`: string | Unregister a project. Its folder is left untouched; its open follow-ups are dropped. |
+| `project.scripts` | `project`: string | The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`. |
+| `project.set` | `project`: string, `parent?`: string | Nest a project under another, or put it back at the top. |
 | `project.setPrivate` | `project`: string, `private`: boolean | Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may. |
 | `project.share` | `project`: string, `team`: string | Share a project into a team: its board moves, sealed, to the team's home. |
 | `project.statuses.get` | `project`: string | The project's statuses in order, with each one's type, colour and description. |
@@ -284,6 +298,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.outcome` | `run`: string, `waitMs?`: integer | A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript. |
 | `run.record` | `kind`: string, `entry`: any | Record verification evidence on the run's task. |
 | `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer | Report a run's log entries and what its agent has used. |
+| `run.retry` | `run`: string | Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now. |
 | `run.review` | `run`: string | Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. |
 | `run.sendBack` | `run`: string, `why?`: string, `security?`: boolean | Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it. |
 | `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object, `context?`: string, `wait?`: boolean, `on?`: string | Dispatch a task: start its agent in a worktree, in a held terminal. |
@@ -404,6 +419,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `update.late` | `project`: string | Projects and initiatives whose scheduled update is overdue, with who should post it. |
 | `update.list` | `project`: string, `container`: string | A container's updates, newest first, and its health. |
 | `update.post` | `project`: string, `container`: string, `health`: string, `body`: string | Post an update with health (on track, at risk, off track) on a project, initiative or milestone. |
+| `usage.configure` | `retryAtReset?`: boolean | Change what the core does when an agent runs out of usage; each setting given replaces the stored one. `retryAtReset` tries a run or an Overseer conversation again by itself, once, when its agent said its usage resets. |
+| `usage.settings` |  | What the core does when an agent runs out of usage: `retryAtReset`. |
 | `view.create` | `project?`: string, `everywhere?`: boolean, `name`: string, `scope?`: any, `q?`: string, `query?`: object, `display?`: any, `icon?`: string, `color?`: string, `description?`: string, `id?`: string | Save a view: a name and a `task.query` query, with how to show it. |
 | `view.get` | `project?`: string, `id`: string | Show one view. |
 | `view.list` | `project?`: string | Your views: the project's team views (every project's when none is named) and your personal ones. |
