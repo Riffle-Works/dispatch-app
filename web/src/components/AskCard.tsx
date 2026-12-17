@@ -18,29 +18,32 @@ import { Input } from '@/ui/input';
 const DONE: Record<string, string> = { approve: 'Allowed', 'approve-session': 'Allowed for this session', deny: 'Denied', reply: 'Replied' };
 
 /** A gate's whole input (the item holds a summary cut short), null when it
- *  cannot be read, and whether the read is over. A question reads nothing. */
+ *  cannot be read, whether the read is over, and whether it failed. A question reads nothing. */
 function useGateInput(it: Item) {
   const gate = it.kind === 'gate' ? it.item : null;
   // Kept with the gate it was read for: a card shown for another gate starts unread.
-  const [got, setGot] = useState<{ gate: string; input: Record<string, unknown> | null } | null>(null);
+  const [got, setGot] = useState<{ gate: string; input: Record<string, unknown> | null; failed: boolean } | null>(null);
   useEffect(() => {
     if (gate === null) return;
     let on = true;
     let input: Record<string, unknown> | null = null;
+    let failed = false;
     void call('gate.get', { gate })
       .then((r) => {
         const i = (r.gate.data as { input?: unknown } | null | undefined)?.input;
         if (i && typeof i === 'object' && !Array.isArray(i)) input = i as Record<string, unknown>;
       })
-      .catch(() => {})
-      .finally(() => on && setGot({ gate, input }));
+      .catch(() => {
+        failed = true;
+      })
+      .finally(() => on && setGot({ gate, input, failed }));
     return () => {
       on = false;
     };
   }, [gate]);
-  if (gate === null) return { input: null, read: true };
+  if (gate === null) return { input: null, read: true, failed: false };
   const mine = got?.gate === gate ? got : null;
-  return { input: mine?.input ?? null, read: mine !== null };
+  return { input: mine?.input ?? null, read: mine !== null, failed: mine?.failed ?? false };
 }
 
 /** Who asks: the task by name, opening the task (never a terminal). */
@@ -73,7 +76,9 @@ export function AskCard({
   pinned?: boolean;
 }) {
   const v = askView(it);
-  const { input, read } = useGateInput(it);
+  const { input, read, failed } = useGateInput(it);
+  // A gate whose whole request could not be read is never allowed on its summary.
+  const unread = read && failed;
   const details = askDetails(it, v, input);
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -169,7 +174,7 @@ export function AskCard({
               size="xs"
               variant={i === 0 ? 'default' : c === 'deny' ? 'secondary' : 'ghost'}
               // Nothing is allowed before the whole request is read.
-              disabled={busy !== null || (c !== 'deny' && !read)}
+              disabled={busy !== null || (c !== 'deny' && (!read || unread))}
               onClick={() => void go(c)}
             >
               {askChoiceLabel(c)}
@@ -177,6 +182,7 @@ export function AskCard({
           ))}
         </div>
       )}
+      {unread && <p className="text-muted-foreground font-book pl-[22px] text-[12px]">Couldn't load the full request. Deny, or allow it from the run.</p>}
       {error && <p className="text-state-failed font-book pl-[22px] text-[12px]">Not answered: {error}</p>}
       {details && (
         // Keyed on what it shows, so the whole request arriving opens it afresh.
@@ -196,9 +202,6 @@ export function AskCard({
                 </div>
               ))}
             </dl>
-            {read && input === null && (it.asked?.text ?? '').trim().endsWith('…') && (
-              <p className="text-muted-foreground font-book mt-1 text-[11px]">Cut short: the rest could not be read.</p>
-            )}
           </CollapsibleContent>
         </Collapsible>
       )}
