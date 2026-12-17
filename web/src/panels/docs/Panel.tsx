@@ -6,14 +6,16 @@
 // (the core, or a folder of a repo: Source.tsx); a folder's docs are read with
 // `doc.list`, which reads the folder again and asks git what is not committed.
 import { CircleAlertIcon, GitCommitHorizontalIcon, PencilLineIcon, SearchIcon } from 'lucide-react';
-import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { Fragment, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { ago, useCoreRead } from '@/components/mail';
 import { Markdown } from '@/components/Markdown';
 import { VirtualList } from '@/components/VirtualList';
-import { call, useList, useProjects } from '@/core/store';
+import { SubjectLink } from '@/components/attention';
+import { call, useList, useProjects, useRuns, useTasks } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
+import { nameOfTask } from '@/lib/names';
 import { PanelHeader } from '@/shell/layout';
 import { usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
@@ -24,7 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 import { why } from '../settings/parts';
 import { SourceButton, SourceDialog } from './Source';
-import { docFlags, folderName, movable, type Source } from './source-model';
+import { docAuthor, docFlags, folderName, movable, type Source } from './source-model';
 
 type Doc = CoreMethods['doc.list']['result']['docs'][number] & { updatedAtMs?: number };
 type Hit = CoreMethods['doc.search']['result']['hits'][number];
@@ -319,6 +321,17 @@ function DocView({ project, doc, folder }: { project: string; doc: string; folde
   const d = read.data;
   const [reviewing, setReviewing] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const runs = useRuns();
+  const tasks = useTasks();
+  const author = useMemo(
+    () =>
+      docAuthor(d?.doc.updatedBy, (id) => {
+        const run = runs.find((r) => r.id === id);
+        const task = run && tasks.find((t) => t.project === run.project && t.id === run.task);
+        return task ? nameOfTask(task) : null;
+      }),
+    [d?.doc.updatedBy, runs, tasks]
+  );
   // The body usually repeats the title as its first heading.
   const body = useMemo(() => {
     if (!d) return '';
@@ -339,17 +352,38 @@ function DocView({ project, doc, folder }: { project: string; doc: string; folde
     }
     setReviewing(false);
   };
-  const meta = [
+  const meta: ReactNode[] = [
     d.doc.file ? `${folder}${d.doc.file.path}` : d.doc.handle,
     d.doc.status,
     d.rev ? `revision ${d.rev}` : 'proposed',
-    d.doc.updatedBy?.replace(/^(human|agent):/, ''),
+    author?.run ? (
+      <SubjectLink
+        className="font-book"
+        subject={{
+          name: author.name,
+          short: author.name,
+          where: null,
+          project: null,
+          target: { view: 'run', args: { run: author.run } },
+          ids: `run ${author.run}`,
+        }}
+      />
+    ) : (
+      author?.name
+    ),
     ago(d.doc.updatedMs),
   ].filter(Boolean);
   return (
     <article className="mx-auto flex max-w-[720px] flex-col gap-1 px-4 py-6">
       <h1 className="text-[16px] font-semibold">{d.title}</h1>
-      <p className="text-muted-foreground font-book text-[12px]">{meta.join(' · ')}</p>
+      <p className="text-muted-foreground font-book text-[12px]">
+        {meta.map((m, i) => (
+          <Fragment key={i}>
+            {i > 0 && ' · '}
+            {m}
+          </Fragment>
+        ))}
+      </p>
       {(flags.outside || flags.unreviewed || flags.uncommitted) && (
         <div className="mt-2 flex flex-col gap-1.5">
           {(flags.outside || flags.unreviewed) && (

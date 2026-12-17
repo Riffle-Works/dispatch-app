@@ -85,3 +85,22 @@ export function movable<D extends { project: string; scope: string; status: stri
   return docs.filter((d) => d.project === project && d.scope === 'team' && d.status !== 'archived' && !d.file)
     .length;
 }
+
+/**
+ * Who last wrote a doc, as its info line says it: a person or agent by name, a
+ * run by its task's name (linked to the run), and nothing for a run whose task
+ * the app does not hold. Never an id.
+ */
+export function docAuthor(
+  by: string | null | undefined,
+  taskOfRun: (run: string) => string | null
+): { name: string; run?: string } | null {
+  if (!by) return null;
+  const run = /^run:(.+)$/.exec(by)?.[1];
+  if (run) {
+    const name = taskOfRun(run);
+    return name ? { name, run } : null;
+  }
+  const name = by.replace(/^(human|agent):/, '');
+  return name ? { name } : null;
+}

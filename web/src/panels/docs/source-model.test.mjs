@@ -2,7 +2,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { choiceOf, docFlags, folderName, folderProblem, movable, sourceLabel } from './source-model.ts';
+import {
+  choiceOf,
+  docAuthor,
+  docFlags,
+  folderName,
+  folderProblem,
+  movable,
+  sourceLabel,
+} from './source-model.ts';
 
 const places = [
   { id: 'p-app', name: 'App', path: '/src/app' },
@@ -70,4 +78,14 @@ test('a move copies the project’s live team docs the core keeps', () => {
     d({ file: { path: 'x.md' } }),
   ];
   assert.equal(movable(docs, 'p-app'), 2);
+});
+
+test('the info line names the author, never by id', () => {
+  const task = (run) => (run === 'r-1' ? 'T-4 Plan search' : null);
+  assert.deepEqual(docAuthor('run:r-1', task), { name: 'T-4 Plan search', run: 'r-1' });
+  assert.equal(docAuthor('run:r-9', task), null);
+  assert.deepEqual(docAuthor('human:wyat', task), { name: 'wyat' });
+  assert.deepEqual(docAuthor('agent:claude', task), { name: 'claude' });
+  assert.deepEqual(docAuthor('repo', task), { name: 'repo' });
+  assert.equal(docAuthor('', task), null);
 });
