@@ -8,7 +8,7 @@ import type { CoreMethods } from '@/core/methods.gen';
 import { renameTerminal } from '@/panels/terminal/open';
 import { show } from '@/shell/nav';
 
-import { runningIn, scriptKey } from './model';
+import { pinState, runningIn, setPin } from './model';
 
 export type Scripts = CoreMethods['project.scripts']['result'];
 export type Script = Scripts['scripts'][number];
@@ -67,16 +67,24 @@ let pins: string[] = (() => {
   }
 })();
 
-/** Pins `s`, or unpins it. */
-export function togglePin(s: Script) {
-  const k = scriptKey(s);
-  pins = pins.includes(k) ? pins.filter((x) => x !== k) : [...pins, k];
+function savePins(next: string[]) {
+  pins = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(pins));
   } catch {
     // Kept for this window only.
   }
   changed();
+}
+
+/** Pins `s` as it is now, or unpins it (with whatever command it was pinned). */
+export const togglePin = (s: Script) => savePins(setPin(pins, s, pinState(s, pins) === null));
+
+/** Runs a pinned script whose command changed, once its new command was shown and clicked;
+ *  the pin then holds the new command. */
+export function runChanged(s: Script, terminals: Terminal[]) {
+  savePins(setPin(pins, s, true));
+  return runScript(s, terminals);
 }
 
 export const useScriptPins = () => useSyncExternalStore(subscribe, () => pins);

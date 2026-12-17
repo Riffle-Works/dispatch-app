@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { groupScripts, memberOf, runningIn, scriptKey } from './model.ts';
+import { commandHash, groupScripts, memberOf, pinState, runningIn, scriptKey, setPin } from './model.ts';
 
 const dev = { name: 'dev', command: 'pnpm run dev', cwd: '/src/app', source: 'package', file: 'package.json' };
 const check = { name: 'check', command: 'just check', cwd: '/src/app', source: 'just', file: 'justfile' };
@@ -49,4 +49,36 @@ test('the same name in two workspace members is two scripts', () => {
   assert.equal(memberOf('/src/app', '/src/app/web'), 'web');
   assert.equal(memberOf('/src/app/', '/src/app/web'), 'web');
   assert.equal(memberOf('/src/app', '/src/app'), '');
+});
+
+test('a pin holds its command: once the command changes, the pin reads changed', () => {
+  const pins = [scriptKey(dev)];
+  assert.equal(pinState(dev, pins), 'pinned');
+  const edited = { ...dev, command: 'pnpm run dev -- --host' };
+  assert.equal(pinState(edited, pins), 'changed');
+  assert.equal(pinState(check, pins), null);
+  assert.equal(pinState({ ...webDev, command: edited.command }, pins), null, 'another folder is another script');
+  assert.deepEqual(
+    groupScripts([edited, check], pins).map((g) => [g.id, g.items.map((s) => s.command)]),
+    [
+      ['pinned', ['pnpm run dev -- --host']],
+      ['package', ['pnpm run dev -- --host']],
+      ['just', ['just check']],
+    ]
+  );
+});
+
+test('pinning again holds the new command and drops the old; unpinning drops every command', () => {
+  const edited = { ...dev, command: 'pnpm run dev -- --host' };
+  const repinned = setPin([scriptKey(dev), scriptKey(check)], edited, true);
+  assert.deepEqual(repinned, [scriptKey(check), scriptKey(edited)]);
+  assert.equal(pinState(edited, repinned), 'pinned');
+  assert.equal(pinState(dev, repinned), 'changed');
+  assert.deepEqual(setPin([scriptKey(dev), scriptKey(check)], edited, false), [scriptKey(check)]);
+});
+
+test("a command's hash is stable and tells commands apart", () => {
+  assert.equal(commandHash('just check'), commandHash('just check'));
+  assert.notEqual(commandHash('just check'), commandHash('just check '));
+  assert.match(commandHash(''), /^[0-9a-f]{8}$/);
 });

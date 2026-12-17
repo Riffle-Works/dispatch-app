@@ -1,7 +1,8 @@
 // Scripts: the commands a project offers (`project.scripts`: package.json,
 // just, make, mise, moon, scripts/ and bin/), grouped by where they come from.
 // A click runs one in a new Terminal tab named after it and shows it; a
-// running one is shown instead of started again. Pins go first.
+// running one is shown instead of started again. Pins go first; a pin whose
+// command changed since runs only from its new command, clicked.
 // `show('scripts', {project})` opens it on any project.
 import { PinIcon, PlayIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,6 +13,7 @@ import { useCoreState, useList, useProjects } from '@/core/store';
 import { PanelHeader } from '@/shell/layout';
 import { projectInView, show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
+import { Button } from '@/ui/button';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
@@ -19,8 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import type { Terminal } from '../sessions/model';
-import { groupScripts, memberOf, runningIn, scriptKey } from './model';
-import { runScript, type Script, togglePin, useScriptPins, useScripts } from './run';
+import { groupScripts, memberOf, pinState, runningIn, scriptId } from './model';
+import { runChanged, runScript, type Script, togglePin, useScriptPins, useScripts } from './run';
 
 const SAVED = 'scripts.project';
 
@@ -32,21 +34,42 @@ function saved(): string | null {
   }
 }
 
-function Row({ s, root, terminals, pinned }: { s: Script; root: string; terminals: Terminal[]; pinned: boolean }) {
+type Pin = 'pinned' | 'changed' | null;
+
+function Row({ s, root, terminals, pin }: { s: Script; root: string; terminals: Terminal[]; pin: Pin }) {
   const running = runningIn(s, terminals);
   const member = memberOf(root, s.cwd);
+  // A pin whose command changed runs only from its new command, clicked where it shows.
+  const unseen = pin === 'changed' && !running;
+  const pinned = pin !== null;
   return (
     <ListRow
-      role="button"
+      role={unseen ? 'listitem' : 'button'}
       className="h-8 px-2"
       data-script={s.name}
-      onClick={() => void runScript(s, terminals)}
+      onClick={unseen ? undefined : () => void runScript(s, terminals)}
       leading={running ? <StateDot state="working" className="size-2" /> : <PlayIcon />}
       title={
-        <span className="flex min-w-0 items-baseline gap-2">
+        <span className="flex min-w-0 items-center gap-2">
           <span className="shrink-0">{s.name}</span>
-          {s.body && (
-            <span className="text-muted-foreground font-book min-w-0 truncate font-mono text-[11px]">{s.body}</span>
+          {unseen ? (
+            <>
+              <span className="text-(--amber) font-book shrink-0 text-[12px]">changed</span>
+              <Button
+                size="xs"
+                variant="outline"
+                className="min-w-0 font-mono text-[11px]"
+                aria-label={`Run ${s.command}`}
+                onClick={() => void runChanged(s, terminals)}
+              >
+                <PlayIcon />
+                <span className="truncate">{s.command}</span>
+              </Button>
+            </>
+          ) : (
+            s.body && (
+              <span className="text-muted-foreground font-book min-w-0 truncate font-mono text-[11px]">{s.body}</span>
+            )
           )}
         </span>
       }
@@ -98,7 +121,6 @@ export default function ScriptsPanel() {
     () => (read && 'scripts' in read ? groupScripts(read.scripts, pins) : null),
     [read, pins]
   );
-  const pinned = useMemo(() => new Set(pins), [pins]);
 
   // Through `show`, so the project is the one in view (⌘K's scripts, a new terminal).
   const pick = (id: string) => {
@@ -144,11 +166,11 @@ export default function ScriptsPanel() {
               <GroupHeader className="h-8" name={g.title} count={g.items.length} />
               {g.items.map((s) => (
                 <Row
-                  key={scriptKey(s)}
+                  key={scriptId(s)}
                   s={s}
                   root={read && 'path' in read ? read.path : ''}
                   terminals={terminals}
-                  pinned={pinned.has(scriptKey(s))}
+                  pin={pinState(s, pins)}
                 />
               ))}
             </div>

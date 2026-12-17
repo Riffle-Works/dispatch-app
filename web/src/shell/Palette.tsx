@@ -17,8 +17,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { labelColor } from '@/components/colors';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { type Task, useList, useProjects, useRuns, useTasks } from '@/core/store';
-import { groupScripts, runningIn, scriptKey } from '@/panels/scripts/model';
-import { runScript, type Script, useScriptPins, useScripts } from '@/panels/scripts/run';
+import { groupScripts, scriptId } from '@/panels/scripts/model';
+import { ScriptItem } from '@/panels/scripts/PaletteItem';
+import { type Script, useScriptPins, useScripts } from '@/panels/scripts/run';
 import type { Terminal } from '@/panels/sessions/model';
 import { defaultProject } from '@/panels/terminal/model';
 import { newTerminal } from '@/panels/terminal/open';
@@ -97,8 +98,8 @@ export default function Palette({
     const [first] = groupScripts(read.scripts, scriptPins);
     const pinned: Script[] = first?.id === 'pinned' ? first.items : [];
     if (q.trim() === '') return pinned;
-    const keys = new Set(pinned.map(scriptKey));
-    return [...pinned, ...read.scripts.filter((s) => !keys.has(scriptKey(s)))];
+    const ids = new Set(pinned.map(scriptId));
+    return [...pinned, ...read.scripts.filter((s) => !ids.has(scriptId(s)))];
   }, [read, scriptPins, q]);
   const go = (f: () => void) => {
     onOpenChange(false);
@@ -180,22 +181,14 @@ export default function Palette({
             {scripts.length > 0 && (
               <CommandGroup heading={`${scriptsOf?.name || 'Unnamed project'} scripts`}>
                 {scripts.map((sc) => (
-                  <CommandItem
-                    key={scriptKey(sc)}
-                    value={`run script ${sc.name} ${sc.file}`}
-                    onSelect={() => go(() => void runScript(sc, terminals))}
-                  >
-                    {runningIn(sc, terminals) ? (
-                      <>
-                        <ArrowUpRightIcon /> Show {sc.name}
-                      </>
-                    ) : (
-                      <>
-                        <PlayIcon /> Run {sc.name}
-                      </>
-                    )}
-                    <CommandShortcut className="font-book">{sc.file}</CommandShortcut>
-                  </CommandItem>
+                  <ScriptItem
+                    key={scriptId(sc)}
+                    s={sc}
+                    project={scriptsOf?.id ?? ''}
+                    pins={scriptPins}
+                    terminals={terminals}
+                    go={go}
+                  />
                 ))}
               </CommandGroup>
             )}
