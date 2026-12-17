@@ -1,7 +1,8 @@
 // The Team page's setup logic, kept pure so `node --test` covers it: finding
 // an invite link in pasted text, where a link's team lives, what a team is
 // called (teams have no names, so by who is on it), which machines can host
-// a new team, what an address typed for a new machine is, and leaving.
+// a new team (Dispatch's server, your own, or one an agent set up), what an
+// address typed for a new machine is, and leaving.
 
 /** A device on a team, as `team.members` lists it. */
 export type Device = {
@@ -68,19 +69,90 @@ export function devicesInOrder(team: TeamList): Device[] {
   );
 }
 
-/** The machines a new team can be hosted on, reachable ones first: the
- *  host keeps the team's device list and never gets its key. */
-export function hostChoices(machines: Machine[]): { name: string; about: string; ok: boolean }[] {
-  return machines
-    .map((m) => {
-      // A link's state is `up`, `connecting` or `down`.
-      const ok = m.status.state === 'up';
-      const kind = m.server ? 'Server' : m.cloud ? 'Cloud machine' : 'Machine';
-      const why = m.status.state === 'connecting' ? 'connecting' : 'not reachable';
-      return { name: m.name, about: ok ? kind : `${kind}, ${why}`, ok };
-    })
-    .sort((a, b) => Number(b.ok) - Number(a.ok) || a.name.localeCompare(b.name));
+/** Where Dispatch hosts teams for free: Create a team's first choice. */
+export const HOSTED = 'https://team.dispatch.foo';
+
+const bare = (url?: string | null) => (url ?? '').trim().replace(/\/+$/, '').toLowerCase();
+
+/** The machine that links this core to Dispatch's hosted server, if any. */
+export const hostedMachine = (machines: Machine[]): Machine | null =>
+  machines.find((m) => bare(m.server) === bare(HOSTED)) ?? null;
+
+/** `base`, or `base-2`, `base-3`… when a machine already has that name. */
+export function freeName(base: string, machines: Machine[]): string {
+  const taken = new Set(machines.map((m) => m.name));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
 }
+
+/** Whether a link's error says this core is not signed in to its server. */
+export const needsSignIn = (why?: string | null) =>
+  /server login|not signed in|refused this device/i.test(why ?? '');
+
+/** What `cloud.check` found, the parts Your own server reads. */
+export type Check = {
+  sshHosts: string[];
+  railway: { installed: boolean; signedIn: boolean };
+};
+
+/** A machine a team could live on: one already linked and answering, an SSH
+ *  host of yours to set up, or a new service in your Railway account. */
+export type Place = {
+  key: string;
+  label: string;
+  about: string;
+  how: { machine: string } | { ssh: string } | { railway: true };
+};
+
+/** The places Your own server offers, linked machines first. Dispatch's
+ *  hosted server is the first card's, and an SSH host already linked under
+ *  its name is offered once, as the linked machine. */
+export function places(check: Check | null, machines: Machine[]): Place[] {
+  const own = machines.filter((m) => m.status.state === 'up' && !hostedMachine([m]));
+  const linked: Place[] = own
+    .map((m) => ({ key: `m:${m.name}`, label: m.name, about: 'Set up already', how: { machine: m.name } }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const names = new Set(machines.map((m) => m.name));
+  const ssh: Place[] = (check?.sshHosts ?? [])
+    .filter((h) => machineFrom(h) && !names.has(h) && !names.has(machineName(h)))
+    .map((h) => ({ key: `s:${h}`, label: h, about: 'Your machine, over SSH', how: { ssh: h } }));
+  const railway: Place[] = check?.railway.signedIn
+    ? [{ key: 'railway', label: 'Railway', about: 'A new server in your Railway account', how: { railway: true } }]
+    : [];
+  return [...linked, ...ssh, ...railway];
+}
+
+/** A line for a Railway that is on this Mac but not signed in, else null. */
+export const railwayNote = (check: Check | null): string | null =>
+  check?.railway.installed && !check.railway.signedIn
+    ? 'Railway is on this Mac but not signed in, so it is not listed.'
+    : null;
+
+/** The machine an agent set up for the team: the first one answering that
+ *  was not there when it started (`before`), never Dispatch's server. */
+export function readyMachine(before: string[], machines: Machine[]): string | null {
+  const had = new Set(before);
+  return (
+    machines.find((m) => !had.has(m.name) && m.status.state === 'up' && !m.server && !hostedMachine([m]))?.name ??
+    null
+  );
+}
+
+/** What Let an agent set it up asks the Overseer. It sets up the machine
+ *  only: the person creates the team on the Team page, so the recovery
+ *  phrase never passes through the agent. */
+export const AGENT_PROMPT = [
+  'Set up a server of mine to host my Dispatch team. The Team page creates the team on it once it answers.',
+  '',
+  '1. Call cloud_check to see what this Mac has: SSH hosts and whether Railway is signed in.',
+  '2. Pick where it goes. Ask me only when there is a real choice or nothing usable, and then only for what you cannot find.',
+  '3. Set it up with cloud_add: target ssh with the host, or railway. Copy no sign-ins and join it to no teams; it only hosts the team.',
+  '4. When it answers, tell me it is ready and to press Create team on the Team page. Do not create the team yourself.',
+  '',
+  'If you have no cloud_check or cloud_add tool, say so in one line and stop.',
+].join('\n');
 
 /** What `machine.add` takes for an address typed in setup: a server's
  *  `https://` address, or `user@host` (or an SSH config host) for SSH. */

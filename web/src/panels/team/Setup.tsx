@@ -1,7 +1,8 @@
 // Getting on a team, and the team you are on: the Team page's top, Settings'
-// Team page, and setup's Join your team step. Not on a team: Create a team
-// (`team.found` on a machine that hosts its device list, then the recovery
-// phrase, once) or Join with a link (`team.join`). On one: who is on it,
+// Team page, and setup's Your team step. Not on a team: Create a team, which
+// asks where it lives (Dispatch's server, a machine of yours set up with
+// `cloud.add`, or one the Overseer sets up), founds it there (`team.found`)
+// and shows the recovery phrase once; or Join with a link (`team.join`). On one: who is on it,
 // Invite (a one-time link, `team.invite`) and Leave (`team.leave`).
 import { CheckIcon, CircleAlertIcon, CopyIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -10,6 +11,7 @@ import { callAny, refusal, useCoreRead } from '@/components/mail';
 import { call } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { clearInvite } from '@/shell/invite';
+import { show } from '@/shell/nav';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,23 +22,35 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/ui/alert-dialog';
+import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
+import { Field, FieldLabel } from '@/ui/field';
 import { Input } from '@/ui/input';
 import { Label } from '@/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/ui/native-select';
+import { RadioGroup, RadioGroupItem } from '@/ui/radio-group';
+import { Spinner } from '@/ui/spinner';
 
 import {
+  AGENT_PROMPT,
+  type Check,
   deviceName,
   devicesInOrder,
   findInvite,
-  hostChoices,
+  freeName,
+  HOSTED,
+  hostedMachine,
   hostOf,
   lacksLeave,
   type Machine,
-  machineFrom,
   machineName,
-  serverToAdd,
+  needsSignIn,
+  type Place,
+  places,
   presenceWord,
+  railwayNote,
+  readyMachine,
+  serverToAdd,
   type TeamList,
   teamTitle,
   worksFor,
@@ -132,9 +146,19 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
 
 type Mode = 'create' | 'join' | null;
 
-/** Create a team or Join with a link; `invite` opens Join with it filled in. */
-export function Start({ invite, onDone }: { invite?: string | null; onDone: () => void }) {
-  const [mode, setMode] = useState<Mode>(invite ? 'join' : null);
+/** Create a team or Join with a link; `invite` opens Join with it filled in.
+ *  `onCreated` (else `onDone`) runs once a team is founded, its phrase kept. */
+export function Start({
+  invite,
+  onDone,
+  onCreated = onDone,
+}: {
+  invite?: string | null;
+  onDone: () => void;
+  onCreated?: () => void;
+}) {
+  const agent = useAgentSetup();
+  const [mode, setMode] = useState<Mode>(invite ? 'join' : agent ? 'create' : null);
   useEffect(() => {
     if (invite) setMode('join');
   }, [invite]);
@@ -156,131 +180,321 @@ export function Start({ invite, onDone }: { invite?: string | null; onDone: () =
           Join with a link
         </Button>
       </div>
-      {mode === 'create' && <CreateForm onDone={onDone} />}
+      {mode === 'create' && <CreateForm onDone={onCreated} />}
       {mode === 'join' && <JoinForm initial={invite ?? ''} onJoined={onDone} />}
     </div>
   );
 }
 
-const ADD = '+add';
+// An agent setting up a server for the team, kept across launches until the
+// team is created or the person cancels: which machines there were when it
+// started, so the one it adds is told apart.
+type AgentSetup = { before: string[]; atMs: number };
+const AGENT_KEY = 'team.agentSetup';
+const agentSubs = new Set<() => void>();
+let agentCache: { raw: string | null; value: AgentSetup | null } = { raw: null, value: null };
+function readAgent(): AgentSetup | null {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(AGENT_KEY);
+  } catch {}
+  if (raw === agentCache.raw) return agentCache.value;
+  let value: AgentSetup | null = null;
+  try {
+    const v = raw ? (JSON.parse(raw) as Partial<AgentSetup>) : null;
+    if (v && Array.isArray(v.before)) value = { before: v.before.map(String), atMs: Number(v.atMs) || 0 };
+  } catch {}
+  agentCache = { raw, value };
+  return value;
+}
+function writeAgent(value: AgentSetup | null) {
+  try {
+    if (value) localStorage.setItem(AGENT_KEY, JSON.stringify(value));
+    else localStorage.removeItem(AGENT_KEY);
+  } catch {}
+  agentSubs.forEach((f) => f());
+}
+const useAgentSetup = () =>
+  useSyncExternalStore((f) => (agentSubs.add(f), () => void agentSubs.delete(f)), readAgent);
 
-/** Your name, a machine to host the team, then Create. */
+type Where = 'hosted' | 'own' | 'agent';
+const WHERE: { value: Where; title: string; about: string; tag?: string }[] = [
+  { value: 'hosted', title: 'Dispatch hosts it', about: 'Sign in with GitHub and it’s ready.', tag: 'Free' },
+  { value: 'own', title: 'Your own server', about: 'A machine of yours over SSH, or your Railway account.' },
+  {
+    value: 'agent',
+    title: 'Let an agent set it up',
+    about: 'The Overseer sets up a server of yours and asks only for what it can’t find.',
+  },
+];
+
+/** Where does it live? Three answers, then what that answer needs. */
 function CreateForm({ onDone }: { onDone: () => void }) {
-  const machines = useCoreRead(() => call('machine.list', {}), ['machine.']);
-  const hosts = useMemo(() => hostChoices((machines.data?.machines ?? []) as Machine[]), [machines.data]);
-  const [name, setName] = useState('');
-  const [host, setHost] = useState('');
-  const [address, setAddress] = useState('');
-  const [busy, setBusy] = useState(false);
+  const agent = useAgentSetup();
+  const [where, setWhere] = useState<Where>(agent ? 'agent' : 'hosted');
+  return (
+    <div className="flex max-w-[520px] flex-col gap-3" data-create>
+      <div>
+        <p id="team-where" className="text-[13px] font-medium">
+          Where does it live?
+        </p>
+        <p className="text-muted-foreground font-book mt-0.5 text-[12px] leading-[1.45]">
+          Wherever it lives, the host can’t read your team’s work.
+        </p>
+      </div>
+      <RadioGroup
+        aria-labelledby="team-where"
+        value={where}
+        onValueChange={(v) => setWhere(v as Where)}
+        className="gap-2"
+      >
+        {WHERE.map((w) => (
+          <FieldLabel key={w.value} htmlFor={`team-where-${w.value}`}>
+            <Field orientation="horizontal" data-where={w.value}>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex items-center gap-2 text-[13px] font-medium">
+                  {w.title}
+                  {w.tag && <Badge variant="secondary">{w.tag}</Badge>}
+                </span>
+                <span className="text-muted-foreground font-book text-[12px] leading-[1.45]">{w.about}</span>
+              </div>
+              <RadioGroupItem id={`team-where-${w.value}`} value={w.value} />
+            </Field>
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+      {where === 'hosted' && <Hosted onDone={onDone} />}
+      {where === 'own' && <OwnServer onDone={onDone} onAgent={() => setWhere('agent')} />}
+      {where === 'agent' && <ByAgent onDone={onDone} />}
+    </div>
+  );
+}
+
+const machinesNow = async () => (await call('machine.list', {})).machines as Machine[];
+
+/** Waits until a machine just added has answered or given up: its link
+ *  connects in the background. At most `ms`; then it is as it is. */
+async function settled(name: string, ms = 15_000): Promise<Machine | null> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const m = (await machinesNow()).find((x) => x.name === name) ?? null;
+    if (!m || m.status.state !== 'connecting' || Date.now() > until) return m;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+/** Founds the team on `machine` and keeps its phrase to show. */
+async function found(machine: string, onDone: () => void) {
+  const r = await call('team.found', { machine });
+  setPhrase(r.recoveryPhrase);
+  writeAgent(null);
+  onDone();
+}
+
+/** Busy words on the button, a line under it when something went wrong. */
+function useStep() {
+  const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<Said>(null);
-  const loaded = machines.data !== null;
-  // The first reachable machine, until one is picked; adding one when none is reachable.
-  const picked = host || hosts.find((h) => h.ok)?.name || (loaded ? ADD : '');
-  const adding = picked === ADD;
-
-  const addMachine = async () => {
-    const how = machineFrom(address);
-    if (!how) return setSaid({ ok: false, text: 'Type user@host for SSH, or a server’s https:// address.' });
-    setBusy(true);
+  const run = async (first: string, work: (step: (words: string) => void) => Promise<void>) => {
+    setBusy(first);
     setSaid(null);
     try {
-      const n = machineName(address);
-      await callAny('machine.add', { name: n, ...how });
-      machines.refresh();
-      setHost(n);
-      setAddress('');
-    } catch (e) {
-      const why = refusal(e);
-      setSaid({
-        ok: false,
-        text:
-          'server' in how && /sign|token|login/i.test(why)
-            ? `Sign this Mac in to ${how.server} first: run dispatch-core server login ${how.server} in a terminal.`
-            : why,
-      });
-    }
-    setBusy(false);
-  };
-
-  const create = async () => {
-    setBusy(true);
-    setSaid(null);
-    try {
-      const r = await call('team.found', { machine: picked, name: name.trim() });
-      setPhrase(r.recoveryPhrase);
-      onDone();
+      await work(setBusy);
     } catch (e) {
       setSaid({ ok: false, text: refusal(e) });
     }
-    setBusy(false);
+    setBusy(null);
   };
+  return { busy, said, setSaid, run };
+}
 
+/** Dispatch hosts it: link to Dispatch's server, found the team there. */
+function Hosted({ onDone }: { onDone: () => void }) {
+  const { busy, said, setSaid, run } = useStep();
+  const create = () =>
+    run('Connecting to Dispatch…', async (step) => {
+      const all = await machinesNow();
+      const linked = hostedMachine(all);
+      const name = linked?.name ?? freeName('dispatch', all);
+      if (!linked) await callAny('machine.add', { name, server: HOSTED });
+      const m = await settled(name);
+      if (m?.status.state !== 'up') {
+        // Only a link made here is taken back.
+        if (!linked) await callAny('machine.remove', { name }).catch(() => {});
+        // Signing in from the app needs a core method there is not yet
+        // (`server login` is a terminal command only).
+        return setSaid({
+          ok: false,
+          text: needsSignIn(m?.status.error)
+            ? 'Signing in to Dispatch from the app isn’t ready yet. Pick Your own server for now.'
+            : 'Dispatch’s server didn’t answer. Try again in a minute.',
+        });
+      }
+      step('Creating your team…');
+      await found(name, onDone);
+    });
   return (
-    <form
-      className="flex max-w-[440px] flex-col gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!adding && picked && name.trim()) void create();
-      }}
-    >
-      <Labeled id="team-name" label="Your name" about="What teammates see beside your work.">
-        <Input id="team-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-      </Labeled>
-      <Labeled
-        id="team-host"
-        label="Hosted on"
-        about="The host keeps the list of the team’s devices. It never gets the team’s key, so it cannot read your work."
-      >
-        <NativeSelect
-          id="team-host"
-          className="w-full"
-          value={picked}
-          disabled={!loaded}
-          onChange={(e) => setHost(e.target.value)}
-        >
-          {!loaded && <NativeSelectOption value="">Reading your machines…</NativeSelectOption>}
-          {hosts.map((h) => (
-            <NativeSelectOption key={h.name} value={h.name} disabled={!h.ok}>
-              {h.name} · {h.about}
-            </NativeSelectOption>
-          ))}
-          <NativeSelectOption value={ADD}>Add a machine…</NativeSelectOption>
-        </NativeSelect>
-      </Labeled>
-      {adding && (
-        <Labeled
-          id="team-address"
-          label="Machine’s address"
-          about="user@host for one of your machines over SSH, or a Dispatch server’s https:// address."
-        >
-          <div className="flex gap-1.5">
-            <Input
-              id="team-address"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  void addMachine();
-                }
-              }}
-              placeholder="me@box or https://…"
-              spellCheck={false}
-              className="font-mono text-[12px]"
-            />
-            <Button type="button" variant="outline" disabled={busy || !address.trim()} onClick={() => void addMachine()}>
-              Add
-            </Button>
-          </div>
-        </Labeled>
-      )}
+    <div className="flex flex-col gap-2">
       <SaidLine said={said} />
       <div>
-        <Button type="submit" disabled={busy || adding || !picked || !name.trim()}>
-          {busy && !adding ? 'Creating…' : 'Create team'}
+        <Button disabled={busy !== null} onClick={() => void create()}>
+          {busy ?? 'Create team'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Your own server: pick a machine, then Create. One not yet set up is
+ *  set up first (`cloud.add`, copying no sign-ins), then the team founded. */
+function OwnServer({ onDone, onAgent }: { onDone: () => void; onAgent: () => void }) {
+  const check = useCoreRead(() => call('cloud.check', {}), ['machine.']);
+  const machines = useCoreRead(() => call('machine.list', {}), ['machine.']);
+  const choices = useMemo(
+    () => places(check.data as Check | null, (machines.data?.machines ?? []) as Machine[]),
+    [check.data, machines.data]
+  );
+  const [key, setKey] = useState('');
+  const picked = choices.find((p) => p.key === key) ?? choices[0] ?? null;
+  const { busy, said, run } = useStep();
+  const note = railwayNote(check.data as Check | null);
+
+  const create = (place: Place) =>
+    run(`Setting up ${place.label}… This takes a minute or two.`, async (step) => {
+      let name: string;
+      if ('machine' in place.how) name = place.how.machine;
+      else {
+        const all = await machinesNow();
+        const r = await call(
+          'cloud.add',
+          'ssh' in place.how
+            ? { target: 'ssh', host: place.how.ssh, name: freeName(machineName(place.how.ssh), all) }
+            : { target: 'railway', name: freeName('team', all) }
+        );
+        if (!r.machine || r.core?.ok === false) throw new Error(r.core?.said || `${place.label} didn’t answer.`);
+        name = r.machine.name;
+      }
+      step('Creating your team…');
+      await found(name, onDone);
+    });
+
+  if (check.data === null && !check.error)
+    return <p className="text-muted-foreground font-book text-[12px]">Looking for your machines…</p>;
+  if (!picked)
+    return (
+      <div className="flex flex-col gap-2" data-own-empty>
+        <p className="font-book text-[12px] leading-[1.45]">
+          No machines found on this Mac. Add one to your SSH settings, or sign in to Railway, then look again.
+        </p>
+        {note && <p className="text-muted-foreground font-book text-[12px]">{note}</p>}
+        {check.error && <SaidLine said={{ ok: false, text: check.error }} />}
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => (check.refresh(), machines.refresh())}>
+            Look again
+          </Button>
+          <Button variant="ghost" onClick={onAgent}>
+            Let an agent do it
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void create(picked);
+      }}
+    >
+      <Labeled id="team-machine" label="Machine" about={note ?? undefined}>
+        <NativeSelect
+          id="team-machine"
+          className="w-full"
+          value={picked.key}
+          disabled={busy !== null}
+          onChange={(e) => setKey(e.target.value)}
+        >
+          {choices.map((p) => (
+            <NativeSelectOption key={p.key} value={p.key}>
+              {p.label} · {p.about}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </Labeled>
+      <SaidLine said={said} />
+      <div>
+        <Button type="submit" disabled={busy !== null}>
+          {busy ?? 'Create team'}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Let an agent set it up: the Overseer sets up the machine in its chat;
+ *  this waits for it to answer, then the person creates the team here. */
+function ByAgent({ onDone }: { onDone: () => void }) {
+  const agent = useAgentSetup();
+  const machines = useCoreRead(() => call('machine.list', {}), ['machine.']);
+  const ready = agent ? readyMachine(agent.before, (machines.data?.machines ?? []) as Machine[]) : null;
+  const { busy, said, run } = useStep();
+
+  const start = () =>
+    run('Starting…', async () => {
+      writeAgent({ before: (await machinesNow()).map((m) => m.name), atMs: Date.now() });
+      show('overseer', { say: AGENT_PROMPT });
+    });
+
+  if (!agent)
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-muted-foreground font-book text-[12px] leading-[1.45]">
+          It works in the Overseer’s chat. You come back here to create the team once your server is ready.
+        </p>
+        <SaidLine said={said} />
+        <div>
+          <Button disabled={busy !== null} onClick={() => void start()}>
+            {busy ?? 'Start'}
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-2" data-agent-setup={ready ? 'ready' : 'working'}>
+      <p className="font-book flex items-center gap-1.5 text-[12px] leading-[1.45]" role="status">
+        {ready ? (
+          <>
+            <CheckIcon className="text-state-review size-3 shrink-0" />
+            <span>
+              <span className="font-medium">{ready}</span> is ready to host your team.
+            </span>
+          </>
+        ) : (
+          <>
+            <Spinner className="size-3 shrink-0" />
+            The Overseer is setting up a server for your team.
+          </>
+        )}
+      </p>
+      <SaidLine said={said} />
+      <div className="flex gap-2">
+        {ready ? (
+          <Button
+            disabled={busy !== null}
+            onClick={() => void run('Creating your team…', () => found(ready, onDone))}
+          >
+            {busy ?? 'Create team'}
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={() => show('overseer')}>
+            Open the Overseer
+          </Button>
+        )}
+        <Button variant="ghost" disabled={busy !== null} onClick={() => writeAgent(null)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -314,10 +528,9 @@ export function Phrase() {
   );
 }
 
-/** The invite link (pasted, or opened elsewhere), your name, then Join. */
+/** The invite link (pasted, or opened elsewhere), then Join: one field. */
 export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () => void }) {
   const [text, setText] = useState(initial);
-  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said>(null);
   // A server the link names that this core has no link to: added only when
@@ -335,7 +548,7 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
     setSaid(null);
     setServer(null);
     try {
-      await call('team.join', { link, name: name.trim() });
+      await call('team.join', { link });
       clearInvite();
       onJoined();
     } catch (e) {
@@ -369,7 +582,7 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
       className="flex max-w-[440px] flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (link && name.trim()) void join();
+        if (link) void join();
       }}
     >
       <Labeled
@@ -385,22 +598,13 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
       >
         <Input
           id="team-link"
-          autoFocus={!initial}
+          autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="dispatch-join:…"
           spellCheck={false}
           aria-invalid={Boolean(text.trim()) && !link}
           className="font-mono text-[12px]"
-        />
-      </Labeled>
-      <Labeled id="team-join-name" label="Your name" about="What teammates see beside your work.">
-        <Input
-          id="team-join-name"
-          autoFocus={Boolean(initial)}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
         />
       </Labeled>
       <SaidLine said={said} />
@@ -420,7 +624,7 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
         </div>
       ) : (
         <div>
-          <Button type="submit" disabled={busy || !link || !name.trim()}>
+          <Button type="submit" disabled={busy || !link}>
             {busy ? 'Joining…' : 'Join team'}
           </Button>
         </div>

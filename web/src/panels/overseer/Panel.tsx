@@ -559,6 +559,9 @@ function GoingOutToggle() {
 /** The asks pinned above the composer: the one asked for first, then oldest
  *  first, two at most; the rest are a count. */
 const PINNED = 2;
+
+/** Panel arguments whose `say` was sent already. */
+const sentSay = new WeakSet<object>();
 function pinnedAsks(items: Item[], first?: string) {
   const all = items.filter(isAsk).sort((a, b) => (a.item === first ? -1 : b.item === first ? 1 : a.atMs - b.atMs));
   return { shown: all.slice(0, PINNED), more: Math.max(0, all.length - PINNED) };
@@ -644,7 +647,8 @@ export default function Overseer() {
   // `show('overseer', { draft })` puts words in the box (setup's first prompt).
   // `show('overseer', { project })` opens that project's conversation.
   // `{ ask }` (a notification, Needs you) puts that ask first above the composer.
-  const args = usePanelArgs<{ draft?: string; project?: string; ask?: string }>('overseer');
+  // `{ say }` sends those words at once (the Team page's Let an agent set it up).
+  const args = usePanelArgs<{ draft?: string; project?: string; ask?: string; say?: string }>('overseer');
   useEffect(() => {
     if (args.draft) setDraft(args.draft);
   }, [args]);
@@ -733,6 +737,14 @@ export default function Overseer() {
       setSending(false);
     }
   };
+
+  // Sent once per `show`: the panel keeps its arguments, and a remount must
+  // not say them again. Only `args` starts it; `send` is this render's.
+  useEffect(() => {
+    if (!args.say || sentSay.has(args)) return;
+    sentSay.add(args);
+    void send(args.say, true).catch((e: unknown) => setError(`Not sent: ${e}`));
+  }, [args]);
 
   // Setup's prompt, offered in Main until the person says yes.
   const offer = useOffer();

@@ -5,11 +5,18 @@ import { test } from 'node:test';
 import {
   devicesInOrder,
   findInvite,
-  hostChoices,
+  AGENT_PROMPT,
+  freeName,
+  HOSTED,
+  hostedMachine,
   hostOf,
   lacksLeave,
   machineFrom,
   machineName,
+  needsSignIn,
+  places,
+  railwayNote,
+  readyMachine,
   serverToAdd,
   teamTitle,
   worksFor,
@@ -60,19 +67,67 @@ test('this device first, then who is online, then by name', () => {
   );
 });
 
-test('reachable hosts come first and say what they are', () => {
-  const got = hostChoices([
-    { name: 'box', status: { state: 'down' } },
-    { name: 'hub', server: 'https://app.dispatch.foo', status: { state: 'up' } },
-    { name: 'mini', status: { state: 'connecting' } },
-    { name: 'rail', cloud: 'railway', status: { state: 'up' } },
+const up = (name, more = {}) => ({ name, status: { state: 'up' }, ...more });
+
+test('the machine linked to Dispatch’s server is found, whatever its name or trailing slash', () => {
+  assert.equal(hostedMachine([up('box'), up('hub', { server: `${HOSTED}/` })])?.name, 'hub');
+  assert.equal(hostedMachine([up('hub', { server: 'https://app.dispatch.foo' })]), null);
+  assert.equal(hostedMachine([]), null);
+});
+
+test('a new machine never takes a name already used', () => {
+  assert.equal(freeName('dispatch', [up('box')]), 'dispatch');
+  assert.equal(freeName('dispatch', [up('dispatch'), up('dispatch-2')]), 'dispatch-3');
+});
+
+test('a link down for want of a sign-in is told apart from one that is just down', () => {
+  assert.ok(needsSignIn('this core is not signed in to https://team.dispatch.foo: run `dispatch-core server login …`'));
+  assert.ok(needsSignIn('the server refused this device: sign this core in again'));
+  assert.ok(!needsSignIn('reach the server: connection refused'));
+  assert.ok(!needsSignIn(null));
+});
+
+test('your own server offers linked machines, then SSH hosts, then Railway, each once', () => {
+  const check = { sshHosts: ['box', 'me@mini.local', '-oProxyCommand=x', 'rail'], railway: { installed: true, signedIn: true } };
+  const got = places(check, [
+    up('rail', { cloud: 'railway' }),
+    up('hub', { server: HOSTED }),
+    { name: 'old', status: { state: 'down' } },
+    up('box'),
   ]);
-  assert.deepEqual(got, [
-    { name: 'hub', about: 'Server', ok: true },
-    { name: 'rail', about: 'Cloud machine', ok: true },
-    { name: 'box', about: 'Machine, not reachable', ok: false },
-    { name: 'mini', about: 'Machine, connecting', ok: false },
-  ]);
+  assert.deepEqual(
+    got.map((p) => [p.label, p.about, p.how]),
+    [
+      ['box', 'Set up already', { machine: 'box' }],
+      ['rail', 'Set up already', { machine: 'rail' }],
+      ['me@mini.local', 'Your machine, over SSH', { ssh: 'me@mini.local' }],
+      ['Railway', 'A new server in your Railway account', { railway: true }],
+    ]
+  );
+  assert.deepEqual(places(null, []), []);
+  assert.deepEqual(places({ sshHosts: [], railway: { installed: true, signedIn: false } }, []), []);
+});
+
+test('a Railway that is not signed in is said, one that is not there is not', () => {
+  assert.match(railwayNote({ sshHosts: [], railway: { installed: true, signedIn: false } }), /not signed in/);
+  assert.equal(railwayNote({ sshHosts: [], railway: { installed: false, signedIn: false } }), null);
+  assert.equal(railwayNote({ sshHosts: [], railway: { installed: true, signedIn: true } }), null);
+  assert.equal(railwayNote(null), null);
+});
+
+test('the machine an agent set up is the new one that answers', () => {
+  const before = ['box'];
+  assert.equal(readyMachine(before, [up('box')]), null);
+  assert.equal(readyMachine(before, [up('box'), { name: 'team', status: { state: 'connecting' } }]), null);
+  assert.equal(readyMachine(before, [up('box'), up('hub', { server: HOSTED })]), null);
+  assert.equal(readyMachine(before, [up('box'), up('team', { cloud: 'railway' })]), 'team');
+});
+
+test('the agent sets up the machine only, and never creates the team', () => {
+  assert.match(AGENT_PROMPT, /cloud_check/);
+  assert.match(AGENT_PROMPT, /cloud_add/);
+  assert.match(AGENT_PROMPT, /Do not create the team yourself/);
+  assert.match(AGENT_PROMPT, /Copy no sign-ins/);
 });
 
 test('an address becomes a server or an SSH target, and a short name', () => {

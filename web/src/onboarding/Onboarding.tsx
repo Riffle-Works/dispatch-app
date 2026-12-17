@@ -4,7 +4,7 @@
 // or skipping writes the `onboarded` flag (`closeWelcome`) and lands in the
 // Overseer with a first prompt in its box. Every change is saved, so a
 // restart resumes here. Someone with a team invite link (opened elsewhere,
-// or "I have a team invite link") gets Join your team first. Modeled on
+// or "Create or join a team") gets Your team first. Modeled on
 // Rex's first run.
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeftIcon, CheckIcon } from 'lucide-react';
@@ -12,7 +12,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { inTauri } from '@/core/store';
 import { cn } from '@/lib/utils';
-import { JoinForm } from '@/panels/team/Setup';
+import { Phrase, Start, usePhrase } from '@/panels/team/Setup';
 import { useInvite } from '@/shell/invite';
 import { show } from '@/shell/nav';
 import { closeWelcome, useWelcome } from '@/shell/welcome';
@@ -32,7 +32,7 @@ const SPLASH_MS = 1400;
 type Page = { title: string; line?: string; wide?: boolean; fill?: boolean };
 
 const PAGES: Record<Exclude<Step, 'splash' | 'welcome'>, Page> = {
-  team: { title: 'Join your team', line: 'Paste the link a teammate sent you.' },
+  team: { title: 'Your team', line: 'Create one, or join with the link a teammate sent you.' },
   look: { title: 'Look' },
   agents: { title: 'Connect your agents' },
   permissions: { title: 'Permissions' },
@@ -67,7 +67,7 @@ export default function Onboarding({ first }: { first: Step }) {
   }, [step, seen, made]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  // Join your team is a step once there is a link, and stays one after joining.
+  // Your team is a step once there is a link or it was asked for, and stays one.
   const invite = useInvite();
   const [joining, setJoining] = useState(() => first === 'team' || resumed.includes('team'));
   useEffect(() => {
@@ -177,7 +177,7 @@ export default function Onboarding({ first }: { first: Step }) {
 function Body({ step, invite, onJoined }: { step: Step; invite: string | null; onJoined: () => void }): ReactNode {
   switch (step) {
     case 'team':
-      return <JoinForm initial={invite ?? ''} onJoined={onJoined} />;
+      return <TeamStep invite={invite} onJoined={onJoined} />;
     case 'look':
       return <Look />;
     case 'agents':
@@ -193,6 +193,16 @@ function Body({ step, invite, onJoined }: { step: Step; invite: string | null; o
     default:
       return null;
   }
+}
+
+/** Create a team or join one. Joining moves on; creating stays to show
+ *  the recovery phrase, and Continue moves on once it is written down. */
+function TeamStep({ invite, onJoined }: { invite: string | null; onJoined: () => void }) {
+  const phrase = usePhrase();
+  const [created, setCreated] = useState(false);
+  if (phrase) return <Phrase />;
+  if (created) return <p className="font-book text-[13px]">Your team is ready. Invite teammates from the Team page.</p>;
+  return <Start invite={invite} onDone={onJoined} onCreated={() => setCreated(true)} />;
 }
 
 /** The steps down the left: done ones ticked, this one marked, any one
@@ -306,7 +316,7 @@ function Welcome({ onStart, onInvite, onSkip }: { onStart: () => void; onInvite:
         Continue
       </Button>
       <Button variant="ghost" size="sm" className="mt-2" onClick={onInvite}>
-        I have a team invite link
+        Create or join a team
       </Button>
       <Button variant="ghost" size="sm" onClick={onSkip}>
         Skip setup

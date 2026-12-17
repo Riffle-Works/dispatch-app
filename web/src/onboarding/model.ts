@@ -17,10 +17,10 @@ export const STEPS = [
 export type Step = (typeof STEPS)[number];
 
 /** The steps the progress rail lists: the splash and the welcome are before
- *  them. Join your team is one only when the person has an invite link. */
+ *  them. Your team is one only with an invite link, or when asked for. */
 export const COUNTED: Step[] = ['look', 'agents', 'permissions', 'phone', 'linear', 'bring'];
 
-/** The counted steps, with Join your team first when there is an invite. */
+/** The counted steps, with Your team first when there is an invite. */
 export const countedSteps = (invite: boolean): Step[] => (invite ? ['team', ...COUNTED] : COUNTED);
 
 /** Each counted step's name in the rail. */
@@ -39,7 +39,7 @@ export const STEP_NAMES: Record<Step, string> = {
 export const isStep = (v: unknown): v is Step =>
   typeof v === 'string' && (STEPS as readonly string[]).includes(v);
 
-/** The steps in order; Join your team only with an invite link. */
+/** The steps in order; Your team only with an invite link, or when asked for. */
 const order = (invite: boolean) => STEPS.filter((s) => invite || s !== 'team');
 
 export function nextStep(s: Step, invite = false): Step {
