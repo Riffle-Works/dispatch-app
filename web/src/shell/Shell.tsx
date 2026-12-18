@@ -9,6 +9,7 @@ import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, u
 import { inTauri, isLoaded, useCore, useCoreState } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { AskAlerts } from '@/shell/AskAlerts';
+import { Boundary } from '@/shell/Boundary';
 import { runBench } from '@/shell/bench';
 import { ResizeEdge, useFlag, useWidth } from '@/shell/layout';
 import { usePanelFiles } from '@/shell/panel-files';
@@ -178,13 +179,15 @@ export function Shell() {
       <div className="bg-frame flex h-full">
         <Activity mode={hidden ? 'hidden' : 'visible'}>
           <div className="relative h-full shrink-0" style={{ width: sideW }}>
-            <Sidebar
-              view={view}
-              onView={(v) => show(v)}
-              onProject={(id) => show('board', { project: id })}
-              files={files}
-              onHide={() => setHidden(true)}
-            />
+            <Boundary name="sidebar">
+              <Sidebar
+                view={view}
+                onView={(v) => show(v)}
+                onProject={(id) => show('board', { project: id })}
+                files={files}
+                onHide={() => setHidden(true)}
+              />
+            </Boundary>
             <ResizeEdge side="right" width={sideW} onWidth={setSideW} onReset={resetSideW} />
           </div>
         </Activity>
@@ -197,13 +200,15 @@ export function Shell() {
           <Suspense fallback={null}>
             {[...visited.current].map((key) => (
               <Activity key={key} mode={key === current ? 'visible' : 'hidden'}>
-                <section className="min-h-0 min-w-0 flex-1">{render(key)}</section>
+                <section className="min-h-0 min-w-0 flex-1">
+                  <Boundary name={key}>{render(key)}</Boundary>
+                </section>
               </Activity>
             ))}
             {sidesSeen.current && Right && (
               <Activity mode={sides && !rightOff ? 'visible' : 'hidden'}>
                 <Column width={rightW} setWidth={setRightW} reset={resetRightW}>
-                  {rightFile ? <FilePanel file={rightFile} /> : <Right.Component />}
+                  <Boundary name="right">{rightFile ? <FilePanel file={rightFile} /> : <Right.Component />}</Boundary>
                 </Column>
               </Activity>
             )}
@@ -213,12 +218,16 @@ export function Shell() {
       </div>
       {welcome.open && (
         <Suspense fallback={<div className="bg-frame fixed inset-0 z-50" />}>
-          <Onboarding first={welcome.step} />
+          <Boundary name="welcome">
+            <Onboarding first={welcome.step} />
+          </Boundary>
         </Suspense>
       )}
       {taskOpen && (
         <Suspense fallback={null}>
-          <TaskModal />
+          <Boundary name="task">
+            <TaskModal />
+          </Boundary>
         </Suspense>
       )}
       <Toaster position="bottom-right" />
