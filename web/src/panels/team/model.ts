@@ -178,6 +178,19 @@ export function serverToAdd(link: string, refusal: string): string | null {
   return home && machineFrom(home) ? home : null;
 }
 
+/** What Join does next after `team.join` refused `link`: link this core to
+ *  the team's server (`ask` first unless it is Dispatch's own), sign in to
+ *  it, or nothing (show the refusal). Only a team on a server is helped;
+ *  one hosted on a core needs that core added by hand. */
+export type JoinNext = { step: 'add'; server: string; ask: boolean } | { step: 'signIn'; server: string } | null;
+export function joinNext(link: string, refusal: string): JoinNext {
+  const home = /@(https?:\/\/[^#]+)#/.exec(link)?.[1]?.replace(/\/+$/, '') ?? null;
+  if (!home || !machineFrom(home)) return null;
+  if (serverToAdd(link, refusal)) return { step: 'add', server: home, ask: home !== HOSTED };
+  if (needsSignIn(refusal)) return { step: 'signIn', server: home };
+  return null;
+}
+
 /** A name for a machine added from its address: the host's first word. */
 export function machineName(address: string): string {
   const host = address

@@ -127,6 +127,17 @@ for program in dispatch-core dispatch-app; do
   fi
 done
 
+# A core already running is still the old one: restart it on the new
+# binary, so the update takes effect now and not at the next login.
+core=$dest/Contents/MacOS/dispatch-core
+if "$core" core status > /dev/null 2>&1; then
+  if "$core" core restart > /dev/null 2>&1; then
+    say "Restarted the Dispatch core on the new version"
+  else
+    say "The Dispatch core is still the old version: run dispatch-core core restart"
+  fi
+fi
+
 case ":$PATH:" in
   *":$bin:"*) ;;
   *)

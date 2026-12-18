@@ -18,6 +18,7 @@ import {
   railwayNote,
   readyMachine,
   serverToAdd,
+  joinNext,
   teamTitle,
   worksFor,
 } from './model.ts';
@@ -186,4 +187,18 @@ test('only a missing team.leave reads as an older core', () => {
   assert.equal(lacksLeave('the core has no method `team.leave`'), true);
   assert.equal(lacksLeave(new Error('the core has no method `team.leave`')), true);
   assert.equal(lacksLeave('you are the team’s only device'), false);
+});
+
+test('Join links, then signs in, by itself; only a server not Dispatch’s own is asked about first', () => {
+  const hosted = 'dispatch-join:tm-1@https://team.dispatch.foo#c2VjcmV0';
+  const other = 'dispatch-join:tm-1@https://box.example.com#c2VjcmV0';
+  const unreachable = 'this core cannot reach the machine hosting the team (https://team.dispatch.foo)';
+  assert.deepEqual(joinNext(hosted, unreachable), { step: 'add', server: 'https://team.dispatch.foo', ask: false });
+  assert.deepEqual(joinNext(other, unreachable), { step: 'add', server: 'https://box.example.com', ask: true });
+  assert.deepEqual(joinNext(hosted, 'machine dispatch: this core is not signed in to https://team.dispatch.foo'), {
+    step: 'signIn',
+    server: 'https://team.dispatch.foo',
+  });
+  assert.equal(joinNext(hosted, 'the invite was used, it expired, or it never existed'), null);
+  assert.equal(joinNext('dispatch-join:tm-1@m-0a1b2c#abc', unreachable), null, 'a team on a core');
 });

@@ -51,7 +51,7 @@ import {
   presenceWord,
   railwayNote,
   readyMachine,
-  serverToAdd,
+  joinNext,
   type TeamList,
   teamTitle,
   worksFor,
@@ -220,7 +220,7 @@ const useAgentSetup = () =>
 
 type Where = 'hosted' | 'own' | 'agent';
 const WHERE: { value: Where; title: string; about: string; tag?: string }[] = [
-  { value: 'hosted', title: 'Dispatch hosts it', about: 'Sign in with GitHub and it’s ready.', tag: 'Free' },
+  { value: 'hosted', title: 'Dispatch hosts it', about: 'Sign in once in your browser and it’s ready.', tag: 'Free' },
   { value: 'own', title: 'Your own server', about: 'A machine of yours over SSH, or your Railway account.' },
   {
     value: 'agent',
@@ -316,10 +316,10 @@ type Code = { userCode: string; url: string; deviceCode: string; interval: numbe
  *  terminal: the core asks for a code, the browser opens on it, and the
  *  core polls until the person approves (it keeps the token; the page never
  *  sees it). Null when this core is too old to do it from the app. */
-async function signIn(server: string, shown: (c: Code | null) => void): Promise<'ok' | null> {
+async function signIn(server: string, shown: (c: Code | null) => void, invite?: string): Promise<'ok' | null> {
   let code: Code;
   try {
-    code = (await callAny('server.login.start', { server })) as Code;
+    code = (await callAny('server.login.start', invite ? { server, invite } : { server })) as Code;
   } catch (e) {
     if (/method not found|unknown method|no method/i.test(refusal(e))) return null;
     throw e;
@@ -587,12 +587,16 @@ export function Phrase() {
   );
 }
 
-/** The invite link (pasted, or opened elsewhere), then Join: one field. */
+/** The invite link (pasted, or opened elsewhere), then Join: one field.
+ *  Join does the rest: links this Mac to the team's server (asking first
+ *  unless it is Dispatch's own), signs in there with the browser (the page
+ *  offers this team, from the invite), then joins. */
 export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () => void }) {
   const [text, setText] = useState(initial);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<Said>(null);
-  // A server the link names that this core has no link to: added only when
+  const [code, setCode] = useState<Code | null>(null);
+  // A server the link names that is not Dispatch's own: linked only when
   // the person says Add, never because a link said so.
   const [server, setServer] = useState<string | null>(null);
   useEffect(() => {
@@ -601,39 +605,52 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
   const link = findInvite(text);
   useEffect(() => setServer(null), [link]);
 
-  const join = async () => {
+  /** Links this core to `address` and waits for it to answer or give up. */
+  const linkServer = async (address: string) => {
+    const all = await machinesNow();
+    const have = all.find((m) => m.server?.replace(/\/+$/, '') === address);
+    const name = have?.name ?? freeName(machineName(address), all);
+    if (!have) await callAny('machine.add', { name, server: address });
+    await settled(name);
+  };
+
+  const join = async (approved?: string) => {
     if (!link) return;
-    setBusy(true);
+    setBusy('Joining…');
     setSaid(null);
     setServer(null);
     try {
-      await call('team.join', { link });
+      // Each refusal leads to at most one step: link, then sign in, then join.
+      for (let tries = 0; ; tries++) {
+        try {
+          await call('team.join', { link });
+          break;
+        } catch (e) {
+          const why = refusal(e);
+          const next = tries < 3 ? joinNext(link, why) : null;
+          if (!next) throw e;
+          if (next.step === 'add') {
+            if (next.ask && approved !== next.server) {
+              setServer(next.server);
+              return;
+            }
+            setBusy('Connecting…');
+            await linkServer(next.server);
+          } else {
+            setBusy('Waiting for you to approve in your browser…');
+            const signed = await signIn(next.server, setCode, link);
+            if (signed === null) throw e;
+          }
+          setBusy('Joining…');
+        }
+      }
       clearInvite();
       onJoined();
     } catch (e) {
-      const unknown = serverToAdd(link, refusal(e));
-      if (unknown) setServer(unknown);
-      else setSaid({ ok: false, text: refusal(e) });
+      setSaid({ ok: false, text: refusal(e) });
+    } finally {
+      setBusy(null);
     }
-    setBusy(false);
-  };
-
-  const addServer = async () => {
-    if (!server) return;
-    setBusy(true);
-    try {
-      await callAny('machine.add', { name: machineName(server), server });
-    } catch {
-      setServer(null);
-      setSaid({
-        ok: false,
-        text: `Sign this Mac in to ${server} first: run dispatch-core server login ${server} in a terminal, then Join again.`,
-      });
-      setBusy(false);
-      return;
-    }
-    setBusy(false);
-    await join();
   };
 
   return (
@@ -666,25 +683,33 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
           className="font-mono text-[12px]"
         />
       </Labeled>
+      {code && (
+        <p className="text-muted-foreground font-book text-[12px] leading-[1.45]" data-signin-code>
+          Approve code <span className="text-foreground font-mono">{code.userCode}</span> in your browser to join.{' '}
+          <button type="button" className="text-foreground underline" onClick={() => void openOutside(code.url)}>
+            Open the page again
+          </button>
+        </p>
+      )}
       <SaidLine said={said} />
       {server ? (
         <div className="flex flex-col gap-2" role="alertdialog" aria-label="Add a team server" data-add-server>
           <p className="text-[13px] leading-[1.45]">
-            Add <span className="font-mono text-[12px] break-all">{server}</span> as a team server?
+            This team lives on <span className="font-mono text-[12px] break-all">{server}</span>. Connect to it?
           </p>
           <div className="flex gap-2">
-            <Button type="button" disabled={busy} onClick={() => void addServer()}>
-              Add
+            <Button type="button" disabled={busy !== null} onClick={() => void join(server)}>
+              Connect and join
             </Button>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => setServer(null)}>
+            <Button type="button" variant="ghost" disabled={busy !== null} onClick={() => setServer(null)}>
               Cancel
             </Button>
           </div>
         </div>
       ) : (
         <div>
-          <Button type="submit" disabled={busy || !link}>
-            {busy ? 'Joining…' : 'Join team'}
+          <Button type="submit" disabled={busy !== null || !link}>
+            {busy ?? 'Join team'}
           </Button>
         </div>
       )}
