@@ -31,7 +31,7 @@ export interface CoreMethods {
       partial: boolean;
     };
   };
-  /** Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved. */
+  /** Approve an automation as it stands, so its trigger fires it on this machine with its grants. Every automation waits on this, wherever it was written, `automation.set` included. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved. */
   "automation.approve": {
     params: {
       project: string;
@@ -190,7 +190,7 @@ export interface CoreMethods {
     };
     result: unknown;
   };
-  /** Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned. */
+  /** Fire an automation now, enabled or not, once this machine approved it as it stands (with `fingerprint`: only the version you were shown). With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned. */
   "automation.run": {
     params: {
       project: string;
@@ -198,6 +198,7 @@ export interface CoreMethods {
       dryRun?: boolean | null;
       wait?: boolean | null;
       timeoutMs?: number | null;
+      fingerprint?: string | null;
     };
     result: {
       id: string;
@@ -249,6 +250,7 @@ export interface CoreMethods {
       grants?: Array<string> | null;
       enabled?: boolean | null;
       maxPerHour?: number | null;
+      fingerprint?: string | null;
     };
     result: {
       id: string;
@@ -1919,7 +1921,7 @@ export interface CoreMethods {
           } | null;
           subdir?: string | null;
         };
-        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
         phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
         round: number;
         session?: string | null;
@@ -2666,6 +2668,7 @@ export interface CoreMethods {
       applied: {
         done: number;
         errors: Array<string>;
+        cancelled: boolean;
       };
       skipped: Array<string>;
       remaining: number;
@@ -3214,6 +3217,7 @@ export interface CoreMethods {
         applied: {
           done: number;
           errors: Array<string>;
+          cancelled: boolean;
         };
         skipped: Array<string>;
         truncated: Array<string>;
@@ -3252,6 +3256,15 @@ export interface CoreMethods {
             errors: Array<string>;
           } | null;
         };
+        cancelled: boolean;
+        containers?: {
+          baseline: boolean;
+          pulled: number;
+          pushed: number;
+          createdLocal: number;
+          createdRemote: number;
+          errors: Array<string>;
+        } | null;
       } | null;
       counts: {
         [k: string]: {
@@ -3369,6 +3382,7 @@ export interface CoreMethods {
       applied: {
         done: number;
         errors: Array<string>;
+        cancelled: boolean;
       };
       skipped: Array<string>;
       truncated: Array<string>;
@@ -3407,6 +3421,66 @@ export interface CoreMethods {
           errors: Array<string>;
         } | null;
       };
+      cancelled: boolean;
+      containers?: {
+        baseline: boolean;
+        pulled: number;
+        pushed: number;
+        createdLocal: number;
+        createdRemote: number;
+        errors: Array<string>;
+      } | null;
+    };
+  };
+  /** Stop a project's Linear import at the end of its page. What was saved stays; importing again carries on from there. */
+  "linear.import.cancel": {
+    params: {
+      project: string;
+    };
+    result: {
+      cancelled: boolean;
+      import?: {
+        project: string;
+        phase: "done" | "queued" | "reading" | "saving" | "pairing" | "failed" | "cancelled";
+        done: number;
+        total?: number | null;
+        errors: Array<string>;
+        errorCount: number;
+        paused?: {
+          reason: string;
+          untilMs: number;
+          attempt: number;
+        } | null;
+        cancelling: boolean;
+        startedAtMs: number;
+        updatedAtMs: number;
+        finishedAtMs?: number | null;
+      } | null;
+    };
+  };
+  /** Where each Linear import is: queued, reading, saving or pairing, done of total, errors, and a wait after Linear's rate limit or a network failure. */
+  "linear.import.status": {
+    params: {
+      project?: string | null;
+    };
+    result: {
+      imports: Array<{
+        project: string;
+        phase: "done" | "queued" | "reading" | "saving" | "pairing" | "failed" | "cancelled";
+        done: number;
+        total?: number | null;
+        errors: Array<string>;
+        errorCount: number;
+        paused?: {
+          reason: string;
+          untilMs: number;
+          attempt: number;
+        } | null;
+        cancelling: boolean;
+        startedAtMs: number;
+        updatedAtMs: number;
+        finishedAtMs?: number | null;
+      }>;
     };
   };
   /** Read a Linear issue by key: its fields, comments and the states it can move to. */
@@ -4882,6 +4956,7 @@ export interface CoreMethods {
       text: string;
       wait?: boolean | null;
       timeoutMs?: number | null;
+      item?: string | null;
     };
     result: {
       conversation: string;
@@ -4964,6 +5039,18 @@ export interface CoreMethods {
           updated: string;
         } | null;
         head?: string | null;
+        automation?: {
+          source: string;
+          name: string;
+          trigger: string;
+          grants: Array<string>;
+          instructions: string;
+          enabled: boolean;
+          maxPerHour: number;
+          fingerprint: string;
+        } | null;
+        level: string;
+        via: Array<string>;
         atMs: number;
       }>;
       summary: string;
@@ -7531,7 +7618,7 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
@@ -7703,7 +7790,7 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
@@ -7881,7 +7968,7 @@ export interface CoreMethods {
           } | null;
           subdir?: string | null;
         };
-        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
         phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
         round: number;
         session?: string | null;
@@ -8076,7 +8163,7 @@ export interface CoreMethods {
           } | null;
           subdir?: string | null;
         };
-        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
         phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
         round: number;
         session?: string | null;
@@ -8271,7 +8358,7 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
@@ -8440,7 +8527,7 @@ export interface CoreMethods {
       run: string;
       project: string;
       task: string;
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       reason?: string | null;
       waitingOn?: Array<string>;
       branch: string;
@@ -8476,12 +8563,14 @@ export interface CoreMethods {
       costUsd?: number | null;
       turns?: number | null;
       tokens?: number | null;
+      agentPid?: number | null;
+      hostPid?: number | null;
     };
     result: {
       stop?: string | null;
     };
   };
-  /** Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now. */
+  /** Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now. */
   "run.retry": {
     params: {
       run: string;
@@ -8507,7 +8596,7 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
@@ -8679,7 +8768,7 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
@@ -8853,7 +8942,7 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
@@ -9038,7 +9127,7 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
@@ -9187,7 +9276,7 @@ export interface CoreMethods {
         run: string;
         project: string;
         task: string;
-        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
         reason?: string | null;
         waitingOn?: Array<string>;
         branch: string;
@@ -9230,7 +9319,7 @@ export interface CoreMethods {
         } | null;
         subdir?: string | null;
       };
-      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "stopped";
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
       phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
       round: number;
       session?: string | null;
@@ -9441,6 +9530,32 @@ export interface CoreMethods {
         score: number;
         matched: "key" | "title" | "body" | "comment";
       }>;
+    };
+  };
+  /** Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers. */
+  "server.login.poll": {
+    params: {
+      server: string;
+      deviceCode: string;
+    };
+    result: {
+      status: string;
+      team?: string | null;
+      device?: string | null;
+    };
+  };
+  /** Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal. */
+  "server.login.start": {
+    params: {
+      server: string;
+      client?: string | null;
+      invite?: string | null;
+    };
+    result: {
+      userCode: string;
+      url: string;
+      deviceCode: string;
+      interval: number;
     };
   };
   /** Act as a session from now on, on this connection. */

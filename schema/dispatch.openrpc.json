@@ -169,8 +169,8 @@
     },
     {
       "name": "automation.approve",
-      "summary": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.",
-      "description": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.",
+      "summary": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. Every automation waits on this, wherever it was written, `automation.set` included. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.",
+      "description": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. Every automation waits on this, wherever it was written, `automation.set` included. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -958,8 +958,8 @@
     },
     {
       "name": "automation.run",
-      "summary": "Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.",
-      "description": "Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.",
+      "summary": "Fire an automation now, enabled or not, once this machine approved it as it stands (with `fingerprint`: only the version you were shown). With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.",
+      "description": "Fire an automation now, enabled or not, once this machine approved it as it stands (with `fingerprint`: only the version you were shown). With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -1011,6 +1011,17 @@
             "format": "uint64",
             "minimum": 0,
             "description": "With `wait`: hold at most this long (default 600000, most 3600000)."
+          }
+        },
+        {
+          "name": "fingerprint",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The fingerprint you were shown (`automation.get`): if the\nautomation changed since, it does not fire."
           }
         }
       ],
@@ -1216,7 +1227,7 @@
     {
       "name": "automation.set",
       "summary": "Make an automation, or change one named by `id` (its id or name).",
-      "description": "Make an automation, or change one named by `id` (its id or name).\n\nA new one needs a name, a trigger and instructions, or a built-in `template` that gives them. Its `grants` are the Overseer actions its turns take without asking; anything else asks you.",
+      "description": "Make an automation, or change one named by `id` (its id or name).\n\nA new one needs a name, a trigger and instructions, or a built-in `template` that gives them. Its `grants` are the Overseer actions its turns take without asking; anything else asks you. What it writes is not approved: `automation.approve` approves it, by the fingerprint this answers. Turning one on needs it approved as it stands; with `fingerprint`, nothing is written if it changed since you were shown it.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -1313,6 +1324,17 @@
             "format": "uint64",
             "minimum": 0,
             "description": "The most times its trigger fires it in an hour (default 4)."
+          }
+        },
+        {
+          "name": "fingerprint",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The fingerprint you were shown (`automation.get`): if the\nautomation changed since, nothing is written."
           }
         }
       ],
@@ -11287,6 +11309,11 @@
                         "const": "failed"
                       },
                       {
+                        "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it.",
+                        "type": "string",
+                        "const": "interrupted"
+                      },
+                      {
                         "description": "Stopped by a person.",
                         "type": "string",
                         "const": "stopped"
@@ -16307,11 +16334,16 @@
                     "type": "string"
                   },
                   "description": "Each step that failed, and why. The rest still ran."
+                },
+                "cancelled": {
+                  "type": "boolean",
+                  "description": "Stopped by `linear.import.cancel` before every step ran."
                 }
               },
               "required": [
                 "done",
-                "errors"
+                "errors",
+                "cancelled"
               ],
               "description": "What applying a plan did."
             },
@@ -19326,11 +19358,16 @@
                         "type": "string"
                       },
                       "description": "Each step that failed, and why. The rest still ran."
+                    },
+                    "cancelled": {
+                      "type": "boolean",
+                      "description": "Stopped by `linear.import.cancel` before every step ran."
                     }
                   },
                   "required": [
                     "done",
-                    "errors"
+                    "errors",
+                    "cancelled"
                   ],
                   "description": "What applying a plan did."
                 },
@@ -19539,6 +19576,56 @@
                     "rateLimited"
                   ],
                   "description": "The sync's own import, which pairs each issue with its task."
+                },
+                "cancelled": {
+                  "type": "boolean",
+                  "description": "Stopped by `linear.import.cancel`: what was saved stays, and\nimporting again carries on."
+                },
+                "containers": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "baseline": {
+                      "type": "boolean"
+                    },
+                    "pulled": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "pushed": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdLocal": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdRemote": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "baseline",
+                    "pulled",
+                    "pushed",
+                    "createdLocal",
+                    "createdRemote",
+                    "errors"
+                  ],
+                  "description": "Linear's projects and milestones as the import brought them."
                 }
               },
               "required": [
@@ -19549,7 +19636,8 @@
                 "skipped",
                 "truncated",
                 "remaining",
-                "sync"
+                "sync",
+                "cancelled"
               ],
               "description": "What an import did, kind by kind against Linear."
             },
@@ -20075,7 +20163,7 @@
     {
       "name": "linear.import",
       "summary": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.",
-      "description": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.",
+      "description": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.\n\nOne import runs at a time and keeps to half a core: it writes a page at a time, and Linear's rate limit or a network failure pauses it, then it tries again. `linear import status` (and the `linear.import.progress` event, at most twice a second) says how far it is; `linear import cancel` stops it.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -20199,11 +20287,16 @@
                     "type": "string"
                   },
                   "description": "Each step that failed, and why. The rest still ran."
+                },
+                "cancelled": {
+                  "type": "boolean",
+                  "description": "Stopped by `linear.import.cancel` before every step ran."
                 }
               },
               "required": [
                 "done",
-                "errors"
+                "errors",
+                "cancelled"
               ],
               "description": "What applying a plan did."
             },
@@ -20412,6 +20505,56 @@
                 "rateLimited"
               ],
               "description": "The sync's own import, which pairs each issue with its task."
+            },
+            "cancelled": {
+              "type": "boolean",
+              "description": "Stopped by `linear.import.cancel`: what was saved stays, and\nimporting again carries on."
+            },
+            "containers": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "baseline": {
+                  "type": "boolean"
+                },
+                "pulled": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "pushed": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "createdLocal": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "createdRemote": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "baseline",
+                "pulled",
+                "pushed",
+                "createdLocal",
+                "createdRemote",
+                "errors"
+              ],
+              "description": "Linear's projects and milestones as the import brought them."
             }
           },
           "required": [
@@ -20422,10 +20565,349 @@
             "skipped",
             "truncated",
             "remaining",
-            "sync"
+            "sync",
+            "cancelled"
           ],
           "description": "What an import did, kind by kind against Linear.",
           "title": "Imported"
+        }
+      }
+    },
+    {
+      "name": "linear.import.cancel",
+      "summary": "Stop a project's Linear import at the end of its page. What was saved stays; importing again carries on from there.",
+      "description": "Stop a project's Linear import at the end of its page. What was saved stays; importing again carries on from there.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "type": "boolean",
+              "description": "An import was going and was asked to stop."
+            },
+            "import": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "phase": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "done"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "const": "queued",
+                      "description": "Waiting for another import to finish: one runs at a time."
+                    },
+                    {
+                      "type": "string",
+                      "const": "reading",
+                      "description": "Reading the team from Linear, page by page."
+                    },
+                    {
+                      "type": "string",
+                      "const": "saving",
+                      "description": "Writing what was read onto the board, one transaction per page."
+                    },
+                    {
+                      "type": "string",
+                      "const": "pairing",
+                      "description": "Pairing each issue with its task, so later syncs never copy one\nagain."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "Stopped by an error; `errors` says which."
+                    },
+                    {
+                      "type": "string",
+                      "const": "cancelled",
+                      "description": "Stopped by `linear.import.cancel`. What was saved stays."
+                    }
+                  ],
+                  "description": "Where an import is."
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "Reading: issues read so far. Saving: steps written (an issue, a\ncomment, a link, a label…). Pairing: issues paired."
+                },
+                "total": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "What `done` counts up to, once known: Linear does not say how many\nissues a team has until the last page is read."
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The first errors, in the order seen. A failed step is listed and\nthe rest still run; running the import again plans it again."
+                },
+                "errorCount": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "paused": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "type": "string",
+                      "description": "What failed, as observed: `Linear rate limit`, a network error."
+                    },
+                    "untilMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "description": "Which retry this is, from 1."
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "untilMs",
+                    "attempt"
+                  ],
+                  "description": "Set while waiting to try Linear again."
+                },
+                "cancelling": {
+                  "type": "boolean",
+                  "description": "A cancel was asked; the import stops at the end of its page."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "updatedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "finishedAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "phase",
+                "done",
+                "errors",
+                "errorCount",
+                "cancelling",
+                "startedAtMs",
+                "updatedAtMs"
+              ],
+              "description": "Its status as the cancel found it."
+            }
+          },
+          "required": [
+            "cancelled"
+          ],
+          "title": "Cancelled"
+        }
+      }
+    },
+    {
+      "name": "linear.import.status",
+      "summary": "Where each Linear import is: queued, reading, saving or pairing, done of total, errors, and a wait after Linear's rate limit or a network failure.",
+      "description": "Where each Linear import is: queued, reading, saving or pairing, done of total, errors, and a wait after Linear's rate limit or a network failure.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this project's import. Left out, every import this core ran\nsince it started."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "imports": {
+              "type": "array",
+              "items": {
+                "description": "One project's import, as `linear.import.status` reports it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "phase": {
+                    "description": "Where an import is.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "done"
+                        ]
+                      },
+                      {
+                        "description": "Waiting for another import to finish: one runs at a time.",
+                        "type": "string",
+                        "const": "queued"
+                      },
+                      {
+                        "description": "Reading the team from Linear, page by page.",
+                        "type": "string",
+                        "const": "reading"
+                      },
+                      {
+                        "description": "Writing what was read onto the board, one transaction per page.",
+                        "type": "string",
+                        "const": "saving"
+                      },
+                      {
+                        "description": "Pairing each issue with its task, so later syncs never copy one\nagain.",
+                        "type": "string",
+                        "const": "pairing"
+                      },
+                      {
+                        "description": "Stopped by an error; `errors` says which.",
+                        "type": "string",
+                        "const": "failed"
+                      },
+                      {
+                        "description": "Stopped by `linear.import.cancel`. What was saved stays.",
+                        "type": "string",
+                        "const": "cancelled"
+                      }
+                    ]
+                  },
+                  "done": {
+                    "description": "Reading: issues read so far. Saving: steps written (an issue, a\ncomment, a link, a label…). Pairing: issues paired.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "description": "What `done` counts up to, once known: Linear does not say how many\nissues a team has until the last page is read.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "errors": {
+                    "description": "The first errors, in the order seen. A failed step is listed and\nthe rest still run; running the import again plans it again.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "errorCount": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "paused": {
+                    "description": "Set while waiting to try Linear again.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "reason": {
+                        "description": "What failed, as observed: `Linear rate limit`, a network error.",
+                        "type": "string"
+                      },
+                      "untilMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "attempt": {
+                        "description": "Which retry this is, from 1.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "reason",
+                      "untilMs",
+                      "attempt"
+                    ]
+                  },
+                  "cancelling": {
+                    "description": "A cancel was asked; the import stops at the end of its page.",
+                    "type": "boolean"
+                  },
+                  "startedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "finishedAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "phase",
+                  "done",
+                  "errors",
+                  "errorCount",
+                  "cancelling",
+                  "startedAtMs",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "imports"
+          ],
+          "title": "Statuses"
         }
       }
     },
@@ -29619,6 +30101,17 @@
             "minimum": 0,
             "description": "With `wait`: hold at most this long (default 300000, most 600000)."
           }
+        },
+        {
+          "name": "item",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A waiting item you cannot decide (its `item`, as your report names\nit), passed up: it waits on the manager above you from now on, and\nnames you in its `via`. Only an item that waits on you, and only up."
+          }
         }
       ],
       "result": {
@@ -30052,6 +30545,71 @@
                       "null"
                     ]
                   },
+                  "automation": {
+                    "description": "For an unapproved automation: the version that fired, whole, as\ndata; approving the item approves that version only. Report lines\nnever carry it.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "source": {
+                        "description": "[`SHOWN_SOURCE`].",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Its name, on one line, hidden characters removed.",
+                        "type": "string"
+                      },
+                      "trigger": {
+                        "description": "What starts it, as JSON on one line.",
+                        "type": "string"
+                      },
+                      "grants": {
+                        "description": "What its turns take without asking, each on one line.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "instructions": {
+                        "description": "Its instructions, whole, hidden characters removed: approving\napproves all of them, so none is cut.",
+                        "type": "string"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "maxPerHour": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "fingerprint": {
+                        "description": "What approving it approves: `automation.approve` takes it.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "name",
+                      "trigger",
+                      "grants",
+                      "instructions",
+                      "enabled",
+                      "maxPerHour",
+                      "fingerprint"
+                    ]
+                  },
+                  "level": {
+                    "description": "Where it waits now: `person`, or the level of the manager it waits\non (`main`, `workspace`, `initiative`, `board-project`,\n`milestone`). `overseer.attention` fills it in.",
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "The managers it came through on its way here, nearest first, as\nthey are named (`the milestone APP-3`): the last is the one it\ncomes from.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "atMs": {
                     "type": "integer",
                     "format": "int64"
@@ -30063,6 +30621,8 @@
                   "todo",
                   "choices",
                   "method",
+                  "level",
+                  "via",
                   "atMs"
                 ]
               },
@@ -44857,6 +45417,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
                   "const": "stopped",
                   "description": "Stopped by a person."
                 }
@@ -46046,6 +46611,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -47258,6 +47828,11 @@
                       "type": "string",
                       "const": "failed",
                       "description": "The agent failed, or a step could not run."
+                    },
+                    {
+                      "type": "string",
+                      "const": "interrupted",
+                      "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                     },
                     {
                       "type": "string",
@@ -48641,6 +49216,11 @@
                         "const": "failed"
                       },
                       {
+                        "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it.",
+                        "type": "string",
+                        "const": "interrupted"
+                      },
+                      {
                         "description": "Stopped by a person.",
                         "type": "string",
                         "const": "stopped"
@@ -49998,6 +50578,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
                   "const": "stopped",
                   "description": "Stopped by a person."
                 }
@@ -51134,6 +51719,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
                   "const": "stopped",
                   "description": "Stopped by a person."
                 }
@@ -51335,6 +51925,32 @@
             "minimum": 0,
             "description": "How large the agent's context is: its latest model call's input."
           }
+        },
+        {
+          "name": "agentPid",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "The agent's process id, once it started: a core that starts again\nstops it before resuming the agent, so no two run."
+          }
+        },
+        {
+          "name": "hostPid",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "The host's own process id, sent with `agentPid`: the agent's parent\nwhile the host lives."
+          }
         }
       ],
       "result": {
@@ -51356,8 +51972,8 @@
     },
     {
       "name": "run.retry",
-      "summary": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
-      "description": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
+      "summary": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
+      "description": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -51574,6 +52190,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -52766,6 +53387,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -53980,6 +54606,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -55324,6 +55955,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
                   "const": "stopped",
                   "description": "Stopped by a person."
                 }
@@ -56358,6 +56994,11 @@
                     },
                     {
                       "type": "string",
+                      "const": "interrupted",
+                      "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                    },
+                    {
+                      "type": "string",
                       "const": "stopped",
                       "description": "Stopped by a person."
                     }
@@ -56693,6 +57334,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -57972,6 +58618,132 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "server.login.poll",
+      "summary": "Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers.",
+      "description": "Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "server",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "deviceCode",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The `deviceCode` from `server.login.start`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "description": "`pending` until the person approves; `ok` once signed in."
+            },
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "device": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "description": "Where a sign-in stands. The token itself never leaves the core.",
+          "title": "Polled"
+        }
+      }
+    },
+    {
+      "name": "server.login.start",
+      "summary": "Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.",
+      "description": "Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "server",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The server's address, such as `https://dispatch.foo`."
+          }
+        },
+        {
+          "name": "client",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the website shows the device as. Default `dispatch-app`."
+          }
+        },
+        {
+          "name": "invite",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A `dispatch-join:` invite link for a team on this server, when\nsigning in to join it: the website then offers that team. Only the\ninvite's id is sent."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "userCode": {
+              "type": "string",
+              "description": "The short code the person checks on the page."
+            },
+            "url": {
+              "type": "string",
+              "description": "The page to open, with the code already in it."
+            },
+            "deviceCode": {
+              "type": "string",
+              "description": "What `server.login.poll` asks with. Not a secret on its own: it only\nturns into a token once the person approves it while signed in."
+            },
+            "interval": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Seconds to wait between polls."
+            }
+          },
+          "required": [
+            "userCode",
+            "url",
+            "deviceCode",
+            "interval"
+          ],
+          "description": "A code the person approves on the server's website.",
+          "title": "LoginCode"
+        }
+      }
     },
     {
       "name": "session.auth",
@@ -74287,6 +75059,147 @@
       }
     },
     {
+      "name": "linear.import.progress",
+      "summary": "How far a Linear import is: at most two a second while it runs, and its last state when it ends.",
+      "description": "How far a Linear import is: at most two a second while it runs, and its last state when it ends.",
+      "apply": "Replace what you show for `project`'s import with this.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "phase": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "done"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "queued",
+                "description": "Waiting for another import to finish: one runs at a time."
+              },
+              {
+                "type": "string",
+                "const": "reading",
+                "description": "Reading the team from Linear, page by page."
+              },
+              {
+                "type": "string",
+                "const": "saving",
+                "description": "Writing what was read onto the board, one transaction per page."
+              },
+              {
+                "type": "string",
+                "const": "pairing",
+                "description": "Pairing each issue with its task, so later syncs never copy one\nagain."
+              },
+              {
+                "type": "string",
+                "const": "failed",
+                "description": "Stopped by an error; `errors` says which."
+              },
+              {
+                "type": "string",
+                "const": "cancelled",
+                "description": "Stopped by `linear.import.cancel`. What was saved stays."
+              }
+            ],
+            "description": "Where an import is."
+          },
+          "done": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Reading: issues read so far. Saving: steps written (an issue, a\ncomment, a link, a label…). Pairing: issues paired."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "What `done` counts up to, once known: Linear does not say how many\nissues a team has until the last page is read."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first errors, in the order seen. A failed step is listed and\nthe rest still run; running the import again plans it again."
+          },
+          "errorCount": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "paused": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "description": "What failed, as observed: `Linear rate limit`, a network error."
+              },
+              "untilMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "attempt": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "Which retry this is, from 1."
+              }
+            },
+            "required": [
+              "reason",
+              "untilMs",
+              "attempt"
+            ],
+            "description": "Set while waiting to try Linear again."
+          },
+          "cancelling": {
+            "type": "boolean",
+            "description": "A cancel was asked; the import stops at the end of its page."
+          },
+          "startedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finishedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "project",
+          "phase",
+          "done",
+          "errors",
+          "errorCount",
+          "cancelling",
+          "startedAtMs",
+          "updatedAtMs"
+        ],
+        "description": "One project's import, as `linear.import.status` reports it.",
+        "title": "Progress"
+      }
+    },
+    {
       "name": "link.refused",
       "summary": "A change made here while away from a project's home was refused when it arrived.",
       "description": "A change made here while away from a project's home was refused when it arrived.",
@@ -75999,6 +76912,71 @@
                 ],
                 "description": "For a run ready to merge: the commit a merge would land, as it was\nwhen this item was read. An answer to merge it lands only that\ncommit, and a moved head is a new item, reported again."
               },
+              "automation": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "[`SHOWN_SOURCE`]."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Its name, on one line, hidden characters removed."
+                  },
+                  "trigger": {
+                    "type": "string",
+                    "description": "What starts it, as JSON on one line."
+                  },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What its turns take without asking, each on one line."
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "description": "Its instructions, whole, hidden characters removed: approving\napproves all of them, so none is cut."
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "maxPerHour": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "fingerprint": {
+                    "type": "string",
+                    "description": "What approving it approves: `automation.approve` takes it."
+                  }
+                },
+                "required": [
+                  "source",
+                  "name",
+                  "trigger",
+                  "grants",
+                  "instructions",
+                  "enabled",
+                  "maxPerHour",
+                  "fingerprint"
+                ],
+                "description": "For an unapproved automation: the version that fired, whole, as\ndata; approving the item approves that version only. Report lines\nnever carry it."
+              },
+              "level": {
+                "type": "string",
+                "description": "Where it waits now: `person`, or the level of the manager it waits\non (`main`, `workspace`, `initiative`, `board-project`,\n`milestone`). `overseer.attention` fills it in."
+              },
+              "via": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The managers it came through on its way here, nearest first, as\nthey are named (`the milestone APP-3`): the last is the one it\ncomes from."
+              },
               "atMs": {
                 "type": "integer",
                 "format": "int64"
@@ -76010,6 +76988,8 @@
               "todo",
               "choices",
               "method",
+              "level",
+              "via",
               "atMs"
             ],
             "description": "One thing waiting on the person."
@@ -76883,6 +77863,11 @@
                     "type": "string",
                     "const": "failed",
                     "description": "The agent failed, or a step could not run."
+                  },
+                  {
+                    "type": "string",
+                    "const": "interrupted",
+                    "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                   },
                   {
                     "type": "string",
@@ -78303,6 +79288,11 @@
                     "type": "string",
                     "const": "failed",
                     "description": "The agent failed, or a step could not run."
+                  },
+                  {
+                    "type": "string",
+                    "const": "interrupted",
+                    "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                   },
                   {
                     "type": "string",

@@ -157,19 +157,17 @@ pub fn snapshot(core: State<'_, Core>) -> Value {
 /// Any core method, by name. Unknown names are refused here, before the core.
 #[tauri::command]
 pub async fn call(core: State<'_, Core>, method: String, params: Value) -> Result<Value, String> {
-    if core_client::method(&method).is_none() {
-        return Err(format!("the core has no method `{method}`"));
-    }
     let Some(client) = core.feed.client() else {
         return Err("no core is connected".into());
     };
     let feed = core.feed.clone();
     let reread = method.starts_with("overseer.");
     let params = if params.is_null() { json!({}) } else { params };
+    let asked = method.clone();
     let out = tauri::async_runtime::spawn_blocking(move || client.call(&method, &params))
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string());
+        .map_err(|e| refusal(&asked, &e));
     // Not every answer sends an event; the Overseer is read again soon.
     if reread {
         feed.reread_overseer();
@@ -196,4 +194,50 @@ pub fn run_unfollow(core: State<'_, Core>, run: String) {
 #[tauri::command]
 pub fn look_now(core: State<'_, Core>) {
     core.feed.look_now();
+}
+
+/// The words for a refused call. The core decides which methods it has (the
+/// app's copy of its schema may be older), and when it has none by that name
+/// the panels are told so in the words they look for.
+fn refusal(method: &str, e: &core_client::CallError) -> String {
+    match e {
+        core_client::CallError::Rpc { kind: Some(k), .. } if k == "method_not_found" => {
+            format!("the core has no method `{method}`")
+        }
+        _ => e.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::refusal;
+    use core_client::CallError;
+
+    fn rpc(kind: &str, message: &str) -> CallError {
+        CallError::Rpc {
+            code: -32601,
+            message: message.into(),
+            kind: Some(kind.into()),
+            hint: None,
+        }
+    }
+
+    #[test]
+    fn a_method_the_core_lacks_is_named_in_the_panels_words() {
+        let e = rpc("method_not_found", "no method `team.leave`");
+        assert_eq!(
+            refusal("team.leave", &e),
+            "the core has no method `team.leave`"
+        );
+    }
+
+    #[test]
+    fn any_other_refusal_is_the_cores_own_words() {
+        let e = rpc("forbidden", "only you sign this core in");
+        assert_eq!(
+            refusal("server.login.start", &e),
+            "only you sign this core in"
+        );
+        assert_eq!(refusal("x", &CallError::Timeout), "no answer in time");
+    }
 }

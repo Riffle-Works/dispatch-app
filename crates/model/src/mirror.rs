@@ -167,6 +167,11 @@ pub const RULES: &[Rule] = &[
         event: "lead.changed",
         op: Op::Nothing,
     },
+    // The Linear panel follows an import's progress itself.
+    Rule {
+        event: "linear.import.progress",
+        op: Op::Nothing,
+    },
     Rule {
         event: "link.refused",
         op: Op::Nothing,
