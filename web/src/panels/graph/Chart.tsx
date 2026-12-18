@@ -43,6 +43,7 @@ import {
   type ChartUnit,
   type ContainerStatus,
   drawnTasks,
+  openCards,
   type Level,
   traceChart,
 } from './model';
@@ -302,7 +303,7 @@ export interface ChartProps {
 
 export function Chart({
   chart,
-  cards,
+  cards: allCards,
   level,
   unit,
   prefsKey,
@@ -320,6 +321,11 @@ export function Chart({
   const dispatchCards = renderDispatch !== undefined && level === 'milestone';
   const dispatchBoxes = renderDispatch !== undefined;
   const [prefs, setPrefs] = useState<ChartPrefs>(() => storedPrefs(prefsKey));
+  // "Hide done" on a card level leaves out the cards whose every task landed.
+  const cards = useMemo(
+    () => (allCards !== null && prefs.hideLanded ? openCards(allCards) : allCards),
+    [allCards, prefs.hideLanded]
+  );
   const [copied, setCopied] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -841,12 +847,12 @@ export function Chart({
   })();
 
   const empty =
-    cards !== null && cards.ids.length === 0 && unit !== null
+    allCards !== null && allCards.ids.length === 0 && unit !== null
       ? `No ${unit.many} here yet. Put tasks under ${unit.many} to see how they wait on each other.`
       : cards === null && chart.tasks.size === 0
         ? 'No tasks here yet. Tasks show up with the waits between them.'
         : null;
-  const nothingDrawn = cards === null && empty === null && drawn.length === 0;
+  const nothingDrawn = empty === null && (cards === null ? drawn.length === 0 : cards.ids.length === 0);
 
   let landed = 0;
   let total = 0;
@@ -953,6 +959,19 @@ export function Chart({
         )}
         <div className="flex-1" />
         <span className="text-muted-foreground font-book truncate text-[12px] tabular-nums">{summary}</span>
+        {empty === null && (
+          <PillButton
+            aria-pressed={prefs.hideLanded}
+            data-bench="hide-done"
+            className={cn(
+              'h-6 px-2 text-[11.5px]',
+              prefs.hideLanded && 'bg-surface-selected text-foreground border-border-strong'
+            )}
+            onClick={() => updatePrefs({ hideLanded: !prefs.hideLanded })}
+          >
+            Hide done
+          </PillButton>
+        )}
         {empty === null && (cards === null || parentWord !== null) && (
           <Popover>
             <PopoverTrigger
@@ -965,18 +984,11 @@ export function Chart({
             />
             <PopoverContent align="end" className="flex w-60 flex-col gap-2.5 p-3">
               {cards === null && (
-                <>
-                  <Switch
-                    label="Hide landed tasks"
-                    checked={prefs.hideLanded}
-                    onCheckedChange={(checked) => updatePrefs({ hideLanded: checked })}
-                  />
-                  <Switch
-                    label="Show unlinked tasks"
-                    checked={prefs.showUnlinked}
-                    onCheckedChange={(checked) => updatePrefs({ showUnlinked: checked })}
-                  />
-                </>
+                <Switch
+                  label="Show unlinked tasks"
+                  checked={prefs.showUnlinked}
+                  onCheckedChange={(checked) => updatePrefs({ showUnlinked: checked })}
+                />
               )}
               <Switch
                 label={`Box by ${boxWord ?? 'parent'}`}
@@ -1015,12 +1027,14 @@ export function Chart({
             </div>
           ) : nothingDrawn ? (
             <div className="m-auto flex flex-col items-center gap-2">
-              <Empty>Nothing open.</Empty>
+              <Empty>{prefs.hideLanded ? 'Everything here is done.' : 'Nothing open.'}</Empty>
               <div className="flex gap-1.5">
-                <Button size="xs" variant="secondary" onClick={() => updatePrefs({ hideLanded: false })}>
-                  Show landed tasks
-                </Button>
-                {!prefs.showUnlinked && chart.unlinkedOpen.length > 0 && (
+                {prefs.hideLanded && (
+                  <Button size="xs" variant="secondary" onClick={() => updatePrefs({ hideLanded: false })}>
+                    Show done
+                  </Button>
+                )}
+                {cards === null && !prefs.showUnlinked && chart.unlinkedOpen.length > 0 && (
                   <Button size="xs" variant="ghost" onClick={() => updatePrefs({ showUnlinked: true })}>
                     Show unlinked tasks
                   </Button>

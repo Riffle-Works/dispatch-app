@@ -486,6 +486,26 @@ export function cardMap(chart: ChartModel, level: CardLevel, ctx: ChartContext):
   return { ids, titleOf, childrenOf, edges, pairs, status, mixes };
 }
 
+/** The cards less the finished ones (every task landed), and the waits that touch them:
+ * what "Hide done" leaves on a card level. */
+export function openCards(cards: CardMap): CardMap {
+  const ids = cards.ids.filter((id) => cards.status.get(id)?.health !== 'finished');
+  if (ids.length === cards.ids.length) return cards;
+  const keep = new Set(ids);
+  const both = (from: string, to: string) => keep.has(from) && keep.has(to);
+  return {
+    ...cards,
+    ids,
+    edges: cards.edges.filter((e) => both(e.from, e.to)),
+    pairs: new Map(
+      [...cards.pairs].filter(([key]) => {
+        const [from, to] = key.split('\u0000');
+        return both(from, to);
+      })
+    ),
+  };
+}
+
 /** A card's frame for "Box by …": a milestone's project, a project's initiative. */
 export function cardParent(chart: ChartModel, level: CardLevel, id: string): { id: string; label: string } | null {
   const up = level === 'milestone' ? 'project' : level === 'project' ? 'initiative' : null;
