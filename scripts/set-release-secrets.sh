@@ -16,6 +16,7 @@
 #       a new read-only deploy key on wsoule/dispatch-core
 #   DISPATCH_RELEASE_TOKEN
 #       a fine-grained token with Contents read and write on wsoule/dispatch
+#       and wsoule/homebrew-tap
 #
 # Nothing is printed and every file it writes is deleted when it ends.
 set -eu
@@ -94,7 +95,7 @@ say "Set DISPATCH_CORE_KEY"
 
 say "Release token"
 printf '%s\n' "Create one at https://github.com/settings/personal-access-tokens/new" \
-  "  Repository access: Only select repositories > wsoule/dispatch" \
+  "  Repository access: Only select repositories > wsoule/dispatch and wsoule/homebrew-tap" \
   "  Permissions: Contents > Read and write" >&2
 token=$(ask "Paste the token")
 printf '%s' "$token" | put DISPATCH_RELEASE_TOKEN

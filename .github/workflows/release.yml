@@ -17,8 +17,9 @@
 #   APPLE_PASSWORD              an app-specific password for that Apple ID
 #   APPLE_TEAM_ID               6G9AQYBJ47
 #   DISPATCH_RELEASE_TOKEN      a token that can create releases on
-#                               wsoule/dispatch (fine-grained: Contents
-#                               read and write on that repository)
+#                               wsoule/dispatch and update the cask in
+#                               wsoule/homebrew-tap (fine-grained: Contents
+#                               read and write on both repositories)
 name: Release
 
 on:
@@ -130,6 +131,13 @@ jobs:
               --title "Dispatch $VERSION" --latest=false \
               --notes "Dispatch $VERSION for macOS (Apple silicon and Intel). Install with \`curl -fsSL https://dispatch.foo/install.sh | sh\`, or open the DMG and drag Dispatch to Applications."
           fi
+
+      - name: Point the Homebrew cask at ${{ steps.version.outputs.version }}
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.DISPATCH_RELEASE_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: scripts/bump-cask.sh "$VERSION" "dist/Dispatch_${VERSION}_universal.dmg"
 
       - name: Delete the keychain
         if: always()
