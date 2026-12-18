@@ -219,7 +219,7 @@ impl Client {
             self.pending.lock().expect("lock").remove(&id);
             return Err(e.into());
         }
-        match rx.recv_timeout(self.timeout) {
+        match rx.recv_timeout(wait_for(method, self.timeout)) {
             Ok(r) => r,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 self.pending.lock().expect("lock").remove(&id);
@@ -227,6 +227,26 @@ impl Client {
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => Err(CallError::Closed),
         }
+    }
+}
+
+/// How long to wait for `method`'s answer. Most answer at once; these answer
+/// only when their work ends (a Linear import of a large workspace, setting
+/// up a server), and report progress meanwhile, so the wait is long.
+fn wait_for(method: &str, usual: Duration) -> Duration {
+    const LONG: &[&str] = &[
+        "linear.import",
+        "linear.export",
+        "linear.cutover",
+        "cloud.add",
+        "cloud.clone",
+        "cloud.join",
+        "server.login.poll",
+    ];
+    if LONG.contains(&method) {
+        usual.max(Duration::from_hours(4))
+    } else {
+        usual
     }
 }
 
@@ -287,6 +307,13 @@ fn notification(msg: &Value) -> Option<Notification> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_long_import_waits_longer_than_an_ordinary_call() {
+        let usual = Duration::from_secs(15);
+        assert_eq!(wait_for("task.list", usual), usual);
+        assert!(wait_for("linear.import", usual) >= Duration::from_hours(1));
+    }
     use super::*;
 
     #[test]
