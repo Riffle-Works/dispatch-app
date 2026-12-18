@@ -146,12 +146,12 @@ export function readyMachine(before: string[], machines: Machine[]): string | nu
 export const AGENT_PROMPT = [
   'Set up a server of mine to host my Dispatch team. The Team page creates the team on it once it answers.',
   '',
-  '1. Call cloud_check to see what this Mac has: SSH hosts and whether Railway is signed in.',
+  '1. Look at what this Mac has: my SSH hosts, and whether Railway is signed in.',
   '2. Pick where it goes. Ask me only when there is a real choice or nothing usable, and then only for what you cannot find.',
-  '3. Set it up with cloud_add: target ssh with the host, or railway. Copy no sign-ins and join it to no teams; it only hosts the team.',
+  '3. Set it up there. Copy no sign-ins and join it to no teams; it only hosts the team.',
   '4. When it answers, tell me it is ready and to press Create team on the Team page. Do not create the team yourself.',
   '',
-  'If you have no cloud_check or cloud_add tool, say so in one line and stop.',
+  'If you have no tool to look for or set up machines, say so in one line and stop.',
 ].join('\n');
 
 /** What `machine.add` takes for an address typed in setup: a server's

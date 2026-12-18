@@ -124,8 +124,10 @@ test('the machine an agent set up is the new one that answers', () => {
 });
 
 test('the agent sets up the machine only, and never creates the team', () => {
-  assert.match(AGENT_PROMPT, /cloud_check/);
-  assert.match(AGENT_PROMPT, /cloud_add/);
+  // The person reads it in the chat: plain words, no tool names.
+  assert.doesNotMatch(AGENT_PROMPT, /cloud_|_check|_add|\.check|\.add/);
+  assert.match(AGENT_PROMPT, /SSH hosts/);
+  assert.match(AGENT_PROMPT, /Railway/);
   assert.match(AGENT_PROMPT, /Do not create the team yourself/);
   assert.match(AGENT_PROMPT, /Copy no sign-ins/);
 });
