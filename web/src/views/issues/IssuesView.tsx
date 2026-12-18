@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { Empty } from '@/components/Empty';
 import { STATUS_ORDER } from '@/components/task-glyphs';
-import { useProjects, useRuns } from '@/core/store';
+import { useCore, useProjects, useRuns } from '@/core/store';
 import { sameFindings, taskFindings } from '@/lib/security';
 import { show } from '@/shell/nav';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
@@ -64,6 +64,7 @@ export function IssuesView({
   project: projectProp,
   display: initial,
   header,
+  empty,
 }: {
   /** A project id; left out, the viewer picks (saved), or every project. */
   project?: string;
@@ -71,7 +72,10 @@ export function IssuesView({
   display?: unknown;
   /** Renders the header: given the project picker, layout switch and Display button. */
   header: (controls: ReactNode, total: number | null) => ReactNode;
+  /** Shown in place of "No tasks." when there are no tasks in any project. */
+  empty?: ReactNode;
 }) {
+  const none = useCore((s) => s.lists.tasks?.length === 0);
   const projects = useProjects();
   const [display, setDisplay] = useDisplay(initial);
   const [picked, setPicked] = useState(() => {
@@ -279,6 +283,7 @@ export function IssuesView({
   let body: ReactNode;
   if (q.error && !answer) body = <Empty>Couldn't load tasks: {q.error}</Empty>;
   else if (!answer) body = <Empty>Loading…</Empty>;
+  else if (!answer.total && none && empty) body = empty;
   else if (!answer.total && !display.emptyGroups) body = <Empty>No tasks.</Empty>;
   else if (display.layout === 'board')
     body = <IssueBoard sections={list} group={group} subGroup={subGroup} folded={folded} toggleFold={toggleFold} />;

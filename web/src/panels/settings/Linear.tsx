@@ -1,12 +1,17 @@
 // Settings › Linear: sign in to Linear from the window, then connect each
 // project to a team, sync it, import its issues or disconnect it. Everything
 // is a core call (`linear.*`, `integrate.*`, `sync.take`), as in
-// defaults/mods/settings/linear.js; this keeps what the core last said.
+// defaults/mods/settings/linear.js; this keeps what the core last said. The
+// import runs in `panels/linear/importer.ts`: its count shows in the row, the
+// rest on the Linear import page.
 import { useCallback, useRef, useState } from 'react';
 
 import type { CoreMethods } from '@/core/methods.gen';
 import { call, type Project } from '@/core/store';
 import { signInWith } from '@/lib/outside';
+import { isRunning, startImport, useImport } from '@/panels/linear/importer';
+import { countLine } from '@/panels/linear/words';
+import { show } from '@/shell/nav';
 import { openOutside } from '@/shell/outside';
 import { Button } from '@/ui/button';
 
@@ -127,6 +132,8 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
     });
   };
 
+  const imp = useImport();
+  const importing = isRunning(imp);
   const account = busy.account;
   let head;
   if (!who) head = <Row label="Linear" about="Asking the core…" />;
@@ -182,8 +189,24 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
       {who?.signedIn &&
         projects.map((p) => {
           const link = links[p.id];
+          const job = imp?.jobs.find((j) => j.project === p.id && (j.state === 'running' || j.state === 'waiting'));
           const doing = busy[p.id];
-          const working = doing && <span className="text-muted-foreground font-book text-[12px]">{doing}…</span>;
+          const working = job ? (
+            <span className="flex items-center gap-2">
+              <span className="text-muted-foreground font-book text-[12px] tabular-nums">
+                {job.state === 'waiting'
+                  ? 'Waits to import…'
+                  : job.status
+                    ? `Importing: ${countLine(job.status.issues.done, job.status.issues.total)} issues`
+                    : 'Importing…'}
+              </span>
+              <Button size="xs" variant="ghost" onClick={() => show('linear')}>
+                Details
+              </Button>
+            </span>
+          ) : (
+            doing && <span className="text-muted-foreground font-book text-[12px]">{doing}…</span>
+          );
           if (link === undefined) return <Row key={p.id} label={nameOf(p)} about="Asking the core…" />;
           if (link === null)
             return (
@@ -231,12 +254,8 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
                   <Button
                     size="xs"
                     variant="ghost"
-                    onClick={() =>
-                      void act(p.id, 'Importing', async () => {
-                        const r = await call('linear.import', { project: p.id });
-                        return `Imported ${r.sync.createdLocal} tasks into ${nameOf(p)}`;
-                      })
-                    }
+                    disabled={importing}
+                    onClick={() => void startImport([{ id: p.id, name: nameOf(p) }], 'settings')}
                   >
                     Import issues
                   </Button>

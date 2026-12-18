@@ -13,6 +13,8 @@ import { openTaskModal } from '@/shell/task-modal';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IssuesView } from '@/views/issues/IssuesView';
 
+import { ImportLine, Start } from './Start';
+
 type Args = { project?: string; display?: unknown };
 
 /** Folded by the viewer, kept across launches. */
@@ -75,6 +77,7 @@ export default function Issues() {
         key={`${args.project ?? ''}:${args._seq ?? 0}`}
         project={args.project}
         display={args.display}
+        empty={<Start />}
         header={(controls, total) => (
           <>
             <PanelHeader
@@ -88,6 +91,7 @@ export default function Issues() {
             >
               {controls}
             </PanelHeader>
+            <ImportLine />
             <Followups />
           </>
         )}
