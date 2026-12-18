@@ -22,6 +22,14 @@ pub struct TestCore {
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
+/// What a Dispatch run's shell sets for the core it belongs to.
+const INHERITED: [&str; 4] = [
+    "DISPATCH_SESSION_TOKEN",
+    "DISPATCH_RUN",
+    "DISPATCH_IN_SESSION",
+    "DISPATCH_TERMINAL",
+];
+
 impl TestCore {
     /// Starts a core, or returns `None` (and says why) when no binary is set.
     pub fn start(test: &str) -> Option<TestCore> {
@@ -66,10 +74,14 @@ impl TestCore {
         Client::connect(&self.paths()).expect("connect to the test core")
     }
 
-    /// Runs the core's CLI against this core.
+    /// Runs the core's CLI against this core, without the session a Dispatch run's
+    /// shell carries: that core's token would be refused here.
     pub fn cli(&self, args: &[&str]) -> Output {
-        Command::new(&self.bin)
-            .args(args)
+        let mut cmd = Command::new(&self.bin);
+        for var in INHERITED {
+            cmd.env_remove(var);
+        }
+        cmd.args(args)
             .env("DISPATCH_CORE_HOME", self.home.path())
             .env("DISPATCH_SESSION", &self.session)
             .output()
