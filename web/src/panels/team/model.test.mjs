@@ -123,11 +123,13 @@ test('the machine an agent set up is the new one that answers', () => {
   assert.equal(readyMachine(before, [up('box'), up('team', { cloud: 'railway' })]), 'team');
 });
 
-test('the agent sets up the machine only, and never creates the team', () => {
+test('the agent walks the person through it, sets up the machine only, and never creates the team', () => {
   // The person reads it in the chat: plain words, no tool names.
-  assert.doesNotMatch(AGENT_PROMPT, /cloud_|_check|_add|\.check|\.add/);
-  assert.match(AGENT_PROMPT, /SSH hosts/);
-  assert.match(AGENT_PROMPT, /Railway/);
+  assert.doesNotMatch(AGENT_PROMPT, /cloud_|_check|_add|\.check|\.add|`/);
+  // It helps choose where the server lives instead of naming one.
+  assert.doesNotMatch(AGENT_PROMPT, /Railway/);
+  assert.match(AGENT_PROMPT, /Walk me through/);
+  assert.match(AGENT_PROMPT, /options that fit/);
   assert.match(AGENT_PROMPT, /Do not create the team yourself/);
   assert.match(AGENT_PROMPT, /Copy no sign-ins/);
 });

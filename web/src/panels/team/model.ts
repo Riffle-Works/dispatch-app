@@ -140,18 +140,18 @@ export function readyMachine(before: string[], machines: Machine[]): string | nu
   );
 }
 
-/** What Let an agent set it up asks the Overseer. It sets up the machine
- *  only: the person creates the team on the Team page, so the recovery
- *  phrase never passes through the agent. */
+/** What Let an agent set it up asks the Overseer: a walk-through, not a
+ *  recipe. It helps pick where the server lives and sets it up with the
+ *  person. It sets up the machine only: the person creates the team on
+ *  the Team page, so the recovery phrase never passes through the agent. */
 export const AGENT_PROMPT = [
-  'Set up a server of mine to host my Dispatch team. The Team page creates the team on it once it answers.',
+  'Walk me through setting up a server to host my Dispatch team.',
   '',
-  '1. Look at what this Mac has: my SSH hosts, and whether Railway is signed in.',
-  '2. Pick where it goes. Ask me only when there is a real choice or nothing usable, and then only for what you cannot find.',
-  '3. Set it up there. Copy no sign-ins and join it to no teams; it only hosts the team.',
-  '4. When it answers, tell me it is ready and to press Create team on the Team page. Do not create the team yourself.',
+  'The server only keeps the team’s device list and relays sealed messages; it never gets the team’s key, so any machine that stays online and runs Dispatch’s core works.',
   '',
-  'If you have no tool to look for or set up machines, say so in one line and stop.',
+  'Help me figure out where it should live. Look at what I already have (SSH hosts, cloud CLIs I’m signed in to, anything in my projects that hints at a provider), ask me what matters (cost, who manages it, what I already pay for), and lay out the options that fit with their trade-offs. Then set up the one I pick with me, step by step, checking with me before anything that costs money or changes an account. Copy no sign-ins to it and join it to no teams; it only hosts the team.',
+  '',
+  'When it answers, add it to Dispatch as one of my machines and tell me to press Create team on the Team page. Do not create the team yourself: the recovery phrase is shown there once.',
 ].join('\n');
 
 /** What `machine.add` takes for an address typed in setup: a server's

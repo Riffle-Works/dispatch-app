@@ -11,6 +11,7 @@ import { callAny, refusal, useCoreRead } from '@/components/mail';
 import { call } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { clearInvite } from '@/shell/invite';
+import { openOutside } from '@/shell/outside';
 import { show } from '@/shell/nav';
 import {
   AlertDialog,
@@ -224,7 +225,7 @@ const WHERE: { value: Where; title: string; about: string; tag?: string }[] = [
   {
     value: 'agent',
     title: 'Let an agent set it up',
-    about: 'The Overseer sets up a server of yours and asks only for what it can’t find.',
+    about: 'The Overseer helps you pick where it lives and walks you through setting it up.',
   },
 ];
 
@@ -308,25 +309,75 @@ function useStep() {
   return { busy, said, setSaid, run };
 }
 
-/** Dispatch hosts it: link to Dispatch's server, found the team there. */
+/** A sign-in code the person approves on the server's website. */
+type Code = { userCode: string; url: string; deviceCode: string; interval: number };
+
+/** Signs this core in to `server` the way `server login` does in a
+ *  terminal: the core asks for a code, the browser opens on it, and the
+ *  core polls until the person approves (it keeps the token; the page never
+ *  sees it). Null when this core is too old to do it from the app. */
+async function signIn(server: string, shown: (c: Code | null) => void): Promise<'ok' | null> {
+  let code: Code;
+  try {
+    code = (await callAny('server.login.start', { server })) as Code;
+  } catch (e) {
+    if (/method not found|unknown method|no method/i.test(refusal(e))) return null;
+    throw e;
+  }
+  shown(code);
+  await openOutside(code.url).catch(() => {});
+  try {
+    for (;;) {
+      await new Promise((r) => setTimeout(r, code.interval * 1000));
+      const r = (await callAny('server.login.poll', { server, deviceCode: code.deviceCode })) as { status: string };
+      if (r.status === 'ok') return 'ok';
+    }
+  } finally {
+    shown(null);
+  }
+}
+
+/** Dispatch hosts it: link to Dispatch's server, sign in there when it
+ *  asks (a code approved in the browser), found the team there. */
 function Hosted({ onDone }: { onDone: () => void }) {
   const { busy, said, setSaid, run } = useStep();
+  const [code, setCode] = useState<Code | null>(null);
   const create = () =>
     run('Connecting to Dispatch…', async (step) => {
       const all = await machinesNow();
       const linked = hostedMachine(all);
       const name = linked?.name ?? freeName('dispatch', all);
       if (!linked) await callAny('machine.add', { name, server: HOSTED });
-      const m = await settled(name);
-      if (m?.status.state !== 'up') {
-        // Only a link made here is taken back.
+      let m = await settled(name);
+      // Only a link made here is taken back.
+      const giveUp = async () => {
         if (!linked) await callAny('machine.remove', { name }).catch(() => {});
-        // Signing in from the app needs a core method there is not yet
-        // (`server login` is a terminal command only).
+      };
+      if (m?.status.state !== 'up' && needsSignIn(m?.status.error)) {
+        step('Waiting for you to approve in your browser…');
+        let signed: 'ok' | null;
+        try {
+          signed = await signIn(HOSTED, setCode);
+        } catch (e) {
+          await giveUp();
+          throw e;
+        }
+        if (signed === null) {
+          await giveUp();
+          return setSaid({
+            ok: false,
+            text: `This Dispatch core can't sign in from the app. Run \`dispatch-core server login ${HOSTED}\` in a terminal, then Create team again.`,
+          });
+        }
+        step('Connecting to Dispatch…');
+        m = await settled(name);
+      }
+      if (m?.status.state !== 'up') {
+        await giveUp();
         return setSaid({
           ok: false,
           text: needsSignIn(m?.status.error)
-            ? 'Signing in to Dispatch from the app isn’t ready yet. Pick Your own server for now.'
+            ? 'Dispatch still didn’t take this device after signing in. Try again in a minute.'
             : 'Dispatch’s server didn’t answer. Try again in a minute.',
         });
       }
@@ -335,6 +386,14 @@ function Hosted({ onDone }: { onDone: () => void }) {
     });
   return (
     <div className="flex flex-col gap-2">
+      {code && (
+        <p className="text-muted-foreground font-book text-[12px] leading-[1.45]" data-signin-code>
+          Approve code <span className="text-foreground font-mono">{code.userCode}</span> in your browser to sign in.{' '}
+          <button type="button" className="text-foreground underline" onClick={() => void openOutside(code.url)}>
+            Open the page again
+          </button>
+        </p>
+      )}
       <SaidLine said={said} />
       <div>
         <Button disabled={busy !== null} onClick={() => void create()}>
@@ -449,7 +508,7 @@ function ByAgent({ onDone }: { onDone: () => void }) {
     return (
       <div className="flex flex-col gap-2">
         <p className="text-muted-foreground font-book text-[12px] leading-[1.45]">
-          It works in the Overseer’s chat. You come back here to create the team once your server is ready.
+          It works in the Overseer’s chat: it looks at what you have, asks what matters to you, and sets up the place you pick with you. Come back here to create the team once it’s ready.
         </p>
         <SaidLine said={said} />
         <div>
