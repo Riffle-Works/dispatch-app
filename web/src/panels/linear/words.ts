@@ -32,6 +32,49 @@ export function percent(done: number, total: number | null): number | null {
   return Math.round((Math.min(done, total) / total) * 100);
 }
 
+/** The core's `linear.import.progress` event and `linear.import.status`
+ *  entry: one count for the phase it is in, not per Linear project. */
+type CoreProgress = {
+  project?: string;
+  phase?: string;
+  done?: number;
+  total?: number | null;
+  errors?: string[];
+  cancelling?: boolean;
+  startedAtMs?: number | null;
+  finishedAtMs?: number | null;
+};
+
+const PHASE_WORDS: Record<string, string> = {
+  queued: 'Waiting its turn',
+  reading: 'Reading Linear',
+  saving: 'Saving to the board',
+  pairing: 'Pairing issues with tasks',
+  done: 'Done.',
+  failed: 'The import stopped.',
+  cancelled: 'Cancelled.',
+};
+
+/** What the core says about an import, in the shape this window shows.
+ *  Takes either shape, so a core that already speaks `ImportStatus` works
+ *  too; anything missing reads as nothing yet, never as a crash. */
+export function fromCore(raw: unknown): ImportStatus {
+  const p = (raw ?? {}) as Partial<ImportStatus> & CoreProgress;
+  if (Array.isArray(p.projects) && p.issues && typeof p.issues === 'object') return p as ImportStatus;
+  const phase = typeof p.phase === 'string' ? p.phase : '';
+  const over = phase === 'done' || phase === 'failed' || phase === 'cancelled';
+  return {
+    running: !over,
+    phase: PHASE_WORDS[phase] ?? phase,
+    projects: [],
+    issues: { done: typeof p.done === 'number' ? p.done : 0, total: typeof p.total === 'number' ? p.total : null },
+    startedAtMs: p.startedAtMs ?? null,
+    finishedAtMs: p.finishedAtMs ?? null,
+    cancelled: phase === 'cancelled',
+    error: Array.isArray(p.errors) && p.errors.length ? p.errors[0] : null,
+  };
+}
+
 /** The heading while it runs: the core's phase, or a plain default. */
 export function phaseLine(status: ImportStatus | null): string {
   const p = status?.phase?.trim();

@@ -3,12 +3,12 @@
 // read it, and none of them waits on it.
 //
 // Each project's `linear.import` is one core call that answers when the
-// import ends. While it runs, its progress comes from `linear.importStatus`
+// import ends. While it runs, its progress comes from `linear.import.status`
 // (asked every POLL ms) and the `linear.import.progress` event, and
-// `linear.importCancel` stops it. Those three are newer than the core's
-// schema on main as this was written (APP-33); the shape is in `words.ts`
-// (`ImportStatus`). They are called by name, so this window works with them
-// as soon as its schema has them, and until then shows the phase without
+// `linear.import.cancel` stops it. The core reports one count for the phase
+// it is in; `fromCore` (in `words.ts`) turns that into what this window
+// shows, so a field it lacks reads as nothing yet, never as a crash. The
+// three are called by name: a core without them shows the phase without
 // counts and offers no Cancel.
 import { invoke } from '@tauri-apps/api/core';
 import { useSyncExternalStore } from 'react';
@@ -20,7 +20,7 @@ import { why } from '@/panels/settings/parts';
 import { show } from '@/shell/nav';
 import { toast } from 'sonner';
 
-import { cameIn, type ImportStatus, isCancelled, isMissingMethod } from './words';
+import { cameIn, fromCore, type ImportStatus, isCancelled, isMissingMethod } from './words';
 
 type Result = CoreMethods['linear.import']['result'];
 
@@ -39,7 +39,7 @@ export type Job = {
 
 export type Import = {
   jobs: Job[];
-  /** Whether this core answers `linear.importStatus`: null until asked. */
+  /** Whether this core answers `linear.import.status`: null until asked. */
   tracked: boolean | null;
   cancelling: boolean;
   /** Where it was started, so the end can open Tasks there. */
@@ -83,10 +83,15 @@ async function callByName<T>(method: string, params: Record<string, unknown>): P
 async function poll(project: string) {
   if (current?.tracked === false) return;
   try {
-    const s = await callByName<ImportStatus>('linear.importStatus', { project });
+    // `{imports: [...]}` from `linear.import.status`; an older core's
+    // `linear.importStatus` answered the one status itself.
+    const said = await callByName<{ imports?: unknown[] }>('linear.import.status', { project });
+    const mine = Array.isArray(said?.imports)
+      ? said.imports.find((x) => (x as { project?: string })?.project === project)
+      : said;
     if (current && current.tracked !== true) update({ ...current, tracked: true });
     const j = current?.jobs.find((x) => x.project === project);
-    if (j?.state === 'running') patchJob(project, { status: s });
+    if (mine && j?.state === 'running') patchJob(project, { status: fromCore(mine) });
   } catch (e) {
     if (current && isMissingMethod(why(e))) update({ ...current, tracked: false });
   }
@@ -96,11 +101,11 @@ async function poll(project: string) {
 let unlisten: (() => void) | null = null;
 function listen() {
   unlisten ??= onCoreEvent(['linear.import.progress'], (e) => {
-    const { project, ...status } = e.params as { project?: string } & ImportStatus;
+    const project = (e.params as { project?: string } | null)?.project;
     const j = current?.jobs.find((x) => x.project === project);
     if (project && j?.state === 'running') {
       if (current && current.tracked !== true) update({ ...current, tracked: true });
-      patchJob(project, { status: status as ImportStatus });
+      patchJob(project, { status: fromCore(e.params) });
     }
   });
 }
@@ -176,7 +181,7 @@ export async function cancelImport(): Promise<string | null> {
   const running = current.jobs.find((j) => j.state === 'running');
   if (!running) return null;
   try {
-    await callByName('linear.importCancel', { project: running.project });
+    await callByName('linear.import.cancel', { project: running.project });
     return null;
   } catch (e) {
     if (current) update({ ...current, cancelling: false });

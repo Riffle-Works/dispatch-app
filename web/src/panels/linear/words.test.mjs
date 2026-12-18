@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { advice, cameIn, countLine, isMissingMethod, percent, phaseLine } from './words.ts';
+import { advice, cameIn, countLine, fromCore, isMissingMethod, percent, phaseLine } from './words.ts';
 
 test('a count reads "120 of 480", or the count alone while the total is unknown', () => {
   assert.equal(countLine(120, 480), '120 of 480');
@@ -48,4 +48,26 @@ test('a method this core lacks is told apart from other failures', () => {
   assert.equal(isMissingMethod('the core has no method `linear.importStatus`'), true);
   assert.equal(isMissingMethod('{"code":-32601,"message":"Method not found"}'), true);
   assert.equal(isMissingMethod('rate limited'), false);
+});
+
+test('the core’s progress event reads as a status, and a bare one never crashes the page', () => {
+  // `linear.import.progress` as dispatch-core sends it.
+  const s = fromCore({
+    project: 'p-1', phase: 'reading', done: 120, total: 480, errors: [], errorCount: 0,
+    paused: null, cancelling: false, startedAtMs: 1, updatedAtMs: 2, finishedAtMs: null,
+  });
+  assert.deepEqual(s.projects, []);
+  assert.deepEqual(s.issues, { done: 120, total: 480 });
+  assert.equal(phaseLine(s), 'Reading Linear…');
+  assert.equal(s.running, true);
+  const failed = fromCore({ phase: 'failed', done: 3, total: null, errors: ['Linear rate limit'] });
+  assert.equal(failed.running, false);
+  assert.equal(failed.error, 'Linear rate limit');
+  for (const bare of [null, undefined, {}, { phase: 7 }]) {
+    const b = fromCore(bare);
+    assert.equal(b.projects.length, 0);
+    assert.deepEqual(b.issues, { done: 0, total: null });
+  }
+  const already = { running: true, phase: 'x', projects: [{ id: 'a', name: 'A', done: 1, total: 2 }], issues: { done: 1, total: 2 } };
+  assert.equal(fromCore(already), already, 'a status already in this shape passes through');
 });
