@@ -2,7 +2,8 @@
 // a swimlane per sub-group across every column. Cards drag between columns
 // and lanes and reorder within one.
 import { ChevronDownIcon } from 'lucide-react';
-import { Fragment } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { Fragment, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/utils';
 import { GroupHeader } from '@/ui/ai/group-header';
@@ -15,12 +16,60 @@ import { type GroupField, laneKeys, type Section } from './model';
 
 const COLUMN = 'w-[296px] shrink-0';
 
-function Cell({ section, place }: { section: Section<Issue>; place: Place }) {
+// A column past this many cards draws only those near the view, so an
+// import of thousands mounts a screenful per column, not every card.
+const VIRTUAL_FROM = 60;
+const CARD = 82; // a card's usual height, 76 px, and the 6 px gap below it
+
+type Scroller = RefObject<HTMLDivElement | null>;
+
+function Cell({ section, place, scroller }: { section: Section<Issue>; place: Place; scroller: Scroller }) {
   const drop = useGroupDrop(place);
+  const long = section.rows.length >= VIRTUAL_FROM;
   return (
     <div role="list" {...drop} className={cn(COLUMN, 'flex min-h-16 flex-col gap-1.5 rounded-card p-1', DROP_INTO)}>
-      {section.rows.map((r) => (
-        <IssueCard key={r.index} row={r} place={place} />
+      {long ? (
+        <VirtualCards section={section} place={place} scroller={scroller} />
+      ) : (
+        section.rows.map((r) => <IssueCard key={r.index} row={r} place={place} />)
+      )}
+    </div>
+  );
+}
+
+/** A long column's cards, drawn only near the view. Every column scrolls
+ *  with the board, so each measures how far down the board it starts. */
+function VirtualCards({ section, place, scroller }: { section: Section<Issue>; place: Place; scroller: Scroller }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [margin, setMargin] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const sc = scroller.current;
+    if (!el || !sc) return;
+    const top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+    if (Math.abs(top - margin) > 0.5) setMargin(top);
+  });
+  const rows = section.rows;
+  const v = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => CARD,
+    getItemKey: (i) => rows[i].index,
+    scrollMargin: margin,
+    overscan: 6,
+  });
+  return (
+    <div ref={box} style={{ height: v.getTotalSize(), position: 'relative' }}>
+      {v.getVirtualItems().map((vi) => (
+        <div
+          key={vi.key}
+          data-index={vi.index}
+          ref={v.measureElement}
+          className="absolute inset-x-0 top-0 pb-1.5"
+          style={{ transform: `translateY(${vi.start - margin}px)` }}
+        >
+          <IssueCard row={rows[vi.index]} place={place} />
+        </div>
       ))}
     </div>
   );
@@ -53,8 +102,9 @@ export function IssueBoard({
 }) {
   const laneLook = useGroupLook(subGroup);
   const lanes = subGroup !== 'none' ? laneKeys(sections) : [];
+  const scroller = useRef<HTMLDivElement>(null);
   return (
-    <div className="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
+    <div ref={scroller} className="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
       <div className="flex min-h-full w-max flex-col">
         <div className="bg-background sticky top-0 z-10 flex gap-2 pb-1">
           {sections.map((s) => (
@@ -64,7 +114,7 @@ export function IssueBoard({
         {lanes.length === 0 ? (
           <div className="flex flex-1 gap-2">
             {sections.map((s) => (
-              <Cell key={s.key ?? ''} section={s} place={{ section: s, group: s.key }} />
+              <Cell key={s.key ?? ''} section={s} place={{ section: s, group: s.key }} scroller={scroller} />
             ))}
           </div>
         ) : (
@@ -87,7 +137,7 @@ export function IssueBoard({
                   <div className="border-border mb-1 flex gap-2 border-b-[0.5px] pb-1">
                     {sections.map((s) => {
                       const sub = s.subs.find((x) => x.key === lane) ?? empty(lane);
-                      return <Cell key={s.key ?? ''} section={sub} place={{ section: sub, group: s.key, lane }} />;
+                      return <Cell key={s.key ?? ''} section={sub} place={{ section: sub, group: s.key, lane }} scroller={scroller} />;
                     })}
                   </div>
                 )}
