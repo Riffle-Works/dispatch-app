@@ -18,6 +18,7 @@ import {
   railwayNote,
   withPresence,
   readyMachine,
+  recoveryPhrase,
   serverToAdd,
   joinNext,
   teamTitle,
@@ -217,4 +218,15 @@ test('the host’s device list keeps the presence team.members knew', () => {
       ['c', null],
     ]
   );
+});
+
+test('a recovery phrase is its 24 words, however it was written down', () => {
+  const words = Array.from({ length: 24 }, (_, i) => `w${'abcdefghijklmnopqrstuvwx'[i]}`);
+  const phrase = words.join(' ');
+  assert.equal(recoveryPhrase(phrase), phrase);
+  assert.equal(recoveryPhrase(`  ${words.join('\n')}  `), phrase);
+  assert.equal(recoveryPhrase(words.map((w, i) => `${i + 1}. ${w.toUpperCase()}`).join(' ')), phrase);
+  assert.equal(recoveryPhrase(words.slice(1).join(' ')), null, 'too few');
+  assert.equal(recoveryPhrase(`${phrase} extra`), null, 'too many');
+  assert.equal(recoveryPhrase(''), null);
 });

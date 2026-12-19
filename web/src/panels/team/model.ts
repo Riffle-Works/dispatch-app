@@ -221,3 +221,15 @@ export function worksFor(expiresMs: number, now = Date.now()): string {
 /** Whether a refusal says the core lacks `team.leave` (an older core): Leave
  *  then says so and changes nothing. */
 export const lacksLeave = (e: unknown) => /has no method `team\.leave`/.test(String(e));
+
+/** A recovery phrase as pasted or typed: its 24 words, lower case and one
+ *  space apart, or null. Numbers and punctuation from a written-down list
+ *  (`1. abandon 2. ability …`) are dropped. */
+export function recoveryPhrase(text: string): string | null {
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z\s]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  return words.length === 24 ? words.join(' ') : null;
+}
