@@ -448,6 +448,6 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `webhook.list` | `project`: string | List a project's webhooks: never their secrets. |
 | `webhook.remove` | `id`: integer | Remove a webhook and its queued deliveries. |
 | `worktrees.clean` | `dryRun?`: boolean, `only?`: array | Clean up worktrees now: remove those whose work is done (merged, landed or cancelled, with nothing uncommitted or unpushed) and delete build output in idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what would go and frees nothing; pass that list as `only` to clean just it. A session (the Overseer) may only dry-run it. |
-| `worktrees.configure` | `cleanup?`: any, `afterDays?`: integer, `pruneBuildOutput?`: boolean, `projects?`: boolean | Change the worktree cleanup settings; each one given replaces the stored one. |
-| `worktrees.settings` |  | When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`. |
+| `worktrees.configure` | `cleanup?`: any, `afterDays?`: integer, `pruneBuildOutput?`: boolean, `projects?`: boolean, `folder?`: string | Change the worktree settings; each one given replaces the stored one. `folder` takes an absolute path (`~/` allowed), or empty for the default; it applies to runs started after. |
+| `worktrees.settings` |  | Where runs put their worktrees (`folder`; `defaultFolder` when unset) and when worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`. |
 | `worktrees.usage` |  | Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build). |

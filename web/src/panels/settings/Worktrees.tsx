@@ -1,4 +1,4 @@
-// Worktrees: when the core removes them, whether it deletes idle build
+// Worktrees: where runs put them, when the core removes them, whether it deletes idle build
 // output, and how much disk they use, with "Clean up now" behind a dry run
 // that lists exactly what goes. The core decides and does all of it
 // (`worktrees.*`); this page only shows and asks.
@@ -58,20 +58,43 @@ export function Worktrees({ live }: { live: boolean }) {
     if (!live) return;
     call('worktrees.settings', {}).then(setSettings, (e) => say(why(e), 'error'));
   }, [live, say]);
+  /** Store a change; false when the core refused it (the error shows). */
   const change = async (c: CoreMethods['worktrees.configure']['params']) => {
     try {
       setSettings(await call('worktrees.configure', c));
+      return true;
     } catch (e) {
       say(why(e), 'error');
+      return false;
     }
   };
   const off = !live || !settings;
   return (
     <>
       <Section id="worktrees" aside={note}>
+        <Row label="Folder" about="Where new runs put their worktrees.">
+          <Input
+            key={settings?.folder ?? ''}
+            aria-label="Worktree folder"
+            disabled={off}
+            className="h-7 w-72 font-mono text-[12px]"
+            placeholder={settings ? short(settings.defaultFolder) : ''}
+            defaultValue={settings?.folder ? short(settings.folder) : ''}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            onBlur={(e) => {
+              const input = e.currentTarget;
+              const next = input.value.trim();
+              const now = settings?.folder ? short(settings.folder) : '';
+              if (next === now) return;
+              void change({ folder: next }).then((ok) => {
+                if (!ok) input.value = now;
+              });
+            }}
+          />
+        </Row>
         <Row
           label="Remove worktrees"
-          about="When a run lands or closes, or its task is done or cancelled. Never one with uncommitted or unpushed work: that is kept and flagged."
+          about="When a run lands or ends. Its branch keeps local commits; uncommitted work is kept."
         >
           {settings?.cleanup === 'after-days' && (
             <Input

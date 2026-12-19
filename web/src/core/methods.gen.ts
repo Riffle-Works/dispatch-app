@@ -12244,22 +12244,25 @@ export interface CoreMethods {
       freedBytes: number;
     };
   };
-  /** Change the worktree cleanup settings; each one given replaces the stored one. */
+  /** Change the worktree settings; each one given replaces the stored one. `folder` takes an absolute path (`~/` allowed), or empty for the default; it applies to runs started after. */
   "worktrees.configure": {
     params: {
       cleanup?: "on-land" | "after-days" | "never" | null;
       afterDays?: number | null;
       pruneBuildOutput?: boolean | null;
       projects?: boolean | null;
+      folder?: string | null;
     };
     result: {
       cleanup: "on-land" | "after-days" | "never";
       afterDays: number;
       pruneBuildOutput: boolean;
       projects: boolean;
+      folder?: string | null;
+      defaultFolder: string;
     };
   };
-  /** When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`. */
+  /** Where runs put their worktrees (`folder`; `defaultFolder` when unset) and when worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`. */
   "worktrees.settings": {
     params: Record<string, never>;
     result: {
@@ -12267,6 +12270,8 @@ export interface CoreMethods {
       afterDays: number;
       pruneBuildOutput: boolean;
       projects: boolean;
+      folder?: string | null;
+      defaultFolder: string;
     };
   };
   /** Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build). */
