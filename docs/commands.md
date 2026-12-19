@@ -388,6 +388,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `team.host` | `founding`: any | For a team's founder: host its device list here. |
 | `team.invite` | `team`: string, `hours?`: integer | Make a one-time link that lets a new device join. |
 | `team.join` | `link`: string, `machine?`: string, `name?`: string | Join a team with an invite link. |
+| `team.leave` | `team`: string | Leave a team: sign this device out of it and forget its keys here. |
 | `team.members` |  | The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes. |
 | `team.putEnvelopes` | `team`: string, `envelopes`: array | Store team keys sealed to devices. |
 | `team.putInvite` | `team`: string, `id`: string, `sealed`: any, `expiresMs`: integer | Store a sealed invite until it is taken or expires. |

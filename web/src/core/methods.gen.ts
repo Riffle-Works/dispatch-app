@@ -11102,6 +11102,15 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** Leave a team: sign this device out of it and forget its keys here. */
+  "team.leave": {
+    params: {
+      team: string;
+    };
+    result: {
+      signedOut: boolean;
+    };
+  };
   /** The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes. */
   "team.members": {
     params: Record<string, never>;
