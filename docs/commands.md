@@ -386,6 +386,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `team.envelopes` | `team`: string, `device`: string | The sealed team keys for one device. |
 | `team.found` | `machine`: string, `name?`: string | Found a team hosted on one of your machines, which never gets its key. |
 | `team.host` | `founding`: any | For a team's founder: host its device list here. |
+| `team.hosted` | `machine`: string | The team a server hosts, for `team.recover` when only the server is known. |
 | `team.invite` | `team`: string, `hours?`: integer | Make a one-time link that lets a new device join. |
 | `team.join` | `link`: string, `machine?`: string, `name?`: string | Join a team with an invite link. |
 | `team.leave` | `team`: string | Leave a team: sign this device out of it and forget its keys here. |
