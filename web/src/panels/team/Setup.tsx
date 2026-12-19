@@ -2,7 +2,9 @@
 // Team page, and setup's Your team step. Not on a team: Create a team, which
 // asks where it lives (Dispatch's server, a machine of yours set up with
 // `cloud.add`, or one the Overseer sets up), founds it there (`team.found`)
-// and shows the recovery phrase once; or Join with a link (`team.join`). On one: who is on it,
+// and shows the recovery phrase once; or Join with a link (`team.join`); or
+// Recover, for someone who lost every device: the server and the phrase
+// (`team.hosted`, then `team.recover`). On one: who is on it,
 // Invite (a one-time link, `team.invite`) and Leave (`team.leave`).
 import { CheckIcon, CircleAlertIcon, CopyIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -31,6 +33,7 @@ import { Label } from '@/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/ui/radio-group';
 import { Spinner } from '@/ui/spinner';
+import { Textarea } from '@/ui/textarea';
 
 import {
   AGENT_PROMPT,
@@ -51,6 +54,7 @@ import {
   presenceWord,
   railwayNote,
   readyMachine,
+  recoveryPhrase,
   joinNext,
   type TeamList,
   teamTitle,
@@ -150,9 +154,9 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
 
 // —— Not on a team ——
 
-type Mode = 'create' | 'join' | null;
+type Mode = 'create' | 'join' | 'recover' | null;
 
-/** Create a team or Join with a link; `invite` opens Join with it filled in.
+/** Create a team, Join with a link, or Recover; `invite` opens Join with it filled in.
  *  `onCreated` (else `onDone`) runs once a team is founded, its phrase kept. */
 export function Start({
   invite,
@@ -185,9 +189,17 @@ export function Start({
         >
           Join with a link
         </Button>
+        <Button
+          variant={mode === 'recover' ? 'default' : 'ghost'}
+          aria-pressed={mode === 'recover'}
+          onClick={() => setMode(mode === 'recover' ? null : 'recover')}
+        >
+          Recover
+        </Button>
       </div>
       {mode === 'create' && <CreateForm onDone={onCreated} />}
       {mode === 'join' && <JoinForm initial={invite ?? ''} onJoined={onDone} />}
+      {mode === 'recover' && <RecoverForm onDone={onDone} />}
     </div>
   );
 }
@@ -387,16 +399,22 @@ function useSignIn() {
   };
 }
 
+type Sign = ReturnType<ReturnType<typeof useSignIn>['begin']>;
+
+/** A server this core is linked to and signed in on: its machine name, and
+ *  `giveUp` to take back the link if it was made here. */
+type Linked = { name: string; giveUp: () => Promise<void> };
+
 /** Links this core to the Dispatch server at `server` (reusing a link
- *  already made), signs in there when it asks, then founds the team on it.
- *  A link made here is taken back when it fails. */
-async function foundOnServer(
+ *  already made) and signs in there when it asks. The reason as a string
+ *  when it can't; a link made here is then taken back. */
+async function linkAndSignIn(
   server: string,
   base: string,
   step: (words: string) => void,
-  sign: ReturnType<ReturnType<typeof useSignIn>['begin']>,
-  onDone: () => void
-): Promise<string | null> {
+  sign: Sign,
+  again: string
+): Promise<Linked | string> {
   const all = await machinesNow();
   const linked = all.find((m) => bareUrl(m.server) === bareUrl(server)) ?? null;
   const name = linked?.name ?? freeName(base, all);
@@ -416,7 +434,7 @@ async function foundOnServer(
     }
     if (signed === null) {
       await giveUp();
-      return `This Dispatch core can't sign in from the app. Run \`dispatch-core server login ${server}\` in a terminal, then Create team again.`;
+      return `This Dispatch core can't sign in from the app. Run \`dispatch-core server login ${server}\` in a terminal, then ${again} again.`;
     }
     step('Connecting…');
     m = await settled(name, 15_000, true);
@@ -427,8 +445,21 @@ async function foundOnServer(
       ? 'The server still didn’t take this device after signing in. Try again in a minute.'
       : `${server === HOSTED ? 'Dispatch’s server' : server.replace(/^https?:\/\//, '')} didn’t answer. Try again in a minute.`;
   }
+  return { name, giveUp };
+}
+
+/** Links to `server`, signing in when it asks, then founds the team on it. */
+async function foundOnServer(
+  server: string,
+  base: string,
+  step: (words: string) => void,
+  sign: Sign,
+  onDone: () => void
+): Promise<string | null> {
+  const linked = await linkAndSignIn(server, base, step, sign, 'Create team');
+  if (typeof linked === 'string') return linked;
   step('Creating your team…');
-  await found(name, onDone);
+  await found(linked.name, onDone);
   return null;
 }
 
@@ -667,6 +698,83 @@ export function Phrase() {
         <Button onClick={() => setPhrase(null)}>I wrote it down</Button>
       </div>
     </div>
+  );
+}
+
+/** For someone who lost every device: the server the team lives on and its
+ *  24 words. Links to the server and signs in there (as a member of the
+ *  team), asks it which team it hosts, then adds this Mac with the phrase.
+ *  A link made here is taken back when it fails. */
+function RecoverForm({ onDone }: { onDone: () => void }) {
+  const [address, setAddress] = useState(HOSTED);
+  const [text, setText] = useState('');
+  const { busy, said, setSaid, run } = useStep();
+  const sign = useSignIn();
+  const server = serverAddress(address);
+  const words = recoveryPhrase(text);
+
+  const recover = () =>
+    run('Connecting…', async (step) => {
+      if (!server || !words) return;
+      const linked = await linkAndSignIn(server, machineName(server), step, sign.begin(), 'Recover');
+      if (typeof linked === 'string') return setSaid({ ok: false, text: linked });
+      step('Recovering…');
+      try {
+        const { team } = await call('team.hosted', { machine: linked.name });
+        await call('team.recover', { team, machine: linked.name, phrase: words });
+      } catch (e) {
+        await linked.giveUp();
+        throw e;
+      }
+      onDone();
+    });
+
+  return (
+    <form
+      className="flex max-w-[440px] flex-col gap-3"
+      data-recover
+      onSubmit={(e) => {
+        e.preventDefault();
+        void recover();
+      }}
+    >
+      <Labeled id="team-recover-server" label="Server">
+        <Input
+          id="team-recover-server"
+          value={address}
+          disabled={busy !== null}
+          onChange={(e) => setAddress(e.target.value)}
+          placeholder="https://"
+          spellCheck={false}
+          aria-invalid={!server}
+          className="font-mono text-[12px]"
+        />
+      </Labeled>
+      <Labeled
+        id="team-phrase"
+        label="Recovery phrase"
+        about={text.trim() && !words ? 'It is 24 words.' : 'The 24 words shown when the team was created.'}
+      >
+        <Textarea
+          id="team-phrase"
+          autoFocus
+          value={text}
+          disabled={busy !== null}
+          onChange={(e) => setText(e.target.value)}
+          spellCheck={false}
+          autoComplete="off"
+          aria-invalid={Boolean(text.trim()) && !words}
+          className="font-mono text-[12px]"
+        />
+      </Labeled>
+      {sign.code && <CodeLine code={sign.code} verb="sign in" onCancel={sign.cancel} />}
+      <SaidLine said={said} />
+      <div>
+        <Button type="submit" disabled={busy !== null || !server || !words}>
+          {busy ?? 'Recover team'}
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -11070,6 +11070,15 @@ export interface CoreMethods {
       n?: number | null;
     };
   };
+  /** The team a server hosts, for `team.recover` when only the server is known. */
+  "team.hosted": {
+    params: {
+      machine: string;
+    };
+    result: {
+      team: string;
+    };
+  };
   /** Make a one-time link that lets a new device join. */
   "team.invite": {
     params: {
