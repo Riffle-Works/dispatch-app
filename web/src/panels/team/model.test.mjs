@@ -16,6 +16,7 @@ import {
   needsSignIn,
   places,
   railwayNote,
+  withPresence,
   readyMachine,
   serverToAdd,
   joinNext,
@@ -88,7 +89,7 @@ test('a link down for want of a sign-in is told apart from one that is just down
   assert.ok(!needsSignIn(null));
 });
 
-test('your own server offers linked machines, then SSH hosts, then Railway, each once', () => {
+test('your own server offers linked machines, then SSH hosts, then Railway, each once, then a server by address', () => {
   const check = { sshHosts: ['box', 'me@mini.local', '-oProxyCommand=x', 'rail'], railway: { installed: true, signedIn: true } };
   const got = places(check, [
     up('rail', { cloud: 'railway' }),
@@ -103,10 +104,12 @@ test('your own server offers linked machines, then SSH hosts, then Railway, each
       ['rail', 'Set up already', { machine: 'rail' }],
       ['me@mini.local', 'Your machine, over SSH', { ssh: 'me@mini.local' }],
       ['Railway', 'A new server in your Railway account', { railway: true }],
+      ['A Dispatch server', 'By its address', { address: true }],
     ]
   );
-  assert.deepEqual(places(null, []), []);
-  assert.deepEqual(places({ sshHosts: [], railway: { installed: true, signedIn: false } }, []), []);
+  const onlyAddress = [{ key: 'address', label: 'A Dispatch server', about: 'By its address', how: { address: true } }];
+  assert.deepEqual(places(null, []), onlyAddress);
+  assert.deepEqual(places({ sshHosts: [], railway: { installed: true, signedIn: false } }, []), onlyAddress);
 });
 
 test('a Railway that is not signed in is said, one that is not there is not', () => {
@@ -201,4 +204,17 @@ test('Join links, then signs in, by itself; only a server not Dispatch’s own i
   });
   assert.equal(joinNext(hosted, 'the invite was used, it expired, or it never existed'), null);
   assert.equal(joinNext('dispatch-join:tm-1@m-0a1b2c#abc', unreachable), null, 'a team on a core');
+});
+
+test('the host’s device list keeps the presence team.members knew', () => {
+  const kept = [{ id: 'a', presence: { state: 'online' } }, { id: 'b', presence: null }];
+  const fresh = [{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bob' }, { id: 'c', name: 'Cy' }];
+  assert.deepEqual(
+    withPresence(fresh, kept).map((d) => [d.id, d.presence?.state ?? null]),
+    [
+      ['a', 'online'],
+      ['b', null],
+      ['c', null],
+    ]
+  );
 });

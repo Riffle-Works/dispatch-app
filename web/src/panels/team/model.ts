@@ -57,6 +57,13 @@ export function teamTitle(team: TeamList, all: TeamList[]): string {
   return `With ${names[0]}, ${names[1]} and ${names.length - 2} more`;
 }
 
+/** `fresh` (the host's list) with each device's presence from `kept`
+ *  (`team.members`, the only answer that carries it). */
+export function withPresence(fresh: Device[], kept: Device[]): Device[] {
+  const seen = new Map(kept.map((d) => [d.id, d.presence]));
+  return fresh.map((d) => ({ ...d, presence: d.presence ?? seen.get(d.id) ?? null }));
+}
+
 /** Devices in the order the page lists them: this one first, then online
  *  ones, then by name. */
 export function devicesInOrder(team: TeamList): Device[] {
@@ -103,12 +110,14 @@ export type Place = {
   key: string;
   label: string;
   about: string;
-  how: { machine: string } | { ssh: string } | { railway: true };
+  how: { machine: string } | { ssh: string } | { railway: true } | { address: true };
 };
 
-/** The places Your own server offers, linked machines first. Dispatch's
- *  hosted server is the first card's, and an SSH host already linked under
- *  its name is offered once, as the linked machine. */
+/** The places Your own server offers, linked machines first, then SSH
+ *  hosts, Railway, and last a Dispatch server typed by its address (always
+ *  there, so a self-hosted server works with nothing else set up).
+ *  Dispatch's hosted server is the first card's, and an SSH host already
+ *  linked under its name is offered once, as the linked machine. */
 export function places(check: Check | null, machines: Machine[]): Place[] {
   const own = machines.filter((m) => m.status.state === 'up' && !hostedMachine([m]));
   const linked: Place[] = own
@@ -121,7 +130,8 @@ export function places(check: Check | null, machines: Machine[]): Place[] {
   const railway: Place[] = check?.railway.signedIn
     ? [{ key: 'railway', label: 'Railway', about: 'A new server in your Railway account', how: { railway: true } }]
     : [];
-  return [...linked, ...ssh, ...railway];
+  const address: Place = { key: 'address', label: 'A Dispatch server', about: 'By its address', how: { address: true } };
+  return [...linked, ...ssh, ...railway, address];
 }
 
 /** A line for a Railway that is on this Mac but not signed in, else null. */

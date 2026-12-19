@@ -13,7 +13,8 @@
 //! pick_folder (`DISPATCH_WEB_PICK` names the folder), notify_test, setup_scan
 //! (src-tauri's own `setup.rs`; `DISPATCH_WEB_HOME` scans a scratch home), the
 //! coach's permissions_status (`DISPATCH_WEB_PERMS`, JSON), permission_request,
-//! settings_open and coach_* (no overlay window in a browser);
+//! settings_open and coach_* (no overlay window in a browser), open_url
+//! (printed, not opened);
 //! `DISPATCH_WEB_OVERSEER_PROGRAM`/`_SCRIPT` make overseer.open run a fake agent;
 //! core://state, core://lists, core://overseer, core://flagged, core://event,
 //! panels://changed, settings://changed, terminal://output, terminal://closed).
@@ -462,7 +463,8 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
         "permission_request" => Ok(json!("not_determined")),
         "settings_open" | "coach_show" | "coach_hide" => Ok(Value::Null),
         "coach_spec" | "coach_frame" => Ok(Value::Null),
-        "ready" | "bench_report" => {
+        // Opens nothing: the link is printed, for the page or test to open.
+        "ready" | "bench_report" | "open_url" => {
             println!("dev-bridge: {name} {args}");
             Ok(Value::Null)
         }

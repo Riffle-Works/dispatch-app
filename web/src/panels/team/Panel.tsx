@@ -231,7 +231,7 @@ export default function Team() {
           <div className="flex flex-col gap-2">
             {missing && !mine && <Empty>Team unavailable: {missing}</Empty>}
             {(mine ?? []).map((t) => (
-              <Members key={t.team} team={t} all={mine ?? []} onLeft={reread} />
+              <Members key={t.team} team={t} all={mine ?? []} onChange={reread} />
             ))}
             {people.length > 0 && (mine?.length ?? 0) > 0 && (
               <h2 className="text-muted-foreground flex h-8 items-center px-2 text-[11px] font-medium">At work</h2>

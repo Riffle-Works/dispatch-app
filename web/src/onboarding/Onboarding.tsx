@@ -12,7 +12,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { inTauri } from '@/core/store';
 import { cn } from '@/lib/utils';
-import { Phrase, Start, usePhrase } from '@/panels/team/Setup';
+import { Members, Phrase, Start, usePhrase, useTeams } from '@/panels/team/Setup';
 import { useInvite } from '@/shell/invite';
 import { show } from '@/shell/nav';
 import { closeWelcome, useWelcome } from '@/shell/welcome';
@@ -130,7 +130,7 @@ export default function Onboarding({ first }: { first: Step }) {
                   <p className="text-muted-foreground font-book mt-1 text-[13px]">{PAGES[step].line}</p>
                 )}
                 <div className={cn('mt-6', PAGES[step].fill && 'flex min-h-[320px] flex-1 flex-col')}>
-                  <Body step={step} invite={invite} onJoined={() => go(nextStep('team'))} />
+                  <Body step={step} invite={invite} />
                 </div>
               </div>
             </div>
@@ -174,10 +174,10 @@ export default function Onboarding({ first }: { first: Step }) {
   );
 }
 
-function Body({ step, invite, onJoined }: { step: Step; invite: string | null; onJoined: () => void }): ReactNode {
+function Body({ step, invite }: { step: Step; invite: string | null }): ReactNode {
   switch (step) {
     case 'team':
-      return <TeamStep invite={invite} onJoined={onJoined} />;
+      return <TeamStep invite={invite} />;
     case 'look':
       return <Look />;
     case 'agents':
@@ -195,14 +195,22 @@ function Body({ step, invite, onJoined }: { step: Step; invite: string | null; o
   }
 }
 
-/** Create a team or join one. Joining moves on; creating stays to show
- *  the recovery phrase, and Continue moves on once it is written down. */
-function TeamStep({ invite, onJoined }: { invite: string | null; onJoined: () => void }) {
+/** Create a team or join one. Creating shows the recovery phrase first;
+ *  then, as after joining, the team itself: who is on it, and Invite.
+ *  Continue moves on. */
+function TeamStep({ invite }: { invite: string | null }) {
   const phrase = usePhrase();
-  const [created, setCreated] = useState(false);
+  const { teams, refresh } = useTeams();
   if (phrase) return <Phrase />;
-  if (created) return <p className="font-book text-[13px]">Your team is ready. Invite teammates from the Team page.</p>;
-  return <Start invite={invite} onDone={onJoined} onCreated={() => setCreated(true)} />;
+  if (teams?.length)
+    return (
+      <div className="-mx-2 flex flex-col gap-3" data-onboarding-team>
+        {teams.map((t) => (
+          <Members key={t.team} team={t} all={teams} onChange={refresh} />
+        ))}
+      </div>
+    );
+  return <Start invite={invite} onDone={refresh} />;
 }
 
 /** The steps down the left: done ones ticked, this one marked, any one

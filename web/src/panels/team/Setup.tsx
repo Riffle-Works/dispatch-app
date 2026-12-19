@@ -40,10 +40,10 @@ import {
   findInvite,
   freeName,
   HOSTED,
-  hostedMachine,
   hostOf,
   lacksLeave,
   type Machine,
+  machineFrom,
   machineName,
   needsSignIn,
   type Place,
@@ -54,19 +54,21 @@ import {
   joinNext,
   type TeamList,
   teamTitle,
+  withPresence,
   worksFor,
 } from './model';
 
 /** The teams this device is on, read again whenever a team changes.
  *  `team.members` answers from the list this core last verified, which only
  *  a shared project's sync or `team.devices` brings up to date, so each
- *  team's list is checked with its host too; out of reach, the kept one. */
+ *  team's list is checked with its host too; out of reach, the kept one.
+ *  Presence is only in `team.members`, so it is carried onto the fresh list. */
 async function readTeams(): Promise<TeamList[]> {
   const { teams } = await call('team.members', {});
   return Promise.all(
     teams.map((t) =>
       call('team.devices', { team: t.team }).then(
-        (fresh) => ({ team: t.team, devices: fresh.devices }),
+        (fresh) => ({ team: t.team, devices: withPresence(fresh.devices, (t as TeamList).devices) }),
         () => t as TeamList
       )
     )
@@ -79,6 +81,9 @@ export function useTeams() {
 }
 
 type Said = { ok: boolean; text: string } | null;
+
+// Thrown when the person cancels a sign-in: it ends the step and says nothing.
+const STOPPED = 'Stopped.';
 
 // A new team's recovery phrase, kept here until the person says they wrote
 // it down: the team list re-reads as soon as the team exists, and that must
@@ -274,12 +279,15 @@ function CreateForm({ onDone }: { onDone: () => void }) {
 const machinesNow = async () => (await call('machine.list', {})).machines as Machine[];
 
 /** Waits until a machine just added has answered or given up: its link
- *  connects in the background. At most `ms`; then it is as it is. */
-async function settled(name: string, ms = 15_000): Promise<Machine | null> {
+ *  connects in the background. At most `ms`; then it is as it is. With
+ *  `untilUp` it waits for `up` itself: right after signing in, the link
+ *  still shows its old refusal until it reconnects. */
+async function settled(name: string, ms = 15_000, untilUp = false): Promise<Machine | null> {
   const until = Date.now() + ms;
   for (;;) {
     const m = (await machinesNow()).find((x) => x.name === name) ?? null;
-    if (!m || m.status.state !== 'connecting' || Date.now() > until) return m;
+    const done = untilUp ? m?.status.state === 'up' : m?.status.state !== 'connecting';
+    if (!m || done || Date.now() > until) return m;
     await new Promise((r) => setTimeout(r, 500));
   }
 }
@@ -302,7 +310,7 @@ function useStep() {
     try {
       await work(setBusy);
     } catch (e) {
-      setSaid({ ok: false, text: refusal(e) });
+      if (!(e instanceof Error && e.message === STOPPED)) setSaid({ ok: false, text: refusal(e) });
     }
     setBusy(null);
   };
@@ -316,7 +324,12 @@ type Code = { userCode: string; url: string; deviceCode: string; interval: numbe
  *  terminal: the core asks for a code, the browser opens on it, and the
  *  core polls until the person approves (it keeps the token; the page never
  *  sees it). Null when this core is too old to do it from the app. */
-async function signIn(server: string, shown: (c: Code | null) => void, invite?: string): Promise<'ok' | null> {
+async function signIn(
+  server: string,
+  shown: (c: Code | null) => void,
+  invite?: string,
+  stopped: () => boolean = () => false
+): Promise<'ok' | null> {
   let code: Code;
   try {
     code = (await callAny('server.login.start', invite ? { server, invite } : { server })) as Code;
@@ -329,6 +342,7 @@ async function signIn(server: string, shown: (c: Code | null) => void, invite?: 
   try {
     for (;;) {
       await new Promise((r) => setTimeout(r, code.interval * 1000));
+      if (stopped()) throw new Error(STOPPED);
       const r = (await callAny('server.login.poll', { server, deviceCode: code.deviceCode })) as { status: string };
       if (r.status === 'ok') return 'ok';
     }
@@ -337,63 +351,102 @@ async function signIn(server: string, shown: (c: Code | null) => void, invite?: 
   }
 }
 
+/** The code to approve while signing in, with Open the page again and
+ *  Cancel (which ends the wait; nothing else changes). */
+function CodeLine({ code, verb, onCancel }: { code: Code; verb: string; onCancel: () => void }) {
+  return (
+    <p className="text-muted-foreground font-book text-[12px] leading-[1.45]" data-signin-code>
+      Approve code <span className="text-foreground font-mono">{code.userCode}</span> in your browser to {verb}.{' '}
+      <button type="button" className="text-foreground underline" onClick={() => void openOutside(code.url)}>
+        Open the page again
+      </button>{' '}
+      ·{' '}
+      <button type="button" className="text-foreground underline" onClick={onCancel}>
+        Cancel
+      </button>
+    </p>
+  );
+}
+
+/** A sign-in that can be cancelled: the code on screen, and whether the
+ *  person pressed Cancel. */
+function useSignIn() {
+  const [code, setCode] = useState<Code | null>(null);
+  const [stop, setStop] = useState({ now: false });
+  return {
+    code,
+    begin: () => {
+      const flag = { now: false };
+      setStop(flag);
+      return { shown: setCode, stopped: () => flag.now };
+    },
+    cancel: () => {
+      stop.now = true;
+      setCode(null);
+    },
+  };
+}
+
+/** Links this core to the Dispatch server at `server` (reusing a link
+ *  already made), signs in there when it asks, then founds the team on it.
+ *  A link made here is taken back when it fails. */
+async function foundOnServer(
+  server: string,
+  base: string,
+  step: (words: string) => void,
+  sign: ReturnType<ReturnType<typeof useSignIn>['begin']>,
+  onDone: () => void
+): Promise<string | null> {
+  const all = await machinesNow();
+  const linked = all.find((m) => bareUrl(m.server) === bareUrl(server)) ?? null;
+  const name = linked?.name ?? freeName(base, all);
+  if (!linked) await callAny('machine.add', { name, server });
+  const giveUp = async () => {
+    if (!linked) await callAny('machine.remove', { name }).catch(() => {});
+  };
+  let m = await settled(name);
+  if (m?.status.state !== 'up' && needsSignIn(m?.status.error)) {
+    step('Waiting for you to approve in your browser…');
+    let signed: 'ok' | null;
+    try {
+      signed = await signIn(server, sign.shown, undefined, sign.stopped);
+    } catch (e) {
+      await giveUp();
+      throw e;
+    }
+    if (signed === null) {
+      await giveUp();
+      return `This Dispatch core can't sign in from the app. Run \`dispatch-core server login ${server}\` in a terminal, then Create team again.`;
+    }
+    step('Connecting…');
+    m = await settled(name, 15_000, true);
+  }
+  if (m?.status.state !== 'up') {
+    await giveUp();
+    return needsSignIn(m?.status.error)
+      ? 'The server still didn’t take this device after signing in. Try again in a minute.'
+      : `${server === HOSTED ? 'Dispatch’s server' : server.replace(/^https?:\/\//, '')} didn’t answer. Try again in a minute.`;
+  }
+  step('Creating your team…');
+  await found(name, onDone);
+  return null;
+}
+
+const bareUrl = (url?: string | null) => (url ?? '').trim().replace(/\/+$/, '').toLowerCase();
+
 /** Dispatch hosts it: link to Dispatch's server, sign in there when it
  *  asks (a code approved in the browser), found the team there. */
 function Hosted({ onDone }: { onDone: () => void }) {
   const { busy, said, setSaid, run } = useStep();
-  const [code, setCode] = useState<Code | null>(null);
+  const sign = useSignIn();
   const create = () =>
     run('Connecting to Dispatch…', async (step) => {
-      const all = await machinesNow();
-      const linked = hostedMachine(all);
-      const name = linked?.name ?? freeName('dispatch', all);
-      if (!linked) await callAny('machine.add', { name, server: HOSTED });
-      let m = await settled(name);
-      // Only a link made here is taken back.
-      const giveUp = async () => {
-        if (!linked) await callAny('machine.remove', { name }).catch(() => {});
-      };
-      if (m?.status.state !== 'up' && needsSignIn(m?.status.error)) {
-        step('Waiting for you to approve in your browser…');
-        let signed: 'ok' | null;
-        try {
-          signed = await signIn(HOSTED, setCode);
-        } catch (e) {
-          await giveUp();
-          throw e;
-        }
-        if (signed === null) {
-          await giveUp();
-          return setSaid({
-            ok: false,
-            text: `This Dispatch core can't sign in from the app. Run \`dispatch-core server login ${HOSTED}\` in a terminal, then Create team again.`,
-          });
-        }
-        step('Connecting to Dispatch…');
-        m = await settled(name);
-      }
-      if (m?.status.state !== 'up') {
-        await giveUp();
-        return setSaid({
-          ok: false,
-          text: needsSignIn(m?.status.error)
-            ? 'Dispatch still didn’t take this device after signing in. Try again in a minute.'
-            : 'Dispatch’s server didn’t answer. Try again in a minute.',
-        });
-      }
-      step('Creating your team…');
-      await found(name, onDone);
+      const why = await foundOnServer(HOSTED, 'dispatch', step, sign.begin(), onDone);
+      if (why) setSaid({ ok: false, text: why });
     });
   return (
     <div className="flex flex-col gap-2">
-      {code && (
-        <p className="text-muted-foreground font-book text-[12px] leading-[1.45]" data-signin-code>
-          Approve code <span className="text-foreground font-mono">{code.userCode}</span> in your browser to sign in.{' '}
-          <button type="button" className="text-foreground underline" onClick={() => void openOutside(code.url)}>
-            Open the page again
-          </button>
-        </p>
-      )}
+      {sign.code && <CodeLine code={sign.code} verb="sign in" onCancel={sign.cancel} />}
       <SaidLine said={said} />
       <div>
         <Button disabled={busy !== null} onClick={() => void create()}>
@@ -414,12 +467,22 @@ function OwnServer({ onDone, onAgent }: { onDone: () => void; onAgent: () => voi
     [check.data, machines.data]
   );
   const [key, setKey] = useState('');
+  const [address, setAddress] = useState('');
   const picked = choices.find((p) => p.key === key) ?? choices[0] ?? null;
-  const { busy, said, run } = useStep();
+  const { busy, said, setSaid, run } = useStep();
+  const sign = useSignIn();
   const note = railwayNote(check.data as Check | null);
+  const server = serverAddress(address);
 
   const create = (place: Place) =>
     run(`Setting up ${place.label}… This takes a minute or two.`, async (step) => {
+      if ('address' in place.how) {
+        if (!server) return setSaid({ ok: false, text: 'Type the server’s address, starting with https://' });
+        step('Connecting…');
+        const why = await foundOnServer(server, machineName(server), step, sign.begin(), onDone);
+        if (why) setSaid({ ok: false, text: why });
+        return;
+      }
       let name: string;
       if ('machine' in place.how) name = place.how.machine;
       else {
@@ -439,24 +502,7 @@ function OwnServer({ onDone, onAgent }: { onDone: () => void; onAgent: () => voi
 
   if (check.data === null && !check.error)
     return <p className="text-muted-foreground font-book text-[12px]">Looking for your machines…</p>;
-  if (!picked)
-    return (
-      <div className="flex flex-col gap-2" data-own-empty>
-        <p className="font-book text-[12px] leading-[1.45]">
-          No machines found on this Mac. Add one to your SSH settings, or sign in to Railway, then look again.
-        </p>
-        {note && <p className="text-muted-foreground font-book text-[12px]">{note}</p>}
-        {check.error && <SaidLine said={{ ok: false, text: check.error }} />}
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => (check.refresh(), machines.refresh())}>
-            Look again
-          </Button>
-          <Button variant="ghost" onClick={onAgent}>
-            Let an agent do it
-          </Button>
-        </div>
-      </div>
-    );
+  if (!picked) return null;
   return (
     <form
       className="flex flex-col gap-3"
@@ -480,14 +526,51 @@ function OwnServer({ onDone, onAgent }: { onDone: () => void; onAgent: () => voi
           ))}
         </NativeSelect>
       </Labeled>
+      {'address' in picked.how && (
+        <Labeled id="team-server" label="Address">
+          <Input
+            id="team-server"
+            autoFocus
+            value={address}
+            disabled={busy !== null}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="https://"
+            spellCheck={false}
+            aria-invalid={Boolean(address.trim()) && !server}
+            className="font-mono text-[12px]"
+          />
+        </Labeled>
+      )}
+      {choices.length === 1 && (
+        <p className="text-muted-foreground font-book text-[12px] leading-[1.45]" data-own-empty>
+          No SSH hosts or Railway sign-in on this Mac.{' '}
+          <button type="button" className="text-foreground underline" onClick={() => (check.refresh(), machines.refresh())}>
+            Look again
+          </button>{' '}
+          or{' '}
+          <button type="button" className="text-foreground underline" onClick={onAgent}>
+            let an agent do it
+          </button>
+          .
+        </p>
+      )}
+      {sign.code && <CodeLine code={sign.code} verb="sign in" onCancel={sign.cancel} />}
       <SaidLine said={said} />
       <div>
-        <Button type="submit" disabled={busy !== null}>
+        <Button type="submit" disabled={busy !== null || ('address' in picked.how && !server)}>
           {busy ?? 'Create team'}
         </Button>
       </div>
     </form>
   );
+}
+
+/** A Dispatch server's address as typed, cleaned, or null: `https://` (or
+ *  `http://` for one on this Mac). */
+function serverAddress(text: string): string | null {
+  const t = text.trim().replace(/\/+$/, '');
+  const m = machineFrom(t);
+  return m && 'server' in m ? m.server : null;
 }
 
 /** Let an agent set it up: the Overseer sets up the machine in its chat;
@@ -595,7 +678,7 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
   const [text, setText] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<Said>(null);
-  const [code, setCode] = useState<Code | null>(null);
+  const sign = useSignIn();
   // A server the link names that is not Dispatch's own: linked only when
   // the person says Add, never because a link said so.
   const [server, setServer] = useState<string | null>(null);
@@ -638,8 +721,11 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
             await linkServer(next.server);
           } else {
             setBusy('Waiting for you to approve in your browser…');
-            const signed = await signIn(next.server, setCode, link);
+            const { shown, stopped } = sign.begin();
+            const signed = await signIn(next.server, shown, link, stopped);
             if (signed === null) throw e;
+            const linked = (await machinesNow()).find((m) => bareUrl(m.server) === bareUrl(next.server));
+            if (linked) await settled(linked.name, 15_000, true);
           }
           setBusy('Joining…');
         }
@@ -647,7 +733,7 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
       clearInvite();
       onJoined();
     } catch (e) {
-      setSaid({ ok: false, text: refusal(e) });
+      if (!(e instanceof Error && e.message === STOPPED)) setSaid({ ok: false, text: refusal(e) });
     } finally {
       setBusy(null);
     }
@@ -683,14 +769,7 @@ export function JoinForm({ initial, onJoined }: { initial: string; onJoined: () 
           className="font-mono text-[12px]"
         />
       </Labeled>
-      {code && (
-        <p className="text-muted-foreground font-book text-[12px] leading-[1.45]" data-signin-code>
-          Approve code <span className="text-foreground font-mono">{code.userCode}</span> in your browser to join.{' '}
-          <button type="button" className="text-foreground underline" onClick={() => void openOutside(code.url)}>
-            Open the page again
-          </button>
-        </p>
-      )}
+      {sign.code && <CodeLine code={sign.code} verb="join" onCancel={sign.cancel} />}
       <SaidLine said={said} />
       {server ? (
         <div className="flex flex-col gap-2" role="alertdialog" aria-label="Add a team server" data-add-server>
@@ -725,13 +804,28 @@ const DOT: Record<string, string> = {
   offline: 'border border-(--text-ghost) bg-transparent',
 };
 
-/** One team: Invite and Leave, then its devices. */
-export function Members({ team, all, onLeft }: { team: TeamList; all: TeamList[]; onLeft: () => void }) {
+/** One team: Invite and Leave, then its devices, each other one with
+ *  Remove. `onChange` re-reads the teams after a leave or a removal. */
+export function Members({ team, all, onChange }: { team: TeamList; all: TeamList[]; onChange: () => void }) {
   const [invite, setInvite] = useState<{ link: string; expiresMs: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said>(null);
   const [leaving, setLeaving] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const devices = devicesInOrder(team);
+
+  // A new key for the rest: what the removed device had, it keeps.
+  const remove = async (device: string) => {
+    setBusy(true);
+    setSaid(null);
+    try {
+      await call('team.remove', { team: team.team, device });
+      onChange();
+    } catch (e) {
+      setSaid({ ok: false, text: refusal(e) });
+    }
+    setBusy(false);
+  };
 
   const makeInvite = async () => {
     setBusy(true);
@@ -749,7 +843,7 @@ export function Members({ team, all, onLeft }: { team: TeamList; all: TeamList[]
     setSaid(null);
     try {
       await callAny('team.leave', { team: team.team });
-      onLeft();
+      onChange();
     } catch (e) {
       // `team.remove` of this device is no stand-in: it takes the device off
       // the list, then fails to hand the rest a new key and keeps the team here.
@@ -812,10 +906,36 @@ export function Members({ team, all, onLeft }: { team: TeamList; all: TeamList[]
                   {word}
                 </span>
               )}
+              {!d.me && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setRemoving({ id: d.id, name: deviceName(d) })}
+                >
+                  Remove
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
+      <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              It gets nothing shared from now on. What it already has, it keeps.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => removing && void remove(removing.id)}>
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={leaving} onOpenChange={setLeaving}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -848,7 +968,7 @@ export function TeamSetup({ invite }: { invite?: string | null }) {
   return (
     <div className="flex flex-col gap-3">
       {teams.map((t) => (
-        <Members key={t.team} team={t} all={teams} onLeft={refresh} />
+        <Members key={t.team} team={t} all={teams} onChange={refresh} />
       ))}
     </div>
   );

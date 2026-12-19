@@ -124,7 +124,7 @@ export const KIND_LABEL: Record<string, string> = {
   'pr-moved': 'Pull request changed',
   landed: 'Landed',
   closed: 'Pull request closed',
-  departure: 'Device left',
+  departure: 'Left the team',
   request: 'Task request',
   session: 'Session',
 };
@@ -144,6 +144,7 @@ export const KIND_VERB: Record<string, string> = {
   landed: 'landed',
   closed: 'PR closed',
   request: 'asks for a task',
+  departure: 'left the team',
 };
 
 /** What a care report's session state says. */
