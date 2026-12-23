@@ -37,7 +37,12 @@ pub fn rereads_after(kind: &str) -> bool {
     kind.starts_with("overseer.")
         || matches!(
             kind,
-            "run.changed" | "run.started" | "message.sent" | "team.departure" | "lead.changed"
+            "run.changed"
+                | "run.started"
+                | "message.sent"
+                | "team.departure"
+                | "connection.changed"
+                | "lead.changed"
         )
 }
 

@@ -2,9 +2,11 @@
 // that is the question (`Search Linear?`), one line of what it will do
 // (`Looks for “in progress” in Intranet`), and the raw request for a Details
 // disclosure. No tool names, no JSON, no ids up front. An agent out of usage
-// is one too: `Out of usage. Resets 4 PM.`, Try again. Pure, for node --test.
+// is one too: `Out of usage. Resets 4 PM.`, Try again. So is a teammate's agent
+// that wants to reach one of yours. Pure, for node --test.
 
 import { type Limit, outOfUsageWords } from '../lib/usage.ts';
+import { connectionTitle, type Shown } from './connections.ts';
 
 export type AskItem = {
   kind: string;
@@ -13,6 +15,8 @@ export type AskItem = {
   asked?: { tool?: string | null; text: string } | null;
   /** For `usage-limit`: when it resets, from its run or the Overseer's conversation. */
   limit?: Limit | null;
+  /** For `connection`: who asks, for which agent, and what they wrote. */
+  connection?: Shown | null;
 };
 
 export type AskView = {
@@ -26,7 +30,8 @@ export type AskView = {
 };
 
 /** Whether an item is an ask: something the person answers to let work go on. */
-export const isAsk = (it: { kind: string }) => it.kind === 'gate' || it.kind === 'question' || it.kind === 'usage-limit';
+export const isAsk = (it: { kind: string }) =>
+  it.kind === 'gate' || it.kind === 'question' || it.kind === 'usage-limit' || it.kind === 'connection';
 
 const SERVERS: Record<string, string> = {
   linear: 'Linear',
@@ -143,6 +148,14 @@ function mcpTitle(server: string, tool: string): string {
 /** An ask as the person reads it. */
 export function askView(it: AskItem): AskView {
   if (it.kind === 'usage-limit') return { title: outOfUsageWords(it.limit), line: null, code: false, raw: null };
+  if (it.kind === 'connection') {
+    const c = it.connection;
+    if (!c) return { title: 'Let a teammate’s agent talk to yours?', line: null, code: false, raw: null };
+    // The card shows every message whole; this is a notification's one line.
+    const first = (c.messages[0] ?? '').replace(/\s+/g, ' ').trim();
+    const more = c.messages.length > 1 ? ` · ${c.messages.length - 1} more` : '';
+    return { title: connectionTitle(c), line: first ? `“${cut(first)}”${more}` : null, code: false, raw: null };
+  }
   const tool = it.asked?.tool?.trim() || null;
   const text = (it.asked?.text ?? '').trim();
   const raw = [tool, text].filter(Boolean).join('\n') || null;

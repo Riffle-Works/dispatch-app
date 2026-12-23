@@ -169,3 +169,51 @@ describe('askerOf', () => {
     );
   });
 });
+
+describe("a teammate's agent asking to reach yours", () => {
+  const ask = (connection: Partial<NonNullable<Waiting['connection']>>) =>
+    waiting({
+      item: 'cn-1',
+      kind: 'connection',
+      run: null,
+      task: null,
+      gateType: null,
+      asked: null,
+      choices: ['allow', 'deny'],
+      method: 'connection.answer',
+      connection: {
+        who: 'Bob',
+        from: 'agent:d-1/s-1',
+        to: 'agent:me/s-2',
+        messages: ['Which port does the API use?'],
+        ...connection,
+      },
+    });
+
+  test('says who asks and shows every message', () => {
+    const card = decisionCard(ask({ messages: ['One', 'Two'] }));
+    expect(card.kind).toBe('connection');
+    expect(card.title).toBe("Bob's agent wants to talk to yours");
+    expect(card.code).toBe('One\n\nTwo');
+    expect(card.actions.map((a) => [a.label, a.answer.choice, a.tone])).toEqual(
+      [
+        ['Allow', 'allow', 'primary'],
+        ['Deny', 'deny', 'danger'],
+      ]
+    );
+  });
+
+  test('says why the Overseer passed it on', () => {
+    const card = decisionCard(ask({ note: 'It asks for a password.' }));
+    expect(card.body).toBe('From the Overseer: It asks for a password.');
+  });
+
+  test('names a person apart from their agent, and one with no name', () => {
+    expect(decisionCard(ask({ from: 'human:d-1' })).title).toBe(
+      'Bob wants to write to your agent'
+    );
+    expect(decisionCard(ask({ who: null })).title).toBe(
+      "A teammate's agent wants to talk to yours"
+    );
+  });
+});

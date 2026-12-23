@@ -569,6 +569,98 @@ export interface CoreMethods {
       resolved?: boolean;
     };
   };
+  /** Answer a teammate's ask to reach an agent here: `allow` or `deny`. */
+  "connection.answer": {
+    params: {
+      connection: string;
+      choice: "allow" | "deny";
+    };
+    result: {
+      id: string;
+      team: string;
+      project: string;
+      device: string;
+      who?: string | null;
+      from: string;
+      to: string;
+      mode: "deny" | "ask" | "overseer";
+      state: "allowed" | "denied" | "grading" | "asked" | "ended";
+      by?: "overseer" | "person" | "setting" | "limit" | null;
+      why?: string | null;
+      said: string;
+      count: number;
+      atMs: number;
+      decidedAtMs?: number | null;
+      lastMs: number;
+    };
+  };
+  /** End a conversation you allowed: the next message asks again. */
+  "connection.end": {
+    params: {
+      connection: string;
+    };
+    result: {
+      id: string;
+      team: string;
+      project: string;
+      device: string;
+      who?: string | null;
+      from: string;
+      to: string;
+      mode: "deny" | "ask" | "overseer";
+      state: "allowed" | "denied" | "grading" | "asked" | "ended";
+      by?: "overseer" | "person" | "setting" | "limit" | null;
+      why?: string | null;
+      said: string;
+      count: number;
+      atMs: number;
+      decidedAtMs?: number | null;
+      lastMs: number;
+    };
+  };
+  /** Who on your teams connected to agents on this machine, newest first: what was decided, by whom (you, the Overseer, the setting or a limit) and why. Kept 90 days. */
+  "connection.list": {
+    params: {
+      team?: string | null;
+      state?: "allowed" | "denied" | "grading" | "asked" | "ended" | null;
+      limit?: number | null;
+    };
+    result: {
+      connections: Array<{
+        id: string;
+        team: string;
+        project: string;
+        device: string;
+        who?: string | null;
+        from: string;
+        to: string;
+        mode: "deny" | "ask" | "overseer";
+        state: "allowed" | "denied" | "grading" | "asked" | "ended";
+        by?: "overseer" | "person" | "setting" | "limit" | null;
+        why?: string | null;
+        said: string;
+        count: number;
+        atMs: number;
+        decidedAtMs?: number | null;
+        lastMs: number;
+      }>;
+    };
+  };
+  /** Choose what happens when a teammate, or their agent, connects to an agent on this machine, or read the choice for each team. */
+  "connection.policy": {
+    params: {
+      team?: string | null;
+      mode?: "deny" | "ask" | "overseer" | null;
+      rules?: string | null;
+    };
+    result: {
+      teams: Array<{
+        team: string;
+        mode: "deny" | "ask" | "overseer";
+        rules: string;
+      }>;
+    };
+  };
   /** Every MCP server an agent on the project could get, and whether its runs and its Overseer do. */
   "connector.list": {
     params: {
@@ -5049,6 +5141,16 @@ export interface CoreMethods {
           maxPerHour: number;
           fingerprint: string;
         } | null;
+        connection?: {
+          source: string;
+          team: string;
+          who?: string | null;
+          device: string;
+          from: string;
+          to: string;
+          messages: Array<string>;
+          note?: string | null;
+        } | null;
         level: string;
         via: Array<string>;
         atMs: number;
@@ -5063,6 +5165,7 @@ export interface CoreMethods {
     };
     result: {
       spentUsd: number;
+      gradingUsd: number;
       capUsd?: number | null;
       conversations: Array<{
         id: string;
@@ -5456,6 +5559,7 @@ export interface CoreMethods {
     params: Record<string, never>;
     result: {
       spentUsd: number;
+      gradingUsd: number;
       capUsd?: number | null;
       conversations: Array<{
         id: string;

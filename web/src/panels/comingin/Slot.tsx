@@ -5,6 +5,7 @@ import { InboxIcon } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { useNamer } from '@/components/attention';
+import { whoAsks } from '@/components/connections';
 import { type Item, useOverseer } from '@/core/store';
 import { KIND_VERB } from '@/lib/names';
 import { cn } from '@/lib/utils';
@@ -21,7 +22,9 @@ const FEW = 3;
 function Row({ it, count }: { it: Item; count: number }) {
   const subject = useNamer()(it);
   const k = iconOf(it.kind);
-  const verb = KIND_VERB[it.kind] ?? it.kind;
+  // A teammate's ask is named by who asks, not by your agent it is for.
+  const name = it.connection ? whoAsks(it.connection) : subject.name;
+  const verb = it.connection ? 'wants to reach one of your agents' : (KIND_VERB[it.kind] ?? it.kind);
   const task = subject.target?.view === 'task' ? subject.target.args : null;
   const open = () =>
     task && typeof task.project === 'string' && typeof task.id === 'string'
@@ -30,12 +33,12 @@ function Row({ it, count }: { it: Item; count: number }) {
   return (
     <button
       type="button"
-      aria-label={`${subject.name} ${verb}`}
+      aria-label={`${name} ${verb}`}
       onClick={open}
       className={cn(SIDEBAR_ROW_CLASS, SIDEBAR_ROW_INACTIVE_CLASS, 'font-book pl-6')}
     >
       <k.icon aria-hidden className={k.tone} />
-      <span className="min-w-0 flex-1 truncate">{subject.name}</span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
       {count > 1 && <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">×{count}</span>}
     </button>
   );

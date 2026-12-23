@@ -7,6 +7,7 @@ import {
   PlaneLandingIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
+  UsersIcon,
 } from 'lucide-react';
 
 import type { Item } from '@/core/store';
@@ -19,11 +20,14 @@ export const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
   failed: { icon: CircleAlertIcon, tone: 'text-state-failed' },
   'checks-failed': { icon: CircleAlertIcon, tone: 'text-state-failed' },
   security: { icon: ShieldAlertIcon, tone: 'text-state-failed' },
+  connection: { icon: UsersIcon, tone: 'text-state-waiting' },
 };
 export const iconOf = (kind: string) => ICON[kind] ?? { icon: BellIcon, tone: 'text-muted-foreground' };
 
-/** What makes two items the same news: the kind and what it is about. */
-export const sameAs = (it: Item) => `${it.kind}:${it.task ?? it.session ?? it.item}`;
+/** What makes two items the same news: the kind and what it is about. Two
+ *  teammates asking for one agent are two asks, each with its own answer. */
+export const sameAs = (it: Item) =>
+  `${it.kind}:${it.kind === 'connection' ? it.item : (it.task ?? it.session ?? it.item)}`;
 
 /** What waits on you, oldest first, repeats folded into one with a count. */
 export const waiting = (items: readonly Item[]) =>

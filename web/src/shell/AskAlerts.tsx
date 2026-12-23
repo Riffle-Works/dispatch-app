@@ -35,8 +35,10 @@ export function AskAlerts() {
     for (const it of r.notify) {
       const v = askView(it);
       const who = namer(it).name;
+      // Whose agent asks is in the title already; this says which of yours it is for.
+      const by = it.kind === 'connection' ? `For ${who}` : `Asked by ${who}`;
       last.current = { item: it.item, atMs: Date.now() };
-      void invoke('ask_notify', { title: v.title, body: [v.line, `Asked by ${who}`].filter(Boolean).join('\n') }).catch(
+      void invoke('ask_notify', { title: v.title, body: [v.line, by].filter(Boolean).join('\n') }).catch(
         () => {}
       );
     }

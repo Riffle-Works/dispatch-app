@@ -43,6 +43,7 @@ import { Button } from '@/ui/button';
 import { InputGroup, InputGroupInput } from '@/ui/input-group';
 import { openTaskModal } from '@/shell/task-modal';
 
+import { ConnectionsLine } from './Connections';
 import { TeamProjects } from './Projects';
 import { Members, Phrase, Start, usePhrase, useTeams } from './Setup';
 
@@ -235,6 +236,7 @@ export default function Team() {
               <div key={t.team} className="flex flex-col">
                 <Members team={t} all={mine ?? []} onChange={reread} />
                 <TeamProjects team={t} />
+                <ConnectionsLine team={t.team} />
               </div>
             ))}
             {people.length > 0 && (mine?.length ?? 0) > 0 && (

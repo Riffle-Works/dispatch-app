@@ -169,8 +169,18 @@ export function needs(it) {
   else if (it.kind === "question") says = asked?.text ? `Asks: ${asked.text}` : "Asks you something";
   else if (it.kind === "review") says = "Is ready to merge";
   else if (it.kind === "failed") says = /gave up/.test(it.todo) ? "Gave up and needs you; retry it or let it go" : "Failed; retry it or let it go";
+  else if (it.kind === "connection" && it.connection) says = connects(it.connection);
   else says = it.todo;
   return { title, says, open: openOf(it.run, it.project, it.task) };
+}
+
+// A teammate's agent that wants to reach one of yours: who, and every message
+// it sent, quoted as theirs.
+function connects(c) {
+  const name = c.who?.trim() || "A teammate";
+  const asks = c.from.startsWith("human:") ? `${name} wants to write to your agent` : `${name}'s agent wants to talk to yours`;
+  const note = c.note ? [`From the Overseer: ${c.note}`] : [];
+  return [`${asks}:`, ...c.messages.map((m) => `“${m}”`), ...note].join("\n");
 }
 
 // A flag line from the Overseer's log (the core keeps it in ids on purpose),

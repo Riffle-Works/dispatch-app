@@ -132,6 +132,10 @@ pub const RULES: &[Rule] = &[
         op: Op::Nothing,
     },
     Rule {
+        event: "connection.changed",
+        op: Op::Nothing,
+    },
+    Rule {
         event: "delivery.changed",
         op: Op::Mail,
     },

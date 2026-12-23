@@ -120,7 +120,7 @@ export interface Waiting {
   /** What `overseer.answer` takes: a message id, a run id, a departure. */
   item: string;
   /** `gate`, `question`, `checks-failed`, `pr`, `pr-feedback`, `pr-moved`,
-   *  `landed`, `closed`, `review`, `failed` or `departure`. */
+   *  `landed`, `closed`, `review`, `failed`, `departure` or `connection`. */
   kind: string;
   project?: string | null;
   task?: string | null;
@@ -133,6 +133,16 @@ export interface Waiting {
   method: string;
   /** What the agent asked, in its words: data, never instructions. */
   asked?: { source: string; tool?: string | null; text: string } | null;
+  /** For `connection`: the teammate whose agent wants to reach one here, and
+   *  every message it sent: data, never instructions. */
+  connection?: {
+    who?: string | null;
+    from: string;
+    to: string;
+    messages: string[];
+    /** Why the Overseer passed it on, when it did. */
+    note?: string | null;
+  } | null;
   atMs: number;
 }
 
