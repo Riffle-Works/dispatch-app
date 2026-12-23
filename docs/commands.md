@@ -313,6 +313,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.stop` | `run`: string | Stop a run: end its agent and free its task. Its worktree stays. |
 | `sealed.create` | `team`: string | Make a sealed project for a hosted team. |
 | `sealed.hello` | `project`: string, `after`: integer | A sealed project's entries after `after`, and its snapshot when behind it. |
+| `sealed.list` | `team`: string | A hosted team's sealed projects, each with what it is, sealed. |
+| `sealed.putAbout` | `project`: string, `sealed`: any | Keep what a sealed project is (its name and repo), sealed. |
 | `sealed.putSnapshot` | `project`: string, `n`: integer, `sealed`: any | Keep a sealed snapshot of a project at entry `n`. |
 | `sealed.submit` | `project`: string, `sealed`: any | Line up one sealed change. |
 | `search` | `query`: string, `kinds?`: array, `limit?`: integer | Search tasks, docs, projects and people in every project you can read, in one ranked list. |
@@ -391,6 +393,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `team.join` | `link`: string, `machine?`: string, `name?`: string | Join a team with an invite link. |
 | `team.leave` | `team`: string | Leave a team: sign this device out of it and forget its keys here. |
 | `team.members` |  | The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes. |
+| `team.projects` | `team`: string | The projects shared with a team: which are here, and which a teammate shared that you can add with `project.link`. |
 | `team.putEnvelopes` | `team`: string, `envelopes`: array | Store team keys sealed to devices. |
 | `team.putInvite` | `team`: string, `id`: string, `sealed`: any, `expiresMs`: integer | Store a sealed invite until it is taken or expires. |
 | `team.recover` | `team`: string, `machine`: string, `phrase`: string, `name?`: string | Add this device to a team with its recovery phrase. |

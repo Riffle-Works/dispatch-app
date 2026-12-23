@@ -7,6 +7,7 @@ import {
   findInvite,
   AGENT_PROMPT,
   freeName,
+  freeProjectName,
   HOSTED,
   hostedMachine,
   hostOf,
@@ -15,11 +16,13 @@ import {
   machineName,
   needsSignIn,
   places,
+  projectRows,
   railwayNote,
   withPresence,
   readyMachine,
   recoveryPhrase,
   serverToAdd,
+  sharedWord,
   joinNext,
   teamTitle,
   worksFor,
@@ -229,4 +232,41 @@ test('a recovery phrase is its 24 words, however it was written down', () => {
   assert.equal(recoveryPhrase(words.slice(1).join(' ')), null, 'too few');
   assert.equal(recoveryPhrase(`${phrase} extra`), null, 'too many');
   assert.equal(recoveryPhrase(''), null);
+});
+
+test('a team lists what a teammate shared first, then shared, then only here', () => {
+  const list = {
+    machine: 'team.dispatch.foo',
+    projects: [
+      { project: 'sp-1', name: 'web', here: 'p-web', waiting: 2 },
+      { project: 'sp-2', name: 'api', by: 'bob', waiting: 0 },
+      { project: 'sp-3', name: ' ', waiting: 0 },
+    ],
+  };
+  const mine = [
+    { id: 'p-web', name: 'web', home: { machine: 'team.dispatch.foo', project: 'sp-1' } },
+    { id: 'p-notes', name: 'notes' },
+    { id: 'p-other', name: 'other', home: { machine: 'mini', project: 'p-9' } },
+  ];
+  assert.deepEqual(
+    projectRows(list, mine).map((r) => [r.name, r.kind]),
+    [
+      ['api', 'theirs'],
+      ['Unnamed project', 'theirs'],
+      ['web', 'shared'],
+      ['notes', 'mine'],
+    ]
+  );
+  assert.deepEqual(projectRows(null, mine).map((r) => r.name), ['notes']);
+});
+
+test('a shared project says what still waits to be sent', () => {
+  assert.equal(sharedWord(0), 'Shared');
+  assert.equal(sharedWord(1), '1 change waiting');
+  assert.equal(sharedWord(3), '3 changes waiting');
+});
+
+test('a project added from a team takes a name that is free here', () => {
+  assert.equal(freeProjectName('web', []), 'web');
+  assert.equal(freeProjectName('web', [{ id: '1', name: 'web' }, { id: '2', name: 'web-2' }]), 'web-3');
 });

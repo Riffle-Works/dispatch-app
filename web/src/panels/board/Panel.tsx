@@ -31,6 +31,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import { labelColor } from '@/components/colors';
+import { ShareNudge } from '@/panels/team/Projects';
 import { openTaskModal } from '@/shell/task-modal';
 
 type Mode = 'list' | 'columns';
@@ -158,6 +159,7 @@ export default function Board() {
             <span className="text-muted-foreground font-book text-[12px] tabular-nums">
               {tasks.length === mine.length ? mine.length : `${tasks.length} of ${mine.length}`}
             </span>
+            <ShareNudge project={project?.id} />
             <div data-tauri-drag-region className="h-full flex-1" />
             <InputGroup className="h-7 w-48">
               <InputGroupAddon>

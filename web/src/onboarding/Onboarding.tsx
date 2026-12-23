@@ -12,6 +12,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { inTauri } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { TeamProjects } from '@/panels/team/Projects';
 import { Members, Phrase, Start, usePhrase, useTeams } from '@/panels/team/Setup';
 import { useInvite } from '@/shell/invite';
 import { show } from '@/shell/nav';
@@ -206,7 +207,10 @@ function TeamStep({ invite }: { invite: string | null }) {
     return (
       <div className="-mx-2 flex flex-col gap-3" data-onboarding-team>
         {teams.map((t) => (
-          <Members key={t.team} team={t} all={teams} onChange={refresh} />
+          <div key={t.team} className="flex flex-col">
+            <Members team={t} all={teams} onChange={refresh} />
+            <TeamProjects team={t} />
+          </div>
         ))}
       </div>
     );

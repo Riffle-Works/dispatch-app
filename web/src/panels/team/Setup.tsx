@@ -35,6 +35,7 @@ import { RadioGroup, RadioGroupItem } from '@/ui/radio-group';
 import { Spinner } from '@/ui/spinner';
 import { Textarea } from '@/ui/textarea';
 
+import { TeamProjects } from './Projects';
 import {
   AGENT_PROMPT,
   type Check,
@@ -1049,7 +1050,7 @@ export function Members({ team, all, onChange }: { team: TeamList; all: TeamList
           <AlertDialogHeader>
             <AlertDialogTitle>Leave {all.length > 1 ? 'this team' : 'your team'}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This Mac stops getting the team’s shared projects and messages. Coming back takes a new invite.
+              Shared projects stay on this Mac but stop syncing. Coming back takes a new invite.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1076,7 +1077,10 @@ export function TeamSetup({ invite }: { invite?: string | null }) {
   return (
     <div className="flex flex-col gap-3">
       {teams.map((t) => (
-        <Members key={t.team} team={t} all={teams} onChange={refresh} />
+        <div key={t.team} className="flex flex-col">
+          <Members team={t} all={teams} onChange={refresh} />
+          <TeamProjects team={t} />
+        </div>
       ))}
     </div>
   );

@@ -9488,6 +9488,29 @@ export interface CoreMethods {
       n?: number | null;
     };
   };
+  /** A hosted team's sealed projects, each with what it is, sealed. */
+  "sealed.list": {
+    params: {
+      team: string;
+    };
+    result: {
+      entries?: Array<unknown> | null;
+      value?: unknown;
+      n?: number | null;
+    };
+  };
+  /** Keep what a sealed project is (its name and repo), sealed. */
+  "sealed.putAbout": {
+    params: {
+      project: string;
+      sealed: unknown;
+    };
+    result: {
+      entries?: Array<unknown> | null;
+      value?: unknown;
+      n?: number | null;
+    };
+  };
   /** Keep a sealed snapshot of a project at entry `n`. */
   "sealed.putSnapshot": {
     params: {
@@ -11135,6 +11158,25 @@ export interface CoreMethods {
             sinceMs: number;
           } | null;
         }>;
+      }>;
+    };
+  };
+  /** The projects shared with a team: which are here, and which a teammate shared that you can add with `project.link`. */
+  "team.projects": {
+    params: {
+      team: string;
+    };
+    result: {
+      team: string;
+      machine: string;
+      unreachable?: string | null;
+      projects: Array<{
+        project: string;
+        name?: string | null;
+        origin?: string | null;
+        by?: string | null;
+        here?: string | null;
+        waiting: number;
       }>;
     };
   };

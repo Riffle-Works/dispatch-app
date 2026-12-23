@@ -233,3 +233,64 @@ export function recoveryPhrase(text: string): string | null {
     .filter(Boolean);
   return words.length === 24 ? words.join(' ') : null;
 }
+
+// —— A team's projects ——
+
+/** A project on this Mac, the parts the team's list reads. */
+export type LocalProject = {
+  id: string;
+  name: string;
+  path?: string | null;
+  home?: { machine: string; project: string } | null;
+};
+
+/** A project shared with a team, as `team.projects` lists it. */
+export type SharedProject = {
+  project: string;
+  name?: string | null;
+  by?: string | null;
+  here?: string | null;
+  waiting: number;
+};
+export type SharedList = { machine: string; unreachable?: string | null; projects: SharedProject[] };
+
+export type ProjectRow =
+  | { key: string; name: string; kind: 'theirs' | 'shared'; shared: SharedProject }
+  | { key: string; name: string; kind: 'mine'; project: LocalProject };
+
+/** The rows a team's Projects lists: what a teammate shared and is not here
+ *  yet first, then what is shared, then yours only this Mac has. A project
+ *  whose board lives elsewhere (another team, another machine) is not
+ *  offered: only one whose home is here can be shared. */
+export function projectRows(list: SharedList | null, mine: LocalProject[]): ProjectRow[] {
+  const byName = (a: ProjectRow, b: ProjectRow) => a.name.localeCompare(b.name);
+  const shared = (list?.projects ?? []).map(
+    (s): ProjectRow => ({
+      key: s.project,
+      name: s.name?.trim() || 'Unnamed project',
+      kind: s.here ? 'shared' : 'theirs',
+      shared: s,
+    })
+  );
+  const own = mine
+    .filter((p) => !p.home)
+    .map((p): ProjectRow => ({ key: p.id, name: p.name || 'Unnamed project', kind: 'mine', project: p }));
+  return [
+    ...shared.filter((r) => r.kind === 'theirs').sort(byName),
+    ...shared.filter((r) => r.kind === 'shared').sort(byName),
+    ...own.sort(byName),
+  ];
+}
+
+/** A shared project's state: whether changes made here still wait to go. */
+export const sharedWord = (waiting: number): string =>
+  waiting === 0 ? 'Shared' : `${waiting} ${waiting === 1 ? 'change' : 'changes'} waiting`;
+
+/** `base`, or `base-2`… when a project here already has that name. */
+export function freeProjectName(base: string, mine: LocalProject[]): string {
+  const taken = new Set(mine.map((p) => p.name));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Empty } from '@/components/Empty';
 import { STATUS_ORDER } from '@/components/task-glyphs';
 import { useCore, useProjects, useRuns } from '@/core/store';
+import { ShareNudge } from '@/panels/team/Projects';
 import { sameFindings, taskFindings } from '@/lib/security';
 import { show } from '@/shell/nav';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
@@ -263,6 +264,7 @@ export function IssuesView({
           </SelectContent>
         </Select>
       )}
+      <ShareNudge project={project} />
       <ToggleGroup
         value={[display.layout]}
         onValueChange={(v: string[]) => v[0] && setDisplay({ layout: v[0] as 'list' | 'board' })}
