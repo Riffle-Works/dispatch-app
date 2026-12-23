@@ -1,14 +1,12 @@
 # Builds the signed, notarized Dispatch.app DMG and publishes it as a release
-# tagged `app-v<version>` on the public wsoule/dispatch repository, where
-# scripts/install.sh finds it.
+# tagged `app-v<version>` here, where scripts/install.sh and the app's updater
+# find it.
 #
 # Runs on a `v*` tag pushed here (the tag must match the version in
 # Cargo.toml), or by hand (workflow_dispatch) from any branch; a hand run
 # with `publish` off stops after building, signing and notarizing.
 #
 # Secrets (repository settings > Secrets and variables > Actions):
-#   DISPATCH_CORE_KEY           read-only deploy key on wsoule/dispatch-core
-#                               (the one CI in dispatch-server uses)
 #   APPLE_CERTIFICATE           the "Developer ID Application: Wyat Soule
 #                               (6G9AQYBJ47)" certificate and key, as a
 #                               base64-encoded .p12
@@ -16,10 +14,9 @@
 #   APPLE_ID                    the Apple ID that notarizes
 #   APPLE_PASSWORD              an app-specific password for that Apple ID
 #   APPLE_TEAM_ID               6G9AQYBJ47
-#   DISPATCH_RELEASE_TOKEN      a token that can create releases on
-#                               wsoule/dispatch and update the cask in
+#   HOMEBREW_TAP_TOKEN          a token that can update the cask in
 #                               wsoule/homebrew-tap (fine-grained: Contents
-#                               read and write on both repositories)
+#                               read and write)
 name: Release
 
 on:
@@ -28,12 +25,12 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the release on wsoule/dispatch
+        description: Publish the release
         type: boolean
         default: true
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -48,13 +45,10 @@ jobs:
       APPLE_SIGNING_IDENTITY: "Developer ID Application: Wyat Soule (6G9AQYBJ47)"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # dispatch-core is private: DISPATCH_CORE_KEY is a read-only deploy key
-      # on it. checkout keeps it out of the clone; the package script finds
-      # the core next to this repository.
+      # The package script finds the core next to this repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: wsoule/dispatch-core
-          ssh-key: ${{ secrets.DISPATCH_CORE_KEY }}
+          repository: Riffle-Works/dispatch-core
           path: dispatch-core
           persist-credentials: false
       - run: mv dispatch-core ../dispatch-core
@@ -114,28 +108,26 @@ jobs:
           spctl -a -vv dist/Dispatch.app
           xcrun stapler validate "dist/Dispatch_${VERSION}_universal.dmg"
 
-      # `--latest=false`: the older Dispatch's updater and Homebrew cask read
-      # wsoule/dispatch's latest release, which must stay theirs.
-      - name: Publish app-v${{ steps.version.outputs.version }} on wsoule/dispatch
+      - name: Publish app-v${{ steps.version.outputs.version }}
         if: github.event_name == 'push' || inputs.publish
         env:
-          GH_TOKEN: ${{ secrets.DISPATCH_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           tag="app-v$VERSION"
           dmg="dist/Dispatch_${VERSION}_universal.dmg"
-          if gh release view "$tag" --repo wsoule/dispatch > /dev/null 2>&1; then
-            gh release upload "$tag" "$dmg" scripts/install.sh --repo wsoule/dispatch --clobber
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$dmg" scripts/install.sh --clobber
           else
-            gh release create "$tag" "$dmg" scripts/install.sh --repo wsoule/dispatch \
-              --title "Dispatch $VERSION" --latest=false \
+            gh release create "$tag" "$dmg" scripts/install.sh \
+              --title "Dispatch $VERSION" \
               --notes "Dispatch $VERSION for macOS (Apple silicon and Intel). Install with \`curl -fsSL https://dispatch.foo/install.sh | sh\`, or open the DMG and drag Dispatch to Applications."
           fi
 
       - name: Point the Homebrew cask at ${{ steps.version.outputs.version }}
         if: github.event_name == 'push' || inputs.publish
         env:
-          GH_TOKEN: ${{ secrets.DISPATCH_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: scripts/bump-cask.sh "$VERSION" "dist/Dispatch_${VERSION}_universal.dmg"
 

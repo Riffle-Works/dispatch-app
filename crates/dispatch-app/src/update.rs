@@ -4,7 +4,7 @@
 //! new version and reopen the window.
 //!
 //! The rules are `scripts/install.sh`'s: the newest non-draft, non-prerelease
-//! `app-v*` release on `wsoule/dispatch` with a `Dispatch_<ver>_universal.dmg`,
+//! `app-v*` release on `Riffle-Works/dispatch-app` with a `Dispatch_<ver>_universal.dmg`,
 //! and the app in it signed by team `6G9AQYBJ47` as `foo.dispatch.Dispatch`.
 //!
 //! Agents keep running. They run in terminals the core holds, and each
@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Where releases are listed, as `scripts/install.sh` reads them.
-pub const RELEASES: &str = "https://api.github.com/repos/wsoule/dispatch/releases?per_page=100";
+pub const RELEASES: &str =
+    "https://api.github.com/repos/Riffle-Works/dispatch-app/releases?per_page=100";
 /// Replaces `RELEASES`: a `file://` or `http://localhost` list in tests,
 /// whose downloads may then be local too.
 pub const API_ENV: &str = "DISPATCH_UPDATE_API";
@@ -461,7 +462,7 @@ mod tests {
     fn release(tag: &str, draft: bool, pre: bool, asset: &str) -> Value {
         json!({
             "tag_name": tag, "draft": draft, "prerelease": pre,
-            "html_url": format!("https://github.com/wsoule/dispatch/releases/tag/{tag}"),
+            "html_url": format!("https://github.com/Riffle-Works/dispatch-app/releases/tag/{tag}"),
             "assets": [{"name": asset, "browser_download_url": format!("https://example.test/{asset}")}],
         })
     }

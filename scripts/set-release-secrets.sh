@@ -4,7 +4,7 @@
 #
 #   scripts/set-release-secrets.sh
 #
-# What it sets on wsoule/dispatch-app:
+# What it sets on Riffle-Works/dispatch-app:
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD
 #       the "Developer ID Application: Wyat Soule (6G9AQYBJ47)" certificate
 #       and its key, from the login keychain (macOS asks you to allow the
@@ -12,16 +12,13 @@
 #   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
 #       for notarizing: your Apple ID and an app-specific password
 #       (https://account.apple.com > Sign-In and Security > App-Specific Passwords)
-#   DISPATCH_CORE_KEY
-#       a new read-only deploy key on wsoule/dispatch-core
-#   DISPATCH_RELEASE_TOKEN
-#       a fine-grained token with Contents read and write on wsoule/dispatch
-#       and wsoule/homebrew-tap
+#   HOMEBREW_TAP_TOKEN
+#       a fine-grained token with Contents read and write on wsoule/homebrew-tap
 #
 # Nothing is printed and every file it writes is deleted when it ends.
 set -eu
 
-repo=wsoule/dispatch-app
+repo=Riffle-Works/dispatch-app
 team=6G9AQYBJ47
 identity="Developer ID Application: Wyat Soule ($team)"
 openssl=/usr/bin/openssl # LibreSSL: its .p12 imports on the macOS runner
@@ -86,20 +83,13 @@ printf '%s' "$apple_id" | put APPLE_ID
 printf '%s' "$apple_pw" | put APPLE_PASSWORD
 say "Set APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID"
 
-say "Adding a read-only deploy key on wsoule/dispatch-core"
-ssh-keygen -q -t ed25519 -N '' -C "dispatch-app release CI" -f "$tmp/core_key"
-gh repo deploy-key add "$tmp/core_key.pub" --repo wsoule/dispatch-core \
-  --title "dispatch-app release CI $(date +%Y-%m-%d)" > /dev/null
-put DISPATCH_CORE_KEY < "$tmp/core_key"
-say "Set DISPATCH_CORE_KEY"
-
-say "Release token"
+say "Homebrew token"
 printf '%s\n' "Create one at https://github.com/settings/personal-access-tokens/new" \
-  "  Repository access: Only select repositories > wsoule/dispatch and wsoule/homebrew-tap" \
+  "  Repository access: Only select repositories > wsoule/homebrew-tap" \
   "  Permissions: Contents > Read and write" >&2
 token=$(ask "Paste the token")
-printf '%s' "$token" | put DISPATCH_RELEASE_TOKEN
-say "Set DISPATCH_RELEASE_TOKEN"
+printf '%s' "$token" | put HOMEBREW_TAP_TOKEN
+say "Set HOMEBREW_TAP_TOKEN"
 
 say "Done. Secrets on $repo:"
 gh secret list --repo "$repo"

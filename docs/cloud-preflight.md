@@ -9,7 +9,7 @@ bridge, because the spike had no way to run the UI outside Tauri.
 
 | Step | Result | Time |
 | --- | --- | --- |
-| Clone `wsoule/dispatch-core` (private) to `../dispatch-core` | OK, once the repo was added to the session | 1 s (shallow) |
+| Clone `Riffle-Works/dispatch-core` (private) to `../dispatch-core` | OK, once the repo was added to the session | 1 s (shallow) |
 | Rust 1.99.1 (`rust-toolchain.toml`) | rustup fetched it on first use | 14 s |
 | `cargo build -p dispatch-core` (debug, clean) | OK | 1 m 10 s |
 | `web/`: `pnpm install` | OK (pnpm 10.28, Node 22 preinstalled) | 3 s |
@@ -60,8 +60,8 @@ build on Linux.
 
 ## Setup for a fresh cloud session
 
-The session needs both repos: `wsoule/dispatch-app` and
-`wsoule/dispatch-core` (cloned beside it as `../dispatch-core`).
+The session needs both repos: `Riffle-Works/dispatch-app` and
+`Riffle-Works/dispatch-core` (cloned beside it as `../dispatch-core`).
 
 ```bash
 sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev build-essential pkg-config libssl-dev xvfb imagemagick

@@ -62,7 +62,7 @@ curl -fsSL https://dispatch.foo/install.sh | sh
 ```
 
 `scripts/install.sh` takes the newest `app-v*` release from
-[wsoule/dispatch](https://github.com/wsoule/dispatch/releases), checks that
+[Riffle-Works/dispatch-app](https://github.com/Riffle-Works/dispatch-app/releases), checks that
 `Dispatch.app` is signed by team `6G9AQYBJ47`, and installs it into
 `/Applications`, or into `~/Applications` when `/Applications/Dispatch.app` is
 a different app (the older Dispatch, `dev.dispatch.app`) or not writable. It
@@ -108,8 +108,7 @@ keychain) and notarizes and staples the DMG when `NOTARY_PROFILE` (a
 
 To ship: bump `version` in `Cargo.toml`, then push a tag `v<version>`.
 `.github/workflows/release.yml` packages, signs and notarizes on macOS and
-publishes the DMG and `install.sh` as release `app-v<version>` on
-wsoule/dispatch, never marked latest (the older app's updater reads latest).
+publishes the DMG and `install.sh` as release `app-v<version>` here.
 The secrets it needs are listed at the top of the workflow.
 
 ## Check it

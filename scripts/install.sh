@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://dispatch.foo/install.sh | sh
 #
-# Downloads the newest Dispatch release (an `app-v*` tag on wsoule/dispatch),
+# Downloads the newest Dispatch release (an `app-v*` tag on Riffle-Works/dispatch-app),
 # checks that Dispatch.app is signed by Dispatch's Developer ID, copies it
 # into /Applications (or ~/Applications) and links `dispatch-core` and
 # `dispatch-app` into ~/.local/bin. Never uses sudo.
@@ -18,7 +18,7 @@ set -eu
 
 bundle_id=foo.dispatch.Dispatch
 team_id=6G9AQYBJ47
-api=${DISPATCH_INSTALL_API:-https://api.github.com/repos/wsoule/dispatch/releases?per_page=100}
+api=${DISPATCH_INSTALL_API:-https://api.github.com/repos/Riffle-Works/dispatch-app/releases?per_page=100}
 system_apps=${DISPATCH_INSTALL_APPS:-/Applications}
 user_apps=${DISPATCH_INSTALL_USER_APPS:-$HOME/Applications}
 bin=${DISPATCH_INSTALL_BIN:-$HOME/.local/bin}

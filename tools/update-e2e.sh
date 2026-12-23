@@ -62,7 +62,7 @@ rm -rf "$stage"
 cat >"$w/releases.json" <<EOF
 [
   {"tag_name": "app-v1.0.2", "draft": false, "prerelease": false,
-   "html_url": "https://github.com/wsoule/dispatch/releases/tag/app-v1.0.2",
+   "html_url": "https://github.com/Riffle-Works/dispatch-app/releases/tag/app-v1.0.2",
    "assets": [{"name": "Dispatch_1.0.2_universal.dmg", "browser_download_url": "file://$dmg"}]},
   {"tag_name": "app-v1.0.1", "draft": false, "prerelease": false,
    "assets": [{"name": "Dispatch_1.0.1_universal.dmg", "browser_download_url": "file:///nowhere.dmg"}]}

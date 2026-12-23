@@ -17,7 +17,7 @@ pub const CORE_PROGRAM: &str = "dispatch-core";
 /// What a person can run to install a core, shown when there is none.
 /// Phase 11 replaces it with the install script.
 pub const INSTALL_HINT: &str =
-    "cargo install --locked --git https://github.com/wsoule/dispatch-core dispatch-core";
+    "cargo install --locked --git https://github.com/Riffle-Works/dispatch-core dispatch-core";
 
 /// Where a core program may be, in the order to try them: the person's
 /// setting, `DISPATCH_CORE_BIN`, beside the app (each of `app_dirs`), each
