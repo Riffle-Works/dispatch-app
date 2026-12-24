@@ -96,7 +96,7 @@ function PullSection({ session, now, onChange }: { session: string; now: PullNow
   const auto = async (on: boolean) => {
     setBusy(true);
     try {
-      await call('session.pullAutoMerge', { session, number: p.number, on });
+      await call('session.pullAutoMerge', { session, number: p.number, head: p.head, on });
       await onChange();
     } catch (e) {
       toast.error(String(e));

@@ -20,6 +20,8 @@ test('a pull request says what is in its way', () => {
   assert.equal(pullSays({ ...open, conflicts: true, draft: true }), 'Conflicts');
   assert.equal(pullSays({ ...open, draft: true }), 'Draft');
   assert.equal(pullSays({ ...open, state: 'merged', conflicts: true }), 'Merged');
+  assert.equal(pullSays({ ...open, review: 'changes_requested' }), 'Changes requested');
+  assert.equal(pullSays({ ...open, review: 'review_required' }), 'Needs review');
 });
 
 test('a pull request is read often only while its checks run', () => {

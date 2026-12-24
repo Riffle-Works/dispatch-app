@@ -10049,7 +10049,7 @@ export interface CoreMethods {
         state: string;
         draft: boolean;
         conflicts: boolean;
-        review?: string | null;
+        review?: "approved" | "changes_requested" | "review_required" | null;
         autoMerge: boolean;
         head: string;
         checks: Array<{
@@ -10065,6 +10065,7 @@ export interface CoreMethods {
     params: {
       session: string;
       number: number;
+      head: string;
       on: boolean;
     };
     result: {
@@ -10076,7 +10077,7 @@ export interface CoreMethods {
         state: string;
         draft: boolean;
         conflicts: boolean;
-        review?: string | null;
+        review?: "approved" | "changes_requested" | "review_required" | null;
         autoMerge: boolean;
         head: string;
         checks: Array<{

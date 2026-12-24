@@ -23,7 +23,8 @@ export function pullSays(p: Pick<Pull, 'state' | 'draft' | 'conflicts' | 'review
   if (p.state !== 'open') return p.state === 'merged' ? 'Merged' : 'Closed';
   if (p.conflicts) return 'Conflicts';
   if (p.draft) return 'Draft';
-  if (p.review === 'changesRequested') return 'Changes requested';
+  if (p.review === 'changes_requested') return 'Changes requested';
+  if (p.review === 'review_required') return 'Needs review';
   if (p.review === 'approved') return 'Approved';
   return null;
 }

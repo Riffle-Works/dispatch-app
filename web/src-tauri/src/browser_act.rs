@@ -24,6 +24,8 @@ const START: Duration = Duration::from_secs(12);
 const LOAD: Duration = Duration::from_secs(15);
 /// How long after a click a page is given to start going somewhere.
 const SETTLE: Duration = Duration::from_millis(500);
+/// A little over what `browser_page.js` keeps to.
+const MAX_TEXT: usize = 31_000;
 const NOT_LOADED: &str = "the page did not load: is anything serving that address?";
 
 /// The core's `Act` (`browser.take`).
@@ -170,10 +172,23 @@ fn finish(app: &AppHandle, id: &str, before: Loads) {
     }
 }
 
+/// At most `most` characters: the script keeps to less, but the page could
+/// have changed what it runs on.
+fn cut(s: &str, most: usize) -> String {
+    s.chars().take(most).collect()
+}
+
 fn about(v: &Webview, text: Option<String>) -> Result<Page, String> {
     let got = ask(v, &json!({ "do": "about" }))?;
-    let of = |k: &str| got[k].as_str().unwrap_or_default().to_owned();
-    Ok(Page { url: of("url"), title: of("title"), text, png: None })
+    // The page could say it is anywhere, so its address is the webview's. An
+    // empty page is taken at its word: the webview may have no address then.
+    let url = if got["url"] == "about:blank" {
+        "about:blank".to_owned()
+    } else {
+        v.url().map_err(|e| e.to_string())?.to_string()
+    };
+    let title = got["title"].as_str().unwrap_or_default();
+    Ok(Page { url: cut(&url, 2_000), title: cut(title, 300), text: text.map(|t| cut(&t, MAX_TEXT)), png: None })
 }
 
 /// Runs `browser_page.js` in the page with `what`, as `{…}` or its error.
@@ -264,6 +279,12 @@ mod tests {
     use serde_json::json;
 
     use super::{answer, call, pane_id};
+
+    #[test]
+    fn what_a_page_says_is_kept_short() {
+        assert_eq!(super::cut("héllo", 2), "hé");
+        assert_eq!(super::cut("ok", 300), "ok");
+    }
 
     #[test]
     fn a_sessions_pane_is_the_one_its_page_opens() {

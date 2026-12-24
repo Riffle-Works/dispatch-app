@@ -18,4 +18,5 @@ test('the side chat resumes a read-only fork and refuses odd ids', () => {
 test('a past chat is continued itself, not a fork, and odd ids are refused', () => {
   assert.match(resumeCommand('abc-1'), /claude --resume abc-1'$/);
   assert.throws(() => resumeCommand('$(x)'));
+  assert.throws(() => resumeCommand('--help'), 'an option is not an id');
 });

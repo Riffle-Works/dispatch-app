@@ -339,7 +339,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `session.list` | `ended?`: boolean | List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it). |
 | `session.plan` | `session`: string | A session's task list, as its agent last set it. |
 | `session.pull` | `session`: string | The pull request of a session's branch, with its checks, read with your `gh`. |
-| `session.pullAutoMerge` | `session`: string, `number`: integer, `on`: boolean | Ask GitHub to merge a session's pull request once its checks pass, or take that back. |
+| `session.pullAutoMerge` | `session`: string, `number`: integer, `head`: string, `on`: boolean | Ask GitHub to merge a session's pull request once its checks pass, or take that back. |
 | `session.purpose` | `session?`: string, `purpose`: string, `tags?`: array | Say what a session is for. |
 | `session.remove` | `session`: string, `force?`: boolean | Remove a session and its record: an ended or stalled one at once. |
 | `session.setPlan` | `steps`: array | Show your person your task list: the steps you will take and where each stands. Set it when work takes more than a couple of steps, and again as each step finishes, with one step `active`. It replaces the whole list. |
