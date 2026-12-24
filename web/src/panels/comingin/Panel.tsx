@@ -17,7 +17,7 @@ import { isLive } from '@/views/issue/run-action';
 import { Empty } from '@/components/Empty';
 import { call, type Item, type Line, type Run, useList, useOverseer, useRuns, type Watch } from '@/core/store';
 import { highCount, issuesLabel } from '@/lib/security';
-import { choiceLabel, collapse, isCode, KIND_LABEL, KIND_VERB, legacyLive, SESSION_STATE } from '@/lib/names';
+import { answerLabel, collapse, isCode, KIND_LABEL, KIND_VERB, legacyLive, SESSION_STATE } from '@/lib/names';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
@@ -36,8 +36,6 @@ function verbOf(it: Item, runs: readonly Run[]): string {
   return KIND_VERB[it.kind] ?? KIND_LABEL[it.kind] ?? it.kind;
 }
 
-/** A button's words: sending a security item back sends its findings. */
-const buttonLabel = (it: Item, c: string) => (it.kind === 'security' && c === 'send-back' ? 'Send back to fix' : choiceLabel(c));
 
 const ago = (ms: number) => {
   const m = Math.round((Date.now() - ms) / 60000);
@@ -145,7 +143,7 @@ function Waiting({
       )}
       {done ? (
         <div className="text-muted-foreground flex items-center gap-1 pl-[18px] text-[12px]">
-          <CheckIcon className="size-3" /> {choiceLabel(done)}
+          <CheckIcon className="size-3" /> {answerLabel(it.kind, done)}
         </div>
       ) : (
         buttons.length > 0 && (
@@ -158,7 +156,7 @@ function Waiting({
                 disabled={busy !== null}
                 onClick={() => void go(c)}
               >
-                {buttonLabel(it, c)}
+                {answerLabel(it.kind, c)}
               </Button>
             ))}
           </div>

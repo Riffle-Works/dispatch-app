@@ -8,8 +8,8 @@ import { useMemo, useState } from 'react';
 
 import { call, type Item, type Line, useList, useProjects, useRuns, useTasks } from '@/core/store';
 import {
+  answerLabel,
   choiceDone,
-  choiceLabel,
   folderName,
   gateSays,
   isCode,
@@ -206,7 +206,7 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
             disabled={busy !== null}
             onClick={() => go(c)}
           >
-            {choiceLabel(c)}
+            {answerLabel(kind, c)}
           </Button>
         ))}
       </div>

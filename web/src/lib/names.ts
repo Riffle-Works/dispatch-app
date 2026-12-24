@@ -96,6 +96,13 @@ export function choiceLabel(c: string): string {
   return (c[0]?.toUpperCase() ?? '') + c.slice(1).replace(/[-_]/g, ' ');
 }
 
+/** The same word where the kind of item makes it plainer. */
+export function answerLabel(kind: string, c: string): string {
+  if (kind === 'security' && c === 'send-back') return 'Send back to fix';
+  if (kind === 'departure') return c === 'approve' ? 'Remove access' : c === 'deny' ? 'Keep' : choiceLabel(c);
+  return choiceLabel(c);
+}
+
 const DONE: Record<string, string> = {
   approve: 'approved',
   'approve-session': 'approved for the session',
