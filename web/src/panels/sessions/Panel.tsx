@@ -21,6 +21,7 @@ import { GroupHeader } from '@/ui/ai/group-header';
 import { ListRow } from '@/ui/ai/list-row';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group';
 
+import { Chats } from './Chats';
 import {
   GROUPS,
   groupOf,
@@ -133,7 +134,7 @@ export default function Sessions() {
           </span>
         )}
         <div data-tauri-drag-region className="h-full flex-1" />
-        {sessions.length > 0 && (
+        {connected && (
           <InputGroup className="h-7 w-48">
             <InputGroupAddon>
               <SearchIcon aria-hidden />
@@ -142,8 +143,8 @@ export default function Sessions() {
               data-bench="sessions-filter"
               value={words}
               onChange={(e) => setWords(e.target.value)}
-              placeholder="Filter"
-              aria-label="Filter sessions"
+              placeholder="Search"
+              aria-label="Search sessions and past chats"
             />
           </InputGroup>
         )}
@@ -162,6 +163,7 @@ export default function Sessions() {
           followups={followups}
         />
       )}
+      {connected && query.length > 1 && <Chats query={query} />}
     </div>
   );
 }

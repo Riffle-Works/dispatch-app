@@ -14,6 +14,7 @@ import { connect, inTauri } from './core/store';
 import { routeLinks } from './lib/outside';
 import { initialView } from './shell/nav';
 import { openOutside } from './shell/outside';
+import { startAgentPanes } from './shell/agent-browser';
 import { panel, panels } from './shell/registry';
 import { Shell } from './shell/Shell';
 import { startInvites } from './shell/invite';
@@ -52,5 +53,6 @@ function start() {
     mark('snapshot');
     createRoot(document.getElementById('root')!).render(<Shell />);
     startInvites();
+    startAgentPanes();
   });
 }

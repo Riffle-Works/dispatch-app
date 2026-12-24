@@ -16,7 +16,9 @@ import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { PromptBar } from '@/ui/ai/prompt-bar';
 
-import { Dock, DockToggles, toggle, useDock } from './Dock';
+import { Dock, DockToggles } from './Dock';
+import { useDock } from './dock-store';
+import { Progress } from './ProgressSections';
 import { ago, type Session, waitingOn } from '../sessions/model';
 
 /** The session to show: the one asked for, else the last one shown. */
@@ -87,7 +89,7 @@ export default function SessionPage() {
           <span className="text-foreground truncate">{title}</span>
         </nav>
         <div data-tauri-drag-region className="h-full flex-1" />
-        {s && <DockToggles dock={dock} onToggle={(p) => setDock((d) => toggle(d, p))} />}
+        {s && <DockToggles session={s.id} dock={dock} setDock={setDock} />}
         {s && (
           <span className={cn('font-book flex shrink-0 items-center gap-1.5 pr-1 text-[12px]', stateTone(s.state).ink)}>
             <StateDot state={s.state} className="size-1.5" />
@@ -117,6 +119,7 @@ export default function SessionPage() {
               )}
               {s.status?.message && <Prop label="Says">{s.status.message}</Prop>}
               <Prop label="Address">{mono(s.address)}</Prop>
+              <Progress session={s} />
               <div className="pt-1">
                 <OwnFollowups session={s.id} />
               </div>

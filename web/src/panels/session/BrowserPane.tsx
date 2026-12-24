@@ -1,6 +1,7 @@
 // A browser in the dock. In the app it is a native child webview laid over
 // the pane (`browser_*` in src-tauri/src/browser.rs), hidden whenever the pane
-// or the window is, closed with the pane; pages cannot call Dispatch. In the
+// or the window is, closed with the pane (kept, hidden, while the session's
+// agent is using it: `browser_leave`); pages cannot call Dispatch. In the
 // browser dev harness, where no native webview exists, it is an iframe.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -49,6 +50,8 @@ export function BrowserPane({ session: s, visible }: { session: Session; visible
   const open = useRef(false);
   const windowShown = useWindowShown();
   const shown = visible && windowShown;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   const first = useRef(page);
 
   const remember = useCallback(
@@ -82,14 +85,34 @@ export function BrowserPane({ session: s, visible }: { session: Session; visible
   const goRef = useRef(go);
   goRef.current = go;
 
-  // Reopen the last page, and close the webview with the pane.
+  // Lays a page the agent opened over the pane.
+  const adopt = useCallback(
+    async (url: string) => {
+      if (!host.current) return;
+      open.current = true;
+      remember(url);
+      await invoke('browser_bounds', { id, rect: rectOf(host.current) });
+      await invoke('browser_show', { id, visible: shownRef.current });
+    },
+    [id, remember]
+  );
+
+  // Take the page that is open, or reopen the last one; leave with the pane.
   useEffect(() => {
-    if (first.current) void goRef.current(first.current);
+    let live = true;
+    void invoke<string | null>('browser_page', { id })
+      .catch(() => null)
+      .then((url) => {
+        if (!live || open.current) return;
+        if (url) void adopt(url).catch(() => {});
+        else if (first.current) void goRef.current(first.current);
+      });
     return () => {
-      if (open.current) void invoke('browser_close', { id }).catch(() => {});
+      live = false;
+      if (open.current) void invoke('browser_leave', { id }).catch(() => {});
       open.current = false;
     };
-  }, [id]);
+  }, [id, adopt]);
 
   // The address bar follows links clicked inside the page.
   useEffect(() => {
@@ -97,10 +120,12 @@ export function BrowserPane({ session: s, visible }: { session: Session; visible
     const un = listen<{ id: string; url: string; loading: boolean }>('browser://page', (e) => {
       if (e.payload.id !== id) return;
       setLoading(e.payload.loading);
-      if (!e.payload.loading) remember(e.payload.url);
+      if (e.payload.loading) return;
+      if (open.current) remember(e.payload.url);
+      else void adopt(e.payload.url).catch(() => {});
     });
     return () => void un.then((f) => f());
-  }, [id, native, remember]);
+  }, [id, native, remember, adopt]);
 
   // Keep the webview over the pane, and hidden when the pane is.
   useEffect(() => {

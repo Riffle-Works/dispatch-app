@@ -281,6 +281,56 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** Use the browser your person sees in your session's Browser pane: open a page, read it, click, type, scroll, take a screenshot, or see its console. */
+  "browser.act": {
+    params: {
+      action: "back" | "reload" | "open" | "read" | "click" | "type" | "scroll" | "screenshot" | "console";
+      url?: string | null;
+      ref?: string | null;
+      text?: string | null;
+      submit?: boolean;
+      dy?: number | null;
+    };
+    result: {
+      url: string;
+      title: string;
+      text?: string | null;
+      png?: string | null;
+    };
+  };
+  /** For the app: the page after a taken ask, or why it did not work. */
+  "browser.answer": {
+    params: {
+      ask: string;
+      page?: {
+        url: string;
+        title: string;
+        text?: string | null;
+        png?: string | null;
+      } | null;
+      error?: string | null;
+    };
+    result: {
+      waiting: boolean;
+    };
+  };
+  /** For the app: take what an agent asked of its browser. Only the first to ask gets it. */
+  "browser.take": {
+    params: {
+      ask: string;
+    };
+    result: {
+      session: string;
+      act: {
+        action: "back" | "reload" | "open" | "read" | "click" | "type" | "scroll" | "screenshot" | "console";
+        url?: string | null;
+        ref?: string | null;
+        text?: string | null;
+        submit?: boolean;
+        dy?: number | null;
+      };
+    };
+  };
   /** Join a channel, creating it if it is new. */
   "channel.join": {
     params: {
@@ -311,6 +361,44 @@ export interface CoreMethods {
         name: string;
         members: Array<string>;
       }>;
+    };
+  };
+  /** What was said in a past Claude Code chat: its last messages, without tool calls. */
+  "chat.read": {
+    params: {
+      chat: string;
+      limit?: number | null;
+    };
+    result: {
+      chat: {
+        id: string;
+        title: string;
+        folder?: string | null;
+        updatedAtMs: number;
+        snippet?: string | null;
+      };
+      messages: Array<{
+        who: string;
+        text: string;
+        at?: string | null;
+      }>;
+    };
+  };
+  /** Find your past Claude Code chats on this machine by what was said in them, from any app. With no query, the latest ones. */
+  "chat.search": {
+    params: {
+      query?: string | null;
+      limit?: number | null;
+    };
+    result: {
+      chats: Array<{
+        id: string;
+        title: string;
+        folder?: string | null;
+        updatedAtMs: number;
+        snippet?: string | null;
+      }>;
+      partial: boolean;
     };
   };
   /** Set up a machine for runs: your own box over SSH, or a service in your Railway account. */
@@ -9742,6 +9830,21 @@ export interface CoreMethods {
       tags?: Array<string>;
     };
   };
+  /** The files a session's agent handed its person. */
+  "session.files": {
+    params: {
+      session: string;
+    };
+    result: {
+      files: Array<{
+        path: string;
+        name: string;
+        note?: string | null;
+        sharedAtMs: number;
+        exists: boolean;
+      }>;
+    };
+  };
   /** Show one session. */
   "session.get": {
     params: {
@@ -9918,6 +10021,72 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** A session's task list, as its agent last set it. */
+  "session.plan": {
+    params: {
+      session: string;
+    };
+    result: {
+      session: string;
+      steps: Array<{
+        text: string;
+        state: "pending" | "done" | "active";
+      }>;
+      updatedAtMs?: number | null;
+    };
+  };
+  /** The pull request of a session's branch, with its checks, read with your `gh`. */
+  "session.pull": {
+    params: {
+      session: string;
+    };
+    result: {
+      branch?: string | null;
+      pull?: {
+        number: number;
+        title: string;
+        url: string;
+        state: string;
+        draft: boolean;
+        conflicts: boolean;
+        review?: string | null;
+        autoMerge: boolean;
+        head: string;
+        checks: Array<{
+          name: string;
+          state: "running" | "passed" | "failed" | "other";
+          url?: string | null;
+        }>;
+      } | null;
+    };
+  };
+  /** Ask GitHub to merge a session's pull request once its checks pass, or take that back. */
+  "session.pullAutoMerge": {
+    params: {
+      session: string;
+      number: number;
+      on: boolean;
+    };
+    result: {
+      branch?: string | null;
+      pull?: {
+        number: number;
+        title: string;
+        url: string;
+        state: string;
+        draft: boolean;
+        conflicts: boolean;
+        review?: string | null;
+        autoMerge: boolean;
+        head: string;
+        checks: Array<{
+          name: string;
+          state: "running" | "passed" | "failed" | "other";
+          url?: string | null;
+        }>;
+      } | null;
+    };
+  };
   /** Say what a session is for. */
   "session.purpose": {
     params: {
@@ -9991,6 +10160,37 @@ export interface CoreMethods {
       };
       stopped?: "run" | "terminal" | "forgotten" | null;
       run?: string | null;
+    };
+  };
+  /** Show your person your task list: the steps you will take and where each stands. Set it when work takes more than a couple of steps, and again as each step finishes, with one step `active`. It replaces the whole list. */
+  "session.setPlan": {
+    params: {
+      steps: Array<{
+        text: string;
+        state: "pending" | "done" | "active";
+      }>;
+    };
+    result: {
+      session: string;
+      steps: Array<{
+        text: string;
+        state: "pending" | "done" | "active";
+      }>;
+      updatedAtMs?: number | null;
+    };
+  };
+  /** Hand your person a file you made (a report, a screenshot, a build): it shows on your session's page, where they can open it. Share what they asked for, not working files. */
+  "session.shareFile": {
+    params: {
+      path: string;
+      note?: string | null;
+    };
+    result: {
+      path: string;
+      name: string;
+      note?: string | null;
+      sharedAtMs: number;
+      exists: boolean;
     };
   };
   /** The end of a background command's output. */

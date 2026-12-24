@@ -28,6 +28,8 @@ import { Input } from '@/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
+import { Dock, DockToggles } from '../session/Dock';
+import { useDock } from '../session/dock-store';
 import type { Session, Terminal } from '../sessions/model';
 import { defaultProject, nextTab, projectAt, tabTitle } from './model';
 import { closeTerminal, newTerminal, renameTerminal, useTerminalNames } from './open';
@@ -51,6 +53,9 @@ export default function TerminalPanel() {
     const by = new Map(sessions.filter((s) => s.terminal).map((s) => [s.terminal!, s.state]));
     return (t: Terminal) => (t.state === 'ended' ? 'ended' : (by.get(t.id) ?? t.status?.state ?? null));
   }, [sessions]);
+  // The agent in this terminal, with its panes: what its session page has.
+  const session = shown && sessions.find((s) => s.terminal === shown.id);
+  const [dock, setDock] = useDock(session?.id);
   const title = (t: Terminal) => tabTitle(t, names, projects);
   // The project in view: the one last opened anywhere, else the shown terminal's.
   const start = () =>
@@ -151,6 +156,7 @@ export default function TerminalPanel() {
           </div>
         )}
         <div data-tauri-drag-region className="h-full flex-1" />
+        {session && <DockToggles session={session.id} dock={dock} setDock={setDock} beside="terminal" />}
       </PanelHeader>
       {core.state !== 'connected' ? (
         <Empty className="m-auto">Waiting for the core…</Empty>
@@ -173,10 +179,13 @@ export default function TerminalPanel() {
                 : `Ended${shown.exitCode != null ? `, exit ${shown.exitCode}` : ''}`}
             </span>
           </div>
-          <div className="min-h-0 flex-1 px-2 pt-1 pb-1">
-            <Suspense fallback={null}>
-              <XTerm key={shown.id} terminal={shown.id} live={shown.state === 'live'} />
-            </Suspense>
+          <div className="flex min-h-0 flex-1">
+            <div className="min-h-0 min-w-0 flex-1 px-2 pt-1 pb-1">
+              <Suspense fallback={null}>
+                <XTerm key={shown.id} terminal={shown.id} live={shown.state === 'live'} />
+              </Suspense>
+            </div>
+            {session && <Dock session={session} dock={dock} setDock={setDock} beside="terminal" />}
           </div>
         </>
       )}
