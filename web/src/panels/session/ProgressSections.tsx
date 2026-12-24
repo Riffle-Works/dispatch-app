@@ -139,11 +139,16 @@ function PullSection({ session, now, onChange }: { session: string; now: PullNow
             onClick={c.url ? () => void openOutside(c.url!) : undefined}
           />
         ))}
-      {p.state === 'open' && !p.draft && (
+      {p.state === 'open' && !p.draft && (p.autoMerge || p.held) && (
         <label className="flex h-8 items-center gap-2 px-2 text-[13px]">
           <Checkbox checked={p.autoMerge} disabled={busy} onCheckedChange={(on) => void auto(on)} />
           Merge when checks pass
         </label>
+      )}
+      {p.state === 'open' && !p.draft && !p.conflicts && !p.autoMerge && !p.held && checks.state !== 'passed' && (
+        <p className="text-muted-foreground font-book px-2 py-1 text-[12px]" data-no-wait>
+          Nothing on GitHub makes this wait for its checks, so it can’t merge by itself.
+        </p>
       )}
     </Section>
   );

@@ -12,14 +12,14 @@ import { show } from '@/shell/nav';
 import { ListRow } from '@/ui/ai/list-row';
 import { Spinner } from '@/ui/spinner';
 
-import { resumeCommand } from '../session/sidechat';
+import { resumeCommand, resumeName } from '../session/sidechat';
 
 type Found = CoreMethods['chat.search']['result'];
 type Chat = Found['chats'][number];
 
 async function resume(c: Chat) {
   try {
-    const t = await call('terminal.run', { command: resumeCommand(c.id), cwd: c.folder ?? null, name: c.title.slice(0, 60) });
+    const t = await call('terminal.run', { command: resumeCommand(c.id), cwd: c.folder ?? null, name: resumeName(c.title) });
     show('terminal', { terminal: t.id });
   } catch (e) {
     toast.error(`Couldn't continue it: ${e}`);

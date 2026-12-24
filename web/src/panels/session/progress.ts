@@ -12,7 +12,7 @@ export const doneCount = (steps: Pick<Step, 'state'>[]) => steps.filter((s) => s
 export function checksSay(checks: Pick<Check, 'state'>[]): { state: Check['state']; text: string } {
   const n = (s: Check['state']) => checks.filter((c) => c.state === s).length;
   const of = (k: number, what: string) => `${k} ${k === 1 ? 'check' : 'checks'} ${what}`;
-  if (n('failed') > 0) return { state: 'failed', text: of(n('failed'), 'failed') };
+  if (n('failed') > 0) return { state: 'failed', text: of(n('failed'), "didn't pass") };
   if (n('running') > 0) return { state: 'running', text: of(n('running'), 'running') };
   if (n('passed') > 0) return { state: 'passed', text: of(n('passed'), 'passed') };
   return { state: 'other', text: checks.length === 0 ? 'No checks' : 'Checks skipped' };

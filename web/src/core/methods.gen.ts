@@ -10052,6 +10052,7 @@ export interface CoreMethods {
         conflicts: boolean;
         review?: "approved" | "changes_requested" | "review_required" | null;
         autoMerge: boolean;
+        held: boolean;
         head: string;
         checks: Array<{
           name: string;
@@ -10061,7 +10062,7 @@ export interface CoreMethods {
       } | null;
     };
   };
-  /** Ask GitHub to merge a session's pull request once its checks pass, or take that back. */
+  /** Ask GitHub to merge a session's pull request once its checks pass, or take that back. Refused where GitHub waits for no check, and never merges by itself. */
   "session.pullAutoMerge": {
     params: {
       session: string;
@@ -10080,6 +10081,7 @@ export interface CoreMethods {
         conflicts: boolean;
         review?: "approved" | "changes_requested" | "review_required" | null;
         autoMerge: boolean;
+        held: boolean;
         head: string;
         checks: Array<{
           name: string;

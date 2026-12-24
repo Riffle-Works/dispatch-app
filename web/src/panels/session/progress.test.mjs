@@ -8,7 +8,7 @@ import { checksSay, doneCount, pullEvery, pullSays } from './progress.ts';
 const checks = (...s) => s.map((state) => ({ state }));
 
 test('a failed check is said before running ones, and running before passed', () => {
-  assert.deepEqual(checksSay(checks('passed', 'running', 'failed')), { state: 'failed', text: '1 check failed' });
+  assert.deepEqual(checksSay(checks('passed', 'running', 'failed')), { state: 'failed', text: "1 check didn't pass" });
   assert.deepEqual(checksSay(checks('passed', 'running', 'running')), { state: 'running', text: '2 checks running' });
   assert.deepEqual(checksSay(checks('passed', 'other', 'passed')), { state: 'passed', text: '2 checks passed' });
   assert.deepEqual(checksSay([]), { state: 'other', text: 'No checks' });
