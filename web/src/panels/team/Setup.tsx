@@ -35,6 +35,7 @@ import { RadioGroup, RadioGroupItem } from '@/ui/radio-group';
 import { Spinner } from '@/ui/spinner';
 import { Textarea } from '@/ui/textarea';
 
+import { TeamConnections } from './Connections';
 import { TeamProjects } from './Projects';
 import {
   AGENT_PROMPT,
@@ -1080,6 +1081,7 @@ export function TeamSetup({ invite }: { invite?: string | null }) {
         <div key={t.team} className="flex flex-col">
           <Members team={t} all={teams} onChange={refresh} />
           <TeamProjects team={t} />
+          <TeamConnections team={t.team} />
         </div>
       ))}
     </div>

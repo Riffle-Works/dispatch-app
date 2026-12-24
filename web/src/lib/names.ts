@@ -126,6 +126,7 @@ export const KIND_LABEL: Record<string, string> = {
   closed: 'Pull request closed',
   departure: 'Left the team',
   request: 'Task request',
+  connection: 'Teammate’s agent',
   session: 'Session',
 };
 
@@ -144,6 +145,7 @@ export const KIND_VERB: Record<string, string> = {
   landed: 'landed',
   closed: 'PR closed',
   request: 'asks for a task',
+  connection: 'has a teammate asking for it',
   departure: 'left the team',
 };
 

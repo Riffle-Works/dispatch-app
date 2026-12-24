@@ -26,3 +26,15 @@ test('a kind with no icon of its own still gets one', () => {
   assert.ok(iconOf('something-new').icon);
   assert.equal(iconOf('gate').tone, 'text-state-waiting');
 });
+
+test('two teammates asking for one agent stay two rows, each with its own answer', () => {
+  const ask = (id, atMs) => ({ ...item(id, 'connection', atMs), session: 's-1' });
+  const rows = waiting([ask('cn-1', 10), ask('cn-2', 20)]);
+  assert.deepEqual(
+    rows.map((r) => [r.row.item, r.count]),
+    [
+      ['cn-1', 1],
+      ['cn-2', 1],
+    ]
+  );
+});

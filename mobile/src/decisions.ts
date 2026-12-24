@@ -12,9 +12,10 @@ export const ATTENTION_EVENTS = [
   'message.sent',
   'delivery.changed',
   'run.changed',
+  'connection.changed',
 ];
 
-type DecisionKind = 'approval' | 'action' | 'question' | 'run';
+type DecisionKind = 'approval' | 'action' | 'question' | 'run' | 'connection';
 
 /** One answer: a choice the core offered, and words for a question. */
 export interface Answer {
@@ -148,6 +149,25 @@ export function decisionCard(
       title: action ? 'The Overseer wants to' : `${askerOf(item)} asks`,
       body: asked === '' ? about : asked,
       code: null,
+      actions: choices(item),
+      freeText: false,
+      runId,
+    };
+  }
+
+  if (item.kind === 'connection') {
+    const c = item.connection ?? null;
+    const name = c?.who?.trim() || 'A teammate';
+    // The messages show whole, as theirs, under a title that is only ours.
+    return {
+      kind: 'connection',
+      title:
+        c !== null && c.from.startsWith('human:')
+          ? `${name} wants to write to your agent`
+          : `${name}'s agent wants to talk to yours`,
+      body: c?.note ? `From the Overseer: ${c.note}` : '',
+      code:
+        c === null || c.messages.length === 0 ? null : c.messages.join('\n\n'),
       actions: choices(item),
       freeText: false,
       runId,

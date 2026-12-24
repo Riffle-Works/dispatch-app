@@ -53,6 +53,7 @@ const EYEBROW: Record<DecisionCard['kind'], string> = {
   action: 'Overseer',
   question: 'Question',
   run: 'Run',
+  connection: 'Teammate',
 };
 
 const Decision = memo(function Decision({

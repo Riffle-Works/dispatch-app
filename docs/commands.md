@@ -63,6 +63,10 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `comment.edit` | `project`: string, `id`: string, `body`: string | Change your comment's text. The log keeps what it said before. |
 | `comment.list` | `project`: string, `task`: string | A task's comments as threads: roots oldest first, each with its replies. |
 | `comment.resolve` | `project`: string, `id`: string, `resolved?`: boolean | Resolve a thread at its root comment, or reopen it with `resolved: false`. |
+| `connection.answer` | `connection`: string, `choice`: string | Answer a teammate's ask to reach an agent here: `allow` or `deny`. |
+| `connection.end` | `connection`: string | End a conversation you allowed: the next message asks again. |
+| `connection.list` | `team?`: string, `state?`: any, `limit?`: integer | Who on your teams connected to agents on this machine, newest first: what was decided, by whom (you, the Overseer, the setting or a limit) and why. Kept 90 days. |
+| `connection.policy` | `team?`: string, `mode?`: any, `rules?`: string | Choose what happens when a teammate, or their agent, connects to an agent on this machine, or read the choice for each team. |
 | `connector.list` | `project`: string | Every MCP server an agent on the project could get, and whether its runs and its Overseer do. |
 | `connector.set` | `project`: string, `name`: string, `runs?`: boolean, `overseer?`: boolean | Turn an MCP server on or off for the project's runs, its Overseer, or both. |
 | `container.get` | `project`: string, `id`: string | A project's or initiative's status, lead, members, update schedule and health. |

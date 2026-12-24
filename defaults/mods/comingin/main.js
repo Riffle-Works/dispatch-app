@@ -25,6 +25,7 @@ const KINDS = {
   review: ["Landing", "ready"],
   failed: ["Failed", "failed"],
   departure: ["Team", "leaving"],
+  connection: ["Team", "asks"],
 };
 
 // How long a new item stays lit before it settles, in milliseconds.

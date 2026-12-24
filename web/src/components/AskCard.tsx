@@ -2,13 +2,16 @@
 // what it will do, who asks (the task, by name), then Allow / Deny, or a reply
 // box for a question. An agent out of usage says when it resets, with Try
 // again or Leave stopped. Details lists the whole request, open when the words
-// above leave anything out; Allow waits until the request is read. The same card is pinned
+// above leave anything out; Allow waits until the request is read. A teammate's
+// agent that wants to reach yours shows every message it sent, whole, and which
+// agent of yours it is for. The same card is pinned
 // above the Overseer's composer, in Needs you, in a run's row and on its page.
-import { CheckIcon, ChevronRightIcon, HourglassIcon, ShieldQuestionIcon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, HourglassIcon, ShieldQuestionIcon, UsersIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { answer, useNamer } from '@/components/attention';
 import { askChoiceLabel, askChoices, askDetails, askView } from '@/components/asks';
+import type { Shown } from '@/components/connections';
 import { useItemLimit } from '@/components/usage';
 import { call, type Item } from '@/core/store';
 import { cn } from '@/lib/utils';
@@ -18,6 +21,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collap
 import { Input } from '@/ui/input';
 
 const DONE: Record<string, string> = {
+  allow: 'Allowed',
   approve: 'Allowed',
   'approve-session': 'Allowed for this session',
   deny: 'Denied',
@@ -71,6 +75,26 @@ function Who({ it, who }: { it: Item; who?: string }) {
   );
 }
 
+/** What a teammate's agent wrote, every message whole and marked as theirs,
+ *  and why the Overseer passed it on when it did. */
+function Wrote({ c }: { c: Shown }) {
+  return (
+    <>
+      <ul aria-label="What they wrote" className="mt-0.5 flex max-h-48 flex-col gap-1.5 overflow-auto">
+        {c.messages.map((m, i) => (
+          <li
+            key={i}
+            className="border-border-chip font-book border-l-2 pl-2 text-[12px] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >
+            {m}
+          </li>
+        ))}
+      </ul>
+      {c.note && <p className="text-muted-foreground font-book text-[12px]">From the Overseer: {c.note}</p>}
+    </>
+  );
+}
+
 export function AskCard({
   it,
   who,
@@ -86,6 +110,8 @@ export function AskCard({
 }) {
   const limit = useItemLimit(it);
   const usage = it.kind === 'usage-limit';
+  const from = it.connection ?? null;
+  const where = useNamer()(it).project;
   const v = askView({ ...it, limit });
   const { input, read, failed } = useGateInput(it);
   // A gate whose whole request could not be read is never allowed on its summary.
@@ -134,12 +160,15 @@ export function AskCard({
       <div className="flex items-start gap-2">
         {usage ? (
           <HourglassIcon aria-hidden className="text-state-waiting mt-[2px] size-3.5 shrink-0" />
+        ) : from ? (
+          <UsersIcon aria-hidden className="text-state-waiting mt-[2px] size-3.5 shrink-0" />
         ) : (
           <ShieldQuestionIcon aria-hidden className="text-state-waiting mt-[2px] size-3.5 shrink-0" />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="text-[13px] font-medium [overflow-wrap:anywhere]">{v.title}</p>
-          {v.line && (
+          {from && <Wrote c={from} />}
+          {v.line && !from && (
             <p
               className={cn(
                 'text-muted-foreground max-h-32 overflow-auto leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]',
@@ -150,8 +179,9 @@ export function AskCard({
             </p>
           )}
           <p className="text-muted-foreground font-book flex min-w-0 items-center gap-1 text-[12px]">
-            {!usage && <span className="shrink-0">Asked by</span>}
-            <Who it={it} who={who} />
+            {!usage && <span className="shrink-0">{from ? 'For' : 'Asked by'}</span>}
+            <Who it={it} who={from ? undefined : who} />
+            {from && where && <span className="shrink-0">in {where}</span>}
           </p>
         </div>
       </div>
