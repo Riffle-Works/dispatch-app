@@ -10052,7 +10052,7 @@ export interface CoreMethods {
         conflicts: boolean;
         review?: "approved" | "changes_requested" | "review_required" | null;
         autoMerge: boolean;
-        held: boolean;
+        gate: "held" | "ready" | "unknown";
         head: string;
         checks: Array<{
           name: string;
@@ -10081,7 +10081,7 @@ export interface CoreMethods {
         conflicts: boolean;
         review?: "approved" | "changes_requested" | "review_required" | null;
         autoMerge: boolean;
-        held: boolean;
+        gate: "held" | "ready" | "unknown";
         head: string;
         checks: Array<{
           name: string;
