@@ -2,13 +2,14 @@
 // standing and why (`planning.progress`), progress, and each milestone's rubric
 // gaps (`planning.rubric`); the planning audit's warnings (`planning.audit`) at
 // the side. A row opens the container; its graph icon opens it on the Graph.
+// Under each are its open tasks: tick some (or a milestone's box) to dispatch them.
 // Same data and words as defaults/mods/projects.
 // `show('projects', {project, today})` opens it on any project.
-import { PlayIcon, WorkflowIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRightIcon, PlayIcon, WorkflowIcon } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
-import { call, type Project, useCoreEvent, useProjects } from '@/core/store';
+import { call, type Project, type Task, useCoreEvent, useProjects, useTasks } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
@@ -24,6 +25,13 @@ import { TextButton } from '@/ui/ai/text-button';
 import { Button } from '@/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
+import { MilestoneDispatch, useMilestoneProgress } from '@/views/issue/MilestoneDispatch';
+import type { MilestoneProgress } from '@/views/issue/milestone-dispatch';
+import { GroupBox, type RowSelect, uid, useRowSelect } from '@/views/issues/row-select';
+import { SelectionBar } from '@/views/issues/SelectionBar';
+
+import { openByPlace } from './places';
+import { TaskRow } from './TaskRow';
 
 type Progress = CoreMethods['planning.progress']['result'];
 type Rubric = CoreMethods['planning.rubric']['result'];
@@ -82,6 +90,30 @@ function saved(fallback: string | null) {
   } catch {
     return fallback;
   }
+}
+
+/** The rows folded shut, kept per viewer. */
+function useFolded() {
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('projects.folded') ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const fold = useCallback(
+    (id: string) =>
+      setFolded((was) => {
+        const next = new Set(was);
+        if (!next.delete(id)) next.add(id);
+        try {
+          localStorage.setItem('projects.folded', JSON.stringify([...next]));
+        } catch {}
+        return next;
+      }),
+    []
+  );
+  return [folded, fold] as const;
 }
 
 /** Opens a container in the task modal. */
@@ -154,51 +186,84 @@ function Meter({ p }: { p: Container['assessment']['progress'] }) {
   );
 }
 
+/** A project or milestone; its box picks every open task `under` it. */
 function Row({
   c,
   project,
-  isProject,
+  dated,
+  nested = false,
   gaps,
+  select,
+  under,
+  folded,
+  onFold,
+  dispatch,
 }: {
   c: Container;
   project: string;
-  isProject: boolean;
+  /** Whether anything on the page has dates; else their columns are left out. */
+  dated: boolean;
+  nested?: boolean;
   gaps: Rubric['milestones'][number]['rubric'] | null;
+  select: RowSelect;
+  under: readonly string[];
+  folded: boolean;
+  onFold: () => void;
+  dispatch?: ReactNode;
 }) {
+  const isProject = c.kind === 'project';
   const a = c.assessment;
   const dates = c.start || c.due ? `${c.start ? `${day(c.start)} – ` : ''}${c.due ? day(c.due) : 'no date'}` : 'no dates';
   return (
     <ListRow
       role="listitem"
-      indent={isProject ? 0 : 1}
+      indent={nested ? 1 : 0}
       className="h-8 px-2"
       onClick={() => open(project, c.id)}
+      select={
+        <>
+          <span className="flex size-5 shrink-0" onClick={(e) => e.stopPropagation()}>
+            {under.length > 0 && (
+              <IconButton
+                label={folded ? 'Show tasks' : 'Hide tasks'}
+                aria-expanded={!folded}
+                className="size-5"
+                onClick={onFold}
+              >
+                <ChevronRightIcon className={cn('transition-transform duration-100', !folded && 'rotate-90')} />
+              </IconButton>
+            )}
+          </span>
+          <GroupBox select={select} ids={under} label={`Select ${c.title}'s tasks`} />
+        </>
+      }
       title={
         <span className={cn('flex min-w-0 items-center gap-2', !isProject && 'font-normal')}>
           <span className={cn('truncate', isProject && 'font-semibold')}>{c.title}</span>
+          {isProject && (
+            <span className={cn('font-book shrink-0 text-[12px]', c.lead ? 'text-muted-foreground' : 'text-(--amber)')}>
+              {c.lead ? person(c.lead) : 'no lead'}
+            </span>
+          )}
           {a.isNext && <Pill className="h-5 shrink-0 px-1.5 text-[11px] text-(--accent)">next</Pill>}
         </span>
       }
       trailing={
         <span className="font-book flex items-center gap-2 text-[12px]">
-          <span
-            className={cn(
-              'w-20 shrink-0 truncate',
-              isProject && !c.lead ? 'text-(--amber)' : 'text-muted-foreground'
-            )}
-          >
-            {isProject ? (c.lead ? person(c.lead) : 'no lead') : ''}
-          </span>
-          <span className="text-muted-foreground w-24 shrink-0 truncate tabular-nums">{dates}</span>
-          <span
-            className={cn('w-[72px] shrink-0 truncate tabular-nums', (a.daysLeft ?? 0) < 0 ? 'text-(--red)' : 'text-muted-foreground')}
-          >
-            {left(a.daysLeft)}
-          </span>
+          {dated && (
+            <>
+              <span className="text-muted-foreground w-24 shrink-0 truncate tabular-nums">{dates}</span>
+              <span
+                className={cn('w-[72px] shrink-0 truncate tabular-nums', (a.daysLeft ?? 0) < 0 ? 'text-(--red)' : 'text-muted-foreground')}
+              >
+                {left(a.daysLeft)}
+              </span>
+            </>
+          )}
           <Health a={a} />
           <Meter p={a.progress} />
           <span
-            className="w-36 shrink-0 truncate"
+            className="w-28 shrink-0 truncate"
             title={gaps !== null && gaps.gaps.length > 0 ? `Missing ${gaps.gaps.map((g) => GAPS[g] ?? g).join(', ')}` : undefined}
           >
             {gaps === null ? null : gaps.gaps.length > 0 ? (
@@ -207,13 +272,15 @@ function Row({
               <span className="text-(--green)">rubric met</span>
             )}
           </span>
+          <span className="flex w-[104px] shrink-0 justify-end" onClick={(e) => e.stopPropagation()}>
+            {dispatch}
+          </span>
           <span className="w-7 shrink-0" onClick={(e) => e.stopPropagation()}>
             <Tooltip>
               <TooltipTrigger
                 render={
                   <IconButton
                     label="Open on the Graph"
-                    className="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
                     onClick={() =>
                       show('graph', {
                         project,
@@ -233,6 +300,13 @@ function Row({
       }
     />
   );
+}
+
+const NONE: Container[] = [];
+
+/** A milestone's Dispatch, in the order its tasks block each other. */
+function Send(p: { project: string; milestone: string; progress: MilestoneProgress | undefined; onChanged: () => void }) {
+  return p.progress ? <MilestoneDispatch {...p} /> : null;
 }
 
 export default function Projects() {
@@ -270,9 +344,59 @@ export default function Projects() {
     ]
       .map((i) => ({ ...i, projects: projs.filter((p) => (p.initiative ?? null) === i.id) }))
       .filter((g) => g.projects.length > 0);
-    const milestonesOf = (id: string) => containers.filter((c) => c.kind === 'milestone' && c.project === id);
-    return { gaps, projs, risky, groups, milestonesOf };
+    const milestonesOf = (id: string | null) =>
+      containers.filter((c) => c.kind === 'milestone' && (c.project ?? null) === id);
+    const dated = containers.some((c) => c.kind !== 'initiative' && (c.start || c.due));
+    return { gaps, projs, risky, groups, milestonesOf, dated };
   }, [data]);
+
+  const all = useTasks();
+  const mine = useMemo(() => all.filter((t) => t.project === pid), [all, pid]);
+  const places = useMemo(() => openByPlace(mine), [mine]);
+  const [folded, fold] = useFolded();
+  // The page top to bottom: each board project with its milestones, then the
+  // milestones in no project, then the tasks in neither.
+  const loose = view?.milestonesOf(null) ?? NONE;
+  const order = useMemo(() => {
+    if (view === null) return [];
+    const shown = (id: string | null) => (folded.has(id ?? 'none') ? [] : (places.get(id) ?? []));
+    return [
+      ...view.groups.flatMap((g) =>
+        g.projects.flatMap((p) => (folded.has(p.id) ? [] : [...view.milestonesOf(p.id).flatMap((m) => shown(m.id)), ...shown(p.id)]))
+      ),
+      ...view.milestonesOf(null).flatMap((m) => shown(m.id)),
+      ...shown(null),
+    ].map(uid);
+  }, [view, places, folded]);
+  const select = useRowSelect(mine, order);
+  const milestones = useMemo(
+    () => (data?.progress.containers ?? []).filter((c) => c.kind === 'milestone' && places.has(c.id)).map((c) => c.id),
+    [data, places]
+  );
+  const { progress, reload } = useMilestoneProgress(pid, milestones);
+  const idsIn = (id: string | null) => (places.get(id) ?? []).map(uid);
+  const tasksIn = (id: string | null, depth: 0 | 1 | 2) =>
+    folded.has(id ?? 'none')
+      ? null
+      : (places.get(id) ?? []).map((t: Task) => <TaskRow key={t.id} task={t} depth={depth} select={select} />);
+  const milestone = (m: Container, nested: boolean) => (
+    <div key={m.id} className="flex flex-col">
+      <Row
+        c={m}
+        project={pid ?? ''}
+        dated={view?.dated ?? false}
+        nested={nested}
+        gaps={view?.gaps.get(m.id) ?? m.assessment.rubric ?? null}
+        select={select}
+        under={idsIn(m.id)}
+        folded={folded.has(m.id)}
+        onFold={() => fold(m.id)}
+        dispatch={<Send project={pid ?? ''} milestone={m.id} progress={progress.get(m.id)} onChanged={reload} />}
+      />
+      {tasksIn(m.id, nested ? 2 : 1)}
+    </div>
+  );
+  const unplaced = idsIn(null);
 
   const warnings = data?.audit.warnings ?? [];
 
@@ -295,7 +419,8 @@ export default function Projects() {
             </Select>
             {view !== null && data !== null && (
               <span className="text-muted-foreground font-book text-[12px] tabular-nums">
-                {view.projs.length} {view.projs.length === 1 ? 'project' : 'projects'} · {view.risky} at risk ·{' '}
+                {view.projs.length > 0 &&
+                  `${view.projs.length} ${view.projs.length === 1 ? 'project' : 'projects'} · ${view.risky} at risk · `}
                 {day(data.progress.today)}
               </span>
             )}
@@ -314,11 +439,12 @@ export default function Projects() {
         error !== null ? <Empty className="m-auto">{error}</Empty> : null
       ) : (
         <div className="flex min-h-0 flex-1">
-          <div role="list" aria-label="Projects" className="min-w-0 flex-1 overflow-y-auto px-1.5 pb-2">
-            {view.projs.length === 0 ? (
-              <Empty className="mt-2">No projects.</Empty>
-            ) : (
-              view.groups.map((g) => (
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            <div role="list" aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-16">
+              {view.projs.length === 0 && loose.length === 0 && unplaced.length === 0 && (
+                <Empty className="mt-2">Nothing planned.</Empty>
+              )}
+              {view.groups.map((g) => (
                 <div key={g.id ?? 'none'} className="mb-2 flex flex-col">
                   <GroupHeader
                     className="h-8"
@@ -354,15 +480,43 @@ export default function Projects() {
                   />
                   {g.projects.map((p) => (
                     <div key={p.id} className="flex flex-col">
-                      <Row c={p} project={pid ?? ''} isProject gaps={null} />
-                      {view.milestonesOf(p.id).map((m) => (
-                        <Row key={m.id} c={m} project={pid ?? ''} isProject={false} gaps={view.gaps.get(m.id) ?? m.assessment.rubric ?? null} />
-                      ))}
+                      <Row
+                        c={p}
+                        project={pid ?? ''}
+                        dated={view.dated}
+                        gaps={null}
+                        select={select}
+                        under={[...view.milestonesOf(p.id).flatMap((m) => idsIn(m.id)), ...idsIn(p.id)]}
+                        folded={folded.has(p.id)}
+                        onFold={() => fold(p.id)}
+                      />
+                      {!folded.has(p.id) && view.milestonesOf(p.id).map((m) => milestone(m, true))}
+                      {tasksIn(p.id, 1)}
                     </div>
                   ))}
                 </div>
-              ))
-            )}
+              ))}
+              {loose.length > 0 && (
+                <div className="mb-2 flex flex-col">
+                  {view.projs.length > 0 && <GroupHeader className="h-8" name="No project" count={loose.length} />}
+                  {loose.map((m) => milestone(m, false))}
+                </div>
+              )}
+              {unplaced.length > 0 && (
+                <div className="mb-2 flex flex-col">
+                  <GroupHeader
+                    className="h-8"
+                    icon={<GroupBox select={select} ids={unplaced} label="Select tasks in no milestone" />}
+                    name="No milestone"
+                    count={unplaced.length}
+                    collapsed={folded.has('none')}
+                    onToggle={() => fold('none')}
+                  />
+                  {tasksIn(null, 0)}
+                </div>
+              )}
+            </div>
+            <SelectionBar store={select.store} selected={select.selected} />
           </div>
           <aside aria-label="Warnings" className="w-72 shrink-0 overflow-y-auto border-l border-(--border-subtle) px-1.5 pb-2">
             <h2 className="text-muted-foreground flex h-8 items-center gap-1.5 px-1.5 text-[11px] font-medium">

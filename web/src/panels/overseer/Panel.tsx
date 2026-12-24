@@ -54,6 +54,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 import { admit, isImage, mimeOf, toBase64 } from './attach';
 import { type Exchange, exchangeOf, foldAnswer } from './delegation';
 import { HistoryMenu, openScope, ScopeMenu } from './Scope';
+import { offered } from './replies';
 import { useShown } from './shown';
 import { type Tidied, tidy } from './tidy';
 import { stepsLine } from './tools';
@@ -674,6 +675,7 @@ export default function Overseer() {
   // A turn with no message of the person's (it woke on its own) still shows it thinks.
   const unprompted = ![...turn.states.values()].some((s) => s.kind === 'thinking' || s.kind === 'waiting');
   const openConversation = useCallback((id: string) => choose({ id }), [choose]);
+  const replies = offered(lines, c?.state);
   const open = c !== null && c.state !== 'ended';
   const ended = c !== null && c.state === 'ended';
   const thinking = c?.state === 'thinking';
@@ -902,6 +904,19 @@ export default function Overseer() {
                     {line}
                   </div>
                 )
+            )}
+            {replies.length > 0 && !sending && shown.typing === '' && (
+              <div role="group" aria-label="Suggested replies" className="flex flex-wrap gap-1.5">
+                {replies.map((r) => (
+                  <PillButton
+                    key={r}
+                    className="h-auto min-h-7 text-left whitespace-normal"
+                    onClick={() => void send(r, true).catch((e: unknown) => setError(`Not sent: ${e}`))}
+                  >
+                    {r}
+                  </PillButton>
+                ))}
+              </div>
             )}
             {ended && c ? (
               <Button

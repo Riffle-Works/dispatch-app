@@ -5516,6 +5516,7 @@ export interface CoreMethods {
           size: number;
           path: string;
         }>;
+        replies?: Array<string>;
       }>;
     };
   };

@@ -5,7 +5,19 @@
 // runs). Both layouts are virtualized: 1,000 tasks cost what 30 do.
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ColumnsIcon, ListIcon, SearchIcon, SparklesIcon } from 'lucide-react';
-import { Activity, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  type KeyboardEvent,
+  memo,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { Empty } from '@/components/Empty';
 import {
@@ -34,6 +46,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 import { labelColor } from '@/components/colors';
 import { ShareNudge } from '@/panels/team/Projects';
 import { openTaskModal } from '@/shell/task-modal';
+import { GroupBox, noShiftSelect, RowBox, type RowSelect, uid, useRowSelect } from '@/views/issues/row-select';
+import { SelectionBar, useIsSelected } from '@/views/issues/SelectionBar';
 
 type Mode = 'list' | 'columns';
 type Args = {
@@ -136,6 +150,21 @@ export default function Board() {
     [mine, prio, label, query]
   );
   const groups = useMemo(() => groupByStatus(tasks), [tasks]);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const toggle = useCallback(
+    (st: string) =>
+      setCollapsed((c) => {
+        const n = new Set(c);
+        if (!n.delete(st)) n.add(st);
+        return n;
+      }),
+    []
+  );
+  const order = useMemo(
+    () => groups.flatMap(([s, list]) => (mode === 'list' && collapsed.has(s) ? [] : list.map(uid))),
+    [groups, collapsed, mode]
+  );
+  const select = useRowSelect(tasks, order);
   const seenRef = useRef({ list: false, columns: false });
   seenRef.current[mode === 'columns' ? 'columns' : 'list'] = true;
   const seen = seenRef.current;
@@ -241,18 +270,19 @@ export default function Board() {
         </Empty>
       ) : (
         // Both layouts stay mounted once shown: switching is a show/hide.
-        <>
+        <div className="relative flex min-h-0 flex-1 flex-col">
           {seen.list && (
             <Activity mode={mode === 'list' ? 'visible' : 'hidden'}>
-              <ListLayout groups={groups} onOpen={openId} />
+              <ListLayout groups={groups} onOpen={openId} select={select} collapsed={collapsed} onToggle={toggle} />
             </Activity>
           )}
           {seen.columns && (
             <Activity mode={mode === 'columns' ? 'visible' : 'hidden'}>
-              <ColumnsLayout groups={groups} onOpen={openId} />
+              <ColumnsLayout groups={groups} onOpen={openId} select={select} />
             </Activity>
           )}
-        </>
+          <SelectionBar store={select.store} selected={select.selected} />
+        </div>
       )}
     </div>
   );
@@ -276,17 +306,36 @@ function Labels({ t }: { t: Task }) {
 
 // Rows are memoized on their task: a scroll re-renders the virtualizer's
 // wrappers only, not the ~50 rows on screen (the list's frame budget).
-const TaskRow = memo(function TaskRow({ task, onOpen }: { task: Task; onOpen: (id: string) => void }) {
+type Opens = { onOpen: (id: string) => void; select: RowSelect };
+
+/** What a row or card does: a click opens it, ⌘/Shift-click and `x` pick it. */
+function useRow(t: Task, { onOpen, select }: Opens) {
+  const id = uid(t);
+  return {
+    selected: useIsSelected(select.store, id),
+    onMouseDown: noShiftSelect,
+    onClick: (e?: MouseEvent<HTMLDivElement>) => {
+      if (!select.click(id, e)) onOpen(t.id);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === 'x' && !e.metaKey && !e.ctrlKey) select.tick(id, false);
+    },
+  };
+}
+
+const TaskRow = memo(function TaskRow({ task, ...opens }: { task: Task } & Opens) {
+  const row = useRow(task, opens);
   return (
     <ListRow
       role="listitem"
       className="h-8 px-2"
+      {...row}
+      select={<RowBox select={opens.select} id={uid(task)} />}
       leading={<PriorityGlyph priority={priority(task)} />}
       id={task.key ? <span className="text-[12px]" title={task.id}>{task.key}</span> : undefined}
       status={<StatusGlyph status={status(task)} />}
       title={title(task)}
       trailing={<Labels t={task} />}
-      onClick={() => onOpen(task.id)}
     />
   );
 });
@@ -296,9 +345,11 @@ const StatusHeader = memo(function StatusHeader({
   count,
   collapsed,
   onToggle,
+  box,
 }: {
   status: string;
   count: number;
+  box: ReactNode;
   collapsed: boolean;
   onToggle: (status: string) => void;
 }) {
@@ -307,7 +358,12 @@ const StatusHeader = memo(function StatusHeader({
       className="h-8 rounded-[6px]"
       tint={statusTint(st)}
       icon={<StatusGlyph status={st} />}
-      name={statusLabel(st)}
+      name={
+        <span className="flex items-center gap-2">
+          {box}
+          {statusLabel(st)}
+        </span>
+      }
       count={count}
       collapsed={collapsed}
       onToggle={() => onToggle(st)}
@@ -318,11 +374,14 @@ const StatusHeader = memo(function StatusHeader({
 const ListLayout = memo(function ListLayout({
   groups,
   onOpen,
+  select,
+  collapsed,
+  onToggle,
 }: {
   groups: Groups;
-  onOpen: (id: string) => void;
-}) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  collapsed: ReadonlySet<string>;
+  onToggle: (status: string) => void;
+} & Opens) {
   const rows = useMemo(() => {
     const out: Row[] = [];
     for (const [s, list] of groups) {
@@ -331,16 +390,7 @@ const ListLayout = memo(function ListLayout({
     }
     return out;
   }, [groups, collapsed]);
-  const toggle = useCallback(
-    (st: string) =>
-      setCollapsed((c) => {
-        const n = new Set(c);
-        if (n.has(st)) n.delete(st);
-        else n.add(st);
-        return n;
-      }),
-    []
-  );
+  const uids = useMemo(() => new Map(groups.map(([s, list]) => [s, list.map(uid)])), [groups]);
   const scroller = useRef<HTMLDivElement>(null);
   const v = useVirtualizer({
     count: rows.length,
@@ -382,10 +432,13 @@ const ListLayout = memo(function ListLayout({
                   status={row.status}
                   count={row.count}
                   collapsed={collapsed.has(row.status)}
-                  onToggle={toggle}
+                  onToggle={onToggle}
+                  box={
+                    <GroupBox select={select} ids={uids.get(row.status) ?? []} label={`Select ${statusLabel(row.status)}`} />
+                  }
                 />
               ) : (
-                <TaskRow task={row.task} onOpen={onOpen} />
+                <TaskRow task={row.task} onOpen={onOpen} select={select} />
               )}
             </div>
           );
@@ -395,15 +448,17 @@ const ListLayout = memo(function ListLayout({
   );
 });
 
-const Card = memo(function Card({ t, onOpen }: { t: Task; onOpen: (id: string) => void }) {
+const Card = memo(function Card({ t, ...opens }: { t: Task } & Opens) {
+  const row = useRow(t, opens);
   return (
     <ListRow
       role="listitem"
-      onClick={() => onOpen(t.id)}
+      {...row}
       className="bg-card shadow-hairline hover:bg-surface-hover h-auto flex-col items-stretch gap-1 rounded-[8px] px-2.5 py-2"
       title={
         <span className="flex flex-col gap-1">
           <span className="text-muted-foreground font-book flex items-center gap-1.5 text-[11px]">
+            <RowBox select={opens.select} id={uid(t)} />
             <span className="tabular-nums" title={t.id}>{t.key ?? ''}</span>
             <span className="flex-1" />
             <PriorityGlyph priority={priority(t)} className="size-3" />
@@ -419,7 +474,8 @@ const Card = memo(function Card({ t, onOpen }: { t: Task; onOpen: (id: string) =
   );
 });
 
-function Column({ s, list, onOpen }: { s: string; list: Task[]; onOpen: (id: string) => void }) {
+function Column({ s, list, onOpen, select }: { s: string; list: Task[] } & Opens) {
+  const ids = useMemo(() => list.map(uid), [list]);
   const scroller = useRef<HTMLDivElement>(null);
   const v = useVirtualizer({
     count: list.length,
@@ -436,6 +492,9 @@ function Column({ s, list, onOpen }: { s: string; list: Task[]; onOpen: (id: str
         <StatusGlyph status={s} />
         {statusLabel(s)}
         <span className="text-muted-foreground font-book tabular-nums">{list.length}</span>
+        <span className="ml-auto">
+          <GroupBox select={select} ids={ids} label={`Select ${statusLabel(s)}`} />
+        </span>
       </div>
       <div
         ref={scroller}
@@ -457,7 +516,7 @@ function Column({ s, list, onOpen }: { s: string; list: Task[]; onOpen: (id: str
                 transform: `translateY(${item.start}px)`,
               }}
             >
-              <Card t={list[item.index]} onOpen={onOpen} />
+              <Card t={list[item.index]} onOpen={onOpen} select={select} />
             </div>
           ))}
         </div>
@@ -469,14 +528,12 @@ function Column({ s, list, onOpen }: { s: string; list: Task[]; onOpen: (id: str
 const ColumnsLayout = memo(function ColumnsLayout({
   groups,
   onOpen,
-}: {
-  groups: Groups;
-  onOpen: (id: string) => void;
-}) {
+  select,
+}: { groups: Groups } & Opens) {
   return (
     <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-0">
       {groups.map(([s, list]) => (
-        <Column key={s} s={s} list={list} onOpen={onOpen} />
+        <Column key={s} s={s} list={list} onOpen={onOpen} select={select} />
       ))}
     </div>
   );

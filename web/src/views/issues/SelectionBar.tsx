@@ -7,8 +7,8 @@ import { useState, useSyncExternalStore } from 'react';
 import { Button } from '@/ui/button';
 import { dispatchMany } from '@/views/issue/DispatchButton';
 import { DispatchSplit } from '@/views/issue/DispatchSplit';
+import type { TaskLike } from '@/views/issue/run-action';
 
-import type { Issue } from './data';
 import { EMPTY, type Selection } from './selection';
 
 export interface SelectionStore {
@@ -45,7 +45,7 @@ export const useAnySelected = (store: SelectionStore) => useSyncExternalStore(st
 /** How many rows are selected. */
 export const useSelectedCount = (store: SelectionStore) => useSyncExternalStore(store.subscribe, () => store.get().ids.size);
 
-export function SelectionBar({ store, selected }: { store: SelectionStore; selected: () => Issue[] }) {
+export function SelectionBar({ store, selected }: { store: SelectionStore; selected: () => readonly (TaskLike & { key?: string | null })[] }) {
   const count = useSelectedCount(store);
   const [busy, setBusy] = useState(false);
   if (!count) return null;
