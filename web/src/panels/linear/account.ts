@@ -2,7 +2,6 @@
 // on mount, and every WAITING ms while a browser sign-in waits), signing in,
 // and which projects are connected to a team. Settings › Linear has the
 // whole page; this is the part Tasks and the import panel use.
-import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { CoreMethods } from '@/core/methods.gen';
@@ -71,12 +70,4 @@ export async function connectedProjects(projects: Project[]): Promise<Project[]>
 export async function connect(p: Project, team: Team) {
   await call('integrate.connect', { project: p.id, provider: 'linear', team: team.key, intervalSec: INTERVAL_SEC });
   await call('sync.take', { project: p.id });
-}
-
-/** Asks for a folder and adds it as a project. Null when the person closed the picker. */
-export async function addProject(): Promise<Project | null> {
-  const folder = await invoke<string | null>('pick_folder');
-  if (!folder) return null;
-  const r = await call('project.add', { path: folder });
-  return { id: r.id, name: r.name, path: r.path };
 }

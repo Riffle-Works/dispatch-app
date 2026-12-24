@@ -19,6 +19,7 @@ import {
 import { type Task, useProjects, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
+import { NoProjects } from '@/shell/add-project';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { GroupHeader } from '@/ui/ai/group-header';
@@ -233,7 +234,7 @@ export default function Board() {
         )}
       </PanelHeader>
       {projects.length === 0 ? (
-        <Empty className="m-auto">No projects.</Empty>
+        <NoProjects />
       ) : tasks.length === 0 ? (
         <Empty className="m-auto">
           {mine.length === 0 ? 'No tasks in this project.' : 'No task matches.'}

@@ -8,10 +8,11 @@ import { useState } from 'react';
 import { call, type Project, useProjects } from '@/core/store';
 import { LinearWaiting } from '@/panels/settings/LinearWaiting';
 import { why } from '@/panels/settings/parts';
+import { addProject } from '@/shell/add-project';
 import { Button } from '@/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 
-import { addProject, connect, connectedProjects, projectName, type Team, useLinearAccount } from './account';
+import { connect, connectedProjects, projectName, type Team, useLinearAccount } from './account';
 import { type Import, startImport } from './importer';
 
 type Pick = { projects: Project[]; teams: Team[]; project: string; team: string };

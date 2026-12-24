@@ -3,7 +3,8 @@
 import { useState } from 'react';
 
 import { call, type Project, useCoreState, useProjects } from '@/core/store';
-import { addProject, projectName } from '@/panels/linear/account';
+import { projectName } from '@/panels/linear/account';
+import { addProject } from '@/shell/add-project';
 import { why } from '@/panels/settings/parts';
 import { openTaskModal } from '@/shell/task-modal';
 import { Button } from '@/ui/button';
@@ -47,7 +48,7 @@ export function CreateIssue({ size = 'default' }: { size?: 'default' | 'sm' }) {
       setTitle('');
       openTaskModal(r.task.project, r.task.id);
     } catch (e) {
-      setError(`The issue wasn’t created: ${why(e)}. Try again.`);
+      setError(`The task wasn’t created: ${why(e)}. Try again.`);
     }
     setBusy(false);
   };
@@ -55,12 +56,12 @@ export function CreateIssue({ size = 'default' }: { size?: 'default' | 'sm' }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <Button size={size} disabled={!live} onClick={() => setOpen(true)}>
-        Create issue
+        Create task
       </Button>
       <DialogContent>
         <DialogChrome>
           <DialogTitle className="text-[12px] font-medium">
-            {project ? `${projectName(project)} › New issue` : 'New issue'}
+            {project ? `${projectName(project)} › New task` : 'New task'}
           </DialogTitle>
         </DialogChrome>
         <form
@@ -74,13 +75,13 @@ export function CreateIssue({ size = 'default' }: { size?: 'default' | 'sm' }) {
               <Input
                 autoFocus
                 aria-label="Title"
-                placeholder="Issue title"
+                placeholder="Task title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
             ) : (
               <div className="flex flex-col items-start gap-2">
-                <p className="text-[13px]">An issue lives in a project. Pick the folder you work in.</p>
+                <p className="text-[13px]">A task lives in a project. Pick the folder you work in.</p>
                 <Button type="button" size="sm" variant="outline" onClick={() => void add()}>
                   Choose a folder…
                 </Button>
@@ -112,7 +113,7 @@ export function CreateIssue({ size = 'default' }: { size?: 'default' | 'sm' }) {
             }
           >
             <Button type="submit" size="sm" disabled={!project || !title.trim() || busy}>
-              {busy ? 'Creating…' : 'Create issue'}
+              {busy ? 'Creating…' : 'Create task'}
             </Button>
           </DialogFooter>
         </form>

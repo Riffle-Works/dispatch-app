@@ -16,6 +16,7 @@ import {
   PanelLeftIcon,
   PinIcon,
   PinOffIcon,
+  PlusIcon,
   Settings2Icon,
   SunIcon,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { inTauri, useCore, useCoreState, useMachine, useProjects, useTasks } fro
 import { busyNote } from '@/lib/machine';
 import { cn } from '@/lib/utils';
 import { labelColor } from '@/components/colors';
+import { addAndOpen } from '@/shell/add-project';
 import { useFlag } from '@/shell/layout';
 import { show } from '@/shell/nav';
 import { NavArrows } from '@/shell/NavArrows';
@@ -242,7 +244,11 @@ export function Sidebar({
       <SidebarNav
         className="min-h-0 flex-1 px-2 pt-0"
         activeId={view}
-        onSelect={(id) => (id.startsWith('project:') ? onProject(id.slice(8)) : onView(id))}
+        onSelect={(id) => {
+          if (id === 'add-project') void addAndOpen();
+          else if (id.startsWith('project:')) onProject(id.slice(8));
+          else onView(id);
+        }}
         sections={[
           ...slotted.map((p) => ({
             id: `slot:${p.name}`,
@@ -250,12 +256,23 @@ export function Sidebar({
             content: p.Slot && <p.Slot active={view === p.name} />,
           })),
           { id: 'main', items: [...pinned, ...surfaced].map(item) },
-          ...(projects.length > 0
-            ? [
-                {
-                  id: 'projects',
-                  label: 'Projects',
-                  items: projects.map((p) => ({
+          {
+            id: 'projects',
+            label: 'Projects',
+            action: (
+              <Tooltip>
+                <TooltipTrigger
+                  render={<IconButton label="Add a project" className="-mr-1.5" onClick={() => void addAndOpen()} />}
+                >
+                  <PlusIcon />
+                </TooltipTrigger>
+                <TooltipContent>Add a project</TooltipContent>
+              </Tooltip>
+            ),
+            items:
+              projects.length === 0
+                ? [{ id: 'add-project', label: 'Add a project', icon: <PlusIcon /> }]
+                : projects.map((p) => ({
                     id: `project:${p.id}`,
                     label: p.name || 'Unnamed project',
                     icon: (
@@ -266,9 +283,7 @@ export function Sidebar({
                     ),
                     count: open.get(p.id) || undefined,
                   })),
-                },
-              ]
-            : []),
+          },
           ...(more.length > 0
             ? [
                 {

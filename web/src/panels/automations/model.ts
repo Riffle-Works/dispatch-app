@@ -31,6 +31,7 @@ export const GRANTS: { kind: string; label: string }[] = [
   { kind: 'message-run', label: 'Message runs' },
   { kind: 'send-as-person', label: 'Send as you' },
   { kind: 'clean-worktrees', label: 'Clean worktrees' },
+  { kind: 'add-project', label: 'Add projects' },
 ];
 
 export function grantWord(kind: string): string {
@@ -239,6 +240,7 @@ export const STRONG_GRANTS = [
   'message-run',
   'send-back',
   'clean-worktrees',
+  'add-project',
   'reassign',
   'requeue',
   'split',

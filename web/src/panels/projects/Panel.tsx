@@ -12,6 +12,7 @@ import { call, type Project, useCoreEvent, useProjects } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
+import { NoProjects } from '@/shell/add-project';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { openTaskModal } from '@/shell/task-modal';
@@ -308,7 +309,7 @@ export default function Projects() {
         )}
       </PanelHeader>
       {projects.length === 0 ? (
-        <Empty className="m-auto">No projects.</Empty>
+        <NoProjects />
       ) : view === null ? (
         error !== null ? <Empty className="m-auto">{error}</Empty> : null
       ) : (

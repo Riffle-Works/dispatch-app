@@ -33,6 +33,8 @@ export type SidebarNavSection = {
   /** Rendered in place of `items` (a live-agents list that isn't a list of destinations)
    * — still hidden when collapsed. */
   content?: ReactNode;
+  /** A button at the heading's right end (Projects' +). Not for collapsible sections. */
+  action?: ReactNode;
 };
 
 export type SidebarNavProps = {
@@ -94,7 +96,8 @@ export function SidebarNav({
                   </button>
                 ) : (
                   <div className="text-muted-foreground flex h-7 items-center px-2 text-[12px] font-medium">
-                    {section.label}
+                    <span className="min-w-0 flex-1 truncate">{section.label}</span>
+                    {section.action}
                   </div>
                 ))}
               {!collapsed &&

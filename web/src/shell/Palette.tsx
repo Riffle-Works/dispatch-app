@@ -8,6 +8,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlayIcon,
+  PlusIcon,
   SquareTerminalIcon,
   SunIcon,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ import {
 } from '@/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/ui/dialog';
 import { dispatchOrOpen } from '@/views/issue/DispatchButton';
+import { addAndOpen } from '@/shell/add-project';
 import { failureText, runAction, runActionLabel } from '@/views/issue/run-action';
 
 /** The task on screen: the task modal's, else the task page's (its last one when opened bare). */
@@ -192,23 +194,24 @@ export default function Palette({
                 ))}
               </CommandGroup>
             )}
-            {projects.length > 0 && (
-              <CommandGroup heading="Projects">
-                {projects.map((p) => (
-                  <CommandItem
-                    key={p.id}
-                    value={`project ${p.name || 'Unnamed project'}`}
-                    onSelect={() => go(() => show('board', { project: p.id }))}
-                  >
-                    <span
-                      className="mx-[3px] size-2 rounded-[3px]"
-                      style={{ background: labelColor(p.name ?? p.id) }}
-                    />
-                    {p.name || 'Unnamed project'}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
+            <CommandGroup heading="Projects">
+              {projects.map((p) => (
+                <CommandItem
+                  key={p.id}
+                  value={`project ${p.name || 'Unnamed project'}`}
+                  onSelect={() => go(() => show('board', { project: p.id }))}
+                >
+                  <span
+                    className="mx-[3px] size-2 rounded-[3px]"
+                    style={{ background: labelColor(p.name ?? p.id) }}
+                  />
+                  {p.name || 'Unnamed project'}
+                </CommandItem>
+              ))}
+              <CommandItem value="add a project new folder" onSelect={() => go(() => void addAndOpen())}>
+                <PlusIcon /> Add a project…
+              </CommandItem>
+            </CommandGroup>
             <CommandGroup heading="Tasks">
               {tasks.slice(0, 2000).map((t) => (
                 <CommandItem

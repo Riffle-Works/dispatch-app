@@ -25,6 +25,7 @@ import {
 import { type ReactNode, Suspense, useMemo, useState } from 'react';
 
 import { call, useCore, useCoreState, useProjects } from '@/core/store';
+import { addProject } from '@/shell/add-project';
 import { Embedded, PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
@@ -34,7 +35,6 @@ import { openWelcome } from '@/shell/welcome';
 import { Switch } from '@/ui/ai/switch';
 import { SidebarNav } from '@/ui/ai/sidebar-nav';
 import { Button } from '@/ui/button';
-import { Input } from '@/ui/input';
 import { Kbd } from '@/ui/kbd';
 
 import { panelList, useArea } from '../customize/area';
@@ -211,27 +211,21 @@ type Member = { path: string; subdir: string; name: string; project?: string };
 
 function Projects({ live }: { live: boolean }) {
   const projects = useProjects();
-  const [path, setPath] = useState('');
   const [busy, setBusy] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [note, say] = useNote();
-  const addFolder = async (p: string, name?: string) => {
-    const r = await call('project.add', name ? { path: p, name } : { path: p });
-    say(r.notice ?? `${r.name} is added`);
-    return r;
-  };
   const add = async () => {
-    const p = path.trim();
-    if (!p) return;
     setBusy(true);
     try {
-      const r = await addFolder(p);
-      setPath('');
-      // A monorepo: offer each workspace member as its own project.
-      const ws = (await call('project.workspaces', { path: r.path } as never).catch(() => null)) as {
-        members: Member[];
-      } | null;
-      setMembers((ws?.members ?? []).filter((m) => !m.project && m.path !== r.path));
+      const r = await addProject();
+      if (r) {
+        say(r.fresh ? `${r.name} is added` : `${r.name} is already here`);
+        // A monorepo: offer each workspace member as its own project.
+        const ws = (await call('project.workspaces', { path: r.path } as never).catch(() => null)) as {
+          members: Member[];
+        } | null;
+        setMembers((ws?.members ?? []).filter((m) => !m.project && m.path !== r.path));
+      }
     } catch (e) {
       say(why(e), 'error');
     }
@@ -239,7 +233,9 @@ function Projects({ live }: { live: boolean }) {
   };
   const addMember = async (m: Member) => {
     try {
-      await addFolder(m.path, projects.some((p) => p.name === m.name) ? m.subdir.replace(/\//g, '-') : m.name);
+      const name = projects.some((p) => p.name === m.name) ? m.subdir.replace(/\//g, '-') : m.name;
+      const r = await call('project.add', { path: m.path, name });
+      say(`${r.name} is added`);
       setMembers((all) => all.filter((x) => x.path !== m.path));
     } catch (e) {
       say(why(e), 'error');
@@ -250,7 +246,7 @@ function Projects({ live }: { live: boolean }) {
       {projects.map((p) => (
         <Row key={p.id} label={p.name || 'Unnamed project'} about={typeof p.path === 'string' ? p.path : undefined}>
           <Button size="xs" variant="ghost" onClick={() => show('board', { project: p.id })}>
-            Issues
+            Tasks
           </Button>
         </Row>
       ))}
@@ -262,25 +258,9 @@ function Projects({ live }: { live: boolean }) {
         </Row>
       ))}
       <Row label="Add a project">
-        <form
-          className="flex items-center gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void add();
-          }}
-        >
-          <Input
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            placeholder="~/Sites/my-app"
-            aria-label="Project folder"
-            spellCheck={false}
-            className="h-7 w-52 font-mono text-[12px]"
-          />
-          <Button size="sm" type="submit" disabled={!live || busy || !path.trim()}>
-            {busy ? 'Adding…' : 'Add'}
-          </Button>
-        </form>
+        <Button size="sm" disabled={!live || busy} onClick={() => void add()}>
+          Choose a folder…
+        </Button>
       </Row>
     </Section>
   );
