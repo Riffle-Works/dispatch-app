@@ -94,6 +94,8 @@ export type ListRowProps = {
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
   /** Present → the row grows a hover-revealed checkbox at the far left. */
   onSelectToggle?: (selected: boolean) => void;
+  /** A checkbox of the caller's at the far left, always shown. */
+  select?: ReactNode;
   /** Accessible name for the checkbox; defaults to "Select". */
   selectLabel?: string;
   /** The DOM `id` — `id` is the issue-id slot — so a grid's `aria-activedescendant`
@@ -129,6 +131,7 @@ export function ListRow({
   onClick,
   onContextMenu,
   onSelectToggle,
+  select,
   selectLabel = 'Select',
   domId,
   className,
@@ -180,6 +183,7 @@ export function ListRow({
           className="border-border-subtle absolute top-0 bottom-0 -left-3 border-l-[0.5px]"
         />
       )}
+      {select}
       {onSelectToggle !== undefined && (
         <span
           role={cellRole}

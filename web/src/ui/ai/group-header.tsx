@@ -27,7 +27,7 @@ export type GroupHeaderProps = {
 };
 
 /** The 36px status group bar over a run of `ListRow`s: quaternary surface faintly tinted
- * by the status colour at its left edge, a hover-only collapse chevron, the status glyph,
+ * by the status colour at its left edge, a collapse chevron, the status glyph,
  * name, count, and a `+` on the right. */
 export function GroupHeader({
   tint,
@@ -62,7 +62,7 @@ export function GroupHeader({
           aria-label={collapsed ? 'Expand group' : 'Collapse group'}
           aria-expanded={!collapsed}
           onClick={onToggle}
-          className="text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-[4px] opacity-0 transition-opacity duration-100 group-hover/header:opacity-100 focus-visible:opacity-100"
+          className="text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-[4px]"
         >
           <ChevronDownIcon
             aria-hidden
