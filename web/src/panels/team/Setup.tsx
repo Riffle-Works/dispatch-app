@@ -36,7 +36,7 @@ import { Spinner } from '@/ui/spinner';
 import { Textarea } from '@/ui/textarea';
 
 import { TeamConnections } from './Connections';
-import { TeamProjects } from './Projects';
+import { REREAD_MS, TeamProjects } from './Projects';
 import {
   AGENT_PROMPT,
   type Check,
@@ -51,6 +51,7 @@ import {
   machineFrom,
   machineName,
   needsSignIn,
+  outOfReach,
   type Place,
   places,
   presenceWord,
@@ -60,6 +61,7 @@ import {
   joinNext,
   type TeamList,
   teamTitle,
+  wasRemoved,
   withPresence,
   worksFor,
 } from './model';
@@ -75,14 +77,19 @@ async function readTeams(): Promise<TeamList[]> {
     teams.map((t) =>
       call('team.devices', { team: t.team }).then(
         (fresh) => ({ team: t.team, devices: withPresence(fresh.devices, (t as TeamList).devices) }),
-        () => t as TeamList
+        () => outOfReach(t as TeamList)
       )
     )
   );
 }
 
 export function useTeams() {
-  const { data, error, refresh } = useCoreRead(readTeams, ['team.', 'presence.']);
+  const { data, error, refresh } = useCoreRead(readTeams, ['team.', 'presence.', 'machine.status']);
+  // A server that goes away sends nothing, so an open page asks.
+  useEffect(() => {
+    const timer = setInterval(() => document.visibilityState === 'visible' && refresh(), REREAD_MS);
+    return () => clearInterval(timer);
+  }, [refresh]);
   return { teams: data, error, refresh };
 }
 
@@ -914,6 +921,59 @@ const DOT: Record<string, string> = {
   offline: 'border border-(--text-ghost) bg-transparent',
 };
 
+/** One team whole: its devices, its projects and whatever `children` add; or
+ *  that you are off it. */
+export function TeamBlock({
+  team,
+  all,
+  onChange,
+  children,
+}: {
+  team: TeamList;
+  all: TeamList[];
+  onChange: () => void;
+  children?: ReactNode;
+}) {
+  if (wasRemoved(team)) return <Removed team={team} all={all} onChange={onChange} />;
+  return (
+    <div className="flex flex-col">
+      <Members team={team} all={all} onChange={onChange} />
+      <TeamProjects team={team} />
+      {children}
+    </div>
+  );
+}
+
+/** A teammate removed this device. OK takes the team off this Mac too. */
+function Removed({ team, all, onChange }: { team: TeamList; all: TeamList[]; onChange: () => void }) {
+  const { busy, said, run } = useStep();
+  return (
+    <section className="flex flex-col items-start gap-2 px-2 pt-1 pb-2" data-removed={team.team}>
+      <div>
+        <h2 className="text-[13px] font-medium">
+          You were removed from {all.length > 1 ? `the team ${teamTitle(team, all).toLowerCase()}` : 'the team'}
+        </h2>
+        <p className="text-muted-foreground font-book mt-0.5 text-[12px] leading-[1.45]">
+          Its projects stay on this Mac but no longer sync.
+        </p>
+      </div>
+      <SaidLine said={said} />
+      <Button
+        size="sm"
+        disabled={busy !== null}
+        onClick={() =>
+          void run('Clearing…', async () => {
+            await callAny('team.leave', { team: team.team });
+            onChange();
+          })
+        }
+      >
+        {busy ?? 'OK'}
+      </Button>
+    </section>
+  );
+}
+
 /** One team: Invite and Leave, then its devices, each other one with
  *  Remove. `onChange` re-reads the teams after a leave or a removal. */
 export function Members({ team, all, onChange }: { team: TeamList; all: TeamList[]; onChange: () => void }) {
@@ -1005,11 +1065,11 @@ export function Members({ team, all, onChange }: { team: TeamList; all: TeamList
           const word = presenceWord(d);
           return (
             <li key={d.id} className="flex h-8 items-center gap-2 px-2 text-[13px]" data-device={d.id}>
-              <span className={cn('size-1.5 shrink-0 rounded-full', d.me ? DOT.online : DOT[word])} />
+              <span className={cn('size-1.5 shrink-0 rounded-full', d.me ? DOT.online : team.unreachable ? DOT.offline : DOT[word])} />
               <span className="min-w-0 truncate font-medium">{deviceName(d)}</span>
               {d.me && <span className="text-muted-foreground font-book text-[12px]">this Mac</span>}
               <span className="flex-1" />
-              {!d.me && (
+              {!d.me && !team.unreachable && (
                 <span
                   className={cn('font-book text-[12px]', word === 'online' ? 'text-state-review' : 'text-muted-foreground')}
                 >
@@ -1078,11 +1138,9 @@ export function TeamSetup({ invite }: { invite?: string | null }) {
   return (
     <div className="flex flex-col gap-3">
       {teams.map((t) => (
-        <div key={t.team} className="flex flex-col">
-          <Members team={t} all={teams} onChange={refresh} />
-          <TeamProjects team={t} />
+        <TeamBlock key={t.team} team={t} all={teams} onChange={refresh}>
           <TeamConnections team={t.team} />
-        </div>
+        </TeamBlock>
       ))}
     </div>
   );

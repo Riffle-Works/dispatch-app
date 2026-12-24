@@ -18,6 +18,8 @@ import {
   places,
   projectRows,
   railwayNote,
+  outOfReach,
+  wasRemoved,
   withPresence,
   readyMachine,
   recoveryPhrase,
@@ -269,4 +271,21 @@ test('a shared project says what still waits to be sent', () => {
 test('a project added from a team takes a name that is free here', () => {
   assert.equal(freeProjectName('web', []), 'web');
   assert.equal(freeProjectName('web', [{ id: '1', name: 'web' }, { id: '2', name: 'web-2' }]), 'web-3');
+});
+
+test('two devices with one name stay told apart, and nobody is online out of reach', () => {
+  const kept = [
+    { id: 'a', name: 'Mac (1a)', presence: { state: 'connected' } },
+    { id: 'b', name: 'Mac (2b)' },
+  ];
+  const fresh = [{ id: 'a', name: 'Mac' }, { id: 'b', name: 'Mac' }, { id: 'c', name: 'Cy' }];
+  assert.deepEqual(withPresence(fresh, kept).map((d) => d.name), ['Mac (1a)', 'Mac (2b)', 'Cy']);
+  const gone = outOfReach({ team: 't', devices: kept });
+  assert.equal(gone.unreachable, true);
+  assert.ok(gone.devices.every((d) => d.presence === null));
+  // Off the server's list means removed; not reaching it says nothing.
+  assert.equal(wasRemoved({ team: 't', devices: kept }), true);
+  assert.equal(wasRemoved(gone), false);
+  assert.equal(wasRemoved({ team: 't', devices: [...kept, { id: 'me', me: true }] }), false);
+  assert.equal(wasRemoved({ team: 't', devices: [] }), false);
 });

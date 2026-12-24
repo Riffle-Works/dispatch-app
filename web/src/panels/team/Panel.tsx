@@ -44,8 +44,8 @@ import { InputGroup, InputGroupInput } from '@/ui/input-group';
 import { openTaskModal } from '@/shell/task-modal';
 
 import { ConnectionsLine } from './Connections';
-import { TeamProjects } from './Projects';
-import { Members, Phrase, Start, usePhrase, useTeams } from './Setup';
+import { wasRemoved } from './model';
+import { Phrase, Start, TeamBlock, usePhrase, useTeams } from './Setup';
 
 type Session = {
   id: string;
@@ -66,6 +66,8 @@ type Person = {
   key: string;
   name: string;
   presence: Presence | null;
+  /** Their team's server is out of reach, so whether they are here is not known. */
+  unknown: boolean;
   live: Session[];
   today: Session[];
   mail: Message[];
@@ -96,6 +98,7 @@ function presenceOf(p: Person): [string, string] {
     const word = p.presence.state === 'connected' ? 'online' : p.presence.state;
     return [word, p.presence.sinceMs ? `for ${lasted(p.presence.sinceMs)}` : ''];
   }
+  if (p.unknown) return ['', ''];
   if (p.live.length) return ['online', 'agents working'];
   return ['offline', p.seenMs ? `last seen ${ago(p.seenMs)}` : ''];
 }
@@ -118,6 +121,7 @@ function gather(theirs: Session[], teams: TeamList[], mail: Message[]): Person[]
         key: slug(name),
         name,
         presence: null,
+        unknown: false,
         live: [],
         today: [],
         mail: [],
@@ -133,6 +137,7 @@ function gather(theirs: Session[], teams: TeamList[], mail: Message[]): Person[]
       const p = person(d.name || d.id);
       byDevice.set(d.id, p);
       p.addresses.push(`human:${d.id}`);
+      if (tm.unreachable) p.unknown = true;
       if (d.presence && rank(d.presence.state) > rank(p.presence?.state)) p.presence = d.presence;
     }
   }
@@ -189,12 +194,13 @@ export default function Team() {
   const lost = useFailed(useMemo(() => base.flatMap((p) => p.addresses), [base]));
   // With the members listed above, someone with nothing going on is left
   // out here rather than shown twice.
+  const off = !!mine?.length && mine.every(wasRemoved);
   const people = useMemo(
     () =>
-      base
+      (off ? [] : base)
         .map((p) => ({ ...p, lost: lost.filter((x) => p.addresses.includes(x.delivery.recipient)) }))
         .filter((p) => !teams.length || p.live.length + p.today.length + p.mail.length + p.lost.length > 0),
-    [base, lost, teams]
+    [base, lost, teams, off]
   );
   const live = theirs.filter((s) => s.state !== 'ended').length;
   const [box, setBox] = useState<Box | null>(null);
@@ -233,11 +239,9 @@ export default function Team() {
           <div className="flex flex-col gap-2">
             {missing && !mine && <Empty>Team unavailable: {missing}</Empty>}
             {(mine ?? []).map((t) => (
-              <div key={t.team} className="flex flex-col">
-                <Members team={t} all={mine ?? []} onChange={reread} />
-                <TeamProjects team={t} />
+              <TeamBlock key={t.team} team={t} all={mine ?? []} onChange={reread}>
                 <ConnectionsLine team={t.team} />
-              </div>
+              </TeamBlock>
             ))}
             {people.length > 0 && (mine?.length ?? 0) > 0 && (
               <h2 className="text-muted-foreground flex h-8 items-center px-2 text-[11px] font-medium">At work</h2>
@@ -299,7 +303,7 @@ function PersonGroup({
         count={p.live.length || undefined}
         actions={
           <span className="text-muted-foreground font-book flex items-center gap-1.5 pr-1 text-[12px]">
-            <span className={cn('size-1.5 rounded-full', DOT[word] ?? DOT.away)} />
+            {word && <span className={cn('size-1.5 rounded-full', DOT[word] ?? DOT.away)} />}
             <span className={cn(word === 'online' && 'text-state-review')}>{word}</span>
             {since && <span>{since}</span>}
           </span>

@@ -20,7 +20,8 @@ export type InboxItem = { delivery: Delivery; message: Message };
 
 export type Presence = { state: string; sinceMs?: number | null };
 export type Device = { id: string; name?: string | null; me?: boolean; presence?: Presence | null };
-export type Team = { team?: string; name?: string; devices?: Device[] };
+/** `unreachable`: its server did not answer, so nobody's presence is known. */
+export type Team = { team?: string; name?: string; devices?: Device[]; unreachable?: boolean };
 
 /** A core method the vendored schema does not list yet (`team.members`,
  * `message.markRead`, the inbox's `failed` state). */

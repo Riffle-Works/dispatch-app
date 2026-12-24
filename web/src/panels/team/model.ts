@@ -11,7 +11,8 @@ export type Device = {
   me?: boolean;
   presence?: { state: string; sinceMs?: number | null } | null;
 };
-export type TeamList = { team: string; devices: Device[] };
+/** `unreachable`: its server did not answer, so nobody's presence is known. */
+export type TeamList = { team: string; devices: Device[]; unreachable?: boolean };
 
 /** One of `machine.list`'s machines, the parts setup reads. */
 export type Machine = {
@@ -57,12 +58,28 @@ export function teamTitle(team: TeamList, all: TeamList[]): string {
   return `With ${names[0]}, ${names[1]} and ${names.length - 2} more`;
 }
 
-/** `fresh` (the host's list) with each device's presence from `kept`
- *  (`team.members`, the only answer that carries it). */
+/** `fresh` (the host's list) with what only `kept` (`team.members`) has:
+ *  each device's presence, and its name told apart from another's. */
 export function withPresence(fresh: Device[], kept: Device[]): Device[] {
-  const seen = new Map(kept.map((d) => [d.id, d.presence]));
-  return fresh.map((d) => ({ ...d, presence: d.presence ?? seen.get(d.id) ?? null }));
+  const seen = new Map(kept.map((d) => [d.id, d]));
+  return fresh.map((d) => {
+    const k = seen.get(d.id);
+    return { ...d, name: k?.name ?? d.name, presence: d.presence ?? k?.presence ?? null };
+  });
 }
+
+/** Whether a teammate took this device off the team: the server's list no
+ *  longer has it. */
+export const wasRemoved = (team: TeamList) =>
+  !team.unreachable && team.devices.length > 0 && !team.devices.some((d) => d.me);
+
+/** The kept list when the server does not answer: who is on the team, not
+ *  who is there now. */
+export const outOfReach = (kept: TeamList): TeamList => ({
+  ...kept,
+  unreachable: true,
+  devices: kept.devices.map((d) => ({ ...d, presence: null })),
+});
 
 /** Devices in the order the page lists them: this one first, then online
  *  ones, then by name. */

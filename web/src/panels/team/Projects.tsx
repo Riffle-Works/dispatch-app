@@ -28,7 +28,7 @@ import { freeProjectName, type LocalProject, projectRows, type SharedList, share
 const EVENTS = ['team.', 'project.', 'board.reset', 'task.', 'link.'];
 
 // A teammate's new share sends this core no event, so an open list asks.
-const REREAD_MS = 15_000;
+export const REREAD_MS = 15_000;
 
 const sharedIn = (team: string) => callAny<SharedList>('team.projects', { team });
 

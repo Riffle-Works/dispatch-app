@@ -4897,6 +4897,8 @@ export interface CoreMethods {
       body?: string | null;
       why?: string | null;
       paths?: Array<string> | null;
+      folder?: string | null;
+      name?: string | null;
       watch?: {
         id: string;
         title: string;
@@ -4957,6 +4959,27 @@ export interface CoreMethods {
         tasks: Array<string>;
         runs: Array<string>;
       }>;
+    };
+  };
+  /** Add a folder on this machine as a project. */
+  "overseer.addProject": {
+    params: {
+      folder: string;
+      name?: string | null;
+      why?: string | null;
+    };
+    result: {
+      id: string;
+      kind: string;
+      summary: string;
+      state: string;
+      gate?: string | null;
+      outcome?: string | null;
+      done: boolean;
+      queued: boolean;
+      consent?: string | null;
+      tasks: Array<string>;
+      runs: Array<string>;
     };
   };
   /** Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. */
