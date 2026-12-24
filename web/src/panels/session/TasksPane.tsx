@@ -17,28 +17,10 @@ import { ListRow } from '@/ui/ai/list-row';
 import type { Session } from '../sessions/model';
 import { age, dotState } from './tasks';
 import { Tip } from './tip';
+import { usePoll } from './use-poll';
 
 type List = CoreMethods['session.tasks']['result'];
 type Task = List['tasks'][number];
-
-/** Calls `f` now and every `ms` while `on`, one call in flight at a time. */
-function usePoll(on: boolean, ms: number, f: () => Promise<void>, deps: unknown[]) {
-  const ref = useRef(f);
-  ref.current = f;
-  useEffect(() => {
-    if (!on) return;
-    let stop = false;
-    void (async () => {
-      while (!stop) {
-        if (!document.hidden) await ref.current().catch(() => {});
-        await new Promise((r) => setTimeout(r, ms));
-      }
-    })();
-    return () => {
-      stop = true;
-    };
-  }, [on, ms, ...deps]);
-}
 
 function Output({ session, task }: { session: string; task: Task }) {
   const [text, setText] = useState<string | null>(null);

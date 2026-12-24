@@ -10,6 +10,8 @@ use model::{CoreState, FeedHandle, FeedMsg, Mirror};
 use serde_json::{Map, Value, json};
 use tauri::{AppHandle, Emitter, State};
 
+use crate::{browser, browser_act};
+
 pub struct Model {
     pub state: CoreState,
     pub mirror: Mirror,
@@ -60,8 +62,28 @@ fn lists_json(mirror: &Mirror, names: &[&'static str]) -> Value {
     Value::Object(out)
 }
 
+/// What an event means to the sessions' Browser panes.
+fn browsers(app: &AppHandle, feed: &FeedHandle, kind: &str, params: &Value) {
+    match kind {
+        "browser.asked" => {
+            if let Some(client) = feed.client() {
+                browser_act::serve(app, client, params);
+            }
+        }
+        "session.changed" if params["session"]["state"] == "ended" => {
+            if let Some(id) = params["session"]["id"].as_str() {
+                browser::over(app, &browser_act::pane_id(id));
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Applies one feed message to the model and tells the webview what changed.
 fn apply(app: &AppHandle, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg) {
+    if let FeedMsg::Event { kind, params, .. } = &msg {
+        browsers(app, feed, kind, params);
+    }
     let mut m = model.lock().expect("lock");
     match msg {
         FeedMsg::State(s) => {

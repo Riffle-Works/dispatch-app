@@ -105,6 +105,11 @@ pub const RULES: &[Rule] = &[
         event: "board.reset",
         op: Op::BoardReset,
     },
+    // The host serves an agent's browser itself; nothing to mirror.
+    Rule {
+        event: "browser.asked",
+        op: Op::Nothing,
+    },
     Rule {
         event: "channel.changed",
         op: Op::Upsert {
@@ -294,6 +299,15 @@ pub const RULES: &[Rule] = &[
             item: "/session",
             key: ID,
         },
+    },
+    // Files and task lists are read with `session.files` and `session.plan`.
+    Rule {
+        event: "session.fileShared",
+        op: Op::Nothing,
+    },
+    Rule {
+        event: "session.planChanged",
+        op: Op::Nothing,
     },
     Rule {
         event: "session.removed",

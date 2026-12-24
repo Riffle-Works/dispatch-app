@@ -14,8 +14,10 @@
 mod asks;
 mod attachments;
 mod browser;
+mod browser_act;
 mod coach;
 mod feed;
+mod files;
 mod hub;
 mod invites;
 mod onboarding;
@@ -177,6 +179,9 @@ fn main() {
             mark("setup");
             menu(app)?;
             let handle = app.handle().clone();
+            // Before the feed: an agent may ask as soon as it starts.
+            app.manage(browser::Panes::default());
+            app.manage(browser_act::Turns::default());
             app.manage(feed::Core::start(&handle, core_bin.as_deref()));
             let p = panels::Panels::new(&home);
             panels::watch(handle.clone(), p.dir.clone());
@@ -209,15 +214,18 @@ fn main() {
             asks::ask_badge,
             attachments::overseer_attachment,
             browser::browser_open,
+            browser::browser_page,
             browser::browser_bounds,
             browser::browser_show,
             browser::browser_go,
             browser::browser_close,
+            browser::browser_leave,
             feed::snapshot,
             feed::call,
             feed::run_log,
             feed::run_unfollow,
             feed::look_now,
+            files::file_show,
             hub::hub_list,
             hub::hub_preview,
             hub::hub_install,

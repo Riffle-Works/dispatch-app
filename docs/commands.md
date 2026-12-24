@@ -49,9 +49,14 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `automation.run` | `project`: string, `automation`: string, `dryRun?`: boolean, `wait?`: boolean, `timeoutMs?`: integer, `fingerprint?`: string | Fire an automation now, enabled or not, once this machine approved it as it stands (with `fingerprint`: only the version you were shown). With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned. |
 | `automation.set` | `project`: string, `id?`: string, `template?`: string, `name?`: string, `trigger?`: any, `instructions?`: string, `grants?`: array, `enabled?`: boolean, `maxPerHour?`: integer, `fingerprint?`: string | Make an automation, or change one named by `id` (its id or name). |
 | `automation.templates` |  | The built-in automations (Autopilot) that `automation.set` takes as `template`. |
+| `browser.act` | `action`: any, `url?`: string, `ref?`: string, `text?`: string, `submit?`: boolean, `dy?`: integer | Use the browser your person sees in your session's Browser pane: open a page, read it, click, type, scroll, take a screenshot, or see its console. |
+| `browser.answer` | `ask`: string, `page?`: object, `error?`: string | For the app: the page after a taken ask, or why it did not work. |
+| `browser.take` | `ask`: string | For the app: take what an agent asked of its browser. Only the first to ask gets it. |
 | `channel.join` | `channel`: string, `member?`: string | Join a channel, creating it if it is new. |
 | `channel.leave` | `channel`: string, `member?`: string | Leave a channel. |
 | `channel.list` |  | List channels and their members. |
+| `chat.read` | `chat`: string, `limit?`: integer | What was said in a past Claude Code chat: its last messages, without tool calls. |
+| `chat.search` | `query?`: string, `limit?`: integer | Find your past Claude Code chats on this machine by what was said in them, from any app. With no query, the latest ones. |
 | `cloud.add` | `target`: string, `host?`: string, `name?`: string, `signIns?`: array, `claudeToken?`: string, `workspace?`: string, `waitSeconds?`: integer, `teams?`: array, `approval?`: string | Set up a machine for runs: your own box over SSH, or a service in your Railway account. |
 | `cloud.check` |  | What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied. |
 | `cloud.clone` | `url`: string, `name`: string | Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set. |
@@ -326,13 +331,19 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `server.login.poll` | `server`: string, `deviceCode`: string | Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers. |
 | `server.login.start` | `server`: string, `client?`: string, `invite?`: string | Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal. |
 | `session.auth` | `token`: string | Act as a session from now on, on this connection. |
+| `session.files` | `session`: string | The files a session's agent handed its person. |
 | `session.get` | `session`: string | Show one session. |
 | `session.join` | `client`: string, `key?`: string, `cwd?`: string | Join as an agent session; answers with its token. |
 | `session.label` | `session?`: string, `label`: string | Say what a session is working on. |
 | `session.leave` |  | End the calling session: the agent is done. |
 | `session.list` | `ended?`: boolean | List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it). |
+| `session.plan` | `session`: string | A session's task list, as its agent last set it. |
+| `session.pull` | `session`: string | The pull request of a session's branch, with its checks, read with your `gh`. |
+| `session.pullAutoMerge` | `session`: string, `number`: integer, `head`: string, `on`: boolean | Ask GitHub to merge a session's pull request once its checks pass, or take that back. |
 | `session.purpose` | `session?`: string, `purpose`: string, `tags?`: array | Say what a session is for. |
 | `session.remove` | `session`: string, `force?`: boolean | Remove a session and its record: an ended or stalled one at once. |
+| `session.setPlan` | `steps`: array | Show your person your task list: the steps you will take and where each stands. Set it when work takes more than a couple of steps, and again as each step finishes, with one step `active`. It replaces the whole list. |
+| `session.shareFile` | `path`: string, `note?`: string | Hand your person a file you made (a report, a screenshot, a build): it shows on your session's page, where they can open it. Share what they asked for, not working files. |
 | `session.taskOutput` | `session`: string, `task`: string, `bytes?`: integer | The end of a background command's output. |
 | `session.taskStop` | `session`: string, `task`: string, `bytes?`: integer | Stop a session's background command: signals the processes writing its output. |
 | `session.tasks` | `session`: string | A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript. |
