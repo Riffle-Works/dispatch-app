@@ -57,6 +57,9 @@ interface RemoteValue {
   /** The last status that was not `connecting`, for this connection. */
   settled: SettledStatus | null;
   client: CoreClient | null;
+  /** Grows each time the core dropped events: what events keep current must
+   *  be read again. */
+  missed: number;
   /** Every event the core sends while connected. */
   subscribe(listener: (event: CoreEvent) => void): () => void;
   /** Pairs with the offer a QR code carried; resolves once the Mac accepted. */
@@ -111,6 +114,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<RemoteStatus>({ kind: 'stopped' });
   const [settled, setSettled] = useState<SettledStatus | null>(null);
   const [connection, setConnection] = useState<RemoteConnection | null>(null);
+  const [missed, setMissed] = useState(0);
   const listeners = useRef(new Set<(event: CoreEvent) => void>());
   // The latest list for callbacks that must not change identity.
   const listRef = useRef(list);
@@ -144,16 +148,22 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
     const offEvents = client.onEvent((event) => {
       for (const listener of listeners.current) listener(event);
     });
+    const listen = () =>
+      void client.call('events.subscribe', { snapshot: false }).catch(() => {
+        // A refused or lost subscribe only costs live updates; pulling
+        // to refresh still works.
+      });
+    // Subscribed again first, so the reads that follow miss nothing.
+    const offMissed = client.onMissed(() => {
+      listen();
+      setMissed((n) => n + 1);
+    });
     setSettled(null);
     const onStatus = (next: RemoteStatus) => {
       setStatus(next);
       setSettled((last) => nextSettled(last, next));
       if (next.kind === 'ready') mark('relay-ready');
-      if (next.kind === 'ready')
-        void client.call('events.subscribe', { snapshot: false }).catch(() => {
-          // A refused or lost subscribe only costs live updates; pulling
-          // to refresh still works.
-        });
+      if (next.kind === 'ready') listen();
       else client.fail(new Error('The connection to your Mac was lost.'));
     };
     const offStatus = connection.onStatus(onStatus);
@@ -171,6 +181,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       app.remove();
       offStatus();
       offEvents();
+      offMissed();
       offRpc();
       connection.stop();
     };
@@ -271,6 +282,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       status,
       settled,
       client,
+      missed,
       subscribe,
       pair,
       switchTo,
@@ -284,6 +296,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       status,
       settled,
       client,
+      missed,
       subscribe,
       pair,
       switchTo,

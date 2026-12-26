@@ -94,7 +94,7 @@ function patchText(diff: Diff): string {
 
 /** The run's log: what it said so far, then each entry the core sends. */
 function useRunLog(id: string): string[] {
-  const { client, status, subscribe } = useRemote();
+  const { client, status, missed, subscribe } = useRemote();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const ready = status.kind === 'ready';
   useEffect(() => {
@@ -109,7 +109,7 @@ function useRunLog(id: string): string[] {
     return () => {
       live = false;
     };
-  }, [client, ready, id]);
+  }, [client, ready, missed, id]);
   useEffect(
     () =>
       subscribe((event) => {

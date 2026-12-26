@@ -40,6 +40,7 @@ export class CoreClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly listeners = new Set<(event: CoreEvent) => void>();
+  private readonly missedListeners = new Set<() => void>();
 
   constructor(
     private readonly transport: RpcTransport,
@@ -78,6 +79,13 @@ export class CoreClient {
   onEvent(listener: (event: CoreEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Hears that the core dropped events this phone was too slow to take. It
+   *  sends no more after that until `events.subscribe` is called again. */
+  onMissed(listener: () => void): () => void {
+    this.missedListeners.add(listener);
+    return () => this.missedListeners.delete(listener);
   }
 
   /** Feeds one message from the core in. Anything unreadable is dropped. */
@@ -119,7 +127,8 @@ export class CoreClient {
     if (message.method === 'event' && typeof message.params === 'object') {
       const event = message.params as CoreEvent;
       for (const listener of this.listeners) listener(event);
-    }
+    } else if (message.method === 'missed')
+      for (const listener of this.missedListeners) listener();
   }
 
   /** Fails every call still waiting: the session it rode on ended. */
