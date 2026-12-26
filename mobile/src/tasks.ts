@@ -137,6 +137,8 @@ export interface ProjectTasks {
   project: Project;
   statuses: StatusDef[];
   tasks: Task[];
+  /** The last read of it failed: the rest is what the phone had before. */
+  failed?: true;
 }
 
 /**

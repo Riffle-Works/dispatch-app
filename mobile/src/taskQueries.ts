@@ -1,46 +1,63 @@
+import { useEffect, useRef } from 'react';
+
 import { store } from './cache';
 import type { Project, StatusDef, Task } from './core';
 import { useLive, useStoreKey } from './live';
+import { useRemote } from './remote';
 import type { CoreClient } from './rpc';
+import { readProject, TASK_EVENTS, TaskFeed } from './taskFeed';
 import type { ProjectTasks } from './tasks';
 
 // The task queries the Tasks tab, the board and a task's page read, each in
 // the shared store like src/queries.ts's.
 
-/** What changes a task list: one made, changed or removed. */
-const TASK_EVENTS = ['task.created', 'task.changed', 'task.removed'] as const;
-
 const loadProjects = (c: CoreClient) =>
   c.call('project.list', {}).then((r) => r.projects);
 
-/** Every project's open tasks and statuses, in one round of reads. The
- *  projects come from the store when it has them. */
+/** Every project's open tasks and statuses, read in one round and kept
+ *  current by the task events (src/taskFeed.ts). The projects come from the
+ *  store when it has them. */
 export function useOpenTasks() {
+  const { client, subscribe } = useRemote();
+  const key = useStoreKey('tasks');
   const projectsKey = useStoreKey('projects');
   const load = async (c: CoreClient): Promise<ProjectTasks[]> => {
     const projects =
       store.get<Project[]>(projectsKey) ??
       (await store.load(projectsKey, () => loadProjects(c)));
+    const had = store.get<ProjectTasks[]>(key);
     return Promise.all(
-      projects.map(async (project) => {
-        const [tasks, statuses] = await Promise.all([
-          c
-            .call('task.list', { project: project.id })
-            .then((r) => r.tasks)
-            .catch(() => [] as Task[]),
-          c
-            .call('project.statuses.get', { project: project.id })
-            .then((r) => r.statuses)
-            .catch(() => [] as StatusDef[]),
-        ]);
-        return { project, tasks, statuses };
-      })
+      projects.map((p) =>
+        readProject(
+          c,
+          p,
+          had?.find((l) => l.project.id === p.id)
+        )
+      )
     );
   };
-  return useLive<ProjectTasks[]>('tasks', load, [
-    ...TASK_EVENTS,
-    'project.changed',
-  ]);
+  const live = useLive<ProjectTasks[]>('tasks', load, ['project.changed']);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (client === null) return;
+    const feed = new TaskFeed({
+      store,
+      key,
+      client,
+      reread: () => store.load(key, () => loadRef.current(client)),
+      projects: () => store.load(projectsKey, () => loadProjects(client)),
+    });
+    const wanted = new Set<string>(TASK_EVENTS);
+    const off = subscribe((event) => {
+      if (wanted.has(event.type)) feed.push(event);
+    });
+    return () => {
+      off();
+      feed.stop();
+    };
+  }, [client, key, projectsKey, subscribe]);
+  return live;
 }
 
 /** A project's statuses in its order; none until a project is picked. */
@@ -63,7 +80,8 @@ export function useBoardTasks(project: string | null) {
       project === null
         ? []
         : (await c.call('task.list', { project, all: true })).tasks,
-    TASK_EVENTS
+    TASK_EVENTS,
+    { when: (event) => event.project === project }
   );
 }
 

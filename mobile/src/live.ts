@@ -51,8 +51,9 @@ export function useStored<T>(name: string): T | undefined {
  * One query of the core's, kept in the shared store under `name`: every
  * screen that names it shares the answer and the request in flight, and the
  * last answer draws at once on the next launch. Read again when the link
- * becomes ready and when one of `events` happens; with `apply`, an event
- * that carries what changed updates the data in place instead.
+ * becomes ready, when the core dropped events, and when one of `events`
+ * happens; with `apply`, an event that carries what changed updates the data
+ * in place instead.
  */
 export function useLive<T>(
   name: string,
@@ -60,7 +61,7 @@ export function useLive<T>(
   events: readonly string[],
   options: LiveOptions<T> = {}
 ): Live<T> {
-  const { client, status, subscribe } = useRemote();
+  const { client, status, missed, subscribe } = useRemote();
   const key = useStoreKey(name);
   const data = useStored<T>(name);
   const [error, setError] = useState<string | null>(null);
@@ -74,12 +75,12 @@ export function useLive<T>(
   const read = useCallback(async () => {
     if (client === null) return;
     try {
-      await store.load(key, () => loadRef.current(client));
+      await store.load(key, () => loadRef.current(client), missed);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [client, key]);
+  }, [client, key, missed]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);

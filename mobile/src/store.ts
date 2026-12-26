@@ -14,7 +14,13 @@ interface Entry {
   data: unknown;
   /** The request in flight, so a second reader joins it. */
   loading: Promise<unknown> | null;
-  /** Bumped by each write, so a load that started earlier cannot undo it. */
+  /** What that request must see at least; see `load`. */
+  since: number;
+  /** How many requests were ever started. */
+  loads: number;
+  /** Updates made while it is in flight, made again on its answer. */
+  during: ((data: unknown) => unknown)[];
+  /** Bumped by each `set`, so a load that started earlier cannot undo it. */
   version: number;
   listeners: Set<() => void>;
 }
@@ -35,6 +41,9 @@ export class Store {
       entry = {
         data: readDisk(this.disk, key),
         loading: null,
+        since: 0,
+        loads: 0,
+        during: [],
         version: 0,
         listeners: new Set(),
       };
@@ -52,33 +61,66 @@ export class Store {
   set<T>(key: string, data: T): void {
     const entry = this.entry(key);
     if (entry.data === data) return;
-    entry.data = data;
     entry.version++;
+    this.put(key, entry, data);
+  }
+
+  private put(key: string, entry: Entry, data: unknown): void {
+    if (entry.data === data) return;
+    entry.data = data;
     for (const listener of entry.listeners) listener();
     this.save(key);
   }
 
   /** Changes `key`'s data in place of a reload; `change` returns the same
-   *  data to leave it, or undefined when it cannot tell. */
+   *  data to leave it, or undefined when it cannot tell. While a load is in
+   *  flight the change is made again on its answer, which may be older or
+   *  newer than it: `change` must come to the same either way. */
   update<T>(key: string, change: (data: T) => T | undefined): boolean {
     const entry = this.entry(key);
-    if (entry.data === undefined) return false;
+    if (entry.loading !== null)
+      entry.during.push(change as (data: unknown) => unknown);
+    if (entry.data === undefined) return entry.loading !== null;
     const next = change(entry.data as T);
     if (next === undefined) return false;
-    this.set(key, next);
+    this.put(key, entry, next);
     return true;
   }
 
-  /** Loads `key`, joining a load already in flight. */
-  load<T>(key: string, load: () => Promise<T>): Promise<T> {
+  /** How many loads of `key` were ever started. */
+  loads(key: string): number {
+    return this.entry(key).loads;
+  }
+
+  /** The load of `key` in flight, if any. */
+  loading(key: string): Promise<unknown> | null {
+    return this.entry(key).loading;
+  }
+
+  /** Loads `key`, joining a load already in flight, unless that one started
+   *  before `since` (a count that only grows): its answer may be older than
+   *  what the caller must see, so another load follows it. */
+  load<T>(key: string, load: () => Promise<T>, since = 0): Promise<T> {
     const entry = this.entry(key);
-    if (entry.loading !== null) return entry.loading as Promise<T>;
+    if (entry.loading !== null) {
+      if (entry.since >= since) return entry.loading as Promise<T>;
+      const again = () => this.load(key, load, since);
+      return entry.loading.then(again, again);
+    }
+    entry.since = since;
+    entry.loads++;
+    entry.during = [];
     const started = entry.version;
     const loading = load().then(
       (data) => {
         entry.loading = null;
-        // A change applied meanwhile is newer than what this read saw.
-        if (entry.version === started) this.set(key, data);
+        // Data set meanwhile is newer than what this read saw.
+        if (entry.version === started)
+          this.put(
+            key,
+            entry,
+            entry.during.reduce<unknown>((d, change) => change(d) ?? d, data)
+          );
         return data;
       },
       (error: unknown) => {

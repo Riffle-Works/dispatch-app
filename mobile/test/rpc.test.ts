@@ -49,6 +49,15 @@ describe('the core client', () => {
     );
   });
 
+  test('says when the core dropped events', () => {
+    const { c } = client();
+    let missed = 0;
+    c.onMissed(() => missed++);
+    c.receive('{"jsonrpc":"2.0","method":"missed","params":{"seq":4}}');
+    c.receive('{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":4}}');
+    expect(missed).toBe(1);
+  });
+
   test('hands events to listeners and ignores other notifications', () => {
     const { c } = client();
     const seen: string[] = [];

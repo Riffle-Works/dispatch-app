@@ -88,6 +88,8 @@ export interface Project {
   id: string;
   name: string;
   path: string;
+  /** Set when another machine keeps its board. */
+  home?: { machine: string; project: string } | null;
 }
 
 export interface Task {
@@ -96,6 +98,14 @@ export interface Task {
   /** Its key, such as `DIS-123`; absent for a container or an old task. */
   key?: string | null;
   fields: Record<string, unknown>;
+  /** Each field's rev: the board's count when it was last set. */
+  revs?: Record<string, number>;
+  /** What was appended to it; empty in lists. */
+  records?: unknown[];
+  /** The tasks naming it in `blockedBy`; absent when none. */
+  blocks?: string[];
+  /** Its sub-issues; absent when none. */
+  subIssues?: { total: number; done: number } | null;
 }
 
 /** One of a project's statuses, as `project.statuses.get` gives it. */
@@ -358,6 +368,7 @@ export type CoreEventType =
   | 'run.entry'
   | 'task.created'
   | 'task.changed'
+  | 'task.removed'
   | 'project.changed'
   | 'doc.changed'
   | 'message.sent'
