@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { AppState } from 'react-native';
 
 import { type Disk, Store } from './store';
 
@@ -35,3 +36,8 @@ function fileDisk(): Disk | null {
 }
 
 export const store = new Store(fileDisk());
+
+// iOS may end the app any time after it leaves the screen, without a word.
+AppState.addEventListener('change', (state) => {
+  if (state !== 'active') store.flush();
+});

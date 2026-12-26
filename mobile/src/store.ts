@@ -28,10 +28,16 @@ interface Entry {
 /** How long writes to disk wait, so a burst of updates is one write. */
 const WRITE_DELAY_MS = 1000;
 
+/** The least time between writes: while agents work, the runs change every
+ *  second, and each write is the whole list. Leaving the app writes at once
+ *  (src/cache.ts), so only a crash loses this much. */
+const WRITE_EVERY_MS = 30_000;
+
 export class Store {
   private readonly entries = new Map<string, Entry>();
   private readonly dirty = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private wroteAt = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly disk: Disk | null = null) {}
 
@@ -146,7 +152,8 @@ export class Store {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     const disk = this.disk;
-    if (disk === null) return;
+    if (disk === null || this.dirty.size === 0) return;
+    this.wroteAt = Date.now();
     for (const key of this.dirty) {
       try {
         disk.write(key, JSON.stringify(this.entries.get(key)?.data ?? null));
@@ -160,8 +167,13 @@ export class Store {
   private save(key: string): void {
     if (this.disk === null) return;
     this.dirty.add(key);
-    if (this.timer === null)
-      this.timer = setTimeout(() => this.flush(), WRITE_DELAY_MS);
+    if (this.timer !== null) return;
+    const wait = this.wroteAt + WRITE_EVERY_MS - Date.now();
+    // A clock set back must not put the next write off for longer.
+    this.timer = setTimeout(
+      () => this.flush(),
+      Math.min(Math.max(wait, WRITE_DELAY_MS), WRITE_EVERY_MS)
+    );
   }
 }
 

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, jest, test } from 'bun:test';
 
 import type { Run } from '../src/core';
 import { applyRunEvent, securityIssues } from '../src/runs';
@@ -99,6 +99,43 @@ describe('the store', () => {
     expect(heard).toBe(1);
     store.flush();
     expect(files.get('k')).toBe('{"n":1}');
+  });
+
+  test('writes soon after a first change, then no more than twice a minute', () => {
+    jest.useFakeTimers();
+    try {
+      const { disk } = memoryDisk();
+      let writes = 0;
+      const store = new Store({ ...disk, write: () => void writes++ });
+      store.set('k', 0);
+      jest.advanceTimersByTime(1000);
+      expect(writes).toBe(1);
+      for (let i = 1; i <= 150; i++) {
+        store.set('k', i);
+        jest.advanceTimersByTime(1000);
+      }
+      expect(writes).toBeLessThanOrEqual(6);
+      // Leaving the app: what waited is written now, and once.
+      store.set('k', 'last');
+      const before = writes;
+      store.flush();
+      store.flush();
+      expect(writes).toBe(before + 1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a launch after a kill draws the last write, then what it reads', async () => {
+    const { disk } = memoryDisk();
+    const killed = new Store(disk);
+    killed.set('k', 'written');
+    killed.flush();
+    killed.set('k', 'never written');
+    const next = new Store(disk);
+    expect(next.get<string>('k')).toBe('written');
+    await next.load('k', () => Promise.resolve('read'));
+    expect(next.get<string>('k')).toBe('read');
   });
 
   test('an unreadable file is no data, not a crash', () => {
