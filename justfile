@@ -26,8 +26,11 @@ check-window:
     cargo test --workspace --locked -- --ignored --test-threads=1
 
 # Rewrite the generated command reference after a change to the commands.
+# The test that writes it lives in a library; `--lib` skips building the app
+# (and GPUI), `--workspace` keeps the features (and so the cache) that
+# `just check` builds with.
 generate:
-    UPDATE_GENERATED=1 cargo test --workspace --locked generated
+    UPDATE_GENERATED=1 cargo test --workspace --lib --locked generated
 
 # Build, sign (and, given notary credentials, notarize) dist/Dispatch_<version>_universal.dmg.
 package:
