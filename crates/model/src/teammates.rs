@@ -9,7 +9,7 @@
 
 use serde_json::Value;
 
-use crate::mirror::{Mirror, upsert};
+use crate::mirror::{Change, Mirror};
 
 /// The mirror's list of teammates' sessions.
 pub const LIST: &str = "teammates";
@@ -65,23 +65,20 @@ pub enum Open {
 }
 
 impl Mirror {
-    /// Apply `session.teammate` to the teammates list only. Answers whether
-    /// the list changed.
-    pub(crate) fn apply_teammate(&mut self, event: &Value) -> bool {
+    /// Apply `session.teammate` to the teammates list only.
+    pub(crate) fn apply_teammate(&mut self, event: &Value, change: &mut Change) {
         let Some(id) = event["id"].as_str() else {
-            return false;
+            return;
         };
-        let list = self.list_mut(LIST);
-        match event.get("session").filter(|s| !s.is_null()) {
-            Some(item) => {
-                let Some(item) = admit(item).filter(|i| i["id"] == id) else {
-                    return false;
-                };
-                upsert(list, item, &["/id"]);
-            }
-            None => list.retain(|x| x["id"] != id),
+        if let Some(item) = event.get("session").filter(|s| !s.is_null()) {
+            let Some(item) = admit(item).filter(|i| i["id"] == id) else {
+                return;
+            };
+            self.put(LIST, item, &["/id"], change);
+        } else {
+            self.remove(LIST, change, |x| x["id"] == id);
+            change.lists.insert(LIST);
         }
-        true
     }
 
     /// What opening the session `id` does. This machine's sessions are

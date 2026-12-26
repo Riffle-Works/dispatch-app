@@ -36,8 +36,8 @@ mod setup;
 
 use app_core::home::AppHome;
 use core_client::{Client, CorePaths, Notification};
-use model::{CoreState, FeedHandle, FeedMsg, Mirror};
-use serde_json::{Map, Value, json};
+use model::{CoreState, FeedHandle, FeedMsg, Mirror, Page};
+use serde_json::{Value, json};
 
 /// The shipped web mods, written into the app folder as src-tauri does.
 const SHIPPED_MODS: &[(&str, &str)] = &[(
@@ -48,6 +48,7 @@ const SHIPPED_MODS: &[(&str, &str)] = &[(
 struct Model {
     state: CoreState,
     mirror: Mirror,
+    page: Page,
 }
 
 /// Everyone listening on /events.
@@ -111,19 +112,10 @@ fn terminal_attach(b: &Bridge, params: &Value) -> Result<Value, String> {
     Ok(answer)
 }
 
-fn lists_json(mirror: &Mirror, names: impl IntoIterator<Item = &'static str>) -> Value {
-    let mut out = Map::new();
-    for name in names {
-        if let Some(list) = mirror.lists.get(name) {
-            out.insert(name.to_owned(), list.clone());
-        }
-    }
-    Value::Object(out)
-}
-
 /// The same as `on_feed` in src-tauri, emitting to the hub instead of the webview.
 fn on_feed(hub: &Hub, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg) {
-    let mut m = model.lock().expect("lock");
+    let mut guard = model.lock().expect("lock");
+    let m = &mut *guard;
     match msg {
         FeedMsg::State(s) => {
             if s != m.state {
@@ -138,11 +130,7 @@ fn on_feed(hub: &Hub, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg) {
             let overseer = std::mem::take(&mut m.mirror.overseer);
             m.mirror = Mirror::from_snapshot(&s);
             m.mirror.overseer = overseer;
-            let lists = Value::Object(m.mirror.lists.clone());
-            hub.emit(
-                "core://lists",
-                json!({"seq": m.mirror.seq, "lists": lists, "whole": true}),
-            );
+            hub.emit("core://lists", m.page.renew(&m.mirror));
         }
         FeedMsg::Overseer(read) => {
             m.mirror.overseer.replace(&read);
@@ -151,17 +139,8 @@ fn on_feed(hub: &Hub, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg) {
         FeedMsg::Event { seq, kind, params } => match m.mirror.apply(seq, &kind, &params) {
             Ok(change) => {
                 let overseer = change.lists.contains(model::mirror::OVERSEER);
-                let names: Vec<&'static str> = change
-                    .lists
-                    .iter()
-                    .copied()
-                    .filter(|n| m.mirror.lists.contains_key(*n))
-                    .collect();
-                if !names.is_empty() {
-                    hub.emit(
-                        "core://lists",
-                        json!({"seq": seq, "lists": lists_json(&m.mirror, names)}),
-                    );
+                if let Some(edits) = m.page.edits(&m.mirror, &change) {
+                    hub.emit("core://lists", edits);
                 }
                 if overseer {
                     hub.emit("core://overseer", m.mirror.overseer.to_json());
@@ -312,12 +291,10 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
     match name {
         "snapshot" => {
             let m = b.model.lock().expect("lock");
-            Ok(json!({
-                "core": m.state,
-                "seq": m.mirror.seq,
-                "lists": Value::Object(m.mirror.lists.clone()),
-                "overseer": m.mirror.overseer.to_json(),
-            }))
+            let mut out = m.page.lists(&m.mirror);
+            out["core"] = json!(m.state);
+            out["overseer"] = m.mirror.overseer.to_json();
+            Ok(out)
         }
         "call" => {
             let method = arg("method").as_str().unwrap_or_default().to_owned();
@@ -557,6 +534,7 @@ fn main() {
     let model = Arc::new(Mutex::new(Model {
         state: CoreState::Looking,
         mirror: Mirror::default(),
+        page: Page::default(),
     }));
     let slot: Arc<OnceLock<FeedHandle>> = Arc::default();
     let (feed, _thread) = {

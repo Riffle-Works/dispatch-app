@@ -10,7 +10,7 @@ How to port a panel: [`PORTING.md`](PORTING.md). Why the switch:
 | Path | What |
 | --- | --- |
 | `src-tauri/src/main.rs` | Start-up: the menu, the window (hidden until its first view with data is laid out), the commands. |
-| `src-tauri/src/feed.rs` | The core: `model::follow` finds or starts it; `model::Mirror` keeps its state; changed lists go to the page as `core://lists`, `core://overseer`, `core://event`. `call` refuses methods not in the schema. |
+| `src-tauri/src/feed.rs` | The core: `model::follow` finds or starts it; `model::Mirror` keeps its state; the lists go to the page once, then each event's edits to them (`model::page`), as `core://lists`, `core://overseer`, `core://event`. `call` refuses methods not in the schema. |
 | `src-tauri/src/panels.rs` | Panels kept as files in the app folder (`panels/<name>/panel.tsx`), listed, served and watched. |
 | `src-tauri/src/settings.rs` | `settings.json` through `app-core`, plus `appearance`. |
 | `src-tauri/src/terminals.rs` | A terminal's output on a connection of its own (`terminal://output`). |
