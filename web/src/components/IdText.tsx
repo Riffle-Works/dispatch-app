@@ -3,21 +3,31 @@
 // panel); plain text reads it as its name. The id stays in the hover.
 import { memo, type ReactNode, useMemo } from 'react';
 
-import { useList, useProjects, useRuns, useTasks } from '@/core/store';
-import { linkIds, lookupOf, type Lookup, nameIds, targetOf } from '@/lib/ids';
+import { type Project, type Run, type Task, useCore } from '@/core/store';
+import { linkIds, type Lookup, nameIds, sharedLookup, targetOf, textWith } from '@/lib/ids';
 import type { Session } from '@/panels/sessions/model';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 
 import { Markdown } from './Markdown';
 
-/** Every id the app's lists know, with its name and where it opens. */
-export function useIdLookup(): Lookup {
-  const tasks = useTasks();
-  const runs = useRuns();
-  const projects = useProjects();
-  const sessions = useList<Session>('sessions');
-  return useMemo(() => lookupOf({ tasks, runs, projects, sessions }), [tasks, runs, projects, sessions]);
+const lookupIn = sharedLookup();
+const none: never[] = [];
+
+/** `text` with its known ids swapped, kept current: every text reads one
+ *  lookup, and only those whose words come out different render again. */
+function useIdText(text: string, swap: (text: string, lookup: Lookup) => string): string {
+  const read = useMemo(() => textWith(text, swap), [text, swap]);
+  return useCore(({ lists }) =>
+    read(
+      lookupIn({
+        tasks: (lists.tasks ?? none) as Task[],
+        runs: (lists.runs ?? none) as Run[],
+        projects: (lists.projects ?? none) as Project[],
+        sessions: (lists.sessions ?? none) as Session[],
+      })
+    )
+  );
 }
 
 /** Opens what a `dispatch:` link names. */
@@ -47,13 +57,8 @@ function idChip(href: string | undefined, children: ReactNode, title?: string): 
 
 /** Markdown from an agent, its known ids as chips. */
 export const IdMarkdown = memo(function IdMarkdown({ content, className }: { content: string; className?: string }) {
-  const lookup = useIdLookup();
-  const md = useMemo(() => linkIds(content, lookup), [content, lookup]);
-  return <Markdown content={md} className={className} link={idChip} />;
+  return <Markdown content={useIdText(content, linkIds)} className={className} link={idChip} />;
 });
 
 /** A plain line from an agent, its known ids read as names. */
-export function useNamedIds(): (text: string) => string {
-  const lookup = useIdLookup();
-  return useMemo(() => (text: string) => nameIds(text, lookup), [lookup]);
-}
+export const useNamed = (text: string) => useIdText(text, nameIds);

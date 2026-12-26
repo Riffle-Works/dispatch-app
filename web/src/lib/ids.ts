@@ -73,6 +73,40 @@ export function lookupOf({ tasks, runs, projects, sessions }: Lists): Map<string
   return out;
 }
 
+const sameKnown = (a: Known | undefined, b: Known) =>
+  a !== undefined && a.kind === b.kind && a.label === b.label && a.href === b.href && a.task === b.task;
+
+/** `lookupOf`, built once per change of the lists however many texts ask, and
+ *  the same Map as before while no id's name or place changed (a run's turn
+ *  count moves its list on every report, and says nothing new here). */
+export function sharedLookup(): (lists: Lists) => Lookup {
+  let of: Lists | null = null;
+  let last: Map<string, Known> = new Map();
+  return (l) => {
+    if (of && of.tasks === l.tasks && of.runs === l.runs && of.projects === l.projects && of.sessions === l.sessions)
+      return last;
+    of = l;
+    const next = lookupOf(l);
+    let same = next.size === last.size;
+    if (same) for (const [id, k] of next) if (!(same = sameKnown(last.get(id), k))) break;
+    if (!same) last = next;
+    return last;
+  };
+}
+
+/** `swap(text, lookup)`, redone only when the lookup is another one. */
+export function textWith(text: string, swap: (text: string, lookup: Lookup) => string): (lookup: Lookup) => string {
+  let from: Lookup | null = null;
+  let out = '';
+  return (lookup) => {
+    if (lookup !== from) {
+      out = swap(text, lookup);
+      from = lookup;
+    }
+    return out;
+  };
+}
+
 /** The parts of markdown no id is swapped in: fenced code blocks, inline code,
  *  link destinations and autolinks, as [start, end) offsets in order. */
 export function codeRanges(md: string): [number, number][] {

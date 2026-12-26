@@ -24,7 +24,7 @@ import { AskCard } from '@/components/AskCard';
 import { askView, isAsk } from '@/components/asks';
 import { answer, AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { StopButton } from '@/components/StopRun';
-import { IdMarkdown, useNamedIds } from '@/components/IdText';
+import { IdMarkdown, useNamed } from '@/components/IdText';
 import { labelColor } from '@/components/colors';
 import { call, inTauri, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
 import { keepSame } from '@/lib/same';
@@ -293,7 +293,7 @@ function SessionReport({ refs }: { refs: Refs }) {
  *  way to the other conversation. */
 function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => void }) {
   const projects = useProjects();
-  const named = useNamedIds();
+  const text = useNamed(x.text);
   const [open, setOpen] = useState(false);
   const name = x.side === 'from' ? 'Main' : (projects.find((p) => p.id === x.project)?.name ?? 'A project');
   const waiting = x.side === 'to' && x.reply === null;
@@ -312,7 +312,7 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
             <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
           )}
           <span className="shrink-0 font-medium">{name}:</span>
-          <span className="font-book min-w-0 truncate">{named(x.text)}</span>
+          <span className="font-book min-w-0 truncate">{text}</span>
           {waiting && <ShimmerLabel className="ml-auto shrink-0 text-[12px]">Working</ShimmerLabel>}
         </button>
         {/* Stops the project's turn: its conversation ends (History can continue it). */}
@@ -323,7 +323,7 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
       {open && (
         <div className="border-border ml-[7px] flex flex-col gap-1.5 border-l py-1 pl-3">
           {/* The row above shows a short ask whole; only a long one repeats here. */}
-          {x.text.length > 90 && <p className="font-book whitespace-pre-wrap">{named(x.text)}</p>}
+          {x.text.length > 90 && <p className="font-book whitespace-pre-wrap">{text}</p>}
           {x.reply !== null && <IdMarkdown content={x.reply} />}
           {x.conversation && onOpen && (
             <Button size="xs" variant="ghost" className="-ml-2 self-start" onClick={() => onOpen(x.conversation!)}>
@@ -382,7 +382,7 @@ function SentFile({ a }: { a: Attachment }) {
 
 /** A plain line with its known ids read as names. */
 function Named({ text }: { text: string }) {
-  return <>{useNamedIds()(text)}</>;
+  return <>{useNamed(text)}</>;
 }
 
 /** A run of tool calls as one muted line: what it did, then its lookups as a
