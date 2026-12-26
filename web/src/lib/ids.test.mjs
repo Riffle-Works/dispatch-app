@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { codeRanges, linkIds, lookupOf, nameIds, short, targetOf } from './ids.ts';
+import { codeRanges, linkIds, lookupOf, nameIds, sharedLookup, short, targetOf, textWith } from './ids.ts';
 
 const lookup = lookupOf({
   tasks: [
@@ -74,4 +74,78 @@ test('a link says where it goes', () => {
 test('a long title is cut with an ellipsis', () => {
   assert.equal(short('abc', 5), 'abc');
   assert.equal(short('abcdefgh', 5), 'abcd…');
+});
+
+// The lists as the store holds them: each message brings fresh objects.
+const fresh = (x) => JSON.parse(JSON.stringify(x));
+const lists = {
+  tasks: [
+    { id: 't-1', project: 'p-1', key: 'APP-1', fields: { title: 'Fix login' } },
+    { id: 't-2', project: 'p-1', key: 'APP-2', fields: { title: 'Fix search' } },
+  ],
+  runs: [{ id: 'r-1', project: 'p-1', task: 't-1', turns: 1 }],
+  projects: [{ id: 'p-1', name: 'web' }],
+  sessions: [{ id: 'claude-code-214a7d', client: 'claude-code', purpose: 'Port the graph' }],
+};
+
+test('one lookup serves every text until the lists change', () => {
+  const get = sharedLookup();
+  const a = get(lists);
+  assert.deepEqual(a, lookupOf(lists));
+  assert.equal(get({ ...lists }), a);
+});
+
+test('a change that names nothing anew keeps the same lookup', () => {
+  const get = sharedLookup();
+  const a = get(lists);
+  const runs = fresh(lists.runs);
+  runs[0].turns++;
+  assert.equal(get({ ...lists, runs }), a);
+  assert.equal(get(fresh(lists)), a);
+});
+
+test('a rename, an addition, a removal and a move each make a new lookup', () => {
+  const change = (f) => {
+    const get = sharedLookup();
+    const a = get(lists);
+    const next = fresh(lists);
+    f(next);
+    const b = get(next);
+    assert.notEqual(b, a);
+    assert.deepEqual(b, lookupOf(next));
+  };
+  change((l) => (l.tasks[0].fields.title = 'Fix sign-in'));
+  change((l) => l.tasks.push({ id: 't-3', project: 'p-1', key: 'APP-3', fields: {} }));
+  change((l) => l.tasks.pop());
+  change((l) => (l.tasks[1].id = 't-9'));
+  change((l) => (l.tasks[1].project = 'p-2'));
+  change((l) => (l.sessions[0].purpose = 'Port the board'));
+  // Same label either way, but `r-1 (t-1)` now reads differently.
+  change((l) => {
+    l.tasks[1] = { ...l.tasks[0], id: 't-2' };
+    l.runs[0].task = 't-2';
+  });
+});
+
+test('a text follows the items it mentions, and only those', () => {
+  const get = sharedLookup();
+  const named = textWith('See r-1 and t-3.', nameIds);
+  assert.equal(named(get(lists)), 'See APP-1 · Fix login and t-3.');
+
+  const [login, search] = lists.tasks;
+  const late = (title) => ({ id: 't-3', project: 'p-1', key: 'APP-3', fields: { title } });
+  const read = (...tasks) => named(get({ ...lists, tasks }));
+  assert.equal(read(login, { ...search, fields: { title: 'Elsewhere' } }), 'See APP-1 · Fix login and t-3.');
+  // A task arrives after the text that mentions it, is renamed, then goes.
+  assert.equal(read(login, search, late('Late')), 'See APP-1 · Fix login and APP-3 · Late.');
+  assert.equal(read(login, search, late('Later')), 'See APP-1 · Fix login and APP-3 · Later.');
+  assert.equal(read(login, search), 'See APP-1 · Fix login and t-3.');
+});
+
+test('a text is swapped once per lookup', () => {
+  let n = 0;
+  const get = sharedLookup();
+  const text = textWith('t-1', (t, l) => (n++, nameIds(t, l)));
+  for (let i = 0; i < 3; i++) text(get(fresh(lists)));
+  assert.equal(n, 1);
 });
