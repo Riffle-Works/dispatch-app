@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 
 import { nextSettled, refusalText, type SettledStatus } from './connection';
 import type { CoreEvent } from './core';
@@ -160,7 +161,14 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
     // says so again: subscribe for it now.
     onStatus(connection.current());
     connection.start();
+    // iOS passes through `inactive` whenever something covers the app for a
+    // moment; only `background` means it has gone.
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'active') connection.setActive(true);
+      else if (state === 'background') connection.setActive(false);
+    });
     return () => {
+      app.remove();
       offStatus();
       offEvents();
       offRpc();

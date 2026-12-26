@@ -17,6 +17,30 @@ import {
 // ciphertext. One RemoteConnection is one paired core. It keeps itself
 // connected with a capped backoff while started, and says where it stands
 // through `onStatus`.
+//
+// A link can die without a close: a lost signal, a Mac gone to sleep. The
+// core says something at least every 15 s (its heartbeat), so a link quiet
+// for longer is asked with a ping, which every core answers, and replaced
+// when that goes unanswered too. Quiet alone is never enough: an older core
+// sends no heartbeat, and a busy one may hold only news a phone does not hear.
+
+/** Quiet for this long: ask a ready link, give up on one still connecting. */
+const QUIET_MS = 20_000;
+/** How long a ping may go unanswered. One large answer on a slow network
+ *  holds up everything behind it and looks the same as a dead link, and
+ *  starting over asks for it again, so each cut allows the next link more. */
+const ANSWER_MS = [15_000, 60_000, 120_000] as const;
+/** The same, when the person is waiting: back from the background, Retry. */
+const ANSWER_SOON_MS = 2_000;
+/** A link that lasts this long is trusted afresh. */
+const LASTED_MS = 5 * 60_000;
+/** The relay drops a phone it has not heard from for this long. */
+const SURELY_DEAD_MS = 120_000;
+/** A connect left this long in the background has likely died with it. */
+const CONNECT_STALE_MS = 5_000;
+/** Between tries that never reached the relay. Nothing tells the app that
+ *  the network is back, so this is how long that can go unnoticed. */
+const UNREACHED_MS = 2_000;
 
 /** The parts of a WebSocket this needs; React Native's and Bun's both fit. */
 export interface RelaySocket {
@@ -58,6 +82,8 @@ interface Session {
   socket: RelaySocket;
   cipher: SessionCipher | null;
   handshake: PhoneHandshake;
+  /** The relay answered; a socket that never opens did not reach it. */
+  opened: boolean;
 }
 
 export class RemoteConnection {
@@ -71,6 +97,14 @@ export class RemoteConnection {
   private started = false;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** False in the background, where nothing is retried or checked. */
+  private active = true;
+  /** Fires when the link has been quiet too long. */
+  private quietTimer: ReturnType<typeof setTimeout> | null = null;
+  private heardAt = 0;
+  private readyAt = 0;
+  /** Links given up as silent since one last lasted. */
+  private cuts = 0;
 
   constructor(private readonly options: RemoteConnectionOptions) {
     this.pairing = options.pairing;
@@ -110,23 +144,90 @@ export class RemoteConnection {
 
   stop(): void {
     this.started = false;
-    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
-    this.retryTimer = null;
-    this.session?.socket.close(1000, 'stopped');
-    this.teardown();
+    this.drop('stopped');
     this.setStatus({ kind: 'stopped' });
   }
 
-  /** Reconnects now rather than after the backoff, e.g. on app foreground. */
+  /** The person asked: reconnects now rather than after the backoff. A link
+   *  that is ready is asked first and kept if it answers. */
   retryNow(): void {
-    if (!this.started || this.status.kind === 'ready') return;
-    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
-    this.retryTimer = null;
+    if (!this.started) return;
+    if (this.status.kind === 'ready') this.ask(ANSWER_SOON_MS);
+    else this.reconnect();
+  }
+
+  /** Whether the app is in front. In the background nothing is retried or
+   *  checked; coming back makes up for it at once. Saying `true` again (iOS
+   *  does after covering the app for a moment) only cuts a retry's wait. */
+  setActive(active: boolean): void {
+    const wasActive = this.active;
+    this.active = active;
+    if (!active) {
+      this.clearTimers();
+      return;
+    }
+    if (!this.started || this.status.kind === 'refused') return;
+    const quiet = Date.now() - this.heardAt;
+    if (this.session === null || quiet >= SURELY_DEAD_MS) this.reconnect();
+    else if (wasActive) return;
+    else if (this.status.kind !== 'ready' && quiet >= CONNECT_STALE_MS)
+      this.reconnect();
+    else if (this.status.kind === 'ready' && quiet >= QUIET_MS)
+      this.ask(ANSWER_SOON_MS);
+    else this.watch();
+  }
+
+  /** A new link in place of whatever there is, with a fresh backoff. */
+  private reconnect(): void {
     this.attempt = 0;
-    this.session?.socket.close(1000, 'retry');
+    this.drop('retry');
+    this.open();
+  }
+
+  /** Lets go of the session, its timers and its socket. The session goes
+   *  first, so nothing the old socket still says is heard. */
+  private drop(reason: string): void {
+    this.clearTimers();
+    const socket = this.session?.socket;
     this.session = null;
     this.teardown();
-    this.open();
+    socket?.close(1000, reason);
+  }
+
+  private clearTimers(): void {
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    if (this.quietTimer !== null) clearTimeout(this.quietTimer);
+    this.retryTimer = null;
+    this.quietTimer = null;
+  }
+
+  /** Starts the quiet period over: something was just heard, or begun. */
+  private watch(): void {
+    this.whenQuiet(QUIET_MS, () => {
+      if (this.status.kind === 'ready')
+        this.ask(ANSWER_MS[Math.min(this.cuts, 2)] ?? 120_000);
+      else this.reconnect();
+    });
+  }
+
+  /** Pings the core, and replaces the link unless it says anything within
+   *  `ms`. */
+  private ask(ms: number): void {
+    this.sendFrame({ t: 'ping' });
+    this.whenQuiet(ms, () => {
+      this.cuts++;
+      this.reconnect();
+    });
+  }
+
+  private whenQuiet(ms: number, then: () => void): void {
+    if (this.quietTimer !== null) clearTimeout(this.quietTimer);
+    this.quietTimer = null;
+    if (!this.active) return;
+    this.quietTimer = setTimeout(() => {
+      this.quietTimer = null;
+      if (this.started && this.status.kind !== 'refused') then();
+    }, ms);
   }
 
   private setStatus(status: RemoteStatus): void {
@@ -144,17 +245,29 @@ export class RemoteConnection {
     const url = `${this.options.relay.replace(/\/+$/, '')}/v1/phone/${this.options.daemonId}`;
     const socket = this.options.createWebSocket(url);
     socket.binaryType = 'arraybuffer';
-    const session: Session = { socket, cipher: null, handshake };
+    const session: Session = {
+      socket,
+      cipher: null,
+      handshake,
+      opened: false,
+    };
     this.session = session;
+    this.heardAt = Date.now();
     this.setStatus({ kind: 'connecting' });
+    this.watch();
 
     socket.onopen = () => {
+      if (this.session !== session) return;
+      session.opened = true;
       send(socket, jsonPayload(TAG.hello, handshake.hello));
     };
     socket.onmessage = (event) => {
       if (this.session !== session) return;
       const bytes = binaryOf(event.data);
       if (bytes === null) return;
+      this.heardAt = Date.now();
+      if (this.heardAt - this.readyAt >= LASTED_MS) this.cuts = 0;
+      this.watch();
       try {
         this.receive(session, bytes);
       } catch (error) {
@@ -170,24 +283,27 @@ export class RemoteConnection {
     socket.onclose = (event) => {
       if (this.session !== session) return;
       this.session = null;
+      this.clearTimers();
       this.teardown();
       if (this.status.kind === 'refused' || !this.started) return;
       if (event.code === CLOSE.daemonOffline)
         this.setStatus({ kind: 'offline' });
       else if (this.status.kind !== 'error')
         this.setStatus({ kind: 'error', message: 'disconnected' });
-      this.scheduleRetry();
+      this.scheduleRetry(session.opened);
     };
     socket.onerror = () => {
       // onclose follows and decides what happens next.
     };
   }
 
-  private scheduleRetry(): void {
-    if (!this.started) return;
+  private scheduleRetry(reached: boolean): void {
+    if (!this.started || !this.active) return;
     const cap = this.options.maxBackoffMs ?? 30_000;
-    const delay = Math.min(cap, 1000 * 2 ** Math.min(this.attempt, 5));
-    this.attempt++;
+    const backoff = 1000 * 2 ** Math.min(this.attempt, 5);
+    const delay = Math.min(cap, backoff, reached ? cap : UNREACHED_MS);
+    // Tries that never left the phone say nothing about the Mac or the relay.
+    this.attempt = reached ? this.attempt + 1 : Math.max(this.attempt, 1);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       if (this.started) this.open();
@@ -254,6 +370,7 @@ export class RemoteConnection {
 
   private becomeReady(name: string, device: string): void {
     this.attempt = 0;
+    this.readyAt = Date.now();
     // Sockets opened while connecting were waiting on ready.
     this.setStatus({ kind: 'ready', name, device });
   }
