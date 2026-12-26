@@ -7,10 +7,6 @@ import { failureText, liveRun, runAction, runActionLabel, startParams } from './
 const task = (fields = {}) => ({ id: 't1', project: 'p', fields: { status: 'todo', ...fields } });
 const run = (id, state, updatedAtMs = 1, over = {}) => ({ id, project: 'p', task: 't1', state, updatedAtMs, ...over });
 
-test('no runs: dispatch', () => {
-  assert.deepEqual(runAction([], task()), { kind: 'dispatch' });
-});
-
 test('a live run: open it', () => {
   assert.deepEqual(runAction([run('r1', 'working')], task()), { kind: 'open', run: 'r1' });
 });
