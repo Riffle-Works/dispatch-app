@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { Conversation, ConversationLine, Waiting } from './core';
-import { buildThread, current, type ThreadItem } from './overseer';
+import type { Conversation, Waiting } from './core';
+import { buildThread, type ThreadItem } from './overseer';
+import { NOTHING, TalkFeed, type TalkView } from './overseerFeed';
 import { useRemote } from './remote';
 import { lastAssistant, liveReply, reduceTyping, type Typing } from './typing';
 
 // One Overseer conversation through the tunnel: the core's newest open one
 // when the tab opens, or a new one once the person starts over. Its lines
-// are read again on `overseer.line` and `overseer.changed`; the Overseer's
-// own asks (a change it wants to make, a tool call it parks on) come from
-// `overseer.attention` and are answered with `overseer.answer`. The reply
-// being written shows as it grows, from `overseer.typing` (src/typing.ts).
+// come with `overseer.line` and its state with `overseer.changed`
+// (src/overseerFeed.ts); the Overseer's own asks (a change it wants to
+// make, a tool call it parks on) come from `overseer.attention` and are
+// answered with `overseer.answer`. The reply being written shows as it
+// grows, from `overseer.typing` (src/typing.ts).
 
 export interface OverseerView {
   conversation: Conversation | undefined;
@@ -28,108 +30,62 @@ export interface OverseerView {
   refresh(): Promise<void>;
 }
 
-const OVERSEER_EVENTS = new Set([
-  'overseer.line',
-  'overseer.changed',
-  'overseer.flagged',
-  'overseer.action',
-]);
-
 export function useOverseer(): OverseerView {
-  const { client, status, subscribe } = useRemote();
-  const [conversation, setConversation] = useState<Conversation>();
-  const [lines, setLines] = useState<ConversationLine[]>([]);
-  const [waiting, setWaiting] = useState<Waiting[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { client, status, missed, subscribe } = useRemote();
+  const [view, setView] = useState<TalkView>(NOTHING);
+  const [feed, setFeed] = useState<TalkFeed | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [typing, setTyping] = useState<Typing | null>(null);
   // A conversation belongs to one Mac: a new client starts from scratch.
   useEffect(() => {
-    setConversation(undefined);
-    setLines([]);
-    setWaiting([]);
+    setView(NOTHING);
     setTyping(null);
+    if (client === null) return;
+    const next = new TalkFeed(client, setView);
+    setFeed(next);
+    return () => {
+      next.stop();
+      setFeed(null);
+    };
   }, [client]);
+  const { conversations, shown, lines } = view.talk;
+  const { waiting, loaded, error } = view;
+  const conversation = conversations.find((c) => c.id === shown);
   const lastRef = useRef(-1);
   lastRef.current = lastAssistant(lines);
-  const idRef = useRef<string | null>(null);
-  idRef.current = conversation?.id ?? null;
+
+  useEffect(
+    () =>
+      subscribe((event) => {
+        setTyping((now) => reduceTyping(now, event, lastRef.current));
+        feed?.push(event);
+      }),
+    [subscribe, feed]
+  );
 
   const refresh = useCallback(async () => {
-    if (client === null) return;
-    try {
-      const [{ conversations }, attention] = await Promise.all([
-        client.call('overseer.conversations', {}),
-        client.call('overseer.attention', {}),
-      ]);
-      const open = current(conversations);
-      setWaiting(attention.items);
-      if (open === undefined) {
-        setConversation(undefined);
-        setLines([]);
-      } else {
-        const read = await client.call('overseer.conversation', {
-          conversation: open.id,
-        });
-        setConversation(read.conversation);
-        setLines(read.lines);
-      }
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoaded(true);
-    }
-  }, [client]);
-  const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+    await feed?.refresh();
+  }, [feed]);
 
+  // Again when the core dropped events: lines may be among them.
   const ready = status.kind === 'ready';
   useEffect(() => {
     if (ready) void refresh();
-  }, [ready, refresh]);
-
-  // A burst of lines while the Overseer writes collapses into one read.
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    const off = subscribe((event) => {
-      setTyping((now) => reduceTyping(now, event, lastRef.current));
-      if (!OVERSEER_EVENTS.has(event.type) || pending.current !== null) return;
-      pending.current = setTimeout(() => {
-        pending.current = null;
-        void refreshRef.current();
-      }, 200);
-    });
-    return () => {
-      off();
-      if (pending.current !== null) clearTimeout(pending.current);
-      pending.current = null;
-    };
-  }, [subscribe]);
+  }, [ready, missed, refresh]);
 
   const send = useCallback(
     async (text: string) => {
-      if (client === null) throw new Error('Not connected');
-      const said = await client.call('overseer.say', {
-        text,
-        ...(conversation === undefined
-          ? {}
-          : { conversation: conversation.id }),
-      });
-      setConversation(said);
-      await refresh();
+      if (feed === null) throw new Error('Not connected');
+      await feed.say(text);
     },
-    [client, conversation, refresh]
+    [feed]
   );
 
   const startOver = useCallback(async () => {
-    if (client === null || conversation === undefined) return;
-    await client.call('overseer.end', { conversation: conversation.id });
-    setConversation(undefined);
-    setLines([]);
+    if (feed === null) return;
+    await feed.end();
     setTyping(null);
-  }, [client, conversation]);
+  }, [feed]);
 
   const decide = useCallback(
     async (item: Waiting, choice: string) => {
@@ -137,12 +93,12 @@ export function useOverseer(): OverseerView {
       setDeciding(item.item);
       try {
         await client.call('overseer.answer', { item: item.item, choice });
-        await refresh();
+        await feed?.readWaiting();
       } finally {
         setDeciding(null);
       }
     },
-    [client, refresh]
+    [client, feed]
   );
 
   const rows = useMemo(
