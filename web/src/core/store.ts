@@ -1,12 +1,12 @@
 // The webview's copy of the core's state. Rust owns the mirror (the `model`
-// crate, the same one the GPUI window used) and pushes the lists an event
-// changed; this file stores them and lets React read them. Nothing here
+// crate, the same one the GPUI window used) and pushes what an event changed
+// in its lists; this file stores them and lets React read them. Nothing here
 // refetches: data streams in, so a panel reads local state and never spins.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
-import { createBatch, type ListsMsg, nextFrame } from './batch';
+import { type Batch, createBatch, type ListsMsg, nextFrame, type Whole } from './batch';
 import type { CoreMethod, CoreMethods } from './methods.gen';
 import type { RunLogMsg } from './runlog';
 
@@ -84,10 +84,14 @@ const runLogSubs = new Set<(msg: RunLogMsg<unknown>) => void>();
 
 // The feed's lists and events, applied once per frame (`batch.ts`): one store
 // change and one render for a burst, however many messages it had.
-const feed = createBatch<EventMsg>((l: ListsMsg | null, events) => {
-  if (l) set({ seq: l.seq, lists: l.whole ? (l.lists as Snapshot['lists']) : { ...snap.lists, ...l.lists } });
-  for (const e of events) eventSubs.forEach((f) => f(e));
-}, nextFrame);
+const feed: Batch<EventMsg> = createBatch(
+  (l, events) => {
+    if (l) set({ seq: l.seq, lists: l.lists as Snapshot['lists'] });
+    for (const e of events) eventSubs.forEach((f) => f(e));
+  },
+  nextFrame,
+  () => void invoke<Whole>('snapshot').then(feed.snapshot, feed.unread)
+);
 
 /** Starts listening, then reads what Rust already has. Call once, before render. */
 export async function connect() {
@@ -99,9 +103,9 @@ export async function connect() {
     listen<EventMsg>('core://event', (e) => feed.event(e.payload)),
     listen<RunLogMsg<unknown>>('core://runlog', (e) => runLogSubs.forEach((f) => f(e.payload))),
   ]);
-  const first = await invoke<Snapshot>('snapshot');
-  feed.drop(first.seq);
-  set(first);
+  const first = await invoke<Snapshot & Whole>('snapshot');
+  set({ core: first.core, overseer: first.overseer });
+  feed.snapshot(first);
   loaded = true;
 }
 

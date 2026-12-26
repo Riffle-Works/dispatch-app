@@ -123,6 +123,7 @@ const overseer = () => ({
 
 export const snapshot = () => ({
   core: { state: 'connected' },
+  epoch: 1,
   seq: 1,
   lists: {
     projects: [{ id: P, name: 'dispatch-app', path: '~/Sites/dispatch-app' }],
@@ -133,7 +134,7 @@ export const snapshot = () => ({
 });
 
 const push = () => {
-  void emit('core://lists', { seq: Date.now(), lists: { runs: state.runs } });
+  void emit('core://lists', { ...snapshot(), seq: Date.now(), whole: true });
   void emit('core://overseer', overseer());
 };
 

@@ -1,13 +1,14 @@
 //! The core, as the window sees it: `model::follow` finds or starts a core and
 //! streams its snapshot and events; `model::Mirror` keeps the state; the
-//! webview is told what changed. The webview never applies events itself, so
-//! there is one set of rules (the schema's `x-events`, in `model::mirror`).
+//! webview is told what changed (`model::page`). The webview never applies
+//! events itself, only the edits they made, so there is one set of rules (the
+//! schema's `x-events`, in `model::mirror`).
 
 use std::sync::{Arc, Mutex, OnceLock};
 
 use core_client::CorePaths;
-use model::{CoreState, FeedHandle, FeedMsg, Mirror};
-use serde_json::{Map, Value, json};
+use model::{CoreState, FeedHandle, FeedMsg, Mirror, Page};
+use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::{browser, browser_act};
@@ -15,6 +16,7 @@ use crate::{browser, browser_act};
 pub struct Model {
     pub state: CoreState,
     pub mirror: Mirror,
+    pub page: Page,
 }
 
 pub struct Core {
@@ -28,6 +30,7 @@ impl Core {
         let model = Arc::new(Mutex::new(Model {
             state: CoreState::Looking,
             mirror: Mirror::default(),
+            page: Page::default(),
         }));
         let slot: Arc<OnceLock<FeedHandle>> = Arc::default();
         let (handle, m, s) = (app.clone(), model.clone(), slot.clone());
@@ -52,16 +55,6 @@ impl Core {
     }
 }
 
-fn lists_json(mirror: &Mirror, names: &[&'static str]) -> Value {
-    let mut out = Map::new();
-    for name in names {
-        if let Some(list) = mirror.lists.get(*name) {
-            out.insert((*name).to_owned(), list.clone());
-        }
-    }
-    Value::Object(out)
-}
-
 /// What an event means to the sessions' Browser panes.
 fn browsers(app: &AppHandle, feed: &FeedHandle, kind: &str, params: &Value) {
     match kind {
@@ -84,7 +77,8 @@ fn apply(app: &AppHandle, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg)
     if let FeedMsg::Event { kind, params, .. } = &msg {
         browsers(app, feed, kind, params);
     }
-    let mut m = model.lock().expect("lock");
+    let mut guard = model.lock().expect("lock");
+    let m = &mut *guard;
     match msg {
         FeedMsg::State(s) => {
             if s != m.state {
@@ -98,12 +92,7 @@ fn apply(app: &AppHandle, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg)
             m.mirror = Mirror::from_snapshot(&s);
             m.mirror.overseer = overseer;
             m.mirror.run_logs = run_logs;
-            let lists = Value::Object(m.mirror.lists.clone());
-            app.emit(
-                "core://lists",
-                json!({"seq": m.mirror.seq, "lists": lists, "whole": true}),
-            )
-            .ok();
+            app.emit("core://lists", m.page.renew(&m.mirror)).ok();
         }
         FeedMsg::Overseer(read) => {
             m.mirror.overseer.replace(&read);
@@ -132,18 +121,8 @@ fn apply(app: &AppHandle, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg)
         }
         FeedMsg::Event { seq, kind, params } => match m.mirror.apply(seq, &kind, &params) {
             Ok(change) => {
-                let names: Vec<&'static str> = change
-                    .lists
-                    .iter()
-                    .copied()
-                    .filter(|n| m.mirror.lists.contains_key(*n))
-                    .collect();
-                if !names.is_empty() {
-                    app.emit(
-                        "core://lists",
-                        json!({"seq": seq, "lists": lists_json(&m.mirror, &names)}),
-                    )
-                    .ok();
+                if let Some(edits) = m.page.edits(&m.mirror, &change) {
+                    app.emit("core://lists", edits).ok();
                 }
                 if change.lists.contains(model::mirror::OVERSEER) {
                     app.emit("core://overseer", m.mirror.overseer.to_json())
@@ -164,16 +143,14 @@ fn apply(app: &AppHandle, model: &Mutex<Model>, feed: &FeedHandle, msg: FeedMsg)
     }
 }
 
-/// Everything the webview needs on load: it may start after the first messages.
+/// Everything the webview needs on load, and after it missed a message.
 #[tauri::command]
 pub fn snapshot(core: State<'_, Core>) -> Value {
     let m = core.model.lock().expect("lock");
-    json!({
-        "core": m.state,
-        "seq": m.mirror.seq,
-        "lists": Value::Object(m.mirror.lists.clone()),
-        "overseer": m.mirror.overseer.to_json(),
-    })
+    let mut out = m.page.lists(&m.mirror);
+    out["core"] = json!(m.state);
+    out["overseer"] = m.mirror.overseer.to_json();
+    out
 }
 
 /// Any core method, by name. Unknown names are refused here, before the core.

@@ -419,11 +419,22 @@ pub enum MirrorError {
     Gap { expected: u64, got: u64 },
 }
 
+/// What one event did to an element of a list, by position, in the order done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Edit {
+    /// The element at `at` was replaced, or appended when `at` was the length.
+    Put { list: &'static str, at: usize },
+    /// The elements at `at` (ascending, as before the event) were removed.
+    Gone { list: &'static str, at: Vec<usize> },
+}
+
 /// What one event did to the model.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Change {
     /// The lists that changed.
     pub lists: BTreeSet<&'static str>,
+    /// What changed in them. Empty when a list named above kept its elements.
+    pub edits: Vec<Edit>,
     /// Sessions that were not blocked before this event and are now.
     pub newly_blocked: Vec<String>,
     /// What the Overseer flagged for the person with this event, new to them.
@@ -442,6 +453,7 @@ impl Change {
 
     pub fn merge(&mut self, other: Change) {
         self.lists.extend(other.lists);
+        self.edits.extend(other.edits);
         self.newly_blocked.extend(other.newly_blocked);
         self.newly_flagged.extend(other.newly_flagged);
         self.resnapshot |= other.resnapshot;
@@ -546,42 +558,29 @@ impl Mirror {
                     change.newly_blocked = self.newly_blocked(&item);
                     crate::teammates::unmark(&mut item);
                 }
-                upsert(self.list_mut(list), item, key);
-                change.lists.insert(list);
+                self.put(list, item, key, &mut change);
             }
-            Op::Teammate => {
-                if self.apply_teammate(event) {
-                    change.lists.insert(crate::teammates::LIST);
-                }
-            }
+            Op::Teammate => self.apply_teammate(event, &mut change),
             Op::Remove {
                 list,
                 elem,
                 event: at,
             } => {
                 let want: Vec<Option<&Value>> = at.iter().map(|p| event.pointer(p)).collect();
-                self.list_mut(list)
-                    .retain(|x| elem.iter().map(|p| x.pointer(p)).collect::<Vec<_>>() != want);
+                self.remove(list, &mut change, |x| {
+                    elem.iter().map(|p| x.pointer(p)).collect::<Vec<_>>() == want
+                });
                 change.lists.insert(list);
             }
-            Op::RunSecurity => {
-                if self.apply_run_security(event) {
-                    change.lists.insert("runs");
-                }
-            }
+            Op::RunSecurity => self.apply_run_security(event, &mut change),
             Op::Memory => {
                 let item =
                     serde_json::json!({ "project": event["project"], "entry": event["entry"] });
-                upsert(self.list_mut("memory"), item, &["/project", "/entry/id"]);
-                change.lists.insert("memory");
+                self.put("memory", item, &["/project", "/entry/id"], &mut change);
             }
-            Op::ClaimGranted => {
-                if self.apply_claim_granted(event) {
-                    change.lists.insert("claims");
-                }
-            }
+            Op::ClaimGranted => self.apply_claim_granted(event, &mut change),
             Op::TaskCreated | Op::TaskChanged | Op::TaskAppended => {
-                self.apply_task(rule.op, event);
+                self.apply_task(rule.op, event, &mut change);
                 change.lists.insert("tasks");
             }
             Op::BoardReset => self.reset_board(&event["project"], &mut change),
@@ -614,32 +613,70 @@ impl Mirror {
         Ok(change)
     }
 
-    /// `claim.granted`: the claim with its `project`. Whether it was one.
-    fn apply_claim_granted(&mut self, event: &Value) -> bool {
-        let mut claim = event["claim"].clone();
-        let Value::Object(fields) = &mut claim else {
-            return false;
-        };
-        fields.insert("project".into(), event["project"].clone());
-        upsert(self.list_mut("claims"), claim, &["/project", "/task"]);
-        true
+    /// Upserts `item` into `list` and notes it in `change`.
+    pub(crate) fn put(
+        &mut self,
+        list: &'static str,
+        item: Value,
+        key: &[&str],
+        change: &mut Change,
+    ) {
+        let at = upsert(self.list_mut(list), item, key);
+        change.lists.insert(list);
+        change.edits.push(Edit::Put { list, at });
     }
 
-    /// `run.security`: the pass on the run it names. Whether that run is here.
-    fn apply_run_security(&mut self, event: &Value) -> bool {
-        let run = self
-            .list_mut("runs")
-            .iter_mut()
-            .find(|r| r["id"] == event["run"]);
-        let Some(Value::Object(run)) = run else {
-            return false;
+    /// Removes the elements of `list` that `goes` picks and notes them in
+    /// `change.edits`. Whether there were any.
+    pub(crate) fn remove(
+        &mut self,
+        list: &'static str,
+        change: &mut Change,
+        goes: impl Fn(&Value) -> bool,
+    ) -> bool {
+        let mut gone = vec![];
+        let mut at = 0;
+        self.list_mut(list).retain(|x| {
+            let go = goes(x);
+            if go {
+                gone.push(at);
+            }
+            at += 1;
+            !go
+        });
+        let any = !gone.is_empty();
+        if any {
+            change.edits.push(Edit::Gone { list, at: gone });
+        }
+        any
+    }
+
+    /// `claim.granted`: the claim with its `project`, if it is one.
+    fn apply_claim_granted(&mut self, event: &Value, change: &mut Change) {
+        let mut claim = event["claim"].clone();
+        let Value::Object(fields) = &mut claim else {
+            return;
+        };
+        fields.insert("project".into(), event["project"].clone());
+        self.put("claims", claim, &["/project", "/task"], change);
+    }
+
+    /// `run.security`: the pass on the run it names, if that run is here.
+    fn apply_run_security(&mut self, event: &Value, change: &mut Change) {
+        let runs = self.list_mut("runs");
+        let Some(at) = runs.iter().position(|r| r["id"] == event["run"]) else {
+            return;
+        };
+        let Value::Object(run) = &mut runs[at] else {
+            return;
         };
         run.insert("security".into(), event["security"].clone());
-        true
+        change.lists.insert("runs");
+        change.edits.push(Edit::Put { list: "runs", at });
     }
 
     /// `task.created`, `task.changed` and `task.appended`.
-    fn apply_task(&mut self, op: Op, event: &Value) {
+    fn apply_task(&mut self, op: Op, event: &Value, change: &mut Change) {
         if op == Op::TaskCreated {
             let rev = event["rev"].clone();
             let fields = event["fields"].as_object().cloned().unwrap_or_default();
@@ -654,12 +691,18 @@ impl Mirror {
                 "records": [],
                 "pending": false,
             });
-            upsert(self.list_mut("tasks"), task, &["/project", "/id"]);
+            self.put("tasks", task, &["/project", "/id"], change);
             return;
         }
-        let Some(task) = self.task_mut(event) else {
+        let tasks = self.list_mut("tasks");
+        let Some(at) = tasks
+            .iter()
+            .position(|t| t["project"] == event["project"] && t["id"] == event["id"])
+        else {
             return;
         };
+        let task = &mut tasks[at];
+        change.edits.push(Edit::Put { list: "tasks", at });
         if op == Op::TaskChanged {
             let rev = event["rev"].clone();
             for (k, v) in event["fields"].as_object().into_iter().flatten() {
@@ -679,7 +722,7 @@ impl Mirror {
     /// `board.reset`: drops the project's tasks and claims and asks for a snapshot.
     fn reset_board(&mut self, project: &Value, change: &mut Change) {
         for list in ["tasks", "claims"] {
-            self.list_mut(list).retain(|x| x["project"] != *project);
+            self.remove(list, change, |x| x["project"] == *project);
             change.lists.insert(list);
         }
         change.resnapshot = true;
@@ -687,26 +730,16 @@ impl Mirror {
 
     /// Drops a project and every element that belongs to it.
     fn remove_project(&mut self, id: &Value, change: &mut Change) {
-        self.list_mut("projects").retain(|p| p["id"] != *id);
+        self.remove("projects", change, |p| p["id"] == *id);
         change.lists.insert("projects");
         for list in ["tasks", "claims", "docs", "memory"] {
-            let before = self.list(list).len();
-            self.list_mut(list).retain(|x| x["project"] != *id);
-            if self.list(list).len() != before {
+            if self.remove(list, change, |x| x["project"] == *id) {
                 change.lists.insert(list);
             }
         }
         if let Some(p) = id.as_str() {
             self.syncers.remove(p);
         }
-    }
-
-    /// The task an event names, by project and id.
-    fn task_mut(&mut self, event: &Value) -> Option<&mut Value> {
-        let (project, id) = (event["project"].clone(), event["id"].clone());
-        self.list_mut("tasks")
-            .iter_mut()
-            .find(|t| t["project"] == project && t["id"] == id)
     }
 
     /// The session ids in `item` that turn blocked with it. Only this
@@ -754,15 +787,19 @@ fn identity(list: &str, x: &Value) -> String {
         .join("\u{1f}")
 }
 
-pub(crate) fn upsert(items: &mut Vec<Value>, item: Value, key: &[&str]) {
+/// Replaces the element with `item`'s key, or appends it. Answers where it is.
+pub(crate) fn upsert(items: &mut Vec<Value>, item: Value, key: &[&str]) -> usize {
     let want: Vec<Option<&Value>> = key.iter().map(|p| item.pointer(p)).collect();
     let at = items
         .iter()
-        .position(|x| key.iter().map(|p| x.pointer(p)).collect::<Vec<_>>() == want);
-    match at {
-        Some(i) => items[i] = item,
-        None => items.push(item),
+        .position(|x| key.iter().map(|p| x.pointer(p)).collect::<Vec<_>>() == want)
+        .unwrap_or(items.len());
+    if at == items.len() {
+        items.push(item);
+    } else {
+        items[at] = item;
     }
+    at
 }
 
 /// Sets `object[map][key] = value`, making `map` an object if it is not one.
