@@ -110,6 +110,19 @@ test('a read that failed is tried again with the next message', () => {
   assert.equal(rereads(), 2);
 });
 
+test('an answer that does not help is not asked for again until the host speaks', () => {
+  const { b, frame, asked, rereads } = setup();
+  b.snapshot(whole(1, 1, { tasks: [] }));
+  b.lists(edits(1, 2, 3, put('tasks', 0, 'c')));
+  frame();
+  b.snapshot(whole(1, 1, { tasks: [] }));
+  assert.equal(asked(), 0);
+  assert.equal(rereads(), 1);
+  b.lists(edits(1, 3, 4, put('tasks', 0, 'd')));
+  frame();
+  assert.equal(rereads(), 2);
+});
+
 test('edits that arrive before the first read wait for it', () => {
   const { b, applied, frame, shown, rereads } = setup();
   b.lists(edits(1, 3, 4, put('tasks', 0, 'old')));

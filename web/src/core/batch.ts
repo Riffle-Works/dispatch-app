@@ -132,7 +132,7 @@ export function createBatch<E>(
     },
     snapshot(now) {
       reading = false;
-      if (place && !after(now, place)) return ask();
+      if (place && !after(now, place)) return;
       replace(now);
       settle();
       apply({ seq: place!.seq, lists: shown }, []);
