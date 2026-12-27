@@ -1,21 +1,24 @@
-// Create issue: a title and, with more than one project, which one; then the
-// new issue opens. With no project yet, the first step adds a folder as one.
-import { useState } from 'react';
+// New task: a title and, with more than one project, which one; then the new
+// task opens. With no project yet, the first step adds a folder as one. The
+// Shell keeps one; `openNewTask` (`new-task.ts`) opens it.
+import { useEffect, useState } from 'react';
 
-import { call, type Project, useCoreState, useProjects } from '@/core/store';
+import { call, type Project, useProjects } from '@/core/store';
 import { projectName } from '@/panels/linear/account';
 import { addProject } from '@/shell/add-project';
 import { why } from '@/panels/settings/parts';
+import { defaultProject } from '@/panels/terminal/model';
+import { projectInView } from '@/shell/nav';
+import { closeNewTask, useNewTask } from '@/shell/new-task';
 import { openTaskModal } from '@/shell/task-modal';
 import { Button } from '@/ui/button';
 import { Dialog, DialogBody, DialogChrome, DialogContent, DialogFooter, DialogTitle } from '@/ui/dialog';
 import { Input } from '@/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 
-export function CreateIssue({ size = 'default' }: { size?: 'default' | 'sm' }) {
+export default function NewTask() {
   const projects = useProjects();
-  const live = useCoreState().state === 'connected';
-  const [open, setOpen] = useState(false);
+  const { open, project: asked } = useNewTask();
   const [title, setTitle] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [added, setAdded] = useState<Project | null>(null);
@@ -23,7 +26,14 @@ export function CreateIssue({ size = 'default' }: { size?: 'default' | 'sm' }) {
   const [error, setError] = useState<string | null>(null);
 
   const list = added && !projects.some((p) => p.id === added.id) ? [...projects, added] : projects;
-  const project = list.find((p) => p.id === picked) ?? list[0] ?? null;
+  const project = defaultProject(list, [picked, asked, projectInView()]) ?? list[0] ?? null;
+  // Each opening starts in the project it was opened for; a title left
+  // unsent (Esc by mistake) is still there.
+  useEffect(() => {
+    if (!open) return;
+    setPicked(null);
+    setError(null);
+  }, [open, asked]);
 
   const add = async () => {
     setError(null);
@@ -39,12 +49,12 @@ export function CreateIssue({ size = 'default' }: { size?: 'default' | 'sm' }) {
   };
 
   const create = async () => {
-    if (!project || !title.trim()) return;
+    if (!project || !title.trim() || busy) return;
     setBusy(true);
     setError(null);
     try {
       const r = await call('task.create', { project: project.id, title: title.trim() });
-      setOpen(false);
+      closeNewTask();
       setTitle('');
       openTaskModal(r.task.project, r.task.id);
     } catch (e) {
@@ -54,10 +64,7 @@ export function CreateIssue({ size = 'default' }: { size?: 'default' | 'sm' }) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <Button size={size} disabled={!live} onClick={() => setOpen(true)}>
-        Create task
-      </Button>
+    <Dialog open={open} onOpenChange={(o) => !o && closeNewTask()}>
       <DialogContent>
         <DialogChrome>
           <DialogTitle className="text-[12px] font-medium">

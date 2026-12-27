@@ -27,6 +27,8 @@ const note = (args?: Record<string, unknown>) => {
 };
 /** The project last shown, if any. */
 export const projectInView = () => project;
+/** A page's own project picker changed it (or the page came back on screen). */
+export const setProjectInView = (id: string | null | undefined) => note({ project: id });
 const subs = new Set<() => void>();
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 const emit = () => subs.forEach((f) => f());

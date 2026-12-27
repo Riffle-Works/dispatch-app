@@ -25,6 +25,7 @@ import type { Terminal } from '@/panels/sessions/model';
 import { defaultProject } from '@/panels/terminal/model';
 import { newTerminal } from '@/panels/terminal/open';
 import { projectInView, show, usePanelArgs, useView } from '@/shell/nav';
+import { NEW_TASK_KEY, openNewTask } from '@/shell/new-task';
 import { pin, unpin, usePins } from '@/shell/pins';
 import { mainPanels, panel, type PanelEntry, pinnable } from '@/shell/registry';
 import { useTaskModal } from '@/shell/task-modal';
@@ -162,6 +163,12 @@ export default function Palette({
               )}
             </CommandGroup>
             )}
+            <CommandGroup heading="Create">
+              <CommandItem value="new task create issue" onSelect={() => go(() => openNewTask(here?.id))}>
+                <PlusIcon /> New task…
+                <CommandShortcut>{NEW_TASK_KEY}</CommandShortcut>
+              </CommandItem>
+            </CommandGroup>
             <CommandGroup heading="Terminal">
               <CommandItem value="new terminal shell" onSelect={() => go(() => void newTerminal(here))}>
                 <SquareTerminalIcon /> New terminal

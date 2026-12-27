@@ -5,15 +5,14 @@ import { useCore } from '@/core/store';
 import { ImportProgress } from '@/panels/linear/ImportProgress';
 import { useImport } from '@/panels/linear/importer';
 import { LinearStart } from '@/panels/linear/LinearStart';
-
-import { CreateIssue } from './CreateIssue';
+import { NewTaskButton } from '@/shell/NewTaskButton';
 
 export function Start() {
   const imp = useImport();
   if (imp) return <ImportProgress imp={imp} full />;
   return (
     <div className="flex flex-1 flex-wrap content-center items-center justify-center gap-2 p-6">
-      <CreateIssue />
+      <NewTaskButton />
       <LinearStart from="tasks" />
     </div>
   );
