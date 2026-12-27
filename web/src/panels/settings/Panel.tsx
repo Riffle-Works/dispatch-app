@@ -81,6 +81,7 @@ const GROUPS = ['General', 'Work', 'Connections', 'Customize'];
 // The window's own keys (the shell binds these).
 const KEYS: [string, string][] = [
   ['⌘K', 'Go to anything'],
+  ['C', 'New task'],
   ['⌘1–9', 'Pinned panels, in order'],
   ['⌘,', 'Settings'],
   ['⌘\\', 'Sidebar'],

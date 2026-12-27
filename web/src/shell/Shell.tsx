@@ -1,7 +1,7 @@
 // The frame: the sidebar on the window's surface, then the view in a panel
 // inset into it, with the `right` column beside views that ask for it. Every
 // column resizes by its edge and collapses; widths and states are kept per
-// viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] back and forward, ⌥⌘] the right column, ⌘1… the pinned views, ⌘, Settings.
+// viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] back and forward, ⌥⌘] the right column, ⌘1… the pinned views, ⌘, Settings, C a new task.
 // On a first launch the welcome (`src/onboarding`) covers it all.
 import { invoke } from '@tauri-apps/api/core';
 import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,6 +20,7 @@ import { Sidebar } from '@/shell/Sidebar';
 import { type Frame, FrameContext } from '@/shell/frame';
 import { forceTheme } from '@/shell/theme';
 import { goBack, goForward, show, useView } from '@/shell/nav';
+import { isNewTaskKey, openNewTask, useNewTask } from '@/shell/new-task';
 import { useHistoryGestures } from '@/shell/NavArrows';
 import { useTaskModal } from '@/shell/task-modal';
 import { startWelcome, useWelcome } from '@/shell/welcome';
@@ -28,6 +29,7 @@ import { Toaster } from '@/ui/sonner';
 
 const FilePanel = lazy(() => import('@/shell/file-panels'));
 const Palette = lazy(() => import('@/shell/Palette'));
+const NewTask = lazy(() => import('@/shell/NewTask'));
 const TaskModal = lazy(() => import('@/shell/TaskModal'));
 const Onboarding = lazy(() => import('@/onboarding/Onboarding'));
 
@@ -90,6 +92,10 @@ export function Shell() {
   const taskSeen = useRef(false);
   if (taskRef) taskSeen.current = true;
   const taskOpen = taskSeen.current;
+  // New task, the same way.
+  const newTask = useNewTask();
+  const newTaskSeen = useRef(false);
+  if (newTask.open) newTaskSeen.current = true;
 
   const fileName = view.startsWith('file:') ? view.slice(5) : view;
   const file = files.find((f) => f.name === fileName);
@@ -146,6 +152,19 @@ export function Shell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [setHidden, setRightOff, welcome.open]);
+  // C: a new task, from any page. Not over a dialog, and not without a core to make it.
+  const connected = useCoreState().state === 'connected';
+  useEffect(() => {
+    if (!connected || welcome.open || taskRef) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isNewTaskKey(e, e.target instanceof Element ? e.target : null)) return;
+      if (document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')) return;
+      e.preventDefault();
+      openNewTask();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [connected, welcome.open, taskRef]);
   useHistoryGestures();
 
   const frame: Frame = useMemo(
@@ -227,6 +246,13 @@ export function Shell() {
         <Suspense fallback={null}>
           <Boundary name="task">
             <TaskModal />
+          </Boundary>
+        </Suspense>
+      )}
+      {newTaskSeen.current && (
+        <Suspense fallback={null}>
+          <Boundary name="new task">
+            <NewTask />
           </Boundary>
         </Suspense>
       )}

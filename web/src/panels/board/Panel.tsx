@@ -32,7 +32,8 @@ import { type Task, useProjects, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { NoProjects } from '@/shell/add-project';
-import { show, usePanelArgs } from '@/shell/nav';
+import { setProjectInView, show, usePanelArgs } from '@/shell/nav';
+import { NewTaskButton, NewTaskIcon } from '@/shell/NewTaskButton';
 import { useFrame } from '@/shell/frame';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
@@ -134,6 +135,7 @@ export default function Board() {
   const query = useDeferredValue(words.trim().toLowerCase());
 
   const project = projects.find((p) => p.id === projectId || p.name === projectId) ?? projects[0];
+  useEffect(() => setProjectInView(project?.id), [project?.id]);
   const mine = useMemo(
     () => all.filter((t) => t.project === project?.id && (field(t, 'kind') ?? 'task') === 'task'),
     [all, project?.id]
@@ -259,15 +261,17 @@ export default function Board() {
                 <TooltipContent>{project.name || 'Unnamed project'}'s Overseer</TooltipContent>
               </Tooltip>
             )}
+            <NewTaskIcon project={project?.id} />
           </>
         )}
       </PanelHeader>
       {projects.length === 0 ? (
         <NoProjects />
       ) : tasks.length === 0 ? (
-        <Empty className="m-auto">
-          {mine.length === 0 ? 'No tasks in this project.' : 'No task matches.'}
-        </Empty>
+        <div className="m-auto flex flex-col items-center gap-2">
+          <Empty>{mine.length === 0 ? 'No tasks in this project.' : 'No task matches.'}</Empty>
+          {mine.length === 0 && <NewTaskButton size="sm" project={project?.id} />}
+        </div>
       ) : (
         // Both layouts stay mounted once shown: switching is a show/hide.
         <div className="relative flex min-h-0 flex-1 flex-col">

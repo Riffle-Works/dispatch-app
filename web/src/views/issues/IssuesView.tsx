@@ -10,7 +10,8 @@ import { STATUS_ORDER } from '@/components/task-glyphs';
 import { useCore, useProjects, useRuns } from '@/core/store';
 import { ShareNudge } from '@/panels/team/Projects';
 import { sameFindings, taskFindings } from '@/lib/security';
-import { show } from '@/shell/nav';
+import { setProjectInView } from '@/shell/nav';
+import { NewTaskIcon } from '@/shell/NewTaskButton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import { useLabelOptions, useMilestoneOptions, usePeopleOptions } from '@/ui/properties';
@@ -87,6 +88,7 @@ export function IssuesView({
     }
   });
   const project = projectProp ?? (picked === ALL ? null : picked);
+  useEffect(() => setProjectInView(project), [project]);
   const q = useIssueQuery(display, project);
   const { patch, optimistic, refresh } = q;
   const [folded, toggleFold] = useFolded(project ?? ALL);
@@ -279,6 +281,7 @@ export function IssuesView({
         </ToggleGroupItem>
       </ToggleGroup>
       <DisplayPopover display={display} onChange={setDisplay} />
+      <NewTaskIcon project={project} />
     </div>
   );
 
