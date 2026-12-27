@@ -10,6 +10,7 @@ import { OwnFollowups } from '@/components/followups';
 import { StateDot, stateTone } from '@/components/session-state';
 import { call, useCoreState, useList } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { useComposer } from '@/lib/composer';
 import { sessionName } from '@/lib/names';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -52,31 +53,19 @@ export default function SessionPage() {
   const id = useTarget();
   const sessions = useList<Session>('sessions');
   const s = sessions.find((x) => x.id === id);
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const { draft, setDraft, sending, said, send: deliver } = useComposer(id);
   const [dock, setDock] = useDock(id);
-  useEffect(() => setSaid(null), [id]);
 
   const title = s ? sessionName(s) : 'Session';
   const ended = s?.state === 'ended';
 
   const send = async () => {
-    const text = draft.trim();
-    if (!s || text === '' || sending) return;
-    setSending(true);
-    setDraft('');
-    try {
+    if (!s) return;
+    await deliver(async (text) => {
       await call('message.send', { to: [s.address], body: text });
-      setSaid({ ok: true, text: 'Sent.' });
-    } catch (e) {
-      setDraft(text);
-      setSaid({ ok: false, text: String(e) });
-    } finally {
-      setSending(false);
-    }
+      return { ok: true, text: 'Sent.' };
+    });
   };
-
 
   return (
     <div className="flex h-full min-h-0 flex-col">
