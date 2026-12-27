@@ -22,6 +22,7 @@ import { useFrame } from '@/shell/frame';
 import { PromptBar } from '@/ui/ai/prompt-bar';
 import { Button } from '@/ui/button';
 
+import { useComposer } from '@/lib/composer';
 import { clientName, plainTodo, taskName } from '@/lib/names';
 import { isOutOfUsage, outOfUsageWords } from '@/lib/usage';
 
@@ -114,10 +115,12 @@ export default function RunPage() {
   const projects = useProjects();
   const teammates = useList<Teammate>('teammates');
   const overseer = useOverseer();
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
-  const [replyTo, setReplyTo] = useState<Item | null>(null);
+  const { draft, setDraft, sending, said, setSaid, send: deliver } = useComposer(at.run);
+  // The question a run's words answer, kept with them: an answer half typed
+  // for one run is still an answer when you come back to it.
+  const [replies, setReplies] = useState<Readonly<Record<string, Item | null>>>({});
+  const replyTo = replies[at.run ?? ''] ?? null;
+  const setReplyTo = (it: Item | null) => setReplies((r) => ({ ...r, [at.run ?? '']: it }));
   const [focus, setFocus] = useState<Focus | null>(null);
 
   const r: Run | undefined = runs.find((x) => x.id === at.run);
@@ -147,36 +150,26 @@ export default function RunPage() {
   );
   // Out of usage with its ask answered Leave stopped: it can still go on where it stopped.
   const leftStopped = !!r && isOutOfUsage(r) && !waiting.some((it) => it.kind === 'usage-limit');
-  useEffect(() => {
-    setSaid(null);
-    setReplyTo(null);
-    setFocus(null);
-  }, [at.run]);
+  useEffect(() => setFocus(null), [at.run]);
 
-  const send = async () => {
-    const text = draft.trim();
-    if (text === '' || sending || !at.run) return;
-    setSending(true);
-    setDraft('');
-    try {
-      if (replyTo) {
-        await call('overseer.answer', { item: replyTo.item, choice: 'reply', body: text });
-        setReplyTo(null);
-        setSaid(null);
-      } else if (theirs?.address) {
-        await call('message.send', { to: [theirs.address], body: text });
-        setSaid({ ok: true, text: `Sent to ${theirs.who ?? 'their'} agent.` });
-      } else {
+  const send = () =>
+    deliver(
+      async (text) => {
+        if (!at.run) return null;
+        if (replyTo) {
+          await call('overseer.answer', { item: replyTo.item, choice: 'reply', body: text });
+          setReplyTo(null);
+          return null;
+        }
+        if (theirs?.address) {
+          await call('message.send', { to: [theirs.address], body: text });
+          return { ok: true, text: `Sent to ${theirs.who ?? 'their'} agent.` };
+        }
         await call('run.message', { run: at.run, text });
-        setSaid(null);
-      }
-    } catch (e) {
-      setDraft(text);
-      setSaid({ ok: false, text: `Not sent: ${e}` });
-    } finally {
-      setSending(false);
-    }
-  };
+        return null;
+      },
+      (e) => `Not sent: ${e}`
+    );
 
   const again = async () => {
     if (!r) return;
