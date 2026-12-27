@@ -4,6 +4,7 @@
 // the rest of its settings. `show('settings', { section: 'iphone' })` opens a page.
 import {
   ActivityIcon,
+  BellIcon,
   BookOpenIcon,
   BotIcon,
   FolderIcon,
@@ -31,6 +32,7 @@ import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { useInvite } from '@/shell/invite';
 import { panel } from '@/shell/registry';
+import { setRunKinds, useRunKinds } from '@/shell/run-alert-choice';
 import { openWelcome } from '@/shell/welcome';
 import { Switch } from '@/ui/ai/switch';
 import { SidebarNav } from '@/ui/ai/sidebar-nav';
@@ -54,6 +56,7 @@ type Page = { id: string; title: string; icon: LucideIcon; group: string; embeds
 const PAGES: Page[] = [
   { id: 'appearance', title: 'Appearance', icon: PaletteIcon, group: 'General', embeds: 'customize-look' },
   { id: 'sidebar', title: 'Sidebar', icon: PanelLeftIcon, group: 'General' },
+  { id: 'notifications', title: 'Notifications', icon: BellIcon, group: 'General' },
   { id: 'keys', title: 'Keys', icon: KeyboardIcon, group: 'General' },
   { id: 'welcome', title: 'Setup', icon: SunriseIcon, group: 'General' },
   { id: 'overseer', title: 'Overseer', icon: BotIcon, group: 'Work' },
@@ -114,6 +117,7 @@ export default function Settings() {
 
   const body: Record<string, ReactNode> = {
     sidebar: <Pins />,
+    notifications: <Notifications />,
     keys: <Keys />,
     welcome: <Welcome />,
     overseer: (
@@ -284,6 +288,29 @@ function Overseer({ live }: { live: boolean }) {
           checked={willing !== false}
           disabled={!live || willing === null}
           onCheckedChange={(on) => void set(on)}
+        />
+      </Row>
+    </Section>
+  );
+}
+
+/** What this Mac says while Dispatch is not in front. Asks always do. */
+function Notifications() {
+  const kinds = useRunKinds();
+  return (
+    <Section id="notifications">
+      <Row label="Ready to merge" about="A run passed its checks, or opened a pull request.">
+        <Switch
+          aria-label="Notify when a run is ready to merge"
+          checked={kinds.ready}
+          onCheckedChange={(ready) => setRunKinds({ ready })}
+        />
+      </Row>
+      <Row label="Run failed" about="A run or its checks failed, or Dispatch could not resume it.">
+        <Switch
+          aria-label="Notify when a run fails"
+          checked={kinds.failed}
+          onCheckedChange={(failed) => setRunKinds({ failed })}
         />
       </Row>
     </Section>
