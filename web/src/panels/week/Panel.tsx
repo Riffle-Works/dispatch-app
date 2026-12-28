@@ -290,7 +290,8 @@ const Milestone = memo(function Milestone({
   const [words, color] = health(s.status);
   const p = s.progress ?? { completed: 0, scope: 0 };
   return (
-    <div className="pt-1">
+    // The project and the bar give way first, so a narrow window keeps the title.
+    <div className="@container pt-1">
       <GroupHeader
         className="h-8"
         tint={color}
@@ -302,6 +303,7 @@ const Milestone = memo(function Milestone({
               <button
                 type="button"
                 className="hover:text-foreground truncate text-left"
+                title={s.title ?? undefined}
                 onClick={() => openTask(project, s.milestone!)}
               >
                 {s.title ?? 'No milestone'}
@@ -316,7 +318,9 @@ const Milestone = memo(function Milestone({
         onToggle={() => onFold(sectionKey(s))}
         actions={
           <span className="font-book flex items-center gap-3 text-[12px]">
-            {projectTitle && <span className="text-muted-foreground max-w-40 truncate">{projectTitle}</span>}
+            {projectTitle && (
+              <span className="text-muted-foreground hidden max-w-40 truncate @4xl:inline">{projectTitle}</span>
+            )}
             {s.milestone && (
               <span className="text-muted-foreground tabular-nums">{s.due ? day(s.due) : 'No target date'}</span>
             )}
@@ -332,7 +336,11 @@ const Milestone = memo(function Milestone({
                 {words}
               </span>
             )}
-            {s.milestone && <Meter completed={p.completed} scope={p.scope} />}
+            {s.milestone && (
+              <span className="hidden @4xl:flex">
+                <Meter completed={p.completed} scope={p.scope} />
+              </span>
+            )}
             <span className="flex w-28 justify-end">
               {ready > 0 && (
                 <DispatchSplit label={`Dispatch ${ready}`} disabled={busy} onDispatch={(context) => void dispatchAll(context)} />
