@@ -4,6 +4,7 @@ import {
   fromBase64Url,
   toBase64Url,
   utf8Decode,
+  utf8DecodeByHand,
   utf8Encode,
 } from '../src/relay/bytes';
 import { decodeFrame, encodeFrame } from '../src/relay/frames';
@@ -52,6 +53,41 @@ describe('bytes', () => {
     const text = 'merge ✓ 🚀 naïve';
     expect(utf8Decode(utf8Encode(text))).toBe(text);
     expect(utf8Encode(text)).toEqual(new TextEncoder().encode(text));
+  });
+
+  test('utf8Decode gives what decoding by hand gives, for any bytes', () => {
+    const same = (bytes: Uint8Array) => {
+      const text = utf8Decode(bytes);
+      if (text !== utf8DecodeByHand(bytes))
+        throw new Error(`differs for ${[...bytes]}`);
+      return text;
+    };
+    // Every pair of bytes, then every four of those that mean something.
+    const edges = [
+      0, 0x41, 0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbb, 0xbf, 0xc0, 0xc1, 0xc2,
+      0xdf, 0xe0, 0xe1, 0xed, 0xef, 0xf0, 0xf1, 0xf4, 0xf5, 0xff,
+    ];
+    for (let a = 0; a < 256; a++)
+      for (let b = 0; b < 256; b++) same(Uint8Array.of(a, b));
+    for (const a of edges)
+      for (const b of edges)
+        for (const c of edges)
+          for (const d of edges) same(Uint8Array.of(a, b, c, d));
+    // A byte order mark stays, first or not, and nothing is carried from one
+    // call to the next: a character cut in two is broken in both halves.
+    expect(same(Uint8Array.of(0xef, 0xbb, 0xbf, 0x41))).toBe('\uFEFFA');
+    const text = utf8Encode('merge ✓ 🚀 naïve \uFEFF\u0000 end');
+    const whole = same(text);
+    for (let cut = 0; cut <= text.length; cut++) {
+      same(text.subarray(0, cut));
+      same(text.subarray(cut));
+      expect(same(text)).toBe(whole);
+    }
+    // One broken byte far into long text.
+    const long = utf8Encode('a long line — with dashes\n'.repeat(4000));
+    same(long);
+    long[70_001] = 0xff;
+    same(long);
   });
 
   test('base64url round-trips every length', () => {
