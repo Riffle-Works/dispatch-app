@@ -7293,6 +7293,10 @@ export interface CoreMethods {
     };
     result: {
       person: string;
+      you?: {
+        person: string;
+        names: Array<string>;
+      } | null;
       today: string;
       capacity?: number | null;
       sections: Array<{
