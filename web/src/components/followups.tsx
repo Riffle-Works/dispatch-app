@@ -140,11 +140,16 @@ export const FollowupRow = memo(function FollowupRow({
   f,
   open,
   indent = 0,
+  at,
+  of,
 }: {
   f: Followup;
   /** Opens where it came from, when that is on this machine. */
   open?: () => void;
   indent?: 0 | 1;
+  /** Its place in the list and the list's length, for a list that draws only the rows on screen. */
+  at?: number;
+  of?: number;
 }) {
   const projects = useProjects();
   const keys = useTaskKeys();
@@ -164,6 +169,8 @@ export const FollowupRow = memo(function FollowupRow({
     <ListRow
       role="listitem"
       data-followup={f.id}
+      aria-posinset={at}
+      aria-setsize={of}
       indent={indent}
       className={cn('group/fu h-8 px-2', leaving && 'opacity-50')}
       leading={
