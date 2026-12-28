@@ -11,7 +11,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
-import { answer, askedLine, ProjectTag, SubjectLink, useNamer } from '@/components/attention';
+import { askedLine, ProjectTag, Refused, SubjectLink, Undoable, useAnswer, useNamer } from '@/components/attention';
 import { StopRun } from '@/components/StopRun';
 import { isLive } from '@/views/issue/run-action';
 import { Empty } from '@/components/Empty';
@@ -81,20 +81,10 @@ function Waiting({
   live: Run | null;
   focus: Focus;
 }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const { busy, done, held, refused, go, undo } = useAnswer(it);
   const subject = useNamer()(it);
   const k = iconOf(it.kind);
   const ref = useFocus(focus);
-  const go = async (choice: string) => {
-    setBusy(choice);
-    try {
-      await answer(it.item, choice);
-      setDone(choice);
-    } catch {
-      setBusy(null);
-    }
-  };
   const buttons = it.choices.filter((c) => c !== 'dismiss');
   const detail = it.kind === 'gate' || it.kind === 'question' ? askedLine(it, it.kind) : null;
   return (
@@ -117,7 +107,7 @@ function Waiting({
         >
           {ago(it.atMs)}
         </span>
-        {it.choices.includes('dismiss') && !done && (
+        {it.choices.includes('dismiss') && !done && !held && (
           <IconButton label="Dismiss" className="-my-1 size-5" onClick={() => void go('dismiss')}>
             <XIcon />
           </IconButton>
@@ -136,12 +126,14 @@ function Waiting({
           {subject.where && !subject.project && <span className="font-book"> · {subject.where}</span>}
         </p>
       )}
-      {live && !done && (
+      {live && !done && !held && (
         <div className="pl-[18px]">
           <StopRun run={live.id} className="h-5" />
         </div>
       )}
-      {done ? (
+      {held ? (
+        <Undoable onUndo={undo} className="pl-[18px]" />
+      ) : done ? (
         <div className="text-muted-foreground flex items-center gap-1 pl-[18px] text-[12px]">
           <CheckIcon className="size-3" /> {answerLabel(it.kind, done)}
         </div>
@@ -162,6 +154,7 @@ function Waiting({
           </div>
         )
       )}
+      {!held && !done && <Refused why={refused} className="pl-[18px]" />}
     </div>
   );
 }
