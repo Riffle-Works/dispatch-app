@@ -55,6 +55,24 @@ export function groupsOf<S extends { state?: string | null }>(items: Followup[],
   );
 }
 
+/** One line of the Follow-ups page: a group's header, or a follow-up with its place among all
+ * those listed (said to screen readers, as only the rows on screen are drawn). */
+export type Row<S> =
+  | { kind: 'group'; key: string; group: Group<S>; first: boolean }
+  | { kind: 'followup'; key: string; f: Followup; at: number };
+
+/** The page's lines: each group's header, then its follow-ups unless it is collapsed. */
+export function rowsOf<S>(groups: Group<S>[], collapsed: ReadonlySet<string>): Row<S>[] {
+  const out: Row<S>[] = [];
+  let at = 0;
+  groups.forEach((group, i) => {
+    out.push({ kind: 'group', key: `g:${group.key}`, group, first: i === 0 });
+    if (collapsed.has(group.key)) return;
+    for (const f of group.items) out.push({ kind: 'followup', key: f.id, f, at: ++at });
+  });
+  return out;
+}
+
 /** What to tell the person when a follow-up action fails: what failed, then
  *  the core's message and hint (a refusal arrives as JSON text). */
 export function failure(what: string, e: unknown): string {
