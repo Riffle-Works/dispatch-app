@@ -9,7 +9,7 @@ import { Button } from '@/ui/button';
 import { Progress } from '@/ui/progress';
 
 import { cancelImport, dismissImport, type Import, isRunning, type Job, startImport, totals } from './importer';
-import { advice, cameIn, countLine, percent, phaseLine } from './words';
+import { advice, cameIn, countLine, leftThere, percent, phaseLine } from './words';
 
 /** One bar with its label and count. */
 function Bar({ label, done, total, strong }: { label: string; done: number; total: number | null; strong?: boolean }) {
@@ -29,7 +29,7 @@ function jobLine(j: Job): string | null {
     case 'cancelled':
       return 'Cancelled. What came in stays.';
     case 'done':
-      return j.came ? cameIn(j.came.issues, j.came.projects, j.came.already) : null;
+      return j.came ? cameIn(j.came.issues, j.came.projects, j.came.already, j.came.initiatives) : null;
     default:
       return null;
   }
@@ -61,6 +61,28 @@ function Failed({ job, again }: { job: Job; again: () => void }) {
   );
 }
 
+/** What a finished import did not bring: each problem as the core says it, and
+ *  the initiatives that are other teams'. */
+function NotOver({ job }: { job: Job }) {
+  const others = leftThere(job.others);
+  if (!job.problems.length && !others) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      {job.problems.length > 0 && (
+        <div role="alert" className="flex flex-col gap-1">
+          <p className="text-[13px]">Some of it did not come over. Import again to finish; nothing comes in twice.</p>
+          <ul className="text-muted-foreground font-book flex max-h-40 flex-col gap-0.5 overflow-y-auto text-[12px]">
+            {job.problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {others && <p className="text-muted-foreground font-book text-[12px]">{others}</p>}
+    </div>
+  );
+}
+
 function useCancel() {
   const [note, setNote] = useState<string | null>(null);
   const cancel = async () => {
@@ -81,6 +103,7 @@ export function ImportProgress({ imp, full }: { imp: Import; full?: boolean }) {
   const canCancel = running && imp.tracked === true;
   const tracked = imp.tracked === true;
   const showOpen = !running && imp.jobs.some((j) => j.state === 'done');
+  const unsaid = imp.jobs.some((j) => j.problems.length > 0);
   const openIssues = () => show('issues', imp.jobs.length === 1 ? { project: imp.jobs[0].project } : {});
 
   const heading = running
@@ -92,7 +115,7 @@ export function ImportProgress({ imp, full }: { imp: Import; full?: boolean }) {
         ? `${failed.name}: the import stopped.`
         : 'The import stopped.'
       : imp.jobs.every((j) => j.state === 'done')
-        ? cameIn(t.issues, t.projects, t.already)
+        ? cameIn(t.issues, t.projects, t.already, t.initiatives)
         : 'Import cancelled. What came in stays.';
 
   const actions = (
@@ -124,6 +147,11 @@ export function ImportProgress({ imp, full }: { imp: Import; full?: boolean }) {
     return (
       <div role="status" aria-live="polite" className="border-border flex h-9 shrink-0 items-center gap-3 border-b-[0.5px] px-3">
         <span className="min-w-0 truncate text-[12px] font-medium">{heading}</span>
+        {unsaid && (
+          <Button size="xs" variant="ghost" onClick={() => show('linear')}>
+            Some did not come over
+          </Button>
+        )}
         {running && tracked && (
           <>
             <span className="text-muted-foreground font-book shrink-0 text-[12px] tabular-nums">
@@ -169,6 +197,7 @@ export function ImportProgress({ imp, full }: { imp: Import; full?: boolean }) {
         <div key={j.project} className="flex flex-col gap-3">
           {many && <h3 className="text-muted-foreground text-[11px] font-medium">{j.name}</h3>}
           {j.state === 'failed' && <Failed job={j} again={again} />}
+          {j.state === 'done' && <NotOver job={j} />}
           {jobLine(j) && many && <p className="text-muted-foreground font-book text-[12px]">{jobLine(j)}</p>}
           {j.state === 'running' && tracked && j.status && (
             <div className="flex flex-col gap-3">

@@ -257,7 +257,7 @@ export function Linear({ projects, live }: { projects: Project[]; live: boolean 
                     disabled={importing}
                     onClick={() => void startImport([{ id: p.id, name: nameOf(p) }], 'settings')}
                   >
-                    Import issues
+                    Import from Linear
                   </Button>
                   <Button
                     size="xs"

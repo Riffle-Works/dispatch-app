@@ -20,7 +20,7 @@ import { why } from '@/panels/settings/parts';
 import { show } from '@/shell/nav';
 import { toast } from 'sonner';
 
-import { cameIn, fromCore, type ImportStatus, isCancelled, isMissingMethod } from './words';
+import { cameIn, fromCore, type ImportStatus, isCancelled, isMissingMethod, leftThere } from './words';
 
 type Result = CoreMethods['linear.import']['result'];
 
@@ -32,8 +32,12 @@ export type Job = {
   name: string;
   state: JobState;
   status: ImportStatus | null;
-  /** When done: issues new and already here, and the Linear projects they came from. */
-  came: { issues: number; already: number; projects: number } | null;
+  /** When done: issues new and already here, the Linear projects they came from, and new initiatives. */
+  came: { issues: number; already: number; projects: number; initiatives: number } | null;
+  /** When done: what did not come over, in the core's words. */
+  problems: string[];
+  /** When done: initiatives left in Linear, which only other teams work on. */
+  others: string[];
   error: string | null;
 };
 
@@ -118,6 +122,7 @@ function cameFrom(r: Result, status: ImportStatus | null): Job['came'] {
     // Linear's projects as the import counted them; the last progress
     // report can be a beat behind the end.
     projects: r.counts.projects?.linear ?? status?.projects.length ?? 0,
+    initiatives: r.counts.initiatives?.planned ?? 0,
   };
 }
 
@@ -128,7 +133,12 @@ async function runOne(project: string) {
   try {
     const r = await call('linear.import', { project });
     const j = current?.jobs.find((x) => x.project === project);
-    patchJob(project, { state: 'done', came: cameFrom(r, j?.status ?? null) });
+    patchJob(project, {
+      state: 'done',
+      came: cameFrom(r, j?.status ?? null),
+      problems: [...new Set([...r.applied.errors, ...r.sync.errors])],
+      others: r.othersInitiatives ?? [],
+    });
   } catch (e) {
     const said = why(e);
     patchJob(project, current?.cancelling || isCancelled(said) ? { state: 'cancelled' } : { state: 'failed', error: said });
@@ -143,7 +153,7 @@ export async function startImport(projects: { id: string; name: string }[], from
   if (isRunning(current) || !projects.length) return;
   listen();
   update({
-    jobs: projects.map((p) => ({ project: p.id, name: p.name, state: 'waiting', status: null, came: null, error: null })),
+    jobs: projects.map((p) => ({ project: p.id, name: p.name, state: 'waiting', status: null, came: null, problems: [], others: [], error: null })),
     tracked: current?.tracked ?? null,
     cancelling: false,
     from,
@@ -160,17 +170,28 @@ export async function startImport(projects: { id: string; name: string }[], from
   finished(current);
 }
 
-/** A clean finish opens what came in. Started from Tasks, the list fills in
+/** A finish opens what came in. Started from Tasks, the list fills in
  *  where the person is; from the import page, it moves to Tasks; from
  *  Settings, a toast says so instead of moving the page. */
 function finished(i: Import) {
   if (!i.jobs.every((j) => j.state === 'done') || i.from === 'tasks') return;
   const args = i.jobs.length === 1 ? { project: i.jobs[0].project } : {};
-  if (i.from === 'panel') return show('issues', args);
+  // The import page stays when it has something left to say.
+  const quiet = i.jobs.every((j) => !j.problems.length && !j.others.length);
+  if (i.from === 'panel') return quiet ? show('issues', args) : undefined;
   const t = totals(i);
-  toast.success(cameIn(t.issues, t.projects, t.already), {
-    action: { label: 'Open issues', onClick: () => show('issues', args) },
-  });
+  const said = cameIn(t.issues, t.projects, t.already, t.initiatives);
+  const problems = i.jobs.flatMap((j) => j.problems);
+  if (problems.length)
+    toast.error(`${said} Some of it did not come over.`, {
+      description: problems[0],
+      action: { label: 'Details', onClick: () => show('linear') },
+    });
+  else
+    toast.success(said, {
+      description: leftThere(i.jobs.flatMap((j) => j.others)) ?? undefined,
+      action: { label: 'Open issues', onClick: () => show('issues', args) },
+    });
 }
 
 /** Stops the import: the running project's core call, and the ones waiting.
@@ -201,6 +222,7 @@ export function totals(i: Import) {
   let issues = 0;
   let already = 0;
   let projects = 0;
+  let initiatives = 0;
   for (const j of i.jobs) {
     done += j.status?.issues.done ?? 0;
     const t = j.status?.issues.total ?? null;
@@ -208,6 +230,7 @@ export function totals(i: Import) {
     issues += j.came?.issues ?? 0;
     already += j.came?.already ?? 0;
     projects += j.came?.projects ?? 0;
+    initiatives += j.came?.initiatives ?? 0;
   }
-  return { done, total, issues, already, projects };
+  return { done, total, issues, already, projects, initiatives };
 }
