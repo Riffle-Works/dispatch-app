@@ -1,10 +1,14 @@
 // My week: one person's open tasks by milestone (`planning.week`), what is due
 // this week first, with each milestone's date, standing and progress, and the
 // week's planned points against their capacity. The person is the operator
-// unless another is picked (the people come from `planning.allocation`).
-// Same data and words as defaults/mods/week.
+// unless another is picked (the people come from `planning.allocation`); the
+// pick is kept per project. A row dispatches its task (or opens its live run),
+// a milestone's header the person's tasks in it, and picked rows go together,
+// as on Tasks. Same data and words as defaults/mods/week.
 // `show('week', {project, person, today})` opens it on any of them.
-import { memo, useMemo, useState } from 'react';
+import { ArrowUpRightIcon, PlayIcon } from 'lucide-react';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
 import { Empty } from '@/components/Empty';
 import {
@@ -25,57 +29,96 @@ import {
 } from '@/components/planning';
 import { PriorityGlyph, StatusGlyph } from '@/components/task-glyphs';
 import type { CoreMethods } from '@/core/methods.gen';
-import { useCoreState, useTasks } from '@/core/store';
+import { type Task, useCoreState, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
-import { usePanelArgs } from '@/shell/nav';
+import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { ListRow } from '@/ui/ai/list-row';
 import { Pill } from '@/ui/ai/pill';
+import { Button } from '@/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
+import { planDispatch } from '@/views/issue/bulk-dispatch';
+import { dispatchMany, dispatchOrOpen } from '@/views/issue/DispatchButton';
+import { DispatchSplit } from '@/views/issue/DispatchSplit';
+import { failureText, runAction, type RunAction } from '@/views/issue/run-action';
+import { LiveDot } from '@/views/issues/groups';
+import { GroupBox, noShiftSelect, RowBox, type RowSelect, uid, useRowSelect } from '@/views/issues/row-select';
+import { SelectionBar, useIsSelected } from '@/views/issues/SelectionBar';
+
+import { peopleOf } from './people';
 
 type Week = CoreMethods['planning.week']['result'];
 type Section = Week['sections'][number];
 type Row = Section['rows'][number];
 type Args = { project?: string; person?: string | null; today?: string };
 
+const NO_RUN: RunAction = { kind: 'none' };
+const NO_TASKS: readonly Task[] = [];
+
+const personKey = (project: string) => `week.person.${project}`;
+/** Who was last picked in a project; null is the operator. */
+function savedPerson(project: string | null): string | null {
+  if (project === null) return null;
+  try {
+    return localStorage.getItem(personKey(project));
+  } catch {
+    return null;
+  }
+}
+
+function dispatch(task: Task, context?: string) {
+  dispatchOrOpen(task, context).catch((e: unknown) => toast.error(failureText(e)));
+}
+
 export default function WeekPanel() {
   const args = usePanelArgs<Args>('week');
   const frame = useFrame();
   const core = useCoreState();
   const { projects, project, pick } = useProjectPick('week', args.project);
-  // `null` is the operator, as the core decides who that is.
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [lastArgs, setLastArgs] = useState(args);
-  if (lastArgs !== args) {
-    setLastArgs(args);
-    if ('person' in args) setChosen(args.person ?? null);
-  }
-  const today = args.today ? { today: args.today } : {};
   const id = project?.id ?? null;
+  // `null` is the operator, as the core decides who that is.
+  const [chosen, setChosen] = useState<string | null>(() => ('person' in args ? (args.person ?? null) : savedPerson(id)));
+  const [last, setLast] = useState({ args, id });
+  if (last.args !== args || last.id !== id) {
+    setLast({ args, id });
+    if (last.args !== args && 'person' in args) setChosen(args.person ?? null);
+    else if (last.id !== id) setChosen(savedPerson(id));
+  }
+  const choose = (person: string | null) => {
+    setChosen(person);
+    if (id === null) return;
+    try {
+      if (person === null) localStorage.removeItem(personKey(id));
+      else localStorage.setItem(personKey(id), person);
+    } catch {}
+  };
+  const today = args.today ? { today: args.today } : {};
   const week = usePlanning(
     'planning.week',
     id === null ? null : { project: id, ...(chosen ? { person: chosen } : {}), ...today }
   );
   const alloc = usePlanning('planning.allocation', id === null ? null : { project: id, ...today });
   const w = week.data;
-  // The operator, as the core named them the last time no one else was picked.
-  const [me, setMe] = useState<string | null>(null);
-  if (w && chosen === null && me !== w.person) setMe(w.person);
+  // The operator, as the core knows them in this project; an older core only says whose week it is.
+  const mine = useMemo(() => {
+    if (!w) return null;
+    return w.you ?? (chosen === null ? { person: w.person, names: [] } : null);
+  }, [w, chosen]);
   const shown = chosen ?? w?.person ?? null;
-  const isMe = chosen === null || chosen === me;
+  const isMe = chosen === null;
   const people = useMemo(
-    () => [...new Set([me, ...(alloc.data?.people ?? []).map((p) => p.person), shown])].filter((p): p is string => !!p),
-    [me, alloc.data, shown]
+    () => peopleOf(mine, (alloc.data?.people ?? []).map((p) => p.person), chosen),
+    [mine, alloc.data, chosen]
   );
 
   const tasks = useTasks();
-  const titles = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const t of tasks) if (t.project === id) m.set(t.id, String(t.fields.title ?? t.key ?? 'Untitled'));
-    return m;
-  }, [tasks, id]);
+  const byId = useMemo(() => new Map(tasks.filter((t) => t.project === id).map((t) => [t.id, t])), [tasks, id]);
+  const titleOf = (task: string) => {
+    const t = byId.get(task);
+    return t && String(t.fields.title ?? t.key ?? 'Untitled');
+  };
 
   const groups = useMemo(() => {
     const s = w?.sections ?? [];
@@ -84,6 +127,29 @@ export default function WeekPanel() {
       ['Later', s.filter((x) => !x.thisWeek)],
     ] as const;
   }, [w]);
+
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const fold = useCallback(
+    (key: string) =>
+      setFolded((was) => {
+        const next = new Set(was);
+        if (!next.delete(key)) next.add(key);
+        return next;
+      }),
+    []
+  );
+  const listed = useMemo(() => {
+    const rows = (w?.sections ?? []).flatMap((s) => s.rows);
+    return rows.map((r) => byId.get(r.id)).filter((t): t is Task => !!t);
+  }, [w, byId]);
+  const order = useMemo(
+    () =>
+      groups.flatMap(([, sections]) =>
+        sections.filter((s) => !folded.has(sectionKey(s))).flatMap((s) => s.rows.map((r) => `${id}/${r.id}`))
+      ),
+    [groups, folded, id]
+  );
+  const select = useRowSelect(w ? listed : NO_TASKS, order);
 
   const notReady =
     core.state !== 'connected'
@@ -98,14 +164,14 @@ export default function WeekPanel() {
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title={isMe ? 'My week' : `${name(shown)}'s week`}>
         {people.length > 1 && (
-          <Select value={shown ?? ''} onValueChange={(v) => v && setChosen(v === me ? null : v)}>
+          <Select value={shown ?? ''} onValueChange={(v) => v && choose(v === mine?.person ? null : v)}>
             <SelectTrigger size="sm" aria-label="Person" data-bench="person">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {people.map((p) => (
                 <SelectItem key={p} value={p}>
-                  {p === me ? `${name(p)} (you)` : name(p)}
+                  {p === mine?.person ? `${name(p)} (you)` : name(p)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -118,9 +184,9 @@ export default function WeekPanel() {
       {notReady !== null ? (
         <Empty className="m-auto">{notReady}</Empty>
       ) : w === null ? null : (
-        <>
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <Summary w={w} />
-          <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" role="list">
+          <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-16" role="list">
             {w.sections.length === 0 && (
               <Empty className="px-2 py-3">
                 Nothing open for {isMe ? 'you' : name(shown)}.
@@ -134,17 +200,29 @@ export default function WeekPanel() {
                     <span className="font-book tabular-nums">{sections.reduce((n, s) => n + s.rows.length, 0)}</span>
                   </div>
                   {sections.map((s) => (
-                    <Milestone key={s.milestone ?? 'none'} s={s} project={id!} projectTitle={s.project ? titles.get(s.project) : undefined} />
+                    <Milestone
+                      key={sectionKey(s)}
+                      s={s}
+                      project={id!}
+                      projectTitle={s.project ? titleOf(s.project) : undefined}
+                      byId={byId}
+                      select={select}
+                      collapsed={folded.has(sectionKey(s))}
+                      onFold={fold}
+                    />
                   ))}
                 </div>
               )
             )}
           </div>
-        </>
+          <SelectionBar store={select.store} selected={select.selected} />
+        </div>
       )}
     </div>
   );
 }
+
+const sectionKey = (s: Section) => s.milestone ?? 'none';
 
 /** The week at a glance: counts, and this week's points against capacity. */
 function Summary({ w }: { w: Week }) {
@@ -178,17 +256,37 @@ function Summary({ w }: { w: Week }) {
   );
 }
 
-/** One milestone: its header (standing, title, project, date, progress) and its rows. */
+/** One milestone: its header (standing, title, project, date, progress, and
+ * Dispatch for the person's own tasks in it) and its rows. */
 const Milestone = memo(function Milestone({
   s,
   project,
   projectTitle,
+  byId,
+  select,
+  collapsed,
+  onFold,
 }: {
   s: Section;
   project: string;
   projectTitle?: string;
+  byId: ReadonlyMap<string, Task>;
+  select: RowSelect;
+  collapsed: boolean;
+  onFold: (key: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const runs = useRuns();
+  const tasks = s.rows.map((r) => byId.get(r.id)).filter((t): t is Task => !!t);
+  const ready = planDispatch(runs, tasks).start.length;
+  const [busy, setBusy] = useState(false);
+  const dispatchAll = async (context?: string) => {
+    setBusy(true);
+    try {
+      await dispatchMany(tasks, context);
+    } finally {
+      setBusy(false);
+    }
+  };
   const [words, color] = health(s.status);
   const p = s.progress ?? { completed: 0, scope: 0 };
   return (
@@ -198,21 +296,24 @@ const Milestone = memo(function Milestone({
         tint={color}
         icon={<HealthDot status={s.status} />}
         name={
-          s.milestone ? (
-            <button
-              type="button"
-              className="hover:text-foreground truncate text-left"
-              onClick={() => openTask(project, s.milestone!)}
-            >
-              {s.title ?? 'No milestone'}
-            </button>
-          ) : (
-            (s.title ?? 'No milestone')
-          )
+          <span className="flex min-w-0 items-center gap-2">
+            <GroupBox select={select} ids={tasks.map(uid)} label="Select these tasks" />
+            {s.milestone ? (
+              <button
+                type="button"
+                className="hover:text-foreground truncate text-left"
+                onClick={() => openTask(project, s.milestone!)}
+              >
+                {s.title ?? 'No milestone'}
+              </button>
+            ) : (
+              (s.title ?? 'No milestone')
+            )}
+          </span>
         }
         count={s.rows.length}
         collapsed={collapsed}
-        onToggle={() => setCollapsed((c) => !c)}
+        onToggle={() => onFold(sectionKey(s))}
         actions={
           <span className="font-book flex items-center gap-3 text-[12px]">
             {projectTitle && <span className="text-muted-foreground max-w-40 truncate">{projectTitle}</span>}
@@ -232,27 +333,107 @@ const Milestone = memo(function Milestone({
               </span>
             )}
             {s.milestone && <Meter completed={p.completed} scope={p.scope} />}
+            <span className="flex w-28 justify-end">
+              {ready > 0 && (
+                <DispatchSplit label={`Dispatch ${ready}`} disabled={busy} onDispatch={(context) => void dispatchAll(context)} />
+              )}
+            </span>
           </span>
         }
       />
-      {!collapsed && s.rows.map((r) => <TaskRow key={r.id} r={r} project={project} />)}
+      {!collapsed &&
+        s.rows.map((r) => {
+          const task = byId.get(r.id);
+          const action = task ? runAction(runs, task) : NO_RUN;
+          return (
+            <TaskRow
+              key={r.id}
+              r={r}
+              project={project}
+              task={task}
+              run={action.kind === 'open' ? action.run : null}
+              canDispatch={action.kind === 'dispatch'}
+              select={select}
+            />
+          );
+        })}
     </div>
   );
 });
 
-const TaskRow = memo(function TaskRow({ r, project }: { r: Row; project: string }) {
+/** A row's action: Open run while an agent has the task, else Dispatch. A quiet
+ * play mark at rest, the whole button (its chevron adds context) on hover or
+ * focus. Clicks stay here, so they never open the task. */
+function RowAction({ task, run }: { task: Task; run: string | null }) {
+  return (
+    <span
+      className="flex w-[104px] shrink-0 items-center justify-end"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {run !== null ? (
+        <Button size="xs" variant="secondary" onClick={() => show('run', { run })}>
+          <ArrowUpRightIcon />
+          Open run
+        </Button>
+      ) : (
+        <>
+          <PlayIcon
+            aria-hidden
+            className="text-muted-foreground mr-1.5 size-3 group-focus-within/row:hidden group-hover/row:hidden group-focus-visible/row:hidden group-has-[[data-popup-open]]/row:hidden"
+          />
+          <span className="hidden items-center group-focus-within/row:flex group-hover/row:flex group-focus-visible/row:flex has-[[data-popup-open]]:flex">
+            <DispatchSplit onDispatch={(context) => dispatch(task, context)} />
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
+const TaskRow = memo(function TaskRow({
+  r,
+  project,
+  task,
+  run,
+  canDispatch,
+  select,
+}: {
+  r: Row;
+  project: string;
+  task: Task | undefined;
+  /** Its live run, when an agent has it. */
+  run: string | null;
+  canDispatch: boolean;
+  select: RowSelect;
+}) {
   const keys = useTaskKeys();
+  const id = `${project}/${r.id}`;
+  const selected = useIsSelected(select.store, id);
   return (
     <ListRow
       role="listitem"
-      className="h-8 px-2"
+      className={cn('h-8 px-2', selected && 'bg-surface-selected hover:bg-surface-selected')}
+      select={<RowBox select={select} id={id} />}
       leading={<PriorityGlyph priority={r.priority} />}
       id={keyCell(keys, r.id)}
       status={<StatusGlyph status={r.status} />}
       title={r.title}
-      onClick={() => openTask(project, r.id)}
+      onMouseDown={noShiftSelect}
+      onClick={(e) => select.click(id, e) || openTask(project, r.id)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === 'd' && task) {
+          e.preventDefault();
+          dispatch(task);
+        } else if (e.key === 'x') {
+          e.preventDefault();
+          select.tick(id, false);
+        }
+      }}
       trailing={
         <span className="font-book flex items-center gap-2 text-[12px]">
+          {run !== null && <LiveDot className="size-1.5" />}
           {r.new && <Pill className="h-5 px-1.5 text-[11px] text-(--accent)">new</Pill>}
           {r.due && <span className="text-muted-foreground tabular-nums">due {day(r.due)}</span>}
           <span
@@ -263,6 +444,7 @@ const TaskRow = memo(function TaskRow({ r, project }: { r: Row; project: string 
           >
             {r.estimate == null ? '–' : pts(r.estimate)}
           </span>
+          {task && (run !== null || canDispatch) ? <RowAction task={task} run={run} /> : <span className="w-[104px]" />}
         </span>
       }
     />
