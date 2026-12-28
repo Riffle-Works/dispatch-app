@@ -10,6 +10,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
 import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
+import { Refused, Undoable, useAnswer } from '@/components/attention';
 import { Empty } from '@/components/Empty';
 import { RUN_ENDED, RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { StopRun } from '@/components/StopRun';
@@ -73,7 +74,7 @@ function useTarget(): Args {
 }
 
 function Waiting({ it, onReply }: { it: Item; onReply: (it: Item) => void }) {
-  const [busy, setBusy] = useState(false);
+  const { busy, done, held, refused, go, undo } = useAnswer(it);
   const Icon =
     it.kind === 'question' ? MessageCircleQuestionIcon : it.kind === 'review' ? PlaneLandingIcon : it.kind === 'failed' ? CircleAlertIcon : ShieldCheckIcon;
   return (
@@ -85,23 +86,25 @@ function Waiting({ it, onReply }: { it: Item; onReply: (it: Item) => void }) {
         {itemLabel(it)}
       </div>
       <p className="font-book text-[13px] leading-snug [overflow-wrap:anywhere]">{it.asked?.text ?? plainTodo(it.todo, it.names)}</p>
-      <div className="flex flex-wrap gap-1">
-        {it.choices.map((c, i) => (
-          <Button
-            key={c}
-            size="xs"
-            variant={i === 0 ? 'default' : 'ghost'}
-            disabled={busy}
-            onClick={() => {
-              if (c === 'reply') return onReply(it);
-              setBusy(true);
-              call('overseer.answer', { item: it.item, choice: c }).catch(() => setBusy(false));
-            }}
-          >
-            {choiceLabel(c)}
-          </Button>
-        ))}
-      </div>
+      {held ? (
+        <Undoable onUndo={undo} />
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          {it.choices.map((c, i) => (
+            <Button
+              key={c}
+              size="xs"
+              variant={i === 0 ? 'default' : 'ghost'}
+              // Answered, it waits for the core to take it off the list.
+              disabled={busy !== null || done !== null}
+              onClick={() => (c === 'reply' ? onReply(it) : void go(c))}
+            >
+              {choiceLabel(c)}
+            </Button>
+          ))}
+        </div>
+      )}
+      {!held && <Refused why={refused} />}
     </div>
   );
 }
