@@ -42,6 +42,9 @@ export class CoreClient {
   private readonly listeners = new Set<(event: CoreEvent) => void>();
   private readonly missedListeners = new Set<() => void>();
 
+  /** How many links to the core have ended: it may be another version after. */
+  links = 0;
+
   constructor(
     private readonly transport: RpcTransport,
     private readonly timeoutMs = 30_000
@@ -133,6 +136,7 @@ export class CoreClient {
 
   /** Fails every call still waiting: the session it rode on ended. */
   fail(error: Error): void {
+    this.links++;
     for (const [, pending] of this.pending) {
       clearTimeout(pending.timer);
       pending.reject(error);

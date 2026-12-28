@@ -8,6 +8,7 @@ import { activeMac } from './macs';
 import { checkForNews } from './news';
 import { connectionFor, readMacs } from './remote';
 import { CoreClient } from './rpc';
+import { listRuns } from './runList';
 import { readPrefs } from './settings';
 
 // The check iOS runs now and then while the app is closed. With no push
@@ -43,7 +44,7 @@ async function checkMac(): Promise<void> {
     await waitForReady(connection, TIMEOUT_MS);
     const [attention, runs] = await Promise.all([
       client.call('overseer.attention', {}),
-      client.call('run.list', { all: true }).then((r) => r.runs),
+      listRuns(client),
     ]);
     // The next launch draws what was just read.
     store.set(`${mac.daemonId}/attention`, attention);

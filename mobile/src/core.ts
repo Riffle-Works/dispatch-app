@@ -19,6 +19,8 @@ export type RunState =
   | 'failed'
   | 'stopped';
 
+/** A run. What is optional may be absent from a list's runs, which are in
+ *  brief (src/runList.ts). */
 export interface Run {
   id: string;
   project: string;
@@ -27,18 +29,18 @@ export interface Run {
   state: RunState;
   phase?: 'work' | 'review' | 'fix' | 'answer' | null;
   reason?: string | null;
-  turns: number;
+  turns?: number;
   pr?: {
     number: number;
     url: string;
-    state: string;
+    state?: string;
     ci?: string | null;
   } | null;
-  checks?: { name: string; command: string; ok: boolean }[];
+  checks?: { name: string; command?: string; ok: boolean }[];
   verdict?: string | null;
   /** Its last security pass (`run.security`). */
   security?: SecurityPass | null;
-  createdAtMs: number;
+  createdAtMs?: number;
   updatedAtMs: number;
 }
 
@@ -49,11 +51,11 @@ export interface SecurityPass {
   findings: {
     /** `critical`, `high`, `medium` or `low`. */
     severity: string;
-    title: string;
-    file: string;
-    line: number;
-    why: string;
-    fix: string;
+    title?: string;
+    file?: string;
+    line?: number;
+    why?: string;
+    fix?: string;
   }[];
 }
 
@@ -305,7 +307,11 @@ export interface Methods {
     params: { project: string; milestone: string };
     result: { milestone: string; branch: string; children: MilestoneChild[] };
   };
-  'run.list': { params: { all?: boolean }; result: { runs: Run[] } };
+  'run.list': {
+    params: { all?: boolean; brief?: boolean };
+    /** With `brief`: the runs are `briefs`, and `runs` is empty. */
+    result: { runs: Run[]; briefs?: Run[] };
+  };
   'run.get': { params: { run: string }; result: Run };
   'run.log': {
     params: { run: string; after?: number };
