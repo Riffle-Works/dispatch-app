@@ -3401,6 +3401,7 @@ export interface CoreMethods {
         };
         skipped: Array<string>;
         truncated: Array<string>;
+        othersInitiatives: Array<string>;
         remaining: number;
         sync: {
           baseline: boolean;
@@ -3566,6 +3567,7 @@ export interface CoreMethods {
       };
       skipped: Array<string>;
       truncated: Array<string>;
+      othersInitiatives: Array<string>;
       remaining: number;
       sync: {
         baseline: boolean;

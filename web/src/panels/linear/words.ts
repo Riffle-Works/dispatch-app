@@ -84,14 +84,29 @@ export function phaseLine(status: ImportStatus | null): string {
 
 /** What came in, for the done line: "480 issues from 3 projects". `issues`
  *  is new issues; `projects` the Linear projects they came from (0 when
- *  unknown); `already` the ones that were here before. */
-export function cameIn(issues: number, projects: number, already = 0): string {
+ *  unknown); `already` the ones that were here before; `initiatives` the new
+ *  initiatives. */
+export function cameIn(issues: number, projects: number, already = 0, initiatives = 0): string {
+  if (initiatives > 0) {
+    const goals = plural(initiatives, 'initiative');
+    if (issues > 0) return `${plural(issues, 'issue')} and ${goals} came in.`;
+    return already > 0 ? `${goals} came in. All ${plural(already, 'issue')} were already here.` : `${goals} came in.`;
+  }
   if (issues === 0)
     return already > 0
       ? `Nothing new. All ${plural(already, 'issue')} were already here.`
       : 'Nothing came in. This Linear team has no open issues.';
   const from = projects > 0 ? ` from ${plural(projects, 'project')}` : '';
   return `${plural(issues, 'issue')}${from} came in.`;
+}
+
+/** The initiatives an import left in Linear, or null: "2 initiatives stayed in
+ *  Linear, since only other teams work on them: Growth, Hiring." */
+export function leftThere(names: readonly string[]): string | null {
+  if (!names.length) return null;
+  const shown = names.slice(0, 3).join(', ');
+  const more = names.length > 3 ? ` and ${n(names.length - 3)} more` : '';
+  return `${plural(names.length, 'initiative')} stayed in Linear, since only other teams work on ${names.length === 1 ? 'it' : 'them'}: ${shown}${more}.`;
 }
 
 /** What a stopped import tells the person to do, and the one button that does it. */

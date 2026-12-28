@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { advice, cameIn, countLine, fromCore, isMissingMethod, percent, phaseLine } from './words.ts';
+import { advice, cameIn, countLine, fromCore, isMissingMethod, leftThere, percent, phaseLine } from './words.ts';
 
 test('a count reads "120 of 480", or the count alone while the total is unknown', () => {
   assert.equal(countLine(120, 480), '120 of 480');
@@ -30,6 +30,21 @@ test('done says what came in', () => {
   assert.equal(cameIn(12, 0), '12 issues came in.');
   assert.equal(cameIn(0, 0, 480), 'Nothing new. All 480 issues were already here.');
   assert.equal(cameIn(0, 0), 'Nothing came in. This Linear team has no open issues.');
+});
+
+test('initiatives count as something that came in', () => {
+  assert.equal(cameIn(0, 0, 480, 2), '2 initiatives came in. All 480 issues were already here.');
+  assert.equal(cameIn(12, 3, 0, 1), '12 issues and 1 initiative came in.');
+  assert.equal(cameIn(0, 0, 0, 1), '1 initiative came in.');
+});
+
+test('initiatives left in Linear are named, a few at most', () => {
+  assert.equal(leftThere([]), null);
+  assert.equal(leftThere(['Growth']), '1 initiative stayed in Linear, since only other teams work on it: Growth.');
+  assert.equal(
+    leftThere(['A', 'B', 'C', 'D', 'E']),
+    '5 initiatives stayed in Linear, since only other teams work on them: A, B, C and 2 more.'
+  );
 });
 
 test('each error says what to do, with the button that does it', () => {

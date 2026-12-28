@@ -303,6 +303,7 @@ function Row({
 }
 
 const NONE: Container[] = [];
+const CLOSED = new Set(['completed', 'canceled']);
 
 /** A milestone's Dispatch, in the order its tasks block each other. */
 function Send(p: { project: string; milestone: string; progress: MilestoneProgress | undefined; onChanged: () => void }) {
@@ -339,11 +340,14 @@ export default function Projects() {
         containers.some((m) => m.project === c.id && RISKY.has(m.assessment.status))
     ).length;
     const groups = [
-      ...containers.filter((c) => c.kind === 'initiative').map((i) => ({ id: i.id as string | null, title: i.title })),
-      { id: null, title: 'No initiative' },
+      ...containers
+        .filter((c) => c.kind === 'initiative')
+        .map((i) => ({ id: i.id as string | null, title: i.title, open: !CLOSED.has(i.state) })),
+      { id: null, title: 'No initiative', open: false },
     ]
       .map((i) => ({ ...i, projects: projs.filter((p) => (p.initiative ?? null) === i.id) }))
-      .filter((g) => g.projects.length > 0);
+      // An open initiative shows before it has projects, as Linear shows it.
+      .filter((g) => g.projects.length > 0 || g.open);
     const milestonesOf = (id: string | null) =>
       containers.filter((c) => c.kind === 'milestone' && (c.project ?? null) === id);
     const dated = containers.some((c) => c.kind !== 'initiative' && (c.start || c.due));
@@ -441,7 +445,7 @@ export default function Projects() {
         <div className="flex min-h-0 flex-1">
           <div className="relative flex min-w-0 flex-1 flex-col">
             <div role="list" aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-16">
-              {view.projs.length === 0 && loose.length === 0 && unplaced.length === 0 && (
+              {view.groups.length === 0 && loose.length === 0 && unplaced.length === 0 && (
                 <Empty className="mt-2">Nothing planned.</Empty>
               )}
               {view.groups.map((g) => (
