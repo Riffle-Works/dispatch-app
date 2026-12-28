@@ -2,10 +2,11 @@
 // lists that can pass ~100 rows (threads, docs). The Board's virtualizer
 // setup, without its rows: give it the items, each one's height, a key and
 // how to draw it.
-import { useVirtualizer } from '@tanstack/react-virtual';
-import { type ReactNode, useRef } from 'react';
+import { defaultRangeExtractor, type Range, useVirtualizer } from '@tanstack/react-virtual';
+import { type ReactNode, useRef, useState } from 'react';
 
 import { cn } from '@/lib/utils';
+import { withTabStops } from '@/lib/window';
 
 export function VirtualList<T>({
   items,
@@ -14,21 +15,34 @@ export function VirtualList<T>({
   render,
   className,
   label,
+  tabStops = false,
 }: {
   items: readonly T[];
   size: (item: T) => number;
   itemKey: (item: T) => string;
-  render: (item: T) => ReactNode;
+  render: (item: T, index: number) => ReactNode;
   className?: string;
   label?: string;
+  /** For rows that are tab stops: the one last focused and those Tab goes to next stay drawn, so
+   * Tab misses none and scrolling never drops the focus or an open menu. */
+  tabStops?: boolean;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  // State, not a ref: the next Tab may come before the scroll this one caused is drawn.
+  const [focused, setFocused] = useState<string | null>(null);
+  const drawn = (range: Range) => {
+    const rows = defaultRangeExtractor(range);
+    if (!tabStops) return rows;
+    const at = focused === null ? -1 : items.findIndex((i) => itemKey(i) === focused);
+    return withTabStops(rows, at, range.count);
+  };
   const v = useVirtualizer({
     count: items.length,
     getScrollElement: () => scroller.current,
     estimateSize: (i) => size(items[i]),
     getItemKey: (i) => itemKey(items[i]),
     overscan: 8,
+    rangeExtractor: drawn,
     useFlushSync: false,
   });
   return (
@@ -43,6 +57,7 @@ export function VirtualList<T>({
         {v.getVirtualItems().map((it) => (
           <div
             key={it.key}
+            onFocus={tabStops ? () => setFocused(String(it.key)) : undefined}
             style={{
               position: 'absolute',
               top: 0,
@@ -52,7 +67,7 @@ export function VirtualList<T>({
               transform: `translateY(${it.start}px)`,
             }}
           >
-            {render(items[it.index])}
+            {render(items[it.index], it.index)}
           </div>
         ))}
       </div>

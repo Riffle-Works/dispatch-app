@@ -9,7 +9,8 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { FollowupRow, openSource, useFollowups } from '@/components/followups';
-import { groupsOf } from '@/components/followups-model';
+import { groupsOf, rowsOf } from '@/components/followups-model';
+import { VirtualList } from '@/components/VirtualList';
 import { StateDot, stateTone } from '@/components/session-state';
 import type { CoreMethods } from '@/core/methods.gen';
 import { useCoreState, useList, useRuns, useTasks } from '@/core/store';
@@ -77,7 +78,13 @@ export default function Followups() {
   );
   const snoozedCount = all.length - all.filter((f) => f.state !== 'snoozed' || (f.snoozedUntilMs ?? 0) <= now).length;
   const groups = useMemo(() => groupsOf(shown, bySession), [shown, bySession]);
-  const terminalOf = useCallback((id: string) => bySession.get(id)?.terminal, [bySession]);
+  const rows = useMemo(() => rowsOf(groups, collapsed), [groups, collapsed]);
+  const listed = rows.reduce((n, r) => n + (r.kind === 'followup' ? 1 : 0), 0);
+  // The same opener until the follow-ups or sessions change, so a run's update redraws no row.
+  const opens = useMemo(
+    () => new Map(all.map((f) => [f.id, openSource(f, (id) => bySession.get(id)?.terminal)])),
+    [all, bySession]
+  );
 
   const toggle = useCallback((key: string) => {
     setCollapsed((c) => {
@@ -133,19 +140,26 @@ export default function Followups() {
             : 'No follow-ups. When a session ends a turn with a "Follow-ups" or "Next steps" list, its items land here.'}
         </Empty>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" role="list">
-          {groups.map((g, i) => {
-            const shut = collapsed.has(g.key);
+        <VirtualList
+          tabStops
+          className="px-1.5 pb-2"
+          items={rows}
+          size={(r) => (r.kind === 'group' && !r.first ? 36 : 32)}
+          itemKey={(r) => r.key}
+          render={(r) => {
+            if (r.kind === 'followup')
+              return <FollowupRow f={r.f} open={opens.get(r.f.id)} at={r.at} of={listed} />;
+            const g = r.group;
             const s = g.session;
             return (
-              <div key={g.key} className={cn(i > 0 && 'pt-1')}>
+              <div className={cn(!r.first && 'pt-1')}>
                 <div className="cursor-pointer" onClick={() => toggle(g.key)}>
                   <GroupHeader
                     className="h-8 rounded-[6px]"
                     icon={g.id ? <StateDot state={s?.state ?? 'ended'} /> : undefined}
                     name={<span className="truncate">{sessionTitle(s, g.id, names)}</span>}
                     count={g.items.length}
-                    collapsed={shut}
+                    collapsed={collapsed.has(g.key)}
                     onToggle={() => {}}
                     actions={
                       g.id ? (
@@ -156,12 +170,10 @@ export default function Followups() {
                     }
                   />
                 </div>
-                {!shut &&
-                  g.items.map((f) => <FollowupRow key={f.id} f={f} open={openSource(f, terminalOf)} />)}
               </div>
             );
-          })}
-        </div>
+          }}
+        />
       )}
     </div>
   );

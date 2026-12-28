@@ -1,9 +1,10 @@
 // Tasks: the list and board of app lane U1 (`src/views/issues/`), as a panel,
 // with your open follow-ups above them when there are any.
 // `show('issues', {project, display})` opens it on a project, with a display.
-import { useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 
 import { type Followup, FollowupRow, openSource, useFollowups } from '@/components/followups';
+import { VirtualList } from '@/components/VirtualList';
 import { useList } from '@/core/store';
 import type { Session } from '@/panels/sessions/model';
 import { PanelHeader } from '@/shell/layout';
@@ -44,8 +45,12 @@ function opener(f: Followup, terminalOf: (session: string) => string | null | un
   return openSource(f, terminalOf);
 }
 
-/** Your open follow-ups, as the Follow-ups page lists them; nothing when there are none. */
-function Followups() {
+/** A follow-up's height, px (`FollowupRow`'s `h-8`). */
+const ROW = 32;
+
+/** Your open follow-ups, as the Follow-ups page lists them; nothing when there are none.
+ * Memoised, its openers too: the tasks below redraw on every run update, and these need not. */
+const Followups = memo(function Followups() {
   const items = useFollowups();
   const sessions = useList<Session>('sessions');
   const [folded, toggle] = useSavedFold('tasks.followups.folded');
@@ -53,20 +58,25 @@ function Followups() {
     const by = new Map(sessions.map((s) => [s.id, s.terminal]));
     return (id: string) => by.get(id);
   }, [sessions]);
+  const opens = useMemo(() => new Map(items.map((f) => [f.id, opener(f, terminalOf)])), [items, terminalOf]);
   if (items.length === 0) return null;
   return (
     <section aria-label="Follow-ups" className="shrink-0 px-1.5 pt-1">
       <GroupHeader name="Follow-ups" count={items.length} collapsed={folded} onToggle={toggle} />
       {!folded && (
-        <div role="list" className="max-h-48 overflow-y-auto">
-          {items.map((f) => (
-            <FollowupRow key={f.id} f={f} open={opener(f, terminalOf)} />
-          ))}
+        <div className="flex max-h-48" style={{ height: items.length * ROW }}>
+          <VirtualList
+            tabStops
+            items={items}
+            size={() => ROW}
+            itemKey={(f) => f.id}
+            render={(f, i) => <FollowupRow f={f} open={opens.get(f.id)} at={i + 1} of={items.length} />}
+          />
         </div>
       )}
     </section>
   );
-}
+});
 
 export default function Issues() {
   const frame = useFrame();

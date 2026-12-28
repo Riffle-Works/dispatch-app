@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ago, failure, groupsOf, openCount, stateNow, tomorrowMorning } from './followups-model.ts';
+import { ago, failure, groupsOf, openCount, rowsOf, stateNow, tomorrowMorning } from './followups-model.ts';
 
 const f = (id, more = {}) => ({ id, title: id, state: 'open', createdMs: 0, ...more });
 
@@ -24,6 +24,20 @@ test('groups put live sessions first, then the newest', () => {
   const groups = groupsOf(items, sessions);
   assert.deepEqual(groups.map((g) => g.key), ['t2', 't1', '']);
   assert.equal(groups[2].session, null);
+});
+
+test('the page lists each header and its follow-ups, numbered across groups, and folds a collapsed one', () => {
+  const items = [
+    f('x', { session: 't1', createdMs: 9 }),
+    f('y', { createdMs: 5 }),
+    f('z', { session: 't1', createdMs: 1 }),
+  ];
+  const groups = groupsOf(items, new Map());
+  const said = (collapsed) =>
+    rowsOf(groups, new Set(collapsed)).map((r) => [r.key, r.kind === 'group' ? r.first : r.at]);
+  assert.deepEqual(said([]), [['g:t1', true], ['x', 1], ['z', 2], ['g:', false], ['y', 3]]);
+  assert.deepEqual(said(['t1']), [['g:t1', true], ['g:', false], ['y', 1]]);
+  assert.deepEqual(rowsOf([], new Set()), []);
 });
 
 test('snoozes end at nine tomorrow; ages are short', () => {
