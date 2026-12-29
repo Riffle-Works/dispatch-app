@@ -4,8 +4,6 @@
 import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIcon, ShieldAlertIcon } from 'lucide-react';
 import { createContext, memo, useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
-import { NeedMark, TheirMark } from '@/components/need-mark';
-import type { Need } from '@/components/needs';
 import { useProjects, useRuns } from '@/core/store';
 import { HELD_LABEL } from '@/lib/machine';
 import { issuesLabel } from '@/lib/security';
@@ -34,6 +32,8 @@ import {
 } from '@/ui/properties';
 import { DispatchSplit } from '@/views/issue/DispatchSplit';
 import { runAction, runActionLabel } from '@/views/issue/run-action';
+import { NeedMark, TheirMark } from '@/components/need-mark';
+import type { Need } from '@/components/needs';
 
 
 import type { Issue } from './data';
