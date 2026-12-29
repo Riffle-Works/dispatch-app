@@ -2123,6 +2123,7 @@ export interface CoreMethods {
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
+        reported?: boolean;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -3895,6 +3896,16 @@ export interface CoreMethods {
       ack: unknown;
     };
   };
+  /** For a linked core: `link.submit` for several changes, in order. */
+  "link.submitMany": {
+    params: {
+      changes: Array<unknown>;
+    };
+    result: {
+      results: Array<unknown>;
+      error?: unknown;
+    };
+  };
   /** Add one of your other machines, or a Dispatch server. */
   "machine.add": {
     params: {
@@ -5271,6 +5282,105 @@ export interface CoreMethods {
       summary: string;
     };
   };
+  /** The morning brief: whether it comes and at what time, when the next one does, and the last one posted. It says what needs you, what failed or got stuck and what merged overnight, as a line in Main's conversation. The core writes it, so it costs nothing. */
+  "overseer.brief.get": {
+    params: Record<string, never>;
+    result: {
+      on: boolean;
+      at: string;
+      nextAtMs?: number | null;
+      latest?: {
+        day: string;
+        atMs: number;
+        headline: string;
+        sections: Array<{
+          part: "needs" | "trouble" | "done";
+          title: string;
+          entries: Array<{
+            kind: "merged" | "pr" | "ready" | "ask" | "failed" | "stuck" | "report";
+            item?: string | null;
+            project?: string | null;
+            task?: string | null;
+            run?: string | null;
+            key?: string | null;
+            title: string;
+            projectName?: string | null;
+            pr?: number | null;
+            say: string;
+            atMs: number;
+          }>;
+          total: number;
+        }>;
+        byHand?: boolean;
+      } | null;
+    };
+  };
+  /** Post a brief now, whatever the time and whether it is on. The morning's still comes. Answers no `brief` when there is nothing to say. */
+  "overseer.brief.now": {
+    params: Record<string, never>;
+    result: {
+      brief?: {
+        day: string;
+        atMs: number;
+        headline: string;
+        sections: Array<{
+          part: "needs" | "trouble" | "done";
+          title: string;
+          entries: Array<{
+            kind: "merged" | "pr" | "ready" | "ask" | "failed" | "stuck" | "report";
+            item?: string | null;
+            project?: string | null;
+            task?: string | null;
+            run?: string | null;
+            key?: string | null;
+            title: string;
+            projectName?: string | null;
+            pr?: number | null;
+            say: string;
+            atMs: number;
+          }>;
+          total: number;
+        }>;
+        byHand?: boolean;
+      } | null;
+    };
+  };
+  /** Move the morning brief to another time, or turn it off or on. */
+  "overseer.brief.set": {
+    params: {
+      on?: boolean | null;
+      at?: string | null;
+    };
+    result: {
+      on: boolean;
+      at: string;
+      nextAtMs?: number | null;
+      latest?: {
+        day: string;
+        atMs: number;
+        headline: string;
+        sections: Array<{
+          part: "needs" | "trouble" | "done";
+          title: string;
+          entries: Array<{
+            kind: "merged" | "pr" | "ready" | "ask" | "failed" | "stuck" | "report";
+            item?: string | null;
+            project?: string | null;
+            task?: string | null;
+            run?: string | null;
+            key?: string | null;
+            title: string;
+            projectName?: string | null;
+            pr?: number | null;
+            say: string;
+            atMs: number;
+          }>;
+          total: number;
+        }>;
+        byHand?: boolean;
+      } | null;
+    };
+  };
   /** Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. */
   "overseer.cap": {
     params: {
@@ -5598,6 +5708,30 @@ export interface CoreMethods {
           spent?: number | null;
           on?: number | null;
           manager?: string | null;
+          brief?: {
+            day: string;
+            atMs: number;
+            headline: string;
+            sections: Array<{
+              part: "needs" | "trouble" | "done";
+              title: string;
+              entries: Array<{
+                kind: "merged" | "pr" | "ready" | "ask" | "failed" | "stuck" | "report";
+                item?: string | null;
+                project?: string | null;
+                task?: string | null;
+                run?: string | null;
+                key?: string | null;
+                title: string;
+                projectName?: string | null;
+                pr?: number | null;
+                say: string;
+                atMs: number;
+              }>;
+              total: number;
+            }>;
+            byHand?: boolean;
+          } | null;
         } | null;
         dismissed?: boolean;
         attachments?: Array<{
@@ -5759,6 +5893,7 @@ export interface CoreMethods {
       input?: unknown;
       stage: string;
       gate?: string | null;
+      scratchpad?: string | null;
     };
     result: {
       decision: string;
@@ -7778,6 +7913,7 @@ export interface CoreMethods {
       input?: unknown;
       stage: string;
       gate?: string | null;
+      scratchpad?: string | null;
     };
     result: {
       decision: string;
@@ -7862,6 +7998,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8034,6 +8171,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8212,6 +8350,7 @@ export interface CoreMethods {
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
+        reported?: boolean;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -8407,6 +8546,7 @@ export interface CoreMethods {
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
+        reported?: boolean;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -8602,6 +8742,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8754,6 +8895,7 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       branch: string;
       summary?: string | null;
+      report?: string | null;
       verified: Array<{
         kind: string;
         what: string;
@@ -8761,11 +8903,12 @@ export interface CoreMethods {
         detail?: string;
         output?: string;
       }>;
+      review?: string | null;
       pr?: string | null;
       costUsd: number;
     };
   };
-  /** Record verification evidence on the run's task. */
+  /** Record verification evidence, or the report a task asked for, on the run's task. */
   "run.record": {
     params: {
       kind: string;
@@ -8840,6 +8983,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9012,6 +9156,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9186,6 +9331,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9371,6 +9517,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9503,6 +9650,7 @@ export interface CoreMethods {
         waitingOn?: Array<string>;
         branch: string;
         summary?: string | null;
+        report?: string | null;
         verified: Array<{
           kind: string;
           what: string;
@@ -9510,6 +9658,7 @@ export interface CoreMethods {
           detail?: string;
           output?: string;
         }>;
+        review?: string | null;
         pr?: string | null;
         costUsd: number;
       } | null;
@@ -9563,6 +9712,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9756,6 +9906,16 @@ export interface CoreMethods {
       entries?: Array<unknown> | null;
       value?: unknown;
       n?: number | null;
+    };
+  };
+  /** Line up several sealed changes, in order. Stops at the first that fails. */
+  "sealed.submitMany": {
+    params: {
+      changes: Array<unknown>;
+    };
+    result: {
+      results: Array<unknown>;
+      error?: unknown;
     };
   };
   /** Search tasks, docs, projects and people in every project you can read, in one ranked list. */
@@ -11345,7 +11505,7 @@ export interface CoreMethods {
       n?: number | null;
     };
   };
-  /** Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. */
+  /** Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`. */
   "team.depart": {
     params: {
       team: string;
@@ -11589,6 +11749,7 @@ export interface CoreMethods {
   "team.roster": {
     params: {
       team: string;
+      have?: string | null;
     };
     result: {
       entries?: Array<unknown> | null;

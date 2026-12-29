@@ -43,6 +43,7 @@ import { panelList, useArea } from '../customize/area';
 import { TeamSetup } from '../team/Setup';
 import { Connectors } from './Connectors';
 import { Linear } from './Linear';
+import { MorningBrief } from './MorningBrief';
 import { Row, Section, useNote, why } from './parts';
 import { Phone } from './Phone';
 import { Pins } from './Pins';
@@ -124,6 +125,7 @@ export default function Settings() {
     overseer: (
       <>
         <Overseer live={live} />
+        <MorningBrief live={live} />
         <Usage live={live} />
       </>
     ),
@@ -312,6 +314,13 @@ function Notifications() {
           aria-label="Notify when a run fails"
           checked={kinds.failed}
           onCheckedChange={(failed) => setRunKinds({ failed })}
+        />
+      </Row>
+      <Row label="Morning brief" about="Its first line, when it comes. Its time is under Overseer.">
+        <Switch
+          aria-label="Notify when the morning brief comes"
+          checked={kinds.brief}
+          onCheckedChange={(brief) => setRunKinds({ brief })}
         />
       </Row>
     </Section>

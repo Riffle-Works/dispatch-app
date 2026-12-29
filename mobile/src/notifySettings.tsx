@@ -101,6 +101,13 @@ export function NotifySettings() {
       ) : null}
       {!blocked && n.enabled ? (
         <Toggle
+          label="Morning brief"
+          value={n.brief}
+          onChange={(brief) => set({ brief })}
+        />
+      ) : null}
+      {!blocked && n.enabled ? (
+        <Toggle
           label="Check while closed"
           detail={
             canWake

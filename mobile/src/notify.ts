@@ -1,4 +1,4 @@
-import type { Attention, Run, Waiting } from './core';
+import type { Attention, MorningBrief, Run, Waiting } from './core';
 import { decisionCard } from './decisions';
 import { securityIssues } from './runs';
 import type { NotifyKinds } from './prefs';
@@ -174,6 +174,29 @@ export function notificationFor(
     title: `${news.length} updates on ${macName}`,
     body: parts.join(' · '),
     url: routeOf(waiting > 0 ? 'waiting' : failed > 0 ? 'failed' : 'ready'),
+  };
+}
+
+/** How late a morning brief is still worth a buzz: the check behind it may
+ *  come hours after the Mac posted it. */
+const BRIEF_FRESH_MS = 4 * 3_600_000;
+
+/** The notification for the Mac's latest morning brief, and which one to
+ *  remember (by when it came; null for none). `seen` is the one remembered:
+ *  undefined on the first look, which announces nothing. */
+export function lookAtBrief(
+  seen: number | null | undefined,
+  latest: MorningBrief | null,
+  now: number
+): { note: PhoneNotification | null; seen: number | null } {
+  const at = latest?.atMs ?? null;
+  const fresh = at !== null && at !== seen && now - at < BRIEF_FRESH_MS;
+  return {
+    note:
+      latest !== null && fresh && seen !== undefined
+        ? { title: 'Morning brief', body: latest.headline, url: '/overseer' }
+        : null,
+    seen: at,
   };
 }
 

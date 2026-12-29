@@ -7,7 +7,7 @@ import { setBackgroundCheck } from './background';
 import { store } from './cache';
 import type { Attention, Run } from './core';
 import { useStoreKey } from './live';
-import { checkForNews } from './news';
+import { checkForBrief, checkForNews } from './news';
 import { useAttention, useRuns } from './queries';
 import { useRemote } from './remote';
 import { usePrefs } from './settings';
@@ -78,7 +78,7 @@ const SETTLE_MS = 1000;
  * say, and opens what a tapped notification points at.
  */
 export function NotificationWatcher() {
-  const { client, status, paired, switchTo } = useRemote();
+  const { client, status, paired, switchTo, subscribe } = useRemote();
   const prefs = usePrefs().notifications;
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
@@ -136,6 +136,20 @@ export function NotificationWatcher() {
       if (timer !== null) clearTimeout(timer);
     };
   }, [prefs.enabled, ready, client, paired, attentionKey, runsKey]);
+
+  // The morning brief: looked for on connecting, and when its line comes.
+  useEffect(() => {
+    if (!prefs.enabled || !ready || client === null || paired === null) return;
+    const check = () =>
+      void checkForBrief(paired, client, prefsRef.current).catch(
+        () => undefined
+      );
+    check();
+    return subscribe((event) => {
+      const line = event.line as { role?: string } | undefined;
+      if (event.type === 'overseer.line' && line?.role === 'brief') check();
+    });
+  }, [prefs.enabled, ready, client, paired, subscribe]);
 
   // A tap opens what the notification was about, on the Mac it came from.
   const response = Notifications.useLastNotificationResponse();

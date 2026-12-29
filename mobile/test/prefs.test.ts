@@ -15,6 +15,7 @@ describe('stored settings', () => {
         waiting: false,
         failed: true,
         ready: false,
+        brief: false,
         background: false,
       },
     };

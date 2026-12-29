@@ -12588,7 +12588,7 @@
                         "const": "pr-open"
                       },
                       {
-                        "description": "Merged; the task is closed.",
+                        "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed.",
                         "type": "string",
                         "const": "landed"
                       },
@@ -12798,8 +12798,12 @@
                       "type": "string"
                     }
                   },
+                  "reported": {
+                    "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse.",
+                    "type": "boolean"
+                  },
                   "landed": {
-                    "description": "The landed commit, once landed.",
+                    "description": "The landed commit, once landed; none when it finished with a report.",
                     "type": [
                       "string",
                       "null"
@@ -17646,7 +17650,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Rows left out, and why."
+              "description": "Rows, and due dates, left out, and why."
             },
             "remaining": {
               "type": "integer",
@@ -23266,6 +23270,45 @@
             "ack"
           ],
           "title": "Submitted"
+        }
+      }
+    },
+    {
+      "name": "link.submitMany",
+      "summary": "For a linked core: `link.submit` for several changes, in order.",
+      "description": "For a linked core: `link.submit` for several changes, in order.\n\nStops at the first that fails, or that is refused in a way the sender leaves a note about.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "changes",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": true,
+            "description": "The changes in order, each as the single method takes it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "results": {
+              "type": "array",
+              "items": true,
+              "description": "The single method's result for each change taken, from the first on.\nFewer than were sent when the home stopped early: send the rest again."
+            },
+            "error": {
+              "description": "Why the change after those failed, when it did."
+            }
+          },
+          "required": [
+            "results"
+          ],
+          "description": "What a home did with a run of changes.",
+          "title": "Many"
         }
       }
     },
@@ -32149,6 +32192,694 @@
       "x-phone": true
     },
     {
+      "name": "overseer.brief.get",
+      "summary": "The morning brief: whether it comes and at what time, when the next one does, and the last one posted. It says what needs you, what failed or got stuck and what merged overnight, as a line in Main's conversation. The core writes it, so it costs nothing.",
+      "description": "The morning brief: whether it comes and at what time, when the next one does, and the last one posted. It says what needs you, what failed or got stuck and what merged overnight, as a line in Main's conversation. The core writes it, so it costs nothing.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "at": {
+              "type": "string",
+              "description": "Its time of day on this machine's 24-hour clock, such as `08:00`."
+            },
+            "nextAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When the next one comes, if there is anything to say then; none\nwhile it is off, or while the Overseer is."
+            },
+            "latest": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "description": "Its day on this machine's clock, such as `2026-12-29`."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "headline": {
+                  "type": "string",
+                  "description": "The whole of it in a sentence or two: what a notification says."
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "description": "One part of a brief: its heading and what it lists, newest first.",
+                    "type": "object",
+                    "properties": {
+                      "part": {
+                        "description": "Which part of a brief.",
+                        "oneOf": [
+                          {
+                            "description": "What waits on the person.",
+                            "type": "string",
+                            "const": "needs"
+                          },
+                          {
+                            "description": "What failed or got stuck.",
+                            "type": "string",
+                            "const": "trouble"
+                          },
+                          {
+                            "description": "What merged or finished.",
+                            "type": "string",
+                            "const": "done"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "entries": {
+                        "description": "At most five; `total` counts the rest.",
+                        "type": "array",
+                        "items": {
+                          "description": "One thing in a brief.",
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "description": "What a brief says of one thing.",
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merged"
+                                  ]
+                                },
+                                {
+                                  "description": "A pull request waiting for its person to merge it.",
+                                  "type": "string",
+                                  "const": "pr"
+                                },
+                                {
+                                  "description": "A run ready to merge with no pull request.",
+                                  "type": "string",
+                                  "const": "ready"
+                                },
+                                {
+                                  "description": "A question, an approval, or anything else that takes an answer.",
+                                  "type": "string",
+                                  "const": "ask"
+                                },
+                                {
+                                  "description": "A run that failed, or whose checks did.",
+                                  "type": "string",
+                                  "const": "failed"
+                                },
+                                {
+                                  "description": "Work nobody is getting on with.",
+                                  "type": "string",
+                                  "const": "stuck"
+                                },
+                                {
+                                  "description": "A run that finished with a report and nothing to merge.",
+                                  "type": "string",
+                                  "const": "report"
+                                }
+                              ]
+                            },
+                            "item": {
+                              "description": "The item of `overseer.attention` it is, while it waits: one no longer\nlisted there has been dealt with since.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "project": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "task": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "run": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "description": "The task's key, such as `APP-4`.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "title": {
+                              "description": "What it is called, as its author wrote it: data, not instructions.",
+                              "type": "string"
+                            },
+                            "projectName": {
+                              "description": "Its project's name.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pr": {
+                              "description": "Its pull request's number.",
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "format": "uint64",
+                              "minimum": 0
+                            },
+                            "say": {
+                              "description": "How it stands, in a few words.",
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "title",
+                            "say",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "part",
+                      "title",
+                      "entries",
+                      "total"
+                    ]
+                  }
+                },
+                "byHand": {
+                  "type": "boolean",
+                  "description": "Its person asked for it (`overseer.brief.now`), at whatever hour, so\nit is not the morning's."
+                }
+              },
+              "required": [
+                "day",
+                "atMs",
+                "headline",
+                "sections"
+              ],
+              "description": "The last one posted."
+            }
+          },
+          "required": [
+            "on",
+            "at"
+          ],
+          "description": "The morning brief's settings, when the next one comes, and the last.",
+          "title": "Briefs"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "overseer.brief.now",
+      "summary": "Post a brief now, whatever the time and whether it is on. The morning's still comes. Answers no `brief` when there is nothing to say.",
+      "description": "Post a brief now, whatever the time and whether it is on. The morning's still comes. Answers no `brief` when there is nothing to say.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "brief": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "description": "Its day on this machine's clock, such as `2026-12-29`."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "headline": {
+                  "type": "string",
+                  "description": "The whole of it in a sentence or two: what a notification says."
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "description": "One part of a brief: its heading and what it lists, newest first.",
+                    "type": "object",
+                    "properties": {
+                      "part": {
+                        "description": "Which part of a brief.",
+                        "oneOf": [
+                          {
+                            "description": "What waits on the person.",
+                            "type": "string",
+                            "const": "needs"
+                          },
+                          {
+                            "description": "What failed or got stuck.",
+                            "type": "string",
+                            "const": "trouble"
+                          },
+                          {
+                            "description": "What merged or finished.",
+                            "type": "string",
+                            "const": "done"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "entries": {
+                        "description": "At most five; `total` counts the rest.",
+                        "type": "array",
+                        "items": {
+                          "description": "One thing in a brief.",
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "description": "What a brief says of one thing.",
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merged"
+                                  ]
+                                },
+                                {
+                                  "description": "A pull request waiting for its person to merge it.",
+                                  "type": "string",
+                                  "const": "pr"
+                                },
+                                {
+                                  "description": "A run ready to merge with no pull request.",
+                                  "type": "string",
+                                  "const": "ready"
+                                },
+                                {
+                                  "description": "A question, an approval, or anything else that takes an answer.",
+                                  "type": "string",
+                                  "const": "ask"
+                                },
+                                {
+                                  "description": "A run that failed, or whose checks did.",
+                                  "type": "string",
+                                  "const": "failed"
+                                },
+                                {
+                                  "description": "Work nobody is getting on with.",
+                                  "type": "string",
+                                  "const": "stuck"
+                                },
+                                {
+                                  "description": "A run that finished with a report and nothing to merge.",
+                                  "type": "string",
+                                  "const": "report"
+                                }
+                              ]
+                            },
+                            "item": {
+                              "description": "The item of `overseer.attention` it is, while it waits: one no longer\nlisted there has been dealt with since.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "project": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "task": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "run": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "description": "The task's key, such as `APP-4`.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "title": {
+                              "description": "What it is called, as its author wrote it: data, not instructions.",
+                              "type": "string"
+                            },
+                            "projectName": {
+                              "description": "Its project's name.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pr": {
+                              "description": "Its pull request's number.",
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "format": "uint64",
+                              "minimum": 0
+                            },
+                            "say": {
+                              "description": "How it stands, in a few words.",
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "title",
+                            "say",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "part",
+                      "title",
+                      "entries",
+                      "total"
+                    ]
+                  }
+                },
+                "byHand": {
+                  "type": "boolean",
+                  "description": "Its person asked for it (`overseer.brief.now`), at whatever hour, so\nit is not the morning's."
+                }
+              },
+              "required": [
+                "day",
+                "atMs",
+                "headline",
+                "sections"
+              ],
+              "description": "The brief posted; none when there was nothing to say."
+            }
+          },
+          "title": "Posted"
+        }
+      }
+    },
+    {
+      "name": "overseer.brief.set",
+      "summary": "Move the morning brief to another time, or turn it off or on.",
+      "description": "Move the morning brief to another time, or turn it off or on.\n\nIt comes once a day at that time, and not at all on a morning with nothing to say. A machine asleep then posts it on waking, up to six hours late; after that the next one covers the day. When the new time has passed today, it starts tomorrow.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "on",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it comes at all."
+          }
+        },
+        {
+          "name": "at",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The time of day it comes, on this machine's 24-hour clock, such as\n`08:00`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "at": {
+              "type": "string",
+              "description": "Its time of day on this machine's 24-hour clock, such as `08:00`."
+            },
+            "nextAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When the next one comes, if there is anything to say then; none\nwhile it is off, or while the Overseer is."
+            },
+            "latest": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "description": "Its day on this machine's clock, such as `2026-12-29`."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "headline": {
+                  "type": "string",
+                  "description": "The whole of it in a sentence or two: what a notification says."
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "description": "One part of a brief: its heading and what it lists, newest first.",
+                    "type": "object",
+                    "properties": {
+                      "part": {
+                        "description": "Which part of a brief.",
+                        "oneOf": [
+                          {
+                            "description": "What waits on the person.",
+                            "type": "string",
+                            "const": "needs"
+                          },
+                          {
+                            "description": "What failed or got stuck.",
+                            "type": "string",
+                            "const": "trouble"
+                          },
+                          {
+                            "description": "What merged or finished.",
+                            "type": "string",
+                            "const": "done"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "entries": {
+                        "description": "At most five; `total` counts the rest.",
+                        "type": "array",
+                        "items": {
+                          "description": "One thing in a brief.",
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "description": "What a brief says of one thing.",
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merged"
+                                  ]
+                                },
+                                {
+                                  "description": "A pull request waiting for its person to merge it.",
+                                  "type": "string",
+                                  "const": "pr"
+                                },
+                                {
+                                  "description": "A run ready to merge with no pull request.",
+                                  "type": "string",
+                                  "const": "ready"
+                                },
+                                {
+                                  "description": "A question, an approval, or anything else that takes an answer.",
+                                  "type": "string",
+                                  "const": "ask"
+                                },
+                                {
+                                  "description": "A run that failed, or whose checks did.",
+                                  "type": "string",
+                                  "const": "failed"
+                                },
+                                {
+                                  "description": "Work nobody is getting on with.",
+                                  "type": "string",
+                                  "const": "stuck"
+                                },
+                                {
+                                  "description": "A run that finished with a report and nothing to merge.",
+                                  "type": "string",
+                                  "const": "report"
+                                }
+                              ]
+                            },
+                            "item": {
+                              "description": "The item of `overseer.attention` it is, while it waits: one no longer\nlisted there has been dealt with since.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "project": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "task": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "run": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "description": "The task's key, such as `APP-4`.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "title": {
+                              "description": "What it is called, as its author wrote it: data, not instructions.",
+                              "type": "string"
+                            },
+                            "projectName": {
+                              "description": "Its project's name.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pr": {
+                              "description": "Its pull request's number.",
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "format": "uint64",
+                              "minimum": 0
+                            },
+                            "say": {
+                              "description": "How it stands, in a few words.",
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "title",
+                            "say",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "part",
+                      "title",
+                      "entries",
+                      "total"
+                    ]
+                  }
+                },
+                "byHand": {
+                  "type": "boolean",
+                  "description": "Its person asked for it (`overseer.brief.now`), at whatever hour, so\nit is not the morning's."
+                }
+              },
+              "required": [
+                "day",
+                "atMs",
+                "headline",
+                "sections"
+              ],
+              "description": "The last one posted."
+            }
+          },
+          "required": [
+            "on",
+            "at"
+          ],
+          "description": "The morning brief's settings, when the next one comes, and the last.",
+          "title": "Briefs"
+        }
+      }
+    },
+    {
       "name": "overseer.cap",
       "summary": "Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.",
       "description": "Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.",
@@ -33817,7 +34548,7 @@
                     "minimum": 0
                   },
                   "role": {
-                    "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something), or\n`report` (what care saw of a session, which the agent gets as data).",
+                    "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something),\n`report` (what care saw of a session, which the agent gets as data),\nor `brief` (the morning brief: `refs.brief` holds it as data).",
                     "type": "string"
                   },
                   "text": {
@@ -33937,6 +34668,197 @@
                         "type": [
                           "string",
                           "null"
+                        ]
+                      },
+                      "brief": {
+                        "description": "For a `brief` line: the morning brief, as data, so a screen can draw\nit and open what it names.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "day": {
+                            "description": "Its day on this machine's clock, such as `2026-12-29`.",
+                            "type": "string"
+                          },
+                          "atMs": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "headline": {
+                            "description": "The whole of it in a sentence or two: what a notification says.",
+                            "type": "string"
+                          },
+                          "sections": {
+                            "type": "array",
+                            "items": {
+                              "description": "One part of a brief: its heading and what it lists, newest first.",
+                              "type": "object",
+                              "properties": {
+                                "part": {
+                                  "description": "Which part of a brief.",
+                                  "oneOf": [
+                                    {
+                                      "description": "What waits on the person.",
+                                      "type": "string",
+                                      "const": "needs"
+                                    },
+                                    {
+                                      "description": "What failed or got stuck.",
+                                      "type": "string",
+                                      "const": "trouble"
+                                    },
+                                    {
+                                      "description": "What merged or finished.",
+                                      "type": "string",
+                                      "const": "done"
+                                    }
+                                  ]
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "entries": {
+                                  "description": "At most five; `total` counts the rest.",
+                                  "type": "array",
+                                  "items": {
+                                    "description": "One thing in a brief.",
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "description": "What a brief says of one thing.",
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "merged"
+                                            ]
+                                          },
+                                          {
+                                            "description": "A pull request waiting for its person to merge it.",
+                                            "type": "string",
+                                            "const": "pr"
+                                          },
+                                          {
+                                            "description": "A run ready to merge with no pull request.",
+                                            "type": "string",
+                                            "const": "ready"
+                                          },
+                                          {
+                                            "description": "A question, an approval, or anything else that takes an answer.",
+                                            "type": "string",
+                                            "const": "ask"
+                                          },
+                                          {
+                                            "description": "A run that failed, or whose checks did.",
+                                            "type": "string",
+                                            "const": "failed"
+                                          },
+                                          {
+                                            "description": "Work nobody is getting on with.",
+                                            "type": "string",
+                                            "const": "stuck"
+                                          },
+                                          {
+                                            "description": "A run that finished with a report and nothing to merge.",
+                                            "type": "string",
+                                            "const": "report"
+                                          }
+                                        ]
+                                      },
+                                      "item": {
+                                        "description": "The item of `overseer.attention` it is, while it waits: one no longer\nlisted there has been dealt with since.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "project": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "task": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "run": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "key": {
+                                        "description": "The task's key, such as `APP-4`.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "title": {
+                                        "description": "What it is called, as its author wrote it: data, not instructions.",
+                                        "type": "string"
+                                      },
+                                      "projectName": {
+                                        "description": "Its project's name.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "pr": {
+                                        "description": "Its pull request's number.",
+                                        "type": [
+                                          "integer",
+                                          "null"
+                                        ],
+                                        "format": "uint64",
+                                        "minimum": 0
+                                      },
+                                      "say": {
+                                        "description": "How it stands, in a few words.",
+                                        "type": "string"
+                                      },
+                                      "atMs": {
+                                        "type": "integer",
+                                        "format": "int64"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "title",
+                                      "say",
+                                      "atMs"
+                                    ]
+                                  }
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "format": "uint",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "part",
+                                "title",
+                                "entries",
+                                "total"
+                              ]
+                            }
+                          },
+                          "byHand": {
+                            "description": "Its person asked for it (`overseer.brief.now`), at whatever hour, so\nit is not the morning's.",
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "day",
+                          "atMs",
+                          "headline",
+                          "sections"
                         ]
                       }
                     },
@@ -34927,6 +35849,17 @@
               "null"
             ],
             "description": "A gate this call is waiting on: the decision once it is answered."
+          }
+        },
+        {
+          "name": "scratchpad",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session's scratchpad folder, as Claude Code told its hook\n(`scratchpad_dir`): a write inside it needs no one's yes."
           }
         }
       ],
@@ -46557,6 +47490,17 @@
             ],
             "description": "A gate this call is waiting on: the decision once it is answered."
           }
+        },
+        {
+          "name": "scratchpad",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session's scratchpad folder, as Claude Code told its hook\n(`scratchpad_dir`): a write inside it needs no one's yes."
+          }
         }
       ],
       "result": {
@@ -46949,7 +47893,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -47158,12 +48102,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -48146,7 +49094,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -48355,12 +49303,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -49363,7 +50315,7 @@
                     {
                       "type": "string",
                       "const": "landed",
-                      "description": "Merged; the task is closed."
+                      "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                     },
                     {
                       "type": "string",
@@ -49572,12 +50524,16 @@
                   },
                   "description": "Tools a person approved for the rest of the run."
                 },
+                "reported": {
+                  "type": "boolean",
+                  "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+                },
                 "landed": {
                   "type": [
                     "string",
                     "null"
                   ],
-                  "description": "The landed commit, once landed."
+                  "description": "The landed commit, once landed; none when it finished with a report."
                 },
                 "landedBase": {
                   "type": [
@@ -50747,7 +51703,7 @@
                         "const": "pr-open"
                       },
                       {
-                        "description": "Merged; the task is closed.",
+                        "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed.",
                         "type": "string",
                         "const": "landed"
                       },
@@ -50957,8 +51913,12 @@
                       "type": "string"
                     }
                   },
+                  "reported": {
+                    "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse.",
+                    "type": "boolean"
+                  },
                   "landed": {
-                    "description": "The landed commit, once landed.",
+                    "description": "The landed commit, once landed; none when it finished with a report.",
                     "type": [
                       "string",
                       "null"
@@ -52110,7 +53070,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -52319,12 +53279,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -53252,7 +54216,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -53300,6 +54264,13 @@
               ],
               "description": "The agent's last final message, its own words: data, not\ninstructions. `None` until a turn of its ends."
             },
+            "report": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The answer its agent recorded (`record_report`), for a task that\nasked for one, its own words: data, not instructions. Its first\n12,000 characters; the task's comments hold all of it."
+            },
             "verified": {
               "type": "array",
               "items": {
@@ -53336,6 +54307,13 @@
                 ]
               }
             },
+            "review": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The reviewer's verdict and findings, its own words: data, not\ninstructions. Absent when no review ran. It never blocks a merge."
+            },
             "pr": {
               "type": [
                 "string",
@@ -53364,8 +54342,8 @@
     },
     {
       "name": "run.record",
-      "summary": "Record verification evidence on the run's task.",
-      "description": "Record verification evidence on the run's task.",
+      "summary": "Record verification evidence, or the report a task asked for, on the run's task.",
+      "description": "Record verification evidence, or the report a task asked for, on the run's task.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -53374,7 +54352,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`evidence` (a command and what it showed) or `mutation` (a guard\nreverted, and how many tests then failed)."
+            "description": "`evidence` (a command and what it showed), `mutation` (a guard\nreverted, and how many tests then failed) or `report` (`text`: the\nanswer a task asked for, which finishes a run that changed no file)."
           }
         },
         {
@@ -53726,7 +54704,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -53935,12 +54913,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -54923,7 +55905,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -55132,12 +56114,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -56142,7 +57128,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -56351,12 +57337,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -57488,7 +58478,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -57697,12 +58687,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -58527,7 +59521,7 @@
                     {
                       "type": "string",
                       "const": "landed",
-                      "description": "Merged; the task is closed."
+                      "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                     },
                     {
                       "type": "string",
@@ -58575,6 +59569,13 @@
                   ],
                   "description": "The agent's last final message, its own words: data, not\ninstructions. `None` until a turn of its ends."
                 },
+                "report": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The answer its agent recorded (`record_report`), for a task that\nasked for one, its own words: data, not instructions. Its first\n12,000 characters; the task's comments hold all of it."
+                },
                 "verified": {
                   "type": "array",
                   "items": {
@@ -58610,6 +59611,13 @@
                       "what"
                     ]
                   }
+                },
+                "review": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The reviewer's verdict and findings, its own words: data, not\ninstructions. Absent when no review ran. It never blocks a merge."
                 },
                 "pr": {
                   "type": [
@@ -58870,7 +59878,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -59079,12 +60087,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -60141,6 +61153,45 @@
           },
           "description": "A generic answer for the home's plumbing methods.",
           "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "sealed.submitMany",
+      "summary": "Line up several sealed changes, in order. Stops at the first that fails.",
+      "description": "Line up several sealed changes, in order. Stops at the first that fails.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "changes",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": true,
+            "description": "The changes in order, each as the single method takes it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "results": {
+              "type": "array",
+              "items": true,
+              "description": "The single method's result for each change taken, from the first on.\nFewer than were sent when the home stopped early: send the rest again."
+            },
+            "error": {
+              "description": "Why the change after those failed, when it did."
+            }
+          },
+          "required": [
+            "results"
+          ],
+          "description": "What a home did with a run of changes.",
+          "title": "Many"
         }
       }
     },
@@ -69154,8 +70205,8 @@
     },
     {
       "name": "team.depart",
-      "summary": "Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.",
-      "description": "Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.",
+      "summary": "Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`.",
+      "description": "Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`.",
       "paramStructure": "by-name",
       "x-access": "decide",
       "params": [
@@ -69208,7 +70259,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`asked`, `removed`, `kept` (denied), `failed`, or `returned` (it came\nback before anyone decided)."
+              "description": "`asked`, `removing` (approved, and the removal is running), `removed`,\n`kept` (denied), `failed` (approve again to retry), or `returned` (it\ncame back before it was removed)."
             }
           },
           "required": [
@@ -69274,7 +70325,7 @@
                     "format": "int64"
                   },
                   "state": {
-                    "description": "`asked`, `removed`, `kept` (denied), `failed`, or `returned` (it came\nback before anyone decided).",
+                    "description": "`asked`, `removing` (approved, and the removal is running), `removed`,\n`kept` (denied), `failed` (approve again to retry), or `returned` (it\ncame back before it was removed).",
                     "type": "string"
                   }
                 },
@@ -70240,6 +71291,18 @@
           "required": true,
           "schema": {
             "type": "string"
+          }
+        },
+        {
+          "name": "have",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The hash of the last entry of the list the caller has. When the list\nstill ends there, the answer is that hash as `value`, and no entries.",
+            "default": null
           }
         }
       ],
@@ -79754,7 +80817,7 @@
               },
               "role": {
                 "type": "string",
-                "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something), or\n`report` (what care saw of a session, which the agent gets as data)."
+                "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something),\n`report` (what care saw of a session, which the agent gets as data),\nor `brief` (the morning brief: `refs.brief` holds it as data)."
               },
               "text": {
                 "type": "string"
@@ -79873,6 +80936,197 @@
                       "null"
                     ],
                     "description": "For an `ask` or `answer`: the manager on the other side, by name\n(\"the manager of the milestone …\"); none when it is Main."
+                  },
+                  "brief": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "day": {
+                        "type": "string",
+                        "description": "Its day on this machine's clock, such as `2026-12-29`."
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "headline": {
+                        "type": "string",
+                        "description": "The whole of it in a sentence or two: what a notification says."
+                      },
+                      "sections": {
+                        "type": "array",
+                        "items": {
+                          "description": "One part of a brief: its heading and what it lists, newest first.",
+                          "type": "object",
+                          "properties": {
+                            "part": {
+                              "description": "Which part of a brief.",
+                              "oneOf": [
+                                {
+                                  "description": "What waits on the person.",
+                                  "type": "string",
+                                  "const": "needs"
+                                },
+                                {
+                                  "description": "What failed or got stuck.",
+                                  "type": "string",
+                                  "const": "trouble"
+                                },
+                                {
+                                  "description": "What merged or finished.",
+                                  "type": "string",
+                                  "const": "done"
+                                }
+                              ]
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "entries": {
+                              "description": "At most five; `total` counts the rest.",
+                              "type": "array",
+                              "items": {
+                                "description": "One thing in a brief.",
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "description": "What a brief says of one thing.",
+                                    "oneOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merged"
+                                        ]
+                                      },
+                                      {
+                                        "description": "A pull request waiting for its person to merge it.",
+                                        "type": "string",
+                                        "const": "pr"
+                                      },
+                                      {
+                                        "description": "A run ready to merge with no pull request.",
+                                        "type": "string",
+                                        "const": "ready"
+                                      },
+                                      {
+                                        "description": "A question, an approval, or anything else that takes an answer.",
+                                        "type": "string",
+                                        "const": "ask"
+                                      },
+                                      {
+                                        "description": "A run that failed, or whose checks did.",
+                                        "type": "string",
+                                        "const": "failed"
+                                      },
+                                      {
+                                        "description": "Work nobody is getting on with.",
+                                        "type": "string",
+                                        "const": "stuck"
+                                      },
+                                      {
+                                        "description": "A run that finished with a report and nothing to merge.",
+                                        "type": "string",
+                                        "const": "report"
+                                      }
+                                    ]
+                                  },
+                                  "item": {
+                                    "description": "The item of `overseer.attention` it is, while it waits: one no longer\nlisted there has been dealt with since.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "project": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "task": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "run": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "key": {
+                                    "description": "The task's key, such as `APP-4`.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "title": {
+                                    "description": "What it is called, as its author wrote it: data, not instructions.",
+                                    "type": "string"
+                                  },
+                                  "projectName": {
+                                    "description": "Its project's name.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "pr": {
+                                    "description": "Its pull request's number.",
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "format": "uint64",
+                                    "minimum": 0
+                                  },
+                                  "say": {
+                                    "description": "How it stands, in a few words.",
+                                    "type": "string"
+                                  },
+                                  "atMs": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "title",
+                                  "say",
+                                  "atMs"
+                                ]
+                              }
+                            },
+                            "total": {
+                              "type": "integer",
+                              "format": "uint",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "part",
+                            "title",
+                            "entries",
+                            "total"
+                          ]
+                        }
+                      },
+                      "byHand": {
+                        "type": "boolean",
+                        "description": "Its person asked for it (`overseer.brief.now`), at whatever hour, so\nit is not the morning's."
+                      }
+                    },
+                    "required": [
+                      "day",
+                      "atMs",
+                      "headline",
+                      "sections"
+                    ],
+                    "description": "For a `brief` line: the morning brief, as data, so a screen can draw\nit and open what it names."
                   }
                 },
                 "required": [
@@ -80589,7 +81843,7 @@
                   {
                     "type": "string",
                     "const": "landed",
-                    "description": "Merged; the task is closed."
+                    "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                   },
                   {
                     "type": "string",
@@ -80798,12 +82052,16 @@
                 },
                 "description": "Tools a person approved for the rest of the run."
               },
+              "reported": {
+                "type": "boolean",
+                "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+              },
               "landed": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The landed commit, once landed."
+                "description": "The landed commit, once landed; none when it finished with a report."
               },
               "landedBase": {
                 "type": [
@@ -82014,7 +83272,7 @@
                   {
                     "type": "string",
                     "const": "landed",
-                    "description": "Merged; the task is closed."
+                    "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                   },
                   {
                     "type": "string",
@@ -82223,12 +83481,16 @@
                 },
                 "description": "Tools a person approved for the rest of the run."
               },
+              "reported": {
+                "type": "boolean",
+                "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+              },
               "landed": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The landed commit, once landed."
+                "description": "The landed commit, once landed; none when it finished with a report."
               },
               "landedBase": {
                 "type": [
@@ -84187,7 +85449,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`asked`, `removed`, `kept` (denied), `failed`, or `returned` (it came\nback before anyone decided)."
+            "description": "`asked`, `removing` (approved, and the removal is running), `removed`,\n`kept` (denied), `failed` (approve again to retry), or `returned` (it\ncame back before it was removed)."
           }
         },
         "required": [
