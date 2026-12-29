@@ -10,6 +10,7 @@ import {
   FolderIcon,
   FolderKanbanIcon,
   HardDriveIcon,
+  HashIcon,
   KeyboardIcon,
   type LucideIcon,
   PackageIcon,
@@ -23,7 +24,7 @@ import {
   WaypointsIcon,
   ZapIcon,
 } from 'lucide-react';
-import { type ReactNode, Suspense, useMemo, useState } from 'react';
+import { type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 
 import { call, useCore, useCoreState, useProjects } from '@/core/store';
 import { addProject } from '@/shell/add-project';
@@ -47,6 +48,8 @@ import { Row, Section, useNote, why } from './parts';
 import { Phone } from './Phone';
 import { Pins } from './Pins';
 import { Skills } from './Skills';
+import { Slack } from './Slack';
+import { offered } from './slack-model';
 import { Usage } from './Usage';
 import { Worktrees } from './Worktrees';
 
@@ -66,6 +69,7 @@ const PAGES: Page[] = [
   { id: 'worktrees', title: 'Worktrees', icon: HardDriveIcon, group: 'Work' },
   { id: 'team', title: 'Team', icon: UsersIcon, group: 'Connections' },
   { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
+  { id: 'slack', title: 'Slack', icon: HashIcon, group: 'Connections' },
   { id: 'connectors', title: 'Connectors', icon: PlugIcon, group: 'Connections' },
   { id: 'iphone', title: 'iPhone', icon: SmartphoneIcon, group: 'Connections' },
   {
@@ -102,7 +106,9 @@ export default function Settings() {
   // another (each call passes a new args object).
   const [picked, setPicked] = useState<{ id: string; from: Args } | null>(null);
   const id = picked && (picked.from === args || !args.section) ? picked.id : (args.section ?? 'appearance');
-  const page = PAGES.find((p) => p.id === id && (!p.embeds || panel(p.embeds))) ?? PAGES[0];
+  const slack = useSlackPage(live);
+  const pages = PAGES.filter((p) => (!p.embeds || panel(p.embeds)) && (p.id !== 'slack' || slack));
+  const page = pages.find((p) => p.id === id) ?? PAGES[0];
 
   // What needs a look in Customize: files that don't load, changes that failed.
   const files = useArea((a) => a.files);
@@ -131,6 +137,7 @@ export default function Settings() {
     skills: <Skills projects={projects} live={live} />,
     worktrees: <Worktrees live={live} />,
     linear: <Linear projects={projects} live={live} />,
+    slack: <Slack projects={projects} live={live} />,
     connectors: <Connectors projects={projects} live={live} />,
     iphone: <Phone live={live} />,
     team: <Team />,
@@ -148,7 +155,7 @@ export default function Settings() {
           sections={GROUPS.map((g) => ({
             id: g,
             label: g,
-            items: PAGES.filter((p) => p.group === g && (!p.embeds || panel(p.embeds))).map((p) => ({
+            items: pages.filter((p) => p.group === g).map((p) => ({
               id: p.id,
               label: p.title,
               icon: <p.icon />,
@@ -181,6 +188,20 @@ export default function Settings() {
       </div>
     </div>
   );
+}
+
+/** Whether the Slack page shows (`offered` says why it may not). */
+function useSlackPage(live: boolean): boolean {
+  const settings = useArea((a) => a.settings);
+  const [connected, setConnected] = useState(false);
+  useEffect(() => {
+    if (live)
+      void call('slack.status', {}).then(
+        (s) => setConnected(s.connected),
+        () => undefined
+      );
+  }, [live]);
+  return offered(settings ?? {}, connected);
 }
 
 /** The Team page's top, here too: who is on your team, Invite and Leave;

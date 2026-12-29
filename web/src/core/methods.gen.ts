@@ -2123,6 +2123,7 @@ export interface CoreMethods {
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
+        reported?: boolean;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -3893,6 +3894,16 @@ export interface CoreMethods {
     };
     result: {
       ack: unknown;
+    };
+  };
+  /** For a linked core: `link.submit` for several changes, in order. */
+  "link.submitMany": {
+    params: {
+      changes: Array<unknown>;
+    };
+    result: {
+      results: Array<unknown>;
+      error?: unknown;
     };
   };
   /** Add one of your other machines, or a Dispatch server. */
@@ -5759,6 +5770,7 @@ export interface CoreMethods {
       input?: unknown;
       stage: string;
       gate?: string | null;
+      scratchpad?: string | null;
     };
     result: {
       decision: string;
@@ -7778,6 +7790,7 @@ export interface CoreMethods {
       input?: unknown;
       stage: string;
       gate?: string | null;
+      scratchpad?: string | null;
     };
     result: {
       decision: string;
@@ -7862,6 +7875,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8034,6 +8048,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8212,6 +8227,7 @@ export interface CoreMethods {
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
+        reported?: boolean;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -8407,6 +8423,7 @@ export interface CoreMethods {
         asked?: Array<string>;
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
+        reported?: boolean;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -8602,6 +8619,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8754,6 +8772,7 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       branch: string;
       summary?: string | null;
+      report?: string | null;
       verified: Array<{
         kind: string;
         what: string;
@@ -8761,11 +8780,12 @@ export interface CoreMethods {
         detail?: string;
         output?: string;
       }>;
+      review?: string | null;
       pr?: string | null;
       costUsd: number;
     };
   };
-  /** Record verification evidence on the run's task. */
+  /** Record verification evidence, or the report a task asked for, on the run's task. */
   "run.record": {
     params: {
       kind: string;
@@ -8840,6 +8860,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9012,6 +9033,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9186,6 +9208,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9371,6 +9394,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9503,6 +9527,7 @@ export interface CoreMethods {
         waitingOn?: Array<string>;
         branch: string;
         summary?: string | null;
+        report?: string | null;
         verified: Array<{
           kind: string;
           what: string;
@@ -9510,6 +9535,7 @@ export interface CoreMethods {
           detail?: string;
           output?: string;
         }>;
+        review?: string | null;
         pr?: string | null;
         costUsd: number;
       } | null;
@@ -9563,6 +9589,7 @@ export interface CoreMethods {
       asked?: Array<string>;
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
+      reported?: boolean;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9756,6 +9783,16 @@ export interface CoreMethods {
       entries?: Array<unknown> | null;
       value?: unknown;
       n?: number | null;
+    };
+  };
+  /** Line up several sealed changes, in order. Stops at the first that fails. */
+  "sealed.submitMany": {
+    params: {
+      changes: Array<unknown>;
+    };
+    result: {
+      results: Array<unknown>;
+      error?: unknown;
     };
   };
   /** Search tasks, docs, projects and people in every project you can read, in one ranked list. */
@@ -10438,21 +10475,58 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** The Slack channels the app's bot is in: those it can watch. */
+  "slack.channels": {
+    params: {
+      botToken?: string | null;
+    };
+    result: {
+      workspace: {
+        name: string;
+        url: string;
+      };
+      channels: Array<{
+        id: string;
+        name: string;
+      }>;
+    };
+  };
   /** Turn messages in Slack channels into triage tasks in a project. */
   "slack.connect": {
     params: {
       project: string;
       appToken: string;
       channels: Array<string>;
+      botToken?: string | null;
+      replies?: boolean | null;
     };
     result: {
       connected: boolean;
       project?: string | null;
       channels: Array<string>;
       state?: string | null;
+      workspace?: {
+        name: string;
+        url: string;
+      } | null;
+      names: Array<{
+        id: string;
+        name: string;
+      }>;
+      canReply: boolean;
+      replies: boolean;
+      replied: Array<{
+        task: string;
+        project: string;
+        channel: string;
+        state: string;
+        error?: string | null;
+        atMs: number;
+      }>;
+      problem?: string | null;
     };
   };
-  /** Stop the Slack gateway and forget its token. */
+  /** Stop the Slack gateway and forget its tokens. */
   "slack.disconnect": {
     params: Record<string, never>;
     result: {
@@ -10460,9 +10534,61 @@ export interface CoreMethods {
       project?: string | null;
       channels: Array<string>;
       state?: string | null;
+      workspace?: {
+        name: string;
+        url: string;
+      } | null;
+      names: Array<{
+        id: string;
+        name: string;
+      }>;
+      canReply: boolean;
+      replies: boolean;
+      replied: Array<{
+        task: string;
+        project: string;
+        channel: string;
+        state: string;
+        error?: string | null;
+        atMs: number;
+      }>;
+      problem?: string | null;
     };
   };
-  /** Whether the Slack gateway is set up, and how its connection stands. */
+  /** Change which channels are watched, where their messages go, or whether threads hear about merges. */
+  "slack.set": {
+    params: {
+      project?: string | null;
+      channels?: Array<string> | null;
+      replies?: boolean | null;
+    };
+    result: {
+      connected: boolean;
+      project?: string | null;
+      channels: Array<string>;
+      state?: string | null;
+      workspace?: {
+        name: string;
+        url: string;
+      } | null;
+      names: Array<{
+        id: string;
+        name: string;
+      }>;
+      canReply: boolean;
+      replies: boolean;
+      replied: Array<{
+        task: string;
+        project: string;
+        channel: string;
+        state: string;
+        error?: string | null;
+        atMs: number;
+      }>;
+      problem?: string | null;
+    };
+  };
+  /** Whether the Slack gateway is set up, how its connection stands, and its latest replies. */
   "slack.status": {
     params: Record<string, never>;
     result: {
@@ -10470,6 +10596,25 @@ export interface CoreMethods {
       project?: string | null;
       channels: Array<string>;
       state?: string | null;
+      workspace?: {
+        name: string;
+        url: string;
+      } | null;
+      names: Array<{
+        id: string;
+        name: string;
+      }>;
+      canReply: boolean;
+      replies: boolean;
+      replied: Array<{
+        task: string;
+        project: string;
+        channel: string;
+        state: string;
+        error?: string | null;
+        atMs: number;
+      }>;
+      problem?: string | null;
     };
   };
   /** Stop this core syncing the project. */
@@ -11345,7 +11490,7 @@ export interface CoreMethods {
       n?: number | null;
     };
   };
-  /** Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. */
+  /** Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`. */
   "team.depart": {
     params: {
       team: string;
@@ -11589,6 +11734,7 @@ export interface CoreMethods {
   "team.roster": {
     params: {
       team: string;
+      have?: string | null;
     };
     result: {
       entries?: Array<unknown> | null;

@@ -166,6 +166,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `link.handover` | `project`: string, `to`: string, `projectThere`: string | For a core taking a project over: move the project's home there. |
 | `link.hello` | `project`: string, `after`: integer | For a linked core: the entries of a project's log after `after`, or a snapshot. |
 | `link.submit` | `project`: string, `cid`: string, `actor`: string, `command`: any | For a linked core: sequence one of its changes to a project here. |
+| `link.submitMany` | `changes`: array | For a linked core: `link.submit` for several changes, in order. |
 | `machine.add` | `name`: string, `target?`: string, `command?`: array, `server?`: string, `install?`: boolean | Add one of your other machines, or a Dispatch server. |
 | `machine.call` | `machine`: string, `method`: string, `params?`: any | Call a method on one of your other machines and return its answer. |
 | `machine.list` |  | List your machines and whether each is reachable. |
@@ -229,7 +230,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.cost` |  | What the Overseer has spent, per conversation and in all, and its cap. |
 | `overseer.createPlan` | `project`: string, `milestone?`: object, `tasks`: array, `dispatch?`: object, `why?`: string | Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them. |
 | `overseer.createTask` | `project`: string, `title`: string, `body?`: string, `priority?`: string, `labels?`: array, `parent?`: string, `writes?`: array, `blockedBy?`: array, `dispatch?`: object, `why?`: string | Create a task, ready to work, and optionally dispatch a run on it. |
-| `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the Overseer's agent wants to make. |
+| `overseer.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string, `scratchpad?`: string | Decide a tool call the Overseer's agent wants to make. |
 | `overseer.dismiss` | `conversation?`: string, `lines?`: array | Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation. |
 | `overseer.dispatch` | `project`: string, `task`: string, `agent?`: string, `model?`: string, `context?`: string, `why?`: string | Dispatch a run on a task that exists. |
 | `overseer.dispatchMilestone` | `project`: string, `milestone`: string, `context?`: string, `why?`: string | Dispatch a whole milestone (`milestone.dispatch`): start runs on its tasks whose blockers are done, and the rest wave by wave as their blockers land. |
@@ -303,7 +304,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `project.workspaces` | `path`: string | The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each. |
 | `reaction.list` | `project`: string, `target`: string | The reactions on a task, comment or update, and who made each. |
 | `reaction.toggle` | `project`: string, `target`: string, `emoji`: string | React to a task, comment or update with an emoji; the same again takes it back. |
-| `run.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string | Decide a tool call the run's agent wants to make. |
+| `run.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string, `scratchpad?`: string | Decide a tool call the run's agent wants to make. |
 | `run.diff` | `run`: string | A run's changes against its base: each file with its status, counts and hunks. |
 | `run.finish` | `ok`: boolean, `result?`: string, `error?`: string | Say the run's current agent phase is over. |
 | `run.get` | `run`: string | Show one run. |
@@ -314,7 +315,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.merge` | `run`: string, `expectedHead?`: string | Merge a run. |
 | `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
 | `run.outcome` | `run`: string, `waitMs?`: integer | A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript. |
-| `run.record` | `kind`: string, `entry`: any | Record verification evidence on the run's task. |
+| `run.record` | `kind`: string, `entry`: any | Record verification evidence, or the report a task asked for, on the run's task. |
 | `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer, `agentPid?`: integer, `hostPid?`: integer | Report a run's log entries and what its agent has used. |
 | `run.retry` | `run`: string | Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now. |
 | `run.review` | `run`: string | Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. |
@@ -327,6 +328,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `sealed.putAbout` | `project`: string, `sealed`: any | Keep what a sealed project is (its name and repo), sealed. |
 | `sealed.putSnapshot` | `project`: string, `n`: integer, `sealed`: any | Keep a sealed snapshot of a project at entry `n`. |
 | `sealed.submit` | `project`: string, `sealed`: any | Line up one sealed change. |
+| `sealed.submitMany` | `changes`: array | Line up several sealed changes, in order. Stops at the first that fails. |
 | `search` | `query`: string, `kinds?`: array, `limit?`: integer | Search tasks, docs, projects and people in every project you can read, in one ranked list. |
 | `server.login.poll` | `server`: string, `deviceCode`: string | Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers. |
 | `server.login.start` | `server`: string, `client?`: string, `invite?`: string | Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal. |
@@ -361,9 +363,11 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `sim.tap` | `device?`: string, `x`: number, `y`: number, `durationMs?`: integer | Tap a booted simulator's screen at a point (needs `idb`). |
 | `sim.type` | `device?`: string, `text`: string | Type text into the focused field (needs `idb`). |
 | `skill.list` | `project?`: string | List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body. |
-| `slack.connect` | `project`: string, `appToken`: string, `channels`: array | Turn messages in Slack channels into triage tasks in a project. |
-| `slack.disconnect` |  | Stop the Slack gateway and forget its token. |
-| `slack.status` |  | Whether the Slack gateway is set up, and how its connection stands. |
+| `slack.channels` | `botToken?`: string | The Slack channels the app's bot is in: those it can watch. |
+| `slack.connect` | `project`: string, `appToken`: string, `channels`: array, `botToken?`: string, `replies?`: boolean | Turn messages in Slack channels into triage tasks in a project. |
+| `slack.disconnect` |  | Stop the Slack gateway and forget its tokens. |
+| `slack.set` | `project?`: string, `channels?`: array, `replies?`: boolean | Change which channels are watched, where their messages go, or whether threads hear about merges. |
+| `slack.status` |  | Whether the Slack gateway is set up, how its connection stands, and its latest replies. |
 | `sync.release` | `project`: string, `from?`: string, `cid?`: string | Stop this core syncing the project. |
 | `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |
 | `sync.take` | `project`: string, `from?`: string, `cid?`: string | Make this core the one that syncs the project. |
@@ -398,7 +402,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `task.triage` | `project`: string, `id`: string, `action`: string, `status?`: string, `assignee?`: string, `reason?`: string, `of?`: string, `untilMs?`: integer | Accept, decline, mark duplicate or snooze a task in triage, in one action. |
 | `task.unsubscribe` | `project`: string, `id`: string, `who?`: string | Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned). |
 | `team.append` | `team`: string, `entry`: any | Add a signed entry to a hosted team's device list. |
-| `team.depart` | `team`: string, `device`: string, `choice`: string | Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. |
+| `team.depart` | `team`: string, `device`: string, `choice`: string | Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`. |
 | `team.departures` | `team?`: string | Devices a server says have left a team, and what was decided. |
 | `team.devices` | `team`: string | The team's devices, checked against the signed list. |
 | `team.envelopes` | `team`: string, `device`: string | The sealed team keys for one device. |
@@ -414,7 +418,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `team.putInvite` | `team`: string, `id`: string, `sealed`: any, `expiresMs`: integer | Store a sealed invite until it is taken or expires. |
 | `team.recover` | `team`: string, `machine`: string, `phrase`: string, `name?`: string | Add this device to a team with its recovery phrase. |
 | `team.remove` | `team`: string, `device`: string | Remove a device. A new key is made for the rest; the removed device keeps what it had. |
-| `team.roster` | `team`: string | A hosted team's signed device list. |
+| `team.roster` | `team`: string, `have?`: string | A hosted team's signed device list. |
 | `team.takeInvite` | `id`: string | Hand out a sealed invite, once. |
 | `template.create` | `project`: string, `name`: string, `fields`: object, `description?`: string, `children?`: array, `default?`: boolean, `schedule?`: any, `id?`: string | Save a task template: the new task's fields, its sub-tasks, whether it is the default, and a schedule to make one every day, week or month. |
 | `template.get` | `project`: string, `id?`: string | One template, by id or name; with none, the project's default. |

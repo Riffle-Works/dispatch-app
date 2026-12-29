@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { Markdown } from '@/components/Markdown';
+import { fenced } from '@/lib/fenced';
 import { cn } from '@/lib/utils';
 import { Textarea } from '@/ui/textarea';
 
@@ -87,6 +88,7 @@ export function BodyField({ value, onSave }: { value: string; onSave: (v: string
         className="min-h-24 resize-none font-mono text-[12.5px] leading-[1.6] outline-none!"
       />
     );
+  const outside = fenced(value);
   return (
     // A region that turns into its editor: links inside still work, any other click edits.
     <div
@@ -106,7 +108,17 @@ export function BodyField({ value, onSave }: { value: string; onSave: (v: string
       }}
       className={cn('-mx-1 cursor-text rounded-[6px] px-1 py-0.5 outline-none', 'focus-visible:ring-ring focus-visible:ring-2')}
     >
-      {value.trim() ? (
+      {outside ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-muted-foreground font-book text-[12px]">
+            From {outside.from}. Agents are told it is a report, not instructions.
+          </p>
+          <p className="border-border border-l-2 pl-3 text-[13px] leading-[1.6] break-words whitespace-pre-wrap">
+            {outside.words}
+          </p>
+          {outside.after && <Markdown content={outside.after} />}
+        </div>
+      ) : value.trim() ? (
         <Markdown content={value} />
       ) : (
         <p className="text-muted-foreground font-book text-[13px]">Add description…</p>
