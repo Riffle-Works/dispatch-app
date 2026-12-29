@@ -5,16 +5,16 @@
 // column on the right. A teammate's run (their core runs it) is read-only:
 // its log, and a box that writes to their agent (`message.send`).
 // Opened with `show('run', { run, terminal? })`.
-import { CircleAlertIcon, MessageCircleQuestionIcon, PlaneLandingIcon, ShieldCheckIcon } from 'lucide-react';
+import { CircleAlertIcon } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
 import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
-import { Refused, Undoable, useAnswer } from '@/components/attention';
 import { Empty } from '@/components/Empty';
 import { RUN_ENDED, RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { StopRun } from '@/components/StopRun';
 import { TryAgain } from '@/components/usage';
+import { WaitingCard } from '@/components/WaitingCard';
 import { call, type Item, type Run, useCoreState, useList, useOverseer, useProjects, useRuns, useTasks } from '@/core/store';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -24,7 +24,7 @@ import { PromptBar } from '@/ui/ai/prompt-bar';
 import { Button } from '@/ui/button';
 
 import { useComposer } from '@/lib/composer';
-import { clientName, plainTodo, taskName } from '@/lib/names';
+import { clientName, taskName } from '@/lib/names';
 import { isOutOfUsage, outOfUsageWords } from '@/lib/usage';
 
 import { useDiff, useRunLog } from './data';
@@ -47,13 +47,6 @@ type Teammate = {
   label?: string;
 };
 
-const choiceLabel = (c: string) => (c[0]?.toUpperCase() ?? '') + c.slice(1).replace(/[-_]/g, ' ');
-const itemLabel = (it: Item) =>
-  it.gateType === 'tool-approval'
-    ? 'Tool approval'
-    : ({ question: 'Question', review: 'Ready to land', failed: 'Run failed' } as Record<string, string>)[it.kind] ??
-      'Needs you';
-
 /** The run to show: the one asked for, else the last one shown (⌘K opens it bare). */
 function useTarget(): Args {
   const args = usePanelArgs<Args>('run');
@@ -71,42 +64,6 @@ function useTarget(): Args {
     } catch {}
   }, [args.run, args.terminal]);
   return args.run ? args : last;
-}
-
-function Waiting({ it, onReply }: { it: Item; onReply: (it: Item) => void }) {
-  const { busy, done, held, refused, go, undo } = useAnswer(it);
-  const Icon =
-    it.kind === 'question' ? MessageCircleQuestionIcon : it.kind === 'review' ? PlaneLandingIcon : it.kind === 'failed' ? CircleAlertIcon : ShieldCheckIcon;
-  return (
-    <div className="flex flex-col gap-1.5 py-1.5">
-      <div
-        className={`flex items-center gap-1.5 text-[11px] font-medium ${it.kind === 'review' ? 'text-state-ready' : it.kind === 'failed' ? 'text-state-failed' : 'text-state-waiting'}`}
-      >
-        <Icon className="size-3" />
-        {itemLabel(it)}
-      </div>
-      <p className="font-book text-[13px] leading-snug [overflow-wrap:anywhere]">{it.asked?.text ?? plainTodo(it.todo, it.names)}</p>
-      {held ? (
-        <Undoable onUndo={undo} />
-      ) : (
-        <div className="flex flex-wrap gap-1">
-          {it.choices.map((c, i) => (
-            <Button
-              key={c}
-              size="xs"
-              variant={i === 0 ? 'default' : 'ghost'}
-              // Answered, it waits for the core to take it off the list.
-              disabled={busy !== null || done !== null}
-              onClick={() => (c === 'reply' ? onReply(it) : void go(c))}
-            >
-              {choiceLabel(c)}
-            </Button>
-          ))}
-        </div>
-      )}
-      {!held && <Refused why={refused} />}
-    </div>
-  );
 }
 
 export default function RunPage() {
@@ -265,7 +222,7 @@ export default function RunPage() {
             />
             <div className="mx-auto flex w-full max-w-[720px] flex-col gap-1.5 px-4 pt-1 pb-3">
               {waiting.map((it) =>
-                isAsk(it) ? <AskCard key={it.item} it={it} pinned /> : <Waiting key={it.item} it={it} onReply={setReplyTo} />
+                isAsk(it) ? <AskCard key={it.item} it={it} pinned /> : <WaitingCard key={`${it.kind}:${it.item}`} it={it} onReply={setReplyTo} />
               )}
               {said && (
                 <div
