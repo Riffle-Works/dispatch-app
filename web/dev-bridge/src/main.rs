@@ -17,6 +17,8 @@
 //! (printed, not opened);
 //! `DISPATCH_WEB_OVERSEER_PROGRAM`/`_SCRIPT` make overseer.open run a fake agent;
 //! core://state, core://lists, core://overseer, core://flagged, core://event,
+//! place_use and call_here (src-tauri's own `place.rs`; app_relaunch is
+//! printed: start the bridge again to follow the new choice),
 //! panels://changed, settings://changed, terminal://output, terminal://closed).
 //! Keep the two in step. The webview side is `web/src/dev/bridge.ts`, which
 //! installs Tauri's own `mockIPC` when `VITE_DISPATCH_BRIDGE` is set.
@@ -33,9 +35,11 @@ use std::time::{Duration, SystemTime};
 
 #[path = "../../src-tauri/src/setup.rs"]
 mod setup;
+#[path = "../../src-tauri/src/place.rs"]
+mod place;
 
 use app_core::home::AppHome;
-use core_client::{Client, CorePaths, Notification};
+use core_client::{Client, Notification};
 use model::{CoreState, FeedHandle, FeedMsg, Mirror, Page};
 use serde_json::{Value, json};
 
@@ -69,6 +73,7 @@ struct Bridge {
     feed: FeedHandle,
     model: Arc<Mutex<Model>>,
     home: AppHome,
+    place: place::Chosen,
     hub: Hub,
     /// Terminal attachments, each on a core connection of its own (as in
     /// `src-tauri/src/terminals.rs`).
@@ -77,7 +82,7 @@ struct Bridge {
 
 /// `terminal_attach`: attach on a new connection and forward its output.
 fn terminal_attach(b: &Bridge, params: &Value) -> Result<Value, String> {
-    let client = Client::connect(&CorePaths::from_env()).map_err(|e| e.to_string())?;
+    let client = b.place.place.connect().map_err(|e| e.to_string())?;
     let answer = client
         .call("terminal.attach", params)
         .map_err(|e| e.to_string())?;
@@ -298,9 +303,6 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
         }
         "call" => {
             let method = arg("method").as_str().unwrap_or_default().to_owned();
-            if core_client::method(&method).is_none() {
-                return Err(format!("the core has no method `{method}`"));
-            }
             let client = b.feed.client().ok_or("no core is connected")?;
             let mut params = match arg("params") {
                 Value::Null => json!({}),
@@ -321,6 +323,13 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
             }
             out
         }
+        "call_here" => b
+            .place
+            .call_here(arg("method").as_str().unwrap_or_default(), &arg("params")),
+        "place_use" => b
+            .place
+            .choose(arg("machine").as_str())
+            .map(|()| Value::Null),
         "launch_options" => {
             let var = |k: &str| std::env::var(k).ok();
             Ok(json!({
@@ -441,7 +450,7 @@ fn command(b: &Bridge, name: &str, args: &Value) -> Result<Value, String> {
         "settings_open" | "coach_show" | "coach_hide" => Ok(Value::Null),
         "coach_spec" | "coach_frame" => Ok(Value::Null),
         // Opens nothing: the link is printed, for the page or test to open.
-        "ready" | "bench_report" | "open_url" => {
+        "ready" | "bench_report" | "open_url" | "app_relaunch" => {
             println!("dev-bridge: {name} {args}");
             Ok(Value::Null)
         }
@@ -537,11 +546,12 @@ fn main() {
         page: Page::default(),
     }));
     let slot: Arc<OnceLock<FeedHandle>> = Arc::default();
+    let place = place::Chosen::from_settings(&home, None);
     let (feed, _thread) = {
         let (slot, hub, m) = (slot.clone(), hub.clone(), model.clone());
-        model::follow(
-            CorePaths::from_env(),
-            model::find::candidates_from_env(None),
+        model::follow_at(
+            place.place.clone(),
+            place.candidates(),
             move |msg| {
                 let feed = loop {
                     if let Some(f) = slot.get() {
@@ -587,6 +597,7 @@ fn main() {
         feed,
         model,
         home,
+        place,
         hub,
         terminals: Mutex::default(),
     });

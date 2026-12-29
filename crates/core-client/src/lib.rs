@@ -2,7 +2,8 @@
 //!
 //! Types, one function per method and the `METHODS` table are generated from
 //! `schema/dispatch.openrpc.json` by `build.rs`. This file holds only the
-//! transport: one Unix socket, a reader thread that routes answers to their
+//! transport: one Unix socket, or the pipe to another machine's core
+//! (`place`), a reader thread that routes answers to their
 //! callers and notifications (`event`, `heartbeat`, `missed`, a terminal's
 //! output) to a channel the app drains.
 
@@ -18,6 +19,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 pub mod home;
+pub mod place;
+
+pub use place::Place;
 
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 
@@ -159,7 +163,10 @@ type Pending = Arc<Mutex<HashMap<u64, Sender<Result<Value, CallError>>>>>;
 
 /// One connection to a core. Calls may come from any thread.
 pub struct Client {
-    writer: Mutex<UnixStream>,
+    writer: Mutex<Box<dyn Write + Send>>,
+    /// The program carrying it, for a core on another machine; ended with
+    /// the client.
+    _program: Option<place::Program>,
     next_id: AtomicU64,
     pending: Pending,
     notifications: Mutex<Option<Receiver<Notification>>>,
@@ -186,6 +193,15 @@ impl Client {
     pub fn connect_socket(path: &Path) -> Result<Client, CallError> {
         let stream = UnixStream::connect(path)?;
         let reader = stream.try_clone()?;
+        Client::over(reader, stream, None)
+    }
+
+    /// A client whose messages go through `writer` and come from `reader`.
+    fn over(
+        reader: impl std::io::Read + Send + 'static,
+        writer: impl Write + Send + 'static,
+        program: Option<place::Program>,
+    ) -> Result<Client, CallError> {
         let pending: Pending = Arc::default();
         let (tx, rx) = mpsc::channel();
         let routes = pending.clone();
@@ -193,7 +209,8 @@ impl Client {
             .name("core-client-reader".into())
             .spawn(move || read_loop(reader, &routes, &tx))?;
         Ok(Client {
-            writer: Mutex::new(stream),
+            writer: Mutex::new(Box::new(writer)),
+            _program: program,
             next_id: AtomicU64::new(1),
             pending,
             notifications: Mutex::new(Some(rx)),
@@ -215,7 +232,11 @@ impl Client {
             &json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}),
         )?;
         line.push(b'\n');
-        if let Err(e) = self.writer.lock().expect("lock").write_all(&line) {
+        let sent = {
+            let mut writer = self.writer.lock().expect("lock");
+            writer.write_all(&line).and_then(|()| writer.flush())
+        };
+        if let Err(e) = sent {
             self.pending.lock().expect("lock").remove(&id);
             return Err(e.into());
         }
@@ -241,6 +262,7 @@ fn wait_for(method: &str, usual: Duration) -> Duration {
         "cloud.add",
         "cloud.clone",
         "cloud.join",
+        "project.move",
         "server.login.poll",
     ];
     if LONG.contains(&method) {
@@ -252,7 +274,7 @@ fn wait_for(method: &str, usual: Duration) -> Duration {
 
 /// Reads one line per message until the socket closes, then fails every call
 /// still waiting.
-fn read_loop(stream: UnixStream, pending: &Pending, notes: &Sender<Notification>) {
+fn read_loop(stream: impl std::io::Read, pending: &Pending, notes: &Sender<Notification>) {
     for line in BufReader::new(stream).lines() {
         let Ok(line) = line else { break };
         let Ok(msg) = serde_json::from_str::<Value>(&line) else {

@@ -6,9 +6,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use core_client::{Client, CorePaths, Notification};
+use core_client::{Client, Notification};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, State};
+
+use crate::place::Chosen;
 
 #[derive(Default)]
 pub struct Terminals {
@@ -20,10 +22,12 @@ pub struct Terminals {
 pub async fn terminal_attach(
     app: AppHandle,
     terminals: State<'_, Terminals>,
+    chosen: State<'_, Arc<Chosen>>,
     params: Value,
 ) -> Result<Value, String> {
+    let place = chosen.place.clone();
     let (client, answer) = tauri::async_runtime::spawn_blocking(move || {
-        let client = Client::connect(&CorePaths::from_env()).map_err(|e| e.to_string())?;
+        let client = place.connect().map_err(|e| e.to_string())?;
         let answer = client
             .call("terminal.attach", &params)
             .map_err(|e| e.to_string())?;
