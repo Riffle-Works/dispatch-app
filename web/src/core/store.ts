@@ -13,9 +13,10 @@ import type { RunLogMsg } from './runlog';
 export type CoreState =
   | { state: 'looking' }
   | { state: 'starting'; bin: string }
-  | { state: 'connected'; session: string; version: string; socket: string }
+  /** `machine`: the server Dispatch runs on, when not this Mac (`core/place.ts`). */
+  | { state: 'connected'; session: string; version: string; socket: string; machine?: string }
   | { state: 'missing'; looked: string[]; install: string }
-  | { state: 'down'; error: string };
+  | { state: 'down'; error: string; machine?: string };
 
 export type Task = CoreMethods['task.list']['result']['tasks'][number];
 export type Run = CoreMethods['run.list']['result']['runs'][number];
@@ -128,6 +129,9 @@ export function whenProjects(ms: number, f: (projects: Project[] | null) => void
   const timer = setTimeout(() => finish(null), ms);
   check();
 }
+
+/** The core's state now, outside React. */
+export const coreNow = () => snap.core;
 
 /** Whether the first snapshot has arrived from Rust. */
 export const isLoaded = () => loaded;
