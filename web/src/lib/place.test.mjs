@@ -2,15 +2,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { coreWords, hosts, machineOf, older, repoName, spots, sshHost } from './place.ts';
+import { coreWords, hosts, leftToDo, machineOf, older, repoName, spots, sshHost } from './place.ts';
 
 const box = {
   name: 'box',
   command: ['ssh', '-T', '-o', 'BatchMode=yes', '--', 'me@box', 'exec dispatch-core connect'],
   cloud: 'ssh',
-  status: { state: 'up', machineId: 'm-box' },
+  status: { state: 'up' },
 };
-const team = { name: 'dispatch', command: [], server: 'https://team.example', status: { state: 'up', machineId: 'm-t' } };
+const team = { name: 'dispatch', command: [], server: 'https://team.example', status: { state: 'up' } };
 
 test('a server that cannot be reached is not a dead core', () => {
   const down = { state: 'down', machine: 'box', error: 'timed out' };
@@ -38,7 +38,7 @@ test('the host to update is the one it was set up on', () => {
 test('projects are listed by home, and a team’s stay out', () => {
   const p = (name, home) => ({ id: name, name, path: `/x/${name}`, home });
   const list = spots(
-    [p('web', null), p('api', { machine: 'm-box', project: 'api' }), p('shared', { machine: 'm-t', project: 's' })],
+    [p('web', null), p('api', { machine: 'box', project: 'api' }), p('shared', { machine: 'dispatch', project: 's' })],
     [box, team]
   );
   assert.deepEqual(
@@ -55,6 +55,11 @@ test('versions compare by number, and words never do', () => {
   assert.equal(older('1.0.10', '1.0.10'), false);
   assert.equal(older('1.1.0', '1.0.10'), false);
   assert.equal(older('dev', '1.0.10'), false);
+});
+
+test('setup’s notes leave out what the page’s own buttons do', () => {
+  assert.deepEqual(leftToDo(['`box` has no codex.', 'Next: `dispatch-core run start <task> --on box`.']), ['box has no codex.']);
+  assert.deepEqual(leftToDo(undefined), []);
 });
 
 test('a git address names its folder', () => {

@@ -9,7 +9,7 @@ import { type FormEvent, useCallback, useMemo, useState } from 'react';
 import type { CoreMethods } from '@/core/methods.gen';
 import { callHere, moveProject, runOn } from '@/core/place';
 import { useCoreState } from '@/core/store';
-import { hosts, type HereProject, type Machine, machineOf, older, type Spot, spots, sshHost } from '@/lib/place';
+import { hosts, type HereProject, leftToDo, type Machine, machineOf, older, type Spot, spots, sshHost } from '@/lib/place';
 import { Button } from '@/ui/button';
 import { Checkbox } from '@/ui/checkbox';
 import { Input } from '@/ui/input';
@@ -36,6 +36,8 @@ export function Place() {
   const [choosing, setChoosing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
+  // What went wrong last, under the row it happened on: it says what to do.
+  const [wrong, setWrong] = useState<{ at: string; text: string } | null>(null);
   const [note, say] = useNote();
 
   const read = useCallback(async () => {
@@ -56,11 +58,12 @@ export function Place() {
   const step = async (at: string, words: string, work: (to: (words: string) => void) => Promise<string | null>) => {
     setBusy({ at, words });
     setNotes([]);
+    setWrong(null);
     try {
       const done = await work((next) => setBusy({ at, words: next }));
       if (done) say(done);
     } catch (e) {
-      say(why(e), 'error');
+      setWrong({ at, text: why(e).replace(/`/g, '') });
     }
     setBusy(null);
     void read();
@@ -113,6 +116,7 @@ export function Place() {
             </Button>
           )}
         </Row>
+        <Wrong at="" wrong={wrong} />
         {machines.map((m) => {
           const host = sshHost(m);
           const there = core.state === 'connected' && on === m.name ? core.version : null;
@@ -122,7 +126,7 @@ export function Place() {
               <Row
                 label={m.name}
                 about={
-                  m.status.state !== 'up' && m.status.error
+                  there === null && m.status.state !== 'up' && m.status.error
                     ? `Can’t reach it: ${m.status.error}`
                     : old
                       ? `It has core ${there}; this Mac has ${data.version}.`
@@ -153,6 +157,7 @@ export function Place() {
                   )
                 )}
               </Row>
+              <Wrong at={m.name} wrong={wrong} />
               {choosing === m.name && on !== m.name && (
                 <Choose
                   machine={m.name}
@@ -195,6 +200,7 @@ export function Place() {
           machines={machines}
           on={on}
           busy={busy}
+          wrong={wrong}
           onMove={(p, to) =>
             void step(p.id, 'Moving…', async () => {
               const r = await moveProject(p.id, to);
@@ -211,6 +217,15 @@ export function Place() {
         />
       )}
     </>
+  );
+}
+
+function Wrong({ at, wrong }: { at: string; wrong: { at: string; text: string } | null }) {
+  if (wrong?.at !== at) return null;
+  return (
+    <p role="alert" className="text-red px-2 pb-2.5 text-[12px] leading-[1.45] break-words">
+      {wrong.text}
+    </p>
   );
 }
 
@@ -297,6 +312,7 @@ function Projects({
   machines,
   on,
   busy,
+  wrong,
   onMove,
   onBack,
 }: {
@@ -304,6 +320,7 @@ function Projects({
   machines: Machine[];
   on: string | null;
   busy: { at: string; words: string } | null;
+  wrong: { at: string; text: string } | null;
   onMove: (p: HereProject, to: string) => void;
   onBack: (p: HereProject) => void;
 }) {
@@ -326,20 +343,22 @@ function Projects({
       }
     >
       {spots.map((s) => (
-        <Row
-          key={s.project.id}
-          label={s.project.name}
-          about={s.at === 'here' ? 'On this Mac' : `On ${s.machine.name}, with a copy here`}
-        >
-          <Button
-            size="xs"
-            variant={s.at === 'here' ? 'outline' : 'ghost'}
-            disabled={busy !== null}
-            onClick={() => (s.at === 'here' ? onMove(s.project, to.name) : onBack(s.project))}
+        <div key={s.project.id}>
+          <Row
+            label={s.project.name}
+            about={s.at === 'here' ? 'On this Mac' : `On ${s.machine.name}, with a copy here`}
           >
-            {busy?.at === s.project.id ? busy.words : s.at === 'here' ? `Move to ${to.name}` : 'Bring back'}
-          </Button>
-        </Row>
+            <Button
+              size="xs"
+              variant={s.at === 'here' ? 'outline' : 'ghost'}
+              disabled={busy !== null}
+              onClick={() => (s.at === 'here' ? onMove(s.project, to.name) : onBack(s.project))}
+            >
+              {busy?.at === s.project.id ? busy.words : s.at === 'here' ? `Move to ${to.name}` : 'Bring back'}
+            </Button>
+          </Row>
+          <Wrong at={s.project.id} wrong={wrong} />
+        </div>
       ))}
     </Section>
   );
@@ -399,7 +418,7 @@ function AddServer({
         claudeToken: token.trim() || null,
       });
       if (!r.machine || r.core?.ok === false) throw new Error(r.core?.said || 'It did not answer.');
-      onAdded(r.machine.name, [...(r.notes ?? []), ...(r.agent?.ok === false ? [r.agent.said] : [])]);
+      onAdded(r.machine.name, [...leftToDo(r.notes), ...(r.agent?.ok === false ? [r.agent.said] : [])]);
     } catch (e) {
       setError(why(e));
       setBusy(false);

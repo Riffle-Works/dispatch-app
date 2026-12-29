@@ -95,7 +95,12 @@ impl std::fmt::Display for CallError {
             CallError::Rpc { message, hint, .. } => {
                 write!(f, "{message}")?;
                 if let Some(h) = hint {
-                    write!(f, " {h}")?;
+                    let end = if message.ends_with(['.', '!', '?', ':']) {
+                        ""
+                    } else {
+                        "."
+                    };
+                    write!(f, "{end} {h}")?;
                 }
                 Ok(())
             }

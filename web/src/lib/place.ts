@@ -12,13 +12,14 @@ export type Machine = {
   command: string[];
   server?: string | null;
   cloud?: string | null;
-  status: { state: string; error?: string | null; machineId?: string | null };
+  status: { state: string; error?: string | null };
 };
 
 export type HereProject = {
   id: string;
   name: string;
   path: string;
+  /** The machine its home is on, by the name this Mac has for it. */
   home?: { machine: string; project: string } | null;
 };
 
@@ -60,7 +61,7 @@ export type Spot = { project: HereProject; at: 'here' } | { project: HereProject
  *  `machines`. A team's project is at home on the team's server and does not
  *  move, so it is left out. */
 export function spots(projects: HereProject[], machines: Machine[]): Spot[] {
-  const at = new Map(hosts(machines).map((m) => [m.status.machineId, m]));
+  const at = new Map(hosts(machines).map((m) => [m.name, m]));
   return projects
     .flatMap((project): Spot[] => {
       if (!project.home) return [{ project, at: 'here' }];
@@ -69,6 +70,11 @@ export function spots(projects: HereProject[], machines: Machine[]): Spot[] {
     })
     .sort((a, b) => a.project.name.localeCompare(b.project.name));
 }
+
+/** What setting a server up still leaves to the person: `cloud.add`'s notes
+ *  without the command line's next step, which this page's buttons are. */
+export const leftToDo = (notes: string[] | undefined): string[] =>
+  (notes ?? []).filter((n) => !/^Next:/.test(n)).map((n) => n.replace(/`/g, ''));
 
 /** Whether version `there` is older than `here` (`1.0.36`); false when either
  *  is not a version. */
