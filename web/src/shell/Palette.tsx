@@ -16,7 +16,7 @@ import {
 import { toast } from 'sonner';
 import { useEffect, useMemo, useState } from 'react';
 
-import { labelColor } from '@/components/colors';
+import { ProjectMark } from '@/components/project-color';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { type Task, useList, useProjects, useRuns, useTasks } from '@/core/store';
 import { groupScripts, scriptId } from '@/panels/scripts/model';
@@ -213,10 +213,7 @@ export default function Palette({
                   value={`project ${p.name || 'Unnamed project'}`}
                   onSelect={() => go(() => show('board', { project: p.id }))}
                 >
-                  <span
-                    className="mx-[3px] size-2 rounded-[3px]"
-                    style={{ background: labelColor(p.name ?? p.id) }}
-                  />
+                  <ProjectMark id={p.id} className="mx-[3px]" />
                   {p.name || 'Unnamed project'}
                 </CommandItem>
               ))}

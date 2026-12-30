@@ -18,7 +18,7 @@ import {
   sessionName,
   taskName,
 } from '@/lib/names';
-import { labelColor } from '@/components/colors';
+import { ProjectMark } from '@/components/project-color';
 import { dismissals, useDismissal } from '@/lib/dismissals';
 import { cn } from '@/lib/utils';
 import { whyNot } from '@/lib/why-not';
@@ -38,6 +38,8 @@ export type Subject = {
   where: string | null;
   /** Its project's name, when it is in one. */
   project: string | null;
+  /** That project's id. */
+  projectId?: string | null;
   target: Target | null;
   ids: string;
 };
@@ -95,7 +97,7 @@ export function useNamer() {
         .join(' · ');
       const short = task?.key ?? n?.key ?? name;
       const inProject = (project && (projectBy.get(project) ?? n?.project)) || null;
-      return { name, short, where, project: inProject, target, ids };
+      return { name, short, where, project: inProject, projectId: project, target, ids };
     };
   }, [tasks, runs, projects, sessions]);
 }
@@ -287,11 +289,11 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
   );
 }
 
-/** Which project a row is in: its colour dot and name. */
-export function ProjectTag({ name, className }: { name: string; className?: string }) {
+/** Which project a row is in: its colour and name. */
+export function ProjectTag({ id, name, className }: { id?: string | null; name: string; className?: string }) {
   return (
     <span className={cn('text-muted-foreground font-book inline-flex min-w-0 items-center gap-1 text-[11px]', className)}>
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
+      <ProjectMark id={id} className="size-1.5 rounded-[2px]" />
       <span className="truncate">{name}</span>
     </span>
   );

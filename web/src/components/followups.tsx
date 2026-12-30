@@ -6,7 +6,7 @@ import { ArrowUpRightIcon, CheckIcon, ClockIcon, SquarePlusIcon } from 'lucide-r
 import { memo, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import { call, type Project, useList, useProjects, useTaskKeys } from '@/core/store';
+import { call, type Project, type Run, useCore, useList, useProjects, useTaskKeys } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
@@ -22,6 +22,7 @@ import {
 } from '@/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
+import { ProjectMark } from './project-color';
 import { ago, failure, type Followup, stateNow, tomorrowMorning } from './followups-model';
 
 export { ago, type Followup, openCount, stateNow, tomorrowMorning } from './followups-model';
@@ -161,6 +162,7 @@ export const FollowupRow = memo(function FollowupRow({
   /** For a narrow column: the title wraps, and the actions sit over the row's end on hover. */
   wrap?: boolean;
 }) {
+  const project = useCore((s) => f.project ?? ((s.lists.runs ?? []) as Run[]).find((r) => r.id === f.run)?.project);
   const projects = useProjects();
   const keys = useTaskKeys();
   const [leaving, setLeaving] = useState(false);
@@ -192,8 +194,8 @@ export const FollowupRow = memo(function FollowupRow({
             done();
           }}
           className={cn(
-            'border-border-chip hover:bg-surface-control flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1px]',
-            wrap && 'mt-[6px]'
+            'hover:bg-surface-control flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1px]',
+            wrap ? 'border-primary mt-[6px]' : 'border-border-chip'
           )}
         >
           {leaving && <CheckIcon className="size-2.5" />}
@@ -202,7 +204,7 @@ export const FollowupRow = memo(function FollowupRow({
       title={
         <span className="flex min-w-0 items-baseline gap-2" title={f.body ?? f.title}>
           <span className={wrap ? 'line-clamp-3 font-book [overflow-wrap:anywhere] whitespace-normal' : 'truncate'}>{f.title}</span>
-          {f.task && keys.has(f.task) && (
+          {!wrap && f.task && keys.has(f.task) && (
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground font-book shrink-0 font-mono text-[11px]"
@@ -257,7 +259,8 @@ export const FollowupRow = memo(function FollowupRow({
               </Action>
             )}
           </span>
-          <span className={cn('text-muted-foreground w-8 text-right tabular-nums', !wrap && 'group-hover/fu:hidden')}>
+          {wrap && <ProjectMark named id={project} className="mr-1" />}
+          <span className={cn('text-muted-foreground min-w-6 text-right tabular-nums', !wrap && 'w-8', !wrap && 'group-hover/fu:hidden')}>
             {ago(f.createdMs)}
           </span>
         </span>

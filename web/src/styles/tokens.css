@@ -54,17 +54,17 @@
   --accent-border: color-mix(in srgb, var(--accent) 32%, var(--surface-card));
   --focus-ring: #2563eb;
 
-  /* Per-project categorical palette — deterministically assigned (see src/lib/projectColor.ts)
-     so every session/card/row for a project always shows the same color. Identity is a hue
-     again, not initials and position; the 8 colours just need to stay distinguishable. */
-  --project-color-1: #4c8fd6;
-  --project-color-2: #2ba06a;
-  --project-color-3: #a86bc9;
-  --project-color-4: #d08a2e;
-  --project-color-5: #6a7bd9;
-  --project-color-6: #7fa63b;
-  --project-color-7: #d65f86;
-  --project-color-8: #2f9fb3;
+  /* The projects' colours, given out in this order (components/project-slots.ts) so no two of
+     the first eight share one. All sit from teal round to pink: red, amber, yellow and green
+     are the states', and no project may look failed or waiting. */
+  --project-color-1: #0a6f95;
+  --project-color-2: #c950b4;
+  --project-color-3: #4240b6;
+  --project-color-4: #a56de6;
+  --project-color-5: #5b86b0;
+  --project-color-6: #8f5271;
+  --project-color-7: #8c40b1;
+  --project-color-8: #686fe9;
 
   /* Status and priority glyph colours — Linear's status vocabulary, one per glyph. */
   --status-backlog: #9d9fa5;
@@ -100,7 +100,7 @@
   --teal-bg: #e3f4f7;
   --teal-border: color-mix(in srgb, var(--teal) 34%, var(--teal-bg));
 
-  /* Violet survives for syntax highlighting only (ui/ai/code-block.tsx). */
+  /* Violet is syntax highlighting (ui/ai/code-block.tsx) and the Overseer's own mark. */
   --violet: #6e5ce6;
   --violet-bg: #efecfd;
   --violet-border: color-mix(in srgb, var(--violet) 34%, var(--violet-bg));
@@ -181,6 +181,8 @@
   --state-waiting-fg: var(--amber);
   --state-waiting-surface: var(--amber-bg);
   --state-waiting-edge: var(--amber-border);
+  /* Text on solid amber, dark in both themes. */
+  --on-state-waiting: #1b1a1a;
 
   --state-failed-fg: var(--red);
   --state-failed-surface: var(--red-bg);
@@ -193,6 +195,22 @@
   --state-landing-fg: var(--teal);
   --state-landing-surface: var(--teal-bg);
   --state-landing-edge: var(--teal-border);
+
+  /* The same four on work itself: `-tint` fills a band, chip or card, and `-ink` is text on
+     it (4.5:1 or more in both themes). Mixed, never literal, so dark flows through. */
+  --state-working-tint: color-mix(in oklab, var(--state-working-fg) 13%, var(--surface-quaternary));
+  --state-waiting-tint: color-mix(in oklab, var(--state-waiting-fg) 12%, var(--surface-quaternary));
+  --state-failed-tint: color-mix(in oklab, var(--state-failed-fg) 13%, var(--surface-quaternary));
+  --state-review-tint: color-mix(in oklab, var(--state-review-fg) 13%, var(--surface-quaternary));
+  --state-working-ink: color-mix(in oklab, var(--state-working-fg) 50%, var(--text-primary));
+  --state-waiting-ink: color-mix(in oklab, var(--state-waiting-fg) 50%, var(--text-primary));
+  --state-failed-ink: color-mix(in oklab, var(--state-failed-fg) 50%, var(--text-primary));
+  --state-review-ink: color-mix(in oklab, var(--state-review-fg) 50%, var(--text-primary));
+
+  /* Who is talking, in the Overseer's chat only: you in the accent, the Overseer in violet. */
+  --you-tint: color-mix(in oklab, var(--accent) 16%, var(--surface-panel));
+  --overseer-fg: var(--violet);
+  --overseer-tint: color-mix(in oklab, var(--violet) 20%, var(--surface-panel));
 
   /* Ready and blocked aren't run states — they're task states, and both are deliberately
      colorless. A ready task is not an event; making it green would compete with the states
@@ -307,14 +325,14 @@
     --accent-border: color-mix(in srgb, var(--accent) 40%, var(--surface-card));
     --focus-ring: #3b82f6;
 
-    --project-color-1: #6faae2;
-    --project-color-2: #46bd84;
-    --project-color-3: #bd8ad8;
-    --project-color-4: #e0a54e;
-    --project-color-5: #8b98e8;
-    --project-color-6: #9dc25b;
-    --project-color-7: #e07d9e;
-    --project-color-8: #55b9cc;
+    --project-color-1: #37bffa;
+    --project-color-2: #e37ad9;
+    --project-color-3: #5376ea;
+    --project-color-4: #bb9af2;
+    --project-color-5: #7f9dbb;
+    --project-color-6: #b5779a;
+    --project-color-7: #c063e6;
+    --project-color-8: #8f98f7;
 
     --status-backlog: #bec2c8;
     --status-todo: #e2e2e2;
@@ -398,14 +416,14 @@
     --accent-border: color-mix(in srgb, var(--accent) 40%, var(--surface-card));
     --focus-ring: #3b82f6;
 
-    --project-color-1: #6faae2;
-    --project-color-2: #46bd84;
-    --project-color-3: #bd8ad8;
-    --project-color-4: #e0a54e;
-    --project-color-5: #8b98e8;
-    --project-color-6: #9dc25b;
-    --project-color-7: #e07d9e;
-    --project-color-8: #55b9cc;
+    --project-color-1: #37bffa;
+    --project-color-2: #e37ad9;
+    --project-color-3: #5376ea;
+    --project-color-4: #bb9af2;
+    --project-color-5: #7f9dbb;
+    --project-color-6: #b5779a;
+    --project-color-7: #c063e6;
+    --project-color-8: #8f98f7;
 
     --status-backlog: #bec2c8;
     --status-todo: #e2e2e2;

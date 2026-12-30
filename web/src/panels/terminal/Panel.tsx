@@ -7,7 +7,7 @@
 import { ChevronDownIcon, HouseIcon, PlusIcon, XIcon } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
 
-import { labelColor } from '@/components/colors';
+import { ProjectMark } from '@/components/project-color';
 import { Empty } from '@/components/Empty';
 import { StateDot } from '@/components/session-state';
 import { useCoreState, useList, useProjects } from '@/core/store';
@@ -140,10 +140,7 @@ export default function TerminalPanel() {
                   .filter((p) => p.path)
                   .map((p) => (
                     <DropdownMenuItem key={p.id} onClick={() => void newTerminal(p)}>
-                      <span
-                        className="mx-[3px] size-2 rounded-[3px]"
-                        style={{ background: labelColor(p.name ?? p.id) }}
-                      />
+                      <ProjectMark id={p.id} className="mx-[3px]" />
                       {p.name || 'Unnamed project'}
                     </DropdownMenuItem>
                   ))}

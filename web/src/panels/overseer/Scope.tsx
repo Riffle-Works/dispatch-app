@@ -1,10 +1,10 @@
 // The Overseer header's two menus. Scope: which project the conversation is
-// about (each with its colour dot), or every project. History: past
+// about (each with its colour), or every project. History: past
 // conversations by title and age, newest first, the shown one checked.
 import { CheckIcon, ChevronDownIcon, HistoryIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { labelColor } from '@/components/colors';
+import { ProjectMark } from '@/components/project-color';
 import { call, type Conversation, useProjects } from '@/core/store';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
@@ -25,16 +25,6 @@ const ago = (ms: number) => {
   const m = Math.round((Date.now() - ms) / 60000);
   return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 };
-
-function Dot({ name }: { name: string | null }) {
-  return (
-    <span
-      aria-hidden
-      className="size-2 shrink-0 rounded-full"
-      style={{ background: name ? labelColor(name) : 'var(--text-ghost)' }}
-    />
-  );
-}
 
 /** Every conversation, newest first. */
 async function conversations(): Promise<Scoped[]> {
@@ -64,19 +54,19 @@ export function ScopeMenu({ scope, choose }: { scope: string | null; choose: (p:
           />
         }
       >
-        <Dot name={shown} />
+        <ProjectMark id={scope} />
         {shown ?? 'Main'}
         <ChevronDownIcon className="size-3" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
         <DropdownMenuItem onClick={() => void openScope(null, choose)}>
-          <Dot name={null} /> Main
+          <ProjectMark id={null} /> Main
           {scope === null && <CheckIcon className="ml-auto" />}
         </DropdownMenuItem>
         {projects.length > 0 && <DropdownMenuSeparator />}
         {projects.map((p) => (
           <DropdownMenuItem key={p.id} onClick={() => void openScope(p.id, choose)}>
-            <Dot name={p.name || 'Unnamed project'} /> {p.name || 'Unnamed project'}
+            <ProjectMark id={p.id} /> {p.name || 'Unnamed project'}
             {scope === p.id && <CheckIcon className="ml-auto" />}
           </DropdownMenuItem>
         ))}
@@ -121,7 +111,7 @@ export function HistoryMenu({ shownId, choose }: { shownId: string | null; choos
         )}
         {shown.map((c) => (
           <DropdownMenuItem key={c.id} onClick={() => choose({ id: c.id })} className="gap-2">
-            <Dot name={name(c.project)} />
+            <ProjectMark id={c.project} />
             <span className="min-w-0 flex-1 truncate">{c.title ?? 'Untitled'}</span>
             {c.id === shownId ? (
               <CheckIcon />
