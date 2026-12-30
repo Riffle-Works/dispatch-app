@@ -28,6 +28,8 @@ import {
   useTaskKeys,
 } from '@/components/planning';
 import { PriorityGlyph, StatusGlyph } from '@/components/task-glyphs';
+import { NeedMark, useNeeds } from '@/components/need-mark';
+import type { Need } from '@/components/needs';
 import type { CoreMethods } from '@/core/methods.gen';
 import { type Task, useCoreState, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
@@ -45,6 +47,7 @@ import { DispatchSplit } from '@/views/issue/DispatchSplit';
 import { failureText, runAction, type RunAction } from '@/views/issue/run-action';
 import { LiveDot } from '@/views/issues/groups';
 import { GroupBox, noShiftSelect, RowBox, type RowSelect, uid, useRowSelect } from '@/views/issues/row-select';
+import { forTask } from '@/views/issues/model';
 import { SelectionBar, useIsSelected } from '@/views/issues/SelectionBar';
 
 import { peopleOf } from './people';
@@ -276,6 +279,7 @@ const Milestone = memo(function Milestone({
   onFold: (key: string) => void;
 }) {
   const runs = useRuns();
+  const needs = useNeeds();
   const tasks = s.rows.map((r) => byId.get(r.id)).filter((t): t is Task => !!t);
   const ready = planDispatch(runs, tasks).start.length;
   const [busy, setBusy] = useState(false);
@@ -352,6 +356,7 @@ const Milestone = memo(function Milestone({
               project={project}
               task={task}
               run={action.kind === 'open' ? action.run : null}
+              need={(task && forTask(needs, task)) ?? null}
               canDispatch={action.kind === 'dispatch'}
               select={select}
             />
@@ -396,6 +401,7 @@ const TaskRow = memo(function TaskRow({
   project,
   task,
   run,
+  need,
   canDispatch,
   select,
 }: {
@@ -404,6 +410,8 @@ const TaskRow = memo(function TaskRow({
   task: Task | undefined;
   /** Its live run, when an agent has it. */
   run: string | null;
+  /** What it waits on you for, as Tasks marks it. */
+  need: Need | null;
   canDispatch: boolean;
   select: RowSelect;
 }) {
@@ -433,7 +441,7 @@ const TaskRow = memo(function TaskRow({
       }}
       trailing={
         <span className="font-book flex items-center gap-2 text-[12px]">
-          {run !== null && <LiveDot className="size-1.5" />}
+          {need ? <NeedMark need={need} detail={false} /> : run !== null && <LiveDot className="size-1.5" />}
           {r.new && <Pill className="h-5 px-1.5 text-[11px] text-(--accent)">new</Pill>}
           {r.due && <span className="text-muted-foreground tabular-nums">due {day(r.due)}</span>}
           <span

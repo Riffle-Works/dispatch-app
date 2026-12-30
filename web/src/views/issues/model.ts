@@ -8,6 +8,7 @@ import { sameJson } from '../../lib/same.ts';
 import { isLive } from '../issue/run-action.ts';
 import { heldForMachine } from '../../lib/machine.ts';
 import type { TaskFindings } from '../../lib/security.ts';
+import type { Need } from '../../components/needs.ts';
 
 // ---------------------------------------------------------------- display
 
@@ -191,6 +192,10 @@ export interface Row<T extends IssueLike = IssueLike> {
   run?: LiveRun | null;
   /** Its newest run's open security findings, when it has some (`withRuns`). */
   findings?: TaskFindings | null;
+  /** What it waits on the person for (`withRuns`). */
+  need?: Need | null;
+  /** The teammate its agent waits on, when that is not you (`withRuns`). */
+  theirs?: string | null;
 }
 export interface Section<T extends IssueLike = IssueLike> {
   /** The value grouped on; null for "No assignee" and the like, and for the one ungrouped section. */
@@ -511,6 +516,8 @@ export function sameRowProps<T extends IssueLike>(
     (r.findings?.run ?? null) === (s.findings?.run ?? null) &&
     (r.findings?.count ?? 0) === (s.findings?.count ?? 0) &&
     (r.findings?.high ?? 0) === (s.findings?.high ?? 0) &&
+    sameJson(r.need ?? null, s.need ?? null) &&
+    (r.theirs ?? null) === (s.theirs ?? null) &&
     a.place.group === b.place.group &&
     (a.place.lane ?? null) === (b.place.lane ?? null) &&
     sameList(a.place.section.order, b.place.section.order) &&
@@ -570,23 +577,27 @@ export function sameLive(a: ReadonlyMap<string, LiveRun>, b: ReadonlyMap<string,
   return true;
 }
 
-export const PROGRESS_KEYS = ['running', 'todo', 'done'] as const;
+export const PROGRESS_KEYS = ['needs', 'running', 'todo', 'done'] as const;
 
-/** The answer as Running (a live run holds it, whatever its status), To do
- *  (the rest) and Done (a finished status), each in the core's order. Empty groups are left out
- *  unless `emptyGroups`. */
+/** The answer as Needs you (it waits on the person, whatever its run or
+ *  status), Running (a live run holds it, whatever its status), To do (the
+ *  rest) and Done (a finished status), each in the core's order. Empty groups
+ *  are left out unless `emptyGroups`. Needs you is flat, sub-tasks included:
+ *  a folded parent, or a display without sub-tasks, never hides what waits. */
 export function progressSections<T extends IssueLike>(
   result: QueryResult<T>,
   live: ReadonlyMap<string, LiveRun>,
   d: Pick<Display, 'subIssues'> & Partial<Pick<Display, 'emptyGroups'>>,
-  collapsed: ReadonlySet<string> = new Set()
+  collapsed: ReadonlySet<string> = new Set(),
+  needs: ReadonlyMap<string, Need> = new Map()
 ): Section<T>[] {
-  const order: Record<(typeof PROGRESS_KEYS)[number], number[]> = { running: [], todo: [], done: [] };
+  const order: Record<(typeof PROGRESS_KEYS)[number], number[]> = { needs: [], running: [], todo: [], done: [] };
   const all = result.groups.length ? result.groups.flatMap((g) => asGroup(g).rows) : result.tasks.map((_, i) => i);
   for (const i of all) {
     const t = result.tasks[i];
     if (!t) continue;
-    if (forTask(live, t)) order.running.push(i);
+    if (forTask(needs, t)) order.needs.push(i);
+    else if (forTask(live, t)) order.running.push(i);
     else if (DONE_STATUSES.has(String(t.fields.status ?? ''))) order.done.push(i);
     else order.todo.push(i);
   }
@@ -594,20 +605,29 @@ export function progressSections<T extends IssueLike>(
     key,
     count: order[key].length,
     order: order[key],
-    rows: nest(result.tasks, order[key], d.subIssues, collapsed),
+    rows: nest(result.tasks, order[key], key === 'needs' ? 'flat' : d.subIssues, collapsed),
     subs: [],
   }));
 }
 
-/** Every row with its task's live run and open security findings (or null), sub-groups too. */
+/** Every row with its task's live run, open security findings, what it waits
+ *  on you for and the teammate it waits on (or null), sub-groups too. */
 export function withRuns<T extends IssueLike>(
   list: Section<T>[],
   live: ReadonlyMap<string, LiveRun>,
-  findings: ReadonlyMap<string, TaskFindings> = new Map()
+  findings: ReadonlyMap<string, TaskFindings> = new Map(),
+  needs: ReadonlyMap<string, Need> = new Map(),
+  theirs: ReadonlyMap<string, string> = new Map()
 ): Section<T>[] {
   return list.map((s) => ({
     ...s,
-    rows: s.rows.map((r) => ({ ...r, run: forTask(live, r.task) ?? null, findings: forTask(findings, r.task) ?? null })),
-    subs: withRuns(s.subs, live, findings),
+    rows: s.rows.map((r) => ({
+      ...r,
+      run: forTask(live, r.task) ?? null,
+      findings: forTask(findings, r.task) ?? null,
+      need: forTask(needs, r.task) ?? null,
+      theirs: theirs.get(r.task.id) ?? null,
+    })),
+    subs: withRuns(s.subs, live, findings, needs, theirs),
   }));
 }

@@ -3,6 +3,9 @@
 import {
   BellIcon,
   CircleAlertIcon,
+  GitPullRequestClosedIcon,
+  GitPullRequestIcon,
+  HourglassIcon,
   MessageCircleQuestionIcon,
   PlaneLandingIcon,
   ShieldAlertIcon,
@@ -17,8 +20,13 @@ export const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
   gate: { icon: ShieldCheckIcon, tone: 'text-state-waiting' },
   question: { icon: MessageCircleQuestionIcon, tone: 'text-state-waiting' },
   review: { icon: PlaneLandingIcon, tone: 'text-state-review' },
+  pr: { icon: GitPullRequestIcon, tone: 'text-state-review' },
+  closed: { icon: GitPullRequestClosedIcon, tone: 'text-state-failed' },
   failed: { icon: CircleAlertIcon, tone: 'text-state-failed' },
+  interrupted: { icon: CircleAlertIcon, tone: 'text-state-failed' },
+  'usage-limit': { icon: HourglassIcon, tone: 'text-state-waiting' },
   'checks-failed': { icon: CircleAlertIcon, tone: 'text-state-failed' },
+  'milestone-task': { icon: ShieldCheckIcon, tone: 'text-state-waiting' },
   security: { icon: ShieldAlertIcon, tone: 'text-state-failed' },
   connection: { icon: UsersIcon, tone: 'text-state-waiting' },
 };

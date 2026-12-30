@@ -1,6 +1,6 @@
 // What a group is called and drawn with: its name, its mark and, for status
 // groups, the tint the group bar picks up at its left edge.
-import { CircleCheckIcon, CircleDashedIcon, CircleIcon, DiamondIcon, FolderIcon } from 'lucide-react';
+import { CircleCheckIcon, CircleDashedIcon, CircleIcon, DiamondIcon, FolderIcon, InboxIcon } from 'lucide-react';
 import { useCallback, type ReactNode } from 'react';
 
 import { labelColor } from '@/components/colors';
@@ -40,6 +40,7 @@ export function LiveDot({ className }: { className?: string }) {
 }
 
 const PROGRESS: Record<string, GroupLook> = {
+  needs: { name: 'Needs you', icon: <InboxIcon className="text-state-waiting" />, tint: 'var(--state-waiting-fg)' },
   running: { name: 'Running', icon: <LiveDot />, tint: 'var(--state-working-fg)' },
   todo: { name: 'To do', icon: <CircleIcon className="text-muted-foreground" /> },
   done: { name: 'Done', icon: <CircleCheckIcon className="text-muted-foreground" /> },

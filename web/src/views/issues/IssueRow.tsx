@@ -33,6 +33,8 @@ import {
 } from '@/ui/properties';
 import { DispatchSplit } from '@/views/issue/DispatchSplit';
 import { runAction, runActionLabel } from '@/views/issue/run-action';
+import { NeedMark, TheirMark } from '@/components/need-mark';
+import type { Need } from '@/components/needs';
 
 
 import type { Issue } from './data';
@@ -342,6 +344,13 @@ function Worked({ from }: { from: number }) {
   );
 }
 
+/** What the task waits on you for, and how long it has: in place of how long
+ *  its agent has worked, since it does nothing until you answer. */
+function Waits({ need, className }: { need: Need; className?: string }) {
+  const now = useMinute();
+  return <NeedMark need={need} waited={since(need.atMs, now)} className={className} />;
+}
+
 /** A small shield while its newest run has open security findings; opens that run. */
 function Shield({ findings: f }: { findings: Row<Issue>['findings'] }) {
   if (!f) return null;
@@ -362,10 +371,10 @@ function Shield({ findings: f }: { findings: Row<Issue>['findings'] }) {
 
 /**
  * A row's action, shown on hover at its right: Open run while one works on
- * it, else Dispatch (its chevron adds context) unless it is done. Clicks stay
+ * it or waits on you, else Dispatch (its chevron adds context) unless it is done. Clicks stay
  * here: the context popover is portaled, and its clicks would open the task.
  */
-function RowAction({ t, run }: { t: Issue; run: Row<Issue>['run'] }) {
+function RowAction({ t, run }: { t: Issue; run: string | null }) {
   const ctx = useIssues();
   const action = run ? 'open' : runAction([], t).kind;
   if (action === 'none') return null;
@@ -376,7 +385,7 @@ function RowAction({ t, run }: { t: Issue; run: Row<Issue>['run'] }) {
       onKeyDown={(e) => e.stopPropagation()}
     >
       {action === 'open' ? (
-        <Button size="xs" variant="secondary" onClick={() => run && show('run', { run: run.id })}>
+        <Button size="xs" variant="secondary" onClick={() => run && show('run', { run })}>
           <ArrowUpRightIcon />
           Open run
         </Button>
@@ -423,6 +432,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         role="row"
         data-slot="list-row"
         data-issue={issueKey(t)}
+        data-uid={uid(t)}
         aria-selected={selected}
         tabIndex={0}
         {...dnd}
@@ -464,8 +474,14 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         <span className="min-w-4 flex-1" />
         <span className="flex shrink-0 items-center gap-1.5">
           <Shield findings={row.findings} />
-          {row.run && <Working run={row.run} />}
-          <RowAction t={t} run={row.run} />
+          {row.need ? (
+            // Narrow, the title keeps its room and the mark its kind.
+            <Waits need={row.need} className="max-w-44 @xl:max-w-64 @3xl:max-w-96" />
+          ) : (
+            row.run && <Working run={row.run} />
+          )}
+          {!row.need && row.theirs && <TheirMark who={row.theirs} />}
+          <RowAction t={t} run={row.run?.id ?? row.need?.run ?? null} />
           <Trailing row={row} />
           {on('assignee') && (
             <AssigneePicker variant="icon" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />
@@ -492,6 +508,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
         role="listitem"
         data-slot="list-row"
         data-issue={issueKey(t)}
+        data-uid={uid(t)}
         data-selected={selected || undefined}
         tabIndex={0}
         {...dnd}
@@ -509,7 +526,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
           {on('id') && t.key && <span className="text-muted-foreground text-[12px] tabular-nums">{t.key}</span>}
           <span className="flex-1" />
           <Shield findings={row.findings} />
-          {row.run && <Working run={row.run} />}
+          {!row.need && row.run && <Working run={row.run} />}
           {on('assignee') && (
             <AssigneePicker variant="icon" className="size-5" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />
           )}
@@ -518,6 +535,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
           {on('status') && <StatusPicker variant="icon" className="-mt-0.5 size-5" value={status} statuses={ctx.statuses} onChange={(s) => set({ status: s })} />}
           <span className="line-clamp-2 min-w-0 text-[13px] leading-[18px] font-medium">{text(t.fields.title) || t.key || 'Untitled'}</span>
         </div>
+        {row.need ? <Waits need={row.need} className="h-5" /> : row.theirs && <TheirMark who={row.theirs} />}
         <div className="flex min-h-6 flex-wrap items-center gap-1">
           {on('priority') && (
             <PriorityPicker variant="icon" className="size-5" value={text(t.fields.priority)} onChange={(priority) => set({ priority })} />
