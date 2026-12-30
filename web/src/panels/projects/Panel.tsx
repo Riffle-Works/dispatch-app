@@ -186,7 +186,9 @@ function Meter({ p }: { p: Container['assessment']['progress'] }) {
   );
 }
 
-/** A project or milestone; its box picks every open task `under` it. */
+/** A project or milestone; its box picks every open task `under` it. In a
+ * narrow list the bar and the rubric give way first, then the dates, so the
+ * title stays. */
 function Row({
   c,
   project,
@@ -239,7 +241,9 @@ function Row({
       }
       title={
         <span className={cn('flex min-w-0 items-center gap-2', !isProject && 'font-normal')}>
-          <span className={cn('truncate', isProject && 'font-semibold')}>{c.title}</span>
+          <span className={cn('truncate', isProject && 'font-semibold')} title={c.title}>
+            {c.title}
+          </span>
           {isProject && (
             <span className={cn('font-book shrink-0 text-[12px]', c.lead ? 'text-muted-foreground' : 'text-(--amber)')}>
               {c.lead ? person(c.lead) : 'no lead'}
@@ -251,19 +255,21 @@ function Row({
       trailing={
         <span className="font-book flex items-center gap-2 text-[12px]">
           {dated && (
-            <>
+            <span className="hidden gap-2 @2xl:flex">
               <span className="text-muted-foreground w-24 shrink-0 truncate tabular-nums">{dates}</span>
               <span
                 className={cn('w-[72px] shrink-0 truncate tabular-nums', (a.daysLeft ?? 0) < 0 ? 'text-(--red)' : 'text-muted-foreground')}
               >
                 {left(a.daysLeft)}
               </span>
-            </>
+            </span>
           )}
           <Health a={a} />
-          <Meter p={a.progress} />
+          <span className="hidden @4xl:flex">
+            <Meter p={a.progress} />
+          </span>
           <span
-            className="w-28 shrink-0 truncate"
+            className="hidden w-28 shrink-0 truncate @4xl:block"
             title={gaps !== null && gaps.gaps.length > 0 ? `Missing ${gaps.gaps.map((g) => GAPS[g] ?? g).join(', ')}` : undefined}
           >
             {gaps === null ? null : gaps.gaps.length > 0 ? (
@@ -405,7 +411,7 @@ export default function Projects() {
   const warnings = data?.audit.warnings ?? [];
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="@container flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title={projects.length === 0 ? 'Projects' : undefined}>
         {projects.length > 0 && (
           <>
@@ -442,9 +448,10 @@ export default function Projects() {
       ) : view === null ? (
         error !== null ? <Empty className="m-auto">{error}</Empty> : null
       ) : (
-        <div className="flex min-h-0 flex-1">
-          <div className="relative flex min-w-0 flex-1 flex-col">
-            <div role="list" aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-16">
+        // Beside a narrow list, Warnings would squeeze out the titles: it goes below.
+        <div className="flex min-h-0 flex-1 flex-col @5xl:flex-row">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <div role="list" aria-label="Projects" className="@container min-h-0 flex-1 overflow-y-auto px-1.5 pb-16">
               {view.groups.length === 0 && loose.length === 0 && unplaced.length === 0 && (
                 <Empty className="mt-2">Nothing planned.</Empty>
               )}
@@ -522,7 +529,7 @@ export default function Projects() {
             </div>
             <SelectionBar store={select.store} selected={select.selected} />
           </div>
-          <aside aria-label="Warnings" className="w-72 shrink-0 overflow-y-auto border-l border-(--border-subtle) px-1.5 pb-2">
+          <aside aria-label="Warnings" className="max-h-48 shrink-0 overflow-y-auto border-t border-(--border-subtle) px-1.5 pb-2 @5xl:max-h-none @5xl:w-72 @5xl:border-t-0 @5xl:border-l">
             <h2 className="text-muted-foreground flex h-8 items-center gap-1.5 px-1.5 text-[11px] font-medium">
               Warnings
               {warnings.length > 0 && <span className="text-(--text-ghost) tabular-nums">{warnings.length}</span>}
