@@ -98,7 +98,7 @@ const KEYS: [string, string][] = [
   ['⌘,', 'Settings'],
   ['⌘\\', 'Sidebar'],
   ['⌘[  ⌘]', 'Back and forward'],
-  ['⌥⌘]', 'Going out, beside the Overseer'],
+  ['⌥⌘]', 'Follow-ups and runs, beside the Overseer'],
 ];
 
 export default function Settings() {

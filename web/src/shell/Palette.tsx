@@ -3,6 +3,7 @@
 // What GPUI's topbar search did, as Linear's command menu. Loaded on first use.
 import {
   ArrowUpRightIcon,
+  DownloadIcon,
   MonitorIcon,
   MoonIcon,
   PinIcon,
@@ -15,7 +16,7 @@ import {
 import { toast } from 'sonner';
 import { useEffect, useMemo, useState } from 'react';
 
-import { labelColor } from '@/components/colors';
+import { ProjectMark } from '@/components/project-color';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { type Task, useList, useProjects, useRuns, useTasks } from '@/core/store';
 import { groupScripts, scriptId } from '@/panels/scripts/model';
@@ -42,6 +43,7 @@ import {
 import { Dialog, DialogContent, DialogTitle } from '@/ui/dialog';
 import { dispatchOrOpen } from '@/views/issue/DispatchButton';
 import { addAndOpen } from '@/shell/add-project';
+import { openImport } from '@/shell/import-chats';
 import { failureText, runAction, runActionLabel } from '@/views/issue/run-action';
 
 /** The task on screen: the task modal's, else the task page's (its last one when opened bare). */
@@ -168,6 +170,9 @@ export default function Palette({
                 <PlusIcon /> New task…
                 <CommandShortcut>{NEW_TASK_KEY}</CommandShortcut>
               </CommandItem>
+              <CommandItem value="import claude sessions chats" onSelect={() => go(openImport)}>
+                <DownloadIcon /> Import Claude sessions…
+              </CommandItem>
             </CommandGroup>
             <CommandGroup heading="Terminal">
               <CommandItem value="new terminal shell" onSelect={() => go(() => void newTerminal(here))}>
@@ -208,10 +213,7 @@ export default function Palette({
                   value={`project ${p.name || 'Unnamed project'}`}
                   onSelect={() => go(() => show('board', { project: p.id }))}
                 >
-                  <span
-                    className="mx-[3px] size-2 rounded-[3px]"
-                    style={{ background: labelColor(p.name ?? p.id) }}
-                  />
+                  <ProjectMark id={p.id} className="mx-[3px]" />
                   {p.name || 'Unnamed project'}
                 </CommandItem>
               ))}

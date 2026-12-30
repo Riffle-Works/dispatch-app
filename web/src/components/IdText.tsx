@@ -5,7 +5,7 @@
 import { BoxIcon, DiamondIcon, TargetIcon } from 'lucide-react';
 import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from 'react';
 
-import { labelColor } from '@/components/colors';
+import { ProjectMark } from '@/components/project-color';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { call, type Project, type Run, type Snapshot, type Task, useCore } from '@/core/store';
 import { type Known, knownAt, linkIds, type Lookup, lookupOf, nameIds, sharedLookup, targetOf, textWith } from '@/lib/ids';
@@ -16,6 +16,8 @@ import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 
 import { Markdown } from './Markdown';
+import { useTaskState, WorkGlyph } from './WorkGlyph';
+import { WORK } from './work-state';
 
 const lookupIn = sharedLookup();
 const none: never[] = [];
@@ -45,11 +47,10 @@ function openHref(href: string) {
 }
 
 /** The mark of each thing a message links to. */
-export function ItemGlyph({ kind, status, title, className }: { kind: ItemKind | 'repo'; status?: string; title: string; className?: string }) {
+export function ItemGlyph({ kind, status, project, className }: { kind: ItemKind | 'repo'; status?: string; project: string; className?: string }) {
   const c = cn('size-3 shrink-0', className);
   if (kind === 'task') return <StatusGlyph status={status || 'backlog'} className={c} />;
-  if (kind === 'repo')
-    return <span role="img" aria-label="Project" className={cn('size-2 rounded-[3px]', className)} style={{ background: labelColor(title) }} />;
+  if (kind === 'repo') return <ProjectMark id={project} className={className} />;
   const Icon = { initiative: TargetIcon, project: BoxIcon, milestone: DiamondIcon }[kind];
   return <Icon role="img" aria-label={kind[0].toUpperCase() + kind.slice(1)} className={cn('text-muted-foreground', c)} />;
 }
@@ -96,25 +97,37 @@ function useKnown(href: string): Known | null | undefined {
 }
 
 /** A link as a chip that opens the thing it names, by its name now; one that
- *  is gone keeps the words it was written with, and opens nothing. */
+ *  is gone keeps the words it was written with, and opens nothing. A task's
+ *  says what its work is doing, by glyph and colour. */
 function LinkChip({ href, words, id }: { href: string; words: ReactNode; id?: string }) {
   const k = useKnown(href);
   // A key an agent wrote stays a key: the title often follows it.
   const said = k ? (id !== undefined && id === k.key ? id : k.label) : words;
+  const at = k ? targetOf(k.href) : null;
+  const state = useTaskState(at?.kind === 'task' ? at.id : null);
   const kind = k?.item ?? (k?.kind === 'project' ? 'repo' : undefined);
   return (
     <button
       type="button"
       disabled={!k}
-      title={k === null ? 'Not available' : (k?.title ?? id)}
+      data-state={state ?? undefined}
+      title={k === null ? 'Not available' : [k?.title ?? id, state && WORK[state].says].filter(Boolean).join(' · ')}
       onClick={() => k && openHref(k.href)}
       className={cn(
-        'border-border-chip rounded-pill mx-px inline-flex max-w-full items-baseline gap-1 border-[0.5px] px-1.5 align-baseline text-[12px] leading-[18px] font-medium',
-        k ? 'bg-surface-quaternary hover:bg-surface-active' : 'text-muted-foreground',
+        'rounded-pill mx-px inline-flex max-w-full items-baseline gap-1 border-[0.5px] px-1.5 align-baseline text-[12px] leading-[18px] font-medium',
+        state ? WORK[state].chip : 'border-border-chip',
+        k ? !state && 'bg-surface-quaternary hover:bg-surface-active' : 'text-muted-foreground',
         k === null && 'border-dashed'
       )}
     >
-      {k && kind && <ItemGlyph kind={kind} status={k.status} title={k.label} className="self-center" />}
+      {state ? (
+        <>
+          <WorkGlyph state={state} className="size-3 self-center" />
+          <span className="sr-only">{WORK[state].says}: </span>
+        </>
+      ) : (
+        k && kind && <ItemGlyph kind={kind} status={k.status} project={at?.id ?? ''} className="self-center" />
+      )}
       <span className="truncate">{said}</span>
     </button>
   );

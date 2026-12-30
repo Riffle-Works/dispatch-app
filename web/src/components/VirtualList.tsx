@@ -1,7 +1,7 @@
-// A list of fixed-height rows that draws only what is on screen, for the side
+// A list of rows that draws only what is on screen, for the side
 // lists that can pass ~100 rows (threads, docs). The Board's virtualizer
-// setup, without its rows: give it the items, each one's height, a key and
-// how to draw it.
+// setup, without its rows: give it the items, each one's height (a guess when
+// `measured`), a key and how to draw it.
 import { defaultRangeExtractor, type Range, useVirtualizer } from '@tanstack/react-virtual';
 import { type ReactNode, useRef, useState } from 'react';
 
@@ -16,6 +16,7 @@ export function VirtualList<T>({
   className,
   label,
   tabStops = false,
+  measured = false,
 }: {
   items: readonly T[];
   size: (item: T) => number;
@@ -26,6 +27,8 @@ export function VirtualList<T>({
   /** For rows that are tab stops: the one last focused and those Tab goes to next stay drawn, so
    * Tab misses none and scrolling never drops the focus or an open menu. */
   tabStops?: boolean;
+  /** For rows whose words wrap: each takes the height it draws at. */
+  measured?: boolean;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   // State, not a ref: the next Tab may come before the scroll this one caused is drawn.
@@ -57,13 +60,15 @@ export function VirtualList<T>({
         {v.getVirtualItems().map((it) => (
           <div
             key={it.key}
+            ref={measured ? v.measureElement : undefined}
+            data-index={it.index}
             onFocus={tabStops ? () => setFocused(String(it.key)) : undefined}
             style={{
               position: 'absolute',
               top: 0,
               left: 0,
               right: 0,
-              height: it.size,
+              height: measured ? undefined : it.size,
               transform: `translateY(${it.start}px)`,
             }}
           >

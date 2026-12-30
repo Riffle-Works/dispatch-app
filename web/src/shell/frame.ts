@@ -3,7 +3,13 @@
 // the right column's toggle.
 import { createContext, useContext } from 'react';
 
-export type Side = { collapsed: boolean; toggle: () => void; present: boolean };
+export type Side = {
+  collapsed: boolean;
+  toggle: () => void;
+  present: boolean;
+  /** What waits in it (its meta's `count`). */
+  count: number;
+};
 export type Frame = { sidebarHidden: boolean; toggleSidebar: () => void; right: Side };
 
 export const FrameContext = createContext<Frame | null>(null);
@@ -11,7 +17,7 @@ export const FrameContext = createContext<Frame | null>(null);
 const outside: Frame = {
   sidebarHidden: false,
   toggleSidebar: () => {},
-  right: { collapsed: true, toggle: () => {}, present: false },
+  right: { collapsed: true, toggle: () => {}, present: false, count: 0 },
 };
 
 export function useFrame(): Frame {

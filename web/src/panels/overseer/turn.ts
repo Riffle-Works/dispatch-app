@@ -126,3 +126,17 @@ function pending(u: TurnLine, c: TurnConversation | null, now: number, graceMs: 
  *  stopped); one a turn already took is said again. */
 export const retryHow = (l: Pick<TurnLine, 'delivered'>, c?: Pick<TurnConversation, 'outOfUsage'> | null): 'retry' | 'say' =>
   l.delivered === false || c?.outOfUsage ? 'retry' : 'say';
+
+/** The Overseer's first words after each message of yours, by entry key. */
+export function firstWords(list: readonly { key: string; kind: string }[]): ReadonlySet<string> {
+  const out = new Set<string>();
+  let said = false;
+  for (const e of list) {
+    if (e.kind === 'you') said = false;
+    else if (e.kind === 'says' && !said) {
+      said = true;
+      out.add(e.key);
+    }
+  }
+  return out;
+}

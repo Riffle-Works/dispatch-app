@@ -1,30 +1,17 @@
 // Past Claude Code chats found by the Sessions filter: what was said in them,
 // whichever app they were in (`chat.search`). A click continues one in a
-// terminal, in the folder it worked in.
+// terminal, in the folder it worked in, or shows the one it is open in.
 import { HistoryIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 
 import { ago } from '@/components/followups';
+import { carryOn } from '@/core/imports';
 import { call } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
-import { show } from '@/shell/nav';
 import { ListRow } from '@/ui/ai/list-row';
 import { Spinner } from '@/ui/spinner';
 
-import { resumeCommand, resumeName } from '../session/sidechat';
-
 type Found = CoreMethods['chat.search']['result'];
-type Chat = Found['chats'][number];
-
-async function resume(c: Chat) {
-  try {
-    const t = await call('terminal.run', { command: resumeCommand(c.id), cwd: c.folder ?? null, name: resumeName(c.title) });
-    show('terminal', { terminal: t.id });
-  } catch (e) {
-    toast.error(`Couldn't continue it: ${e}`);
-  }
-}
 
 export function Chats({ query }: { query: string }) {
   const [found, setFound] = useState<{ query: string; got: Found | string } | null>(null);
@@ -74,7 +61,7 @@ export function Chats({ query }: { query: string }) {
                 </span>
               }
               date={ago(c.updatedAtMs)}
-              onClick={() => void resume(c)}
+              onClick={() => void carryOn(c.id)}
             />
           ))}
       </div>

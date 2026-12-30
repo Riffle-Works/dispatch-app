@@ -25,7 +25,7 @@ const row = (i: Item): PromptBarLink => ({
   href: i.href,
   words: words(i),
   title: i.title,
-  icon: <ItemGlyph kind={i.kind} status={i.status} title={i.title} className={i.kind === 'repo' ? undefined : 'size-3.5'} />,
+  icon: <ItemGlyph kind={i.kind} status={i.status} project={i.project} className={i.kind === 'repo' ? undefined : 'size-3.5'} />,
   code: i.kind === 'task' ? i.key : null,
   where: i.where,
 });

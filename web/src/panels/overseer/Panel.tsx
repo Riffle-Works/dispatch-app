@@ -1,8 +1,8 @@
 // The Overseer: the open conversation and its composer. Calls as the GPUI mod
 // made them: overseer.open (with the chosen model) when none is open,
 // overseer.say, overseer.end for a new one, overseer.willing to turn it on.
-// What waits on you is Coming in, at the sidebar's top (panels/comingin); runs
-// going out are the right column (panels/goingout).
+// What waits on you is Coming in, at the sidebar's top (panels/comingin); your
+// follow-ups and the runs going out are the right column (panels/goingout).
 import { invoke } from '@tauri-apps/api/core';
 import {
   ArrowDownIcon,
@@ -15,6 +15,7 @@ import {
   PanelRightIcon,
   RotateCwIcon,
   ShieldQuestionIcon,
+  SparklesIcon,
   SquarePenIcon,
   WrenchIcon,
 } from 'lucide-react';
@@ -25,8 +26,8 @@ import { askView, isAsk } from '@/components/asks';
 import { answer, AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { StopButton } from '@/components/StopRun';
 import { IdMarkdown, LinkedText, useNamed } from '@/components/IdText';
-import { labelColor } from '@/components/colors';
 import { useLinking } from '@/components/links';
+import { ProjectMark } from '@/components/project-color';
 import { call, inTauri, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
 import { keepSame } from '@/lib/same';
 import { clearOffer, notNow, useOffer } from '@/onboarding/offer';
@@ -61,7 +62,7 @@ import { offered } from './replies';
 import { useShown } from './shown';
 import { type Tidied, tidy } from './tidy';
 import { stepsLine } from './tools';
-import { type MessageState, messageStates, retryHow } from './turn';
+import { firstWords, type MessageState, messageStates, retryHow } from './turn';
 import { watchFired } from './watch';
 
 const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release?', 'What landed today?'];
@@ -314,9 +315,7 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
         >
           <ChevronRightIcon className={cn('text-muted-foreground size-3 shrink-0 transition-transform', open && 'rotate-90')} />
           <span className="text-muted-foreground shrink-0">{x.side === 'to' ? '→' : '←'}</span>
-          {x.side === 'to' && (
-            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
-          )}
+          {x.side === 'to' && <ProjectMark id={x.project} />}
           <span className="shrink-0 font-medium">{name}:</span>
           <span className="font-book min-w-0 truncate">{text}</span>
           {waiting && <ShimmerLabel className="ml-auto shrink-0 text-[12px]">Working</ShimmerLabel>}
@@ -407,11 +406,14 @@ function Steps({ steps }: { steps: { name: string; refused: boolean }[] }) {
 const Row = memo(function Row({
   e,
   live,
+  speaks = false,
   onOpen,
 }: {
   e: Entry;
   /** For a card: what waits on it now (`useLiveItems`), or null once answered. */
   live?: Item | null;
+  /** The Overseer's first words since you spoke: its mark goes beside them. */
+  speaks?: boolean;
   onOpen?: (conversation: string) => void;
 }) {
   switch (e.kind) {
@@ -440,7 +442,7 @@ const Row = memo(function Row({
             </ul>
           )}
           {e.text !== '' && (
-            <div className="bg-surface-secondary rounded-card font-book px-3 py-1.5 text-[13px] whitespace-pre-wrap">
+            <div className="bg-you-tint rounded-card font-book px-3 py-1.5 text-[13px] whitespace-pre-wrap">
               <LinkedText text={e.text} />
             </div>
           )}
@@ -448,7 +450,16 @@ const Row = memo(function Row({
       );
     case 'says':
       return (
-        <div title={time(e.at)} className="self-stretch">
+        <div title={time(e.at)} className="relative self-stretch">
+          {speaks && (
+            <span
+              role="img"
+              aria-label="The Overseer"
+              className="bg-overseer-tint text-overseer absolute top-0 -left-7 flex size-5 items-center justify-center rounded-[6px]"
+            >
+              <SparklesIcon className="size-3" />
+            </span>
+          )}
           <IdMarkdown content={e.text} />
           {e.writing && <StreamingCaret />}
         </div>
@@ -540,26 +551,30 @@ function SignIn({ agent, conversation }: { agent: string; conversation: string }
   );
 }
 
-/** Shows or hides Going out, the right column. */
-function GoingOutToggle() {
+/** Shows or hides the right column: your follow-ups, then runs. Hidden, it says how many wait there. */
+function SideToggle() {
   const s = useFrame().right;
   if (!s.present) return null;
+  const does = `${s.collapsed ? 'Show' : 'Hide'} follow-ups and runs`;
+  const waits = s.collapsed && s.count > 0 ? s.count : null;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <IconButton
-            label={`${s.collapsed ? 'Show' : 'Hide'} Going out`}
+            label={waits ? `${does} (${waits})` : does}
             active={!s.collapsed}
+            className={cn(waits && 'w-auto gap-1 px-2 text-[12px] tabular-nums')}
             data-bench="toggle-right"
             onClick={s.toggle}
           />
         }
       >
         <PanelRightIcon />
+        {waits}
       </TooltipTrigger>
       <TooltipContent>
-        {s.collapsed ? 'Show' : 'Hide'} Going out <span className="text-tooltip-muted ml-1">⌥⌘]</span>
+        {does} <span className="text-tooltip-muted ml-1">⌥⌘]</span>
       </TooltipContent>
     </Tooltip>
   );
@@ -676,6 +691,7 @@ export default function Overseer() {
   const turn = useMemo(() => messageStates(lines, c, now), [lines, c, now]);
   const list = useMemo(() => entries(lines, shown.scope === null, turn.said), [lines, shown.scope, turn.said]);
   const live = useLiveItems(list, o.items);
+  const speaks = useMemo(() => firstWords(list), [list]);
   const lastYou = useMemo(() => list.findLast((e) => e.kind === 'you')?.key, [list]);
   const asks = useMemo(() => pinnedAsks(o.items, args.ask), [o.items, args.ask]);
   const gate = (s: MessageState | undefined) =>
@@ -800,7 +816,7 @@ export default function Overseer() {
             <TooltipContent>New conversation</TooltipContent>
           </Tooltip>
         )}
-        <GoingOutToggle />
+        <SideToggle />
       </PanelHeader>
 
       {!connected ? (
@@ -815,9 +831,9 @@ export default function Overseer() {
               const el = e.currentTarget;
               setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
             }}
-            className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto [overflow-wrap:anywhere]"
+            className="@container min-h-0 flex-1 overflow-x-hidden overflow-y-auto [overflow-wrap:anywhere]"
           >
-            <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-3 px-4 pt-2 pb-4 [&>*]:shrink-0">
+            <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-3 px-4 pt-2 pb-4 @max-[776px]:pl-11 [&>*]:shrink-0">
               {list.length === 0 ? (
                 <div className="my-auto flex flex-col gap-2 py-8">
                   {setup && !setup.asked && (
@@ -858,13 +874,16 @@ export default function Overseer() {
                     />
                   </Fragment>
                 ) : (
-                  <Row key={e.key} e={e} live={live.get(e.key)} onOpen={openConversation} />
+                  <Row key={e.key} e={e} live={live.get(e.key)} speaks={speaks.has(e.key)} onOpen={openConversation} />
                 )
               )}
               {sending && <ShimmerLabel className="self-end text-[12px]">Sending…</ShimmerLabel>}
               {/* The reply being written, until its line arrives. */}
               {shown.typing !== '' ? (
-                <Row e={{ key: 'typing', kind: 'says', text: shown.typing, at: Date.now(), writing: true }} />
+                <Row
+                  e={{ key: 'typing', kind: 'says', text: shown.typing, at: Date.now(), writing: true }}
+                  speaks={!list.slice(list.findLastIndex((e) => e.kind === 'you') + 1).some((e) => e.kind === 'says')}
+                />
               ) : (
                 thinking && unprompted && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>
               )}

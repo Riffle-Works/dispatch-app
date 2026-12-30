@@ -98,7 +98,7 @@ function Waiting({
           <SubjectLink subject={subject} short /> {verb}
           {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
         </span>
-        {subject.project && <ProjectTag name={subject.project} className="ml-auto max-w-24 shrink" />}
+        {subject.project && <ProjectTag id={subject.projectId} name={subject.project} className="ml-auto max-w-24 shrink" />}
         <span
           className={cn(
             'text-muted-foreground font-book shrink-0 text-[11px] tabular-nums',
@@ -175,7 +175,7 @@ function Notice({ l, count, onDismiss }: { l: Line; count: number; onDismiss: ()
         )}
         {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
       </span>
-      {subject.project && <ProjectTag name={subject.project} className="mt-[2px] max-w-24 shrink" />}
+      {subject.project && <ProjectTag id={subject.projectId} name={subject.project} className="mt-[2px] max-w-24 shrink" />}
       <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums">{ago(l.atMs)}</span>
       <IconButton label="Dismiss" className="-my-0.5 size-5" onClick={onDismiss}>
         <XIcon />

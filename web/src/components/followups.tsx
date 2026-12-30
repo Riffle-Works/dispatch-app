@@ -6,7 +6,7 @@ import { ArrowUpRightIcon, CheckIcon, ClockIcon, SquarePlusIcon } from 'lucide-r
 import { memo, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import { call, type Project, useList, useProjects, useTaskKeys } from '@/core/store';
+import { call, type Project, type Run, useCore, useList, useProjects, useTaskKeys } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
@@ -22,6 +22,7 @@ import {
 } from '@/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
+import { ProjectMark } from './project-color';
 import { ago, failure, type Followup, stateNow, tomorrowMorning } from './followups-model';
 
 export { ago, type Followup, openCount, stateNow, tomorrowMorning } from './followups-model';
@@ -69,6 +70,13 @@ export function useFollowups(opts: { session?: string; run?: string; snoozed?: b
   }, [all, clock, session, run, snoozed]);
 }
 
+
+/** Where a follow-up opens: its task in the modal, else where it came from. */
+export function openFollowup(f: Followup, terminalOf: (session: string) => string | null | undefined) {
+  const { project, task } = f;
+  if (project && task) return () => openTaskModal(project, task);
+  return openSource(f, terminalOf);
+}
 
 /** Open what a follow-up came from: its run, else its session's terminal. */
 export function openSource(f: Followup, terminalOf: (session: string) => string | null | undefined) {
@@ -142,6 +150,7 @@ export const FollowupRow = memo(function FollowupRow({
   indent = 0,
   at,
   of,
+  wrap = false,
 }: {
   f: Followup;
   /** Opens where it came from, when that is on this machine. */
@@ -150,7 +159,10 @@ export const FollowupRow = memo(function FollowupRow({
   /** Its place in the list and the list's length, for a list that draws only the rows on screen. */
   at?: number;
   of?: number;
+  /** For a narrow column: the title wraps, and the actions sit over the row's end on hover. */
+  wrap?: boolean;
 }) {
+  const project = useCore((s) => f.project ?? ((s.lists.runs ?? []) as Run[]).find((r) => r.id === f.run)?.project);
   const projects = useProjects();
   const keys = useTaskKeys();
   const [leaving, setLeaving] = useState(false);
@@ -172,7 +184,7 @@ export const FollowupRow = memo(function FollowupRow({
       aria-posinset={at}
       aria-setsize={of}
       indent={indent}
-      className={cn('group/fu h-8 px-2', leaving && 'opacity-50')}
+      className={cn('group/fu px-2', wrap ? 'h-auto min-h-8 items-start py-1.5 leading-5' : 'h-8', leaving && 'opacity-50')}
       leading={
         <button
           type="button"
@@ -181,15 +193,18 @@ export const FollowupRow = memo(function FollowupRow({
             e.stopPropagation();
             done();
           }}
-          className="border-border-chip hover:bg-surface-control flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1px]"
+          className={cn(
+            'hover:bg-surface-control flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1px]',
+            wrap ? 'border-primary mt-[6px]' : 'border-border-chip'
+          )}
         >
           {leaving && <CheckIcon className="size-2.5" />}
         </button>
       }
       title={
         <span className="flex min-w-0 items-baseline gap-2" title={f.body ?? f.title}>
-          <span className="truncate">{f.title}</span>
-          {f.task && keys.has(f.task) && (
+          <span className={wrap ? 'line-clamp-3 font-book [overflow-wrap:anywhere] whitespace-normal' : 'truncate'}>{f.title}</span>
+          {!wrap && f.task && keys.has(f.task) && (
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground font-book shrink-0 font-mono text-[11px]"
@@ -212,7 +227,14 @@ export const FollowupRow = memo(function FollowupRow({
               until {new Date(f.snoozedUntilMs ?? 0).toLocaleDateString(undefined, { weekday: 'short' })}
             </span>
           )}
-          <span className="hidden items-center gap-0.5 group-hover/fu:flex">
+          <span
+            className={cn(
+              'items-center gap-0.5',
+              wrap
+                ? 'bg-surface-popover shadow-card rounded-control absolute top-1 right-1 flex opacity-0 group-focus-within/fu:opacity-100 group-hover/fu:opacity-100 has-data-popup-open:opacity-100'
+                : 'hidden group-hover/fu:flex'
+            )}
+          >
             <Action label="Done" onClick={done}>
               <CheckIcon />
             </Action>
@@ -237,7 +259,8 @@ export const FollowupRow = memo(function FollowupRow({
               </Action>
             )}
           </span>
-          <span className="text-muted-foreground w-8 text-right tabular-nums group-hover/fu:hidden">
+          {wrap && <ProjectMark named id={project} className="mr-1" />}
+          <span className={cn('text-muted-foreground min-w-6 text-right tabular-nums', !wrap && 'w-8', !wrap && 'group-hover/fu:hidden')}>
             {ago(f.createdMs)}
           </span>
         </span>
