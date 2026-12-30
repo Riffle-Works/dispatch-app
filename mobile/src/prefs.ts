@@ -13,6 +13,8 @@ export interface NotifyKinds {
 }
 
 export interface NotifyPrefs extends NotifyKinds {
+  /** The Mac's morning brief came. */
+  brief: boolean;
   /** The master switch. Off means no notification and no badge. */
   enabled: boolean;
   /** Let iOS wake the app now and then to check while it is closed. */
@@ -31,6 +33,7 @@ export const DEFAULT_PREFS: Prefs = {
     waiting: true,
     failed: true,
     ready: true,
+    brief: true,
     background: true,
   },
 };
@@ -61,6 +64,7 @@ export function parsePrefs(text: string | null): Prefs {
       waiting: bool(n.waiting, d.waiting),
       failed: bool(n.failed, d.failed),
       ready: bool(n.ready, d.ready),
+      brief: bool(n.brief, d.brief),
       background: bool(n.background, d.background),
     },
   };

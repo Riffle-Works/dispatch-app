@@ -2,18 +2,23 @@
 // one (its question, what it does, who asks), the count on the Dock icon, and,
 // when a notification brings the window forward, that ask opened above the
 // Overseer's composer (never a terminal). And about runs that finish while
-// the person is elsewhere: ready to merge, or failed (`run-alerts.ts`).
+// the person is elsewhere: ready to merge, or failed (`run-alerts.ts`). And
+// of the morning brief, when it comes (`panels/overseer/brief.ts`).
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef } from 'react';
 
 import { askView, isAsk } from '@/components/asks';
 import { useNamer } from '@/components/attention';
-import { inTauri, useCoreState, useOverseer } from '@/core/store';
+import { inTauri, type Line, useCoreEvent, useCoreState, useOverseer } from '@/core/store';
+import { briefAlert } from '@/panels/overseer/brief';
 import { show } from '@/shell/nav';
 
 import { askToOpen, newAsks, NOTHING_SEEN, type Seen } from './ask-alerts';
 import { runKinds } from './run-alert-choice';
 import { newRuns, NO_RUNS_SEEN, runAlert, runNews, type RunSeen } from './run-alerts';
+
+/** The brief as a thing to open: it waits until it is opened. */
+const BRIEF = 'brief';
 
 export function AskAlerts() {
   const overseer = useOverseer();
@@ -26,7 +31,7 @@ export function AskAlerts() {
   const waiting = useRef<ReadonlySet<string>>(new Set());
   const asks = items.filter(isAsk);
   const ids = asks.map((a) => a.item).join(',');
-  waiting.current = new Set([...asks.map((a) => a.item), ...items.flatMap((it) => runNews(it)?.key ?? [])]);
+  waiting.current = new Set([BRIEF, ...asks.map((a) => a.item), ...items.flatMap((it) => runNews(it)?.key ?? [])]);
   // Nothing is known of what waits until the core has answered once: its
   // first answer is what already waited, not news.
   const read = connected && (overseer.willing !== null || items.length > 0);
@@ -77,6 +82,13 @@ export function AskAlerts() {
       );
     }
   }, [ids, read]);
+
+  useCoreEvent(['overseer.line'], (e) => {
+    const alert = briefAlert((e.params as { line?: Line }).line, Date.now());
+    if (!inTauri || !alert || document.hasFocus() || !runKinds().brief) return;
+    last.current = { item: BRIEF, atMs: Date.now(), open: () => show('overseer', { project: null }) };
+    void invoke('ask_notify', alert).catch(() => {});
+  });
 
   useEffect(() => {
     const forward = () => {

@@ -3860,12 +3860,24 @@ export interface CoreMethods {
       notice: string;
     };
   };
+  /** For a core moving a project here: hold one of its attached files, or say whether it is held. */
+  "link.file": {
+    params: {
+      project: string;
+      name: string;
+      data?: string | null;
+    };
+    result: {
+      held: boolean;
+    };
+  };
   /** For a core taking a project over: move the project's home there. */
   "link.handover": {
     params: {
       project: string;
       to: string;
       projectThere: string;
+      leave?: boolean;
     };
     result: {
       machine: string;
@@ -3882,6 +3894,30 @@ export interface CoreMethods {
       snapshot?: unknown;
       last: number;
       more: boolean;
+    };
+  };
+  /** For a core moving a project here: take its log from before the move, newest first, and say how far back it goes. */
+  "link.log": {
+    params: {
+      project: string;
+      entries?: Array<unknown>;
+    };
+    result: {
+      oldest: number;
+    };
+  };
+  /** For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken. */
+  "link.receive": {
+    params: {
+      project: string;
+      name: string;
+      path: string;
+      version: string;
+      snapshot?: unknown;
+      config?: string | null;
+    };
+    result: {
+      home: boolean;
     };
   };
   /** For a linked core: sequence one of its changes to a project here. */
@@ -5282,6 +5318,105 @@ export interface CoreMethods {
       summary: string;
     };
   };
+  /** The morning brief: whether it comes and at what time, when the next one does, and the last one posted. It says what needs you, what failed or got stuck and what merged overnight, as a line in Main's conversation. The core writes it, so it costs nothing. */
+  "overseer.brief.get": {
+    params: Record<string, never>;
+    result: {
+      on: boolean;
+      at: string;
+      nextAtMs?: number | null;
+      latest?: {
+        day: string;
+        atMs: number;
+        headline: string;
+        sections: Array<{
+          part: "needs" | "trouble" | "done";
+          title: string;
+          entries: Array<{
+            kind: "merged" | "pr" | "ready" | "ask" | "failed" | "stuck" | "report";
+            item?: string | null;
+            project?: string | null;
+            task?: string | null;
+            run?: string | null;
+            key?: string | null;
+            title: string;
+            projectName?: string | null;
+            pr?: number | null;
+            say: string;
+            atMs: number;
+          }>;
+          total: number;
+        }>;
+        byHand?: boolean;
+      } | null;
+    };
+  };
+  /** Post a brief now, whatever the time and whether it is on. The morning's still comes. Answers no `brief` when there is nothing to say. */
+  "overseer.brief.now": {
+    params: Record<string, never>;
+    result: {
+      brief?: {
+        day: string;
+        atMs: number;
+        headline: string;
+        sections: Array<{
+          part: "needs" | "trouble" | "done";
+          title: string;
+          entries: Array<{
+            kind: "merged" | "pr" | "ready" | "ask" | "failed" | "stuck" | "report";
+            item?: string | null;
+            project?: string | null;
+            task?: string | null;
+            run?: string | null;
+            key?: string | null;
+            title: string;
+            projectName?: string | null;
+            pr?: number | null;
+            say: string;
+            atMs: number;
+          }>;
+          total: number;
+        }>;
+        byHand?: boolean;
+      } | null;
+    };
+  };
+  /** Move the morning brief to another time, or turn it off or on. */
+  "overseer.brief.set": {
+    params: {
+      on?: boolean | null;
+      at?: string | null;
+    };
+    result: {
+      on: boolean;
+      at: string;
+      nextAtMs?: number | null;
+      latest?: {
+        day: string;
+        atMs: number;
+        headline: string;
+        sections: Array<{
+          part: "needs" | "trouble" | "done";
+          title: string;
+          entries: Array<{
+            kind: "merged" | "pr" | "ready" | "ask" | "failed" | "stuck" | "report";
+            item?: string | null;
+            project?: string | null;
+            task?: string | null;
+            run?: string | null;
+            key?: string | null;
+            title: string;
+            projectName?: string | null;
+            pr?: number | null;
+            say: string;
+            atMs: number;
+          }>;
+          total: number;
+        }>;
+        byHand?: boolean;
+      } | null;
+    };
+  };
   /** Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it. */
   "overseer.cap": {
     params: {
@@ -5609,6 +5744,30 @@ export interface CoreMethods {
           spent?: number | null;
           on?: number | null;
           manager?: string | null;
+          brief?: {
+            day: string;
+            atMs: number;
+            headline: string;
+            sections: Array<{
+              part: "needs" | "trouble" | "done";
+              title: string;
+              entries: Array<{
+                kind: "merged" | "pr" | "ready" | "ask" | "failed" | "stuck" | "report";
+                item?: string | null;
+                project?: string | null;
+                task?: string | null;
+                run?: string | null;
+                key?: string | null;
+                title: string;
+                projectName?: string | null;
+                pr?: number | null;
+                say: string;
+                atMs: number;
+              }>;
+              total: number;
+            }>;
+            byHand?: boolean;
+          } | null;
         } | null;
         dismissed?: boolean;
         attachments?: Array<{
@@ -7612,6 +7771,20 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** Make another of your machines a project's home, so it goes on there with this one off. */
+  "project.move": {
+    params: {
+      project: string;
+      to: string;
+    };
+    result: {
+      project: string;
+      machine: string;
+      path: string;
+      files: number;
+      notes: Array<string>;
+    };
+  };
   /** Unregister a project. Its folder is left untouched; its open follow-ups are dropped. */
   "project.remove": {
     params: {
@@ -8378,6 +8551,7 @@ export interface CoreMethods {
       all?: boolean;
       project?: string | null;
       everywhere?: boolean;
+      brief?: boolean;
     };
     result: {
       runs: Array<{
@@ -8552,6 +8726,29 @@ export interface CoreMethods {
         error: string;
         sinceMs: number;
       }>;
+      briefs?: Array<{
+        id: string;
+        project: string;
+        task: string;
+        agent: string;
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
+        reason?: string | null;
+        pr?: {
+          number: number;
+          url: string;
+        } | null;
+        checks?: Array<{
+          name: string;
+          ok: boolean;
+        }>;
+        security?: {
+          status: "running" | "done" | "failed";
+          findings: Array<{
+            severity: string;
+          }>;
+        } | null;
+        updatedAtMs: number;
+      }> | null;
     };
   };
   /** Follow a run's log: every entry so far, then each new one as it comes. */
