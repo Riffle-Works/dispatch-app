@@ -108,7 +108,7 @@ if "--overseer" in args:
         ],
         "work": [{"say": "Done."}],
     }, open(script, "w"))
-    c = call("overseer.open", {"agent": "claude", "program": fake, "model": "claude-opus-5-5",
+    c = call("overseer.open", {"agent": "claude", "program": fake, "model": "opus",
                                "env": {"DISPATCH_FAKE_SCRIPT": script}})
     if c:
         for text in ["What needs me?", "What blocks the release? Fix it if you can."]:
