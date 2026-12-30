@@ -247,6 +247,7 @@ export function PromptBar({
   }
 
   return (
+    // The box rings while you type in it, so the textarea in it turns the global outline off.
     <div
       onDragOver={handleDragOver}
       onDragLeave={() => setDragging(false)}
@@ -341,7 +342,7 @@ export function PromptBar({
           aria-autocomplete={onFindLinks === undefined ? undefined : 'list'}
           aria-controls={link.completion?.listId}
           aria-activedescendant={link.completion?.activeOptionId}
-          className="text-foreground placeholder:text-muted-foreground relative min-h-7 w-full resize-none bg-transparent px-1 py-[5px] text-[13px] leading-[18px] [overflow-wrap:anywhere] outline-none"
+          className="text-foreground placeholder:text-muted-foreground relative min-h-7 w-full resize-none bg-transparent px-1 py-[5px] text-[13px] leading-[18px] [overflow-wrap:anywhere] outline-none focus-visible:outline-none!"
         />
       </div>
       {link.list}
