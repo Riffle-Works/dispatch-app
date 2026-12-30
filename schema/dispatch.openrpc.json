@@ -17650,7 +17650,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Rows, and due dates, left out, and why."
+              "description": "Rows, due dates and parents left out, and why."
             },
             "remaining": {
               "type": "integer",
@@ -23113,6 +23113,56 @@
       }
     },
     {
+      "name": "link.file",
+      "summary": "For a core moving a project here: hold one of its attached files, or say whether it is held.",
+      "description": "For a core moving a project here: hold one of its attached files, or say whether it is held.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The file's name: its SHA-256 and extension."
+          }
+        },
+        {
+          "name": "data",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its bytes, base64. Without them, only say whether it is here."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "held": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "held"
+          ],
+          "title": "FileHeld"
+        }
+      }
+    },
+    {
       "name": "link.handover",
       "summary": "For a core taking a project over: move the project's home there.",
       "description": "For a core taking a project over: move the project's home there.",
@@ -23141,6 +23191,15 @@
           "schema": {
             "type": "string",
             "description": "The project's id on that core."
+          }
+        },
+        {
+          "name": "leave",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "The core taking over comes here but cannot be reached from here (a\nMac and its server): hand over all the same. This core serves its log\nuntil the other has it, and is then told to forget the project.",
+            "default": false
           }
         }
       ],
@@ -23217,6 +23276,124 @@
             "more"
           ],
           "title": "Hello"
+        }
+      }
+    },
+    {
+      "name": "link.log",
+      "summary": "For a core moving a project here: take its log from before the move, newest first, and say how far back it goes.",
+      "description": "For a core moving a project here: take its log from before the move, newest first, and say how far back it goes.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "entries",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": true,
+            "description": "Entries of the project's log from before it came here, newest first.",
+            "default": []
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "oldest": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The oldest entry here; everything before it is still missing."
+            }
+          },
+          "required": [
+            "oldest"
+          ],
+          "title": "LogHeld"
+        }
+      }
+    },
+    {
+      "name": "link.receive",
+      "summary": "For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.",
+      "description": "For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's id, which it keeps."
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Its folder on this machine."
+          }
+        },
+        {
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The version of the core sending it: a board is only taken from one\nthis core is at least as new as."
+          }
+        },
+        {
+          "name": "snapshot",
+          "required": false,
+          "schema": {
+            "description": "The whole board, its move here included. Without it, only say\nwhether the project could be taken."
+          }
+        },
+        {
+          "name": "config",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`.dispatch/config.yml`, written when its folder here has none."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "home": {
+              "type": "boolean",
+              "description": "Whether the project is at home here now."
+            }
+          },
+          "required": [
+            "home"
+          ],
+          "title": "Received"
         }
       }
     },
@@ -46597,6 +46774,71 @@
       "x-phone": true
     },
     {
+      "name": "project.move",
+      "summary": "Make another of your machines a project's home, so it goes on there with this one off.",
+      "description": "Make another of your machines a project's home, so it goes on there with this one off.\n\nThat machine clones the repo and takes the board, docs and memory; schedules and automations fire there. This machine keeps a linked copy that queues changes while it is out of reach. `project home <project> --here` brings it back.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder here."
+          }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine that becomes its home, as `machine list` names it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "machine": {
+              "type": "string",
+              "description": "Where its home is now."
+            },
+            "path": {
+              "type": "string",
+              "description": "Its folder there."
+            },
+            "files": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Attached files copied there."
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What still needs the person."
+            }
+          },
+          "required": [
+            "project",
+            "machine",
+            "path",
+            "files",
+            "notes"
+          ],
+          "title": "Moved"
+        }
+      }
+    },
+    {
       "name": "project.remove",
       "summary": "Unregister a project. Its folder is left untouched; its open follow-ups are dropped.",
       "description": "Unregister a project. Its folder is left untouched; its open follow-ups are dropped.",
@@ -51503,6 +51745,15 @@
             "description": "Your other machines' runs too, each with its `machine`. A machine\nout of reach is named in `unreachable`, its runs as last seen.",
             "default": false
           }
+        },
+        {
+          "name": "brief",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Answer with `briefs` in place of `runs`: each run's id, project,\ntask, agent, state, reason, pull request, check results, security\nseverities and last change. This machine's runs only.",
+            "default": false
+          }
         }
       ],
       "result": {
@@ -52719,6 +52970,221 @@
                 ]
               },
               "description": "With `everywhere`: the machines that could not be asked, and since when."
+            },
+            "briefs": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "description": "A run in brief. `run.get` gives the whole run.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "agent": {
+                    "description": "The agent's name.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`.",
+                    "oneOf": [
+                      {
+                        "description": "Its worktree and terminal are being set up.",
+                        "type": "string",
+                        "const": "starting"
+                      },
+                      {
+                        "description": "The agent is working on the task.",
+                        "type": "string",
+                        "const": "working"
+                      },
+                      {
+                        "description": "The agent is resumed to fix something: it was sent back, or its pull\nrequest had feedback.",
+                        "type": "string",
+                        "const": "fixing"
+                      },
+                      {
+                        "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered.",
+                        "type": "string",
+                        "const": "waiting"
+                      },
+                      {
+                        "description": "The project's checks (`verifySteps`) are running in the worktree.",
+                        "type": "string",
+                        "const": "checking"
+                      },
+                      {
+                        "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks.",
+                        "type": "string",
+                        "const": "browsing"
+                      },
+                      {
+                        "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone.",
+                        "type": "string",
+                        "const": "checks-failed"
+                      },
+                      {
+                        "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks.",
+                        "type": "string",
+                        "const": "reviewing"
+                      },
+                      {
+                        "description": "Checks passed but no pull request is open: the project has no GitHub\nconnection, or opening one failed (`reason` says which).",
+                        "type": "string",
+                        "const": "ready"
+                      },
+                      {
+                        "description": "Its pull request is open; the core watches it.",
+                        "type": "string",
+                        "const": "pr-open"
+                      },
+                      {
+                        "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed.",
+                        "type": "string",
+                        "const": "landed"
+                      },
+                      {
+                        "description": "Its pull request closed without merging; the task is ready again.",
+                        "type": "string",
+                        "const": "closed"
+                      },
+                      {
+                        "description": "The agent failed, or a step could not run.",
+                        "type": "string",
+                        "const": "failed"
+                      },
+                      {
+                        "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it.",
+                        "type": "string",
+                        "const": "interrupted"
+                      },
+                      {
+                        "description": "Stopped by a person.",
+                        "type": "string",
+                        "const": "stopped"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "description": "Why the run stopped, failed, went to a person or is waiting.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "pr": {
+                    "description": "Its pull request, once opened.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "number": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "number",
+                      "url"
+                    ]
+                  },
+                  "checks": {
+                    "description": "What the project's checks found the last time they ran, without what\nthey printed.",
+                    "type": "array",
+                    "items": {
+                      "description": "One check's outcome in brief.",
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "ok"
+                      ]
+                    }
+                  },
+                  "security": {
+                    "description": "The last security pass on it: how bad each finding is, not what.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "status": {
+                        "description": "Where a run's pass is.",
+                        "oneOf": [
+                          {
+                            "description": "Its reviewer is reading the diff.",
+                            "type": "string",
+                            "const": "running"
+                          },
+                          {
+                            "description": "It finished and its findings were read.",
+                            "type": "string",
+                            "const": "done"
+                          },
+                          {
+                            "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at.",
+                            "type": "string",
+                            "const": "failed"
+                          }
+                        ]
+                      },
+                      "findings": {
+                        "type": "array",
+                        "items": {
+                          "description": "One security finding in brief.",
+                          "type": "object",
+                          "properties": {
+                            "severity": {
+                              "description": "`critical`, `high`, `medium` or `low`.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "severity"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "findings"
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "project",
+                  "task",
+                  "agent",
+                  "state",
+                  "updatedAtMs"
+                ]
+              },
+              "description": "With `brief`: the runs, oldest first, and `runs` is empty."
             }
           },
           "required": [
@@ -65621,9 +66087,80 @@
       "x-phone": true
     },
     {
+      "name": "slack.channels",
+      "summary": "The Slack channels the app's bot is in: those it can watch.",
+      "description": "The Slack channels the app's bot is in: those it can watch.\n\nInvite it to a channel in Slack to add one.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "botToken",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A bot token to ask with before connecting; the saved one when left\nout."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "workspace": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              }
+            }
+          },
+          "required": [
+            "workspace",
+            "channels"
+          ],
+          "description": "The channels a bot is in.",
+          "title": "InChannels"
+        }
+      }
+    },
+    {
       "name": "slack.connect",
       "summary": "Turn messages in Slack channels into triage tasks in a project.",
-      "description": "Turn messages in Slack channels into triage tasks in a project.\n\nUse a Slack app with Socket Mode on, subscribed to message events, and its app-level token. The writer's words are fenced as from outside. The token is kept in a private file.",
+      "description": "Turn messages in Slack channels into triage tasks in a project.\n\nUse a Slack app with Socket Mode on, subscribed to message events, its app-level token and its bot token. The writer's words are fenced as from outside, and no agent starts on them by itself. When the fix for a message merges, its thread hears so once. The tokens are kept in a private file.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -65651,6 +66188,28 @@
               "type": "string"
             },
             "description": "The channel ids (`C…`) whose messages become triage tasks."
+          }
+        },
+        {
+          "name": "botToken",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The app's bot token (`xoxb-…`): needed to reply, to name channels\nand to read what was posted while this core was away. Without it the\ngateway only listens."
+          }
+        },
+        {
+          "name": "replies",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a message's thread hears when its fix merged. True when left\nout."
           }
         }
       ],
@@ -65680,11 +66239,113 @@
                 "null"
               ],
               "description": "How the connection stands, as it last said."
+            },
+            "workspace": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "description": "Slack's names for the channels it was asked about."
+            },
+            "canReply": {
+              "type": "boolean",
+              "description": "Whether it has a bot token, so it can reply."
+            },
+            "replies": {
+              "type": "boolean",
+              "description": "Whether a message's thread hears when its fix merged."
+            },
+            "replied": {
+              "type": "array",
+              "items": {
+                "description": "A reply as `slack.status` shows it.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "The task whose fix merged.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "The channel's Slack id.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`sent`, `failed`, or `waiting` when Slack could not take it yet.",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "project",
+                  "channel",
+                  "state",
+                  "atMs"
+                ]
+              },
+              "description": "The latest replies, newest first."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What is wrong with taking messages, until it is mended."
             }
           },
           "required": [
             "connected",
-            "channels"
+            "channels",
+            "names",
+            "canReply",
+            "replies",
+            "replied"
           ],
           "title": "Status"
         }
@@ -65692,8 +66353,8 @@
     },
     {
       "name": "slack.disconnect",
-      "summary": "Stop the Slack gateway and forget its token.",
-      "description": "Stop the Slack gateway and forget its token.",
+      "summary": "Stop the Slack gateway and forget its tokens.",
+      "description": "Stop the Slack gateway and forget its tokens.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [],
@@ -65723,11 +66384,294 @@
                 "null"
               ],
               "description": "How the connection stands, as it last said."
+            },
+            "workspace": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "description": "Slack's names for the channels it was asked about."
+            },
+            "canReply": {
+              "type": "boolean",
+              "description": "Whether it has a bot token, so it can reply."
+            },
+            "replies": {
+              "type": "boolean",
+              "description": "Whether a message's thread hears when its fix merged."
+            },
+            "replied": {
+              "type": "array",
+              "items": {
+                "description": "A reply as `slack.status` shows it.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "The task whose fix merged.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "The channel's Slack id.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`sent`, `failed`, or `waiting` when Slack could not take it yet.",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "project",
+                  "channel",
+                  "state",
+                  "atMs"
+                ]
+              },
+              "description": "The latest replies, newest first."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What is wrong with taking messages, until it is mended."
             }
           },
           "required": [
             "connected",
-            "channels"
+            "channels",
+            "names",
+            "canReply",
+            "replies",
+            "replied"
+          ],
+          "title": "Status"
+        }
+      }
+    },
+    {
+      "name": "slack.set",
+      "summary": "Change which channels are watched, where their messages go, or whether threads hear about merges.",
+      "description": "Change which channels are watched, where their messages go, or whether threads hear about merges.\n\nWhat is left out stays as it is.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "channels",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The channel ids (`C…`) to watch from now on."
+          }
+        },
+        {
+          "name": "replies",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a message's thread hears when its fix merged."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the connection stands, as it last said."
+            },
+            "workspace": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "description": "Slack's names for the channels it was asked about."
+            },
+            "canReply": {
+              "type": "boolean",
+              "description": "Whether it has a bot token, so it can reply."
+            },
+            "replies": {
+              "type": "boolean",
+              "description": "Whether a message's thread hears when its fix merged."
+            },
+            "replied": {
+              "type": "array",
+              "items": {
+                "description": "A reply as `slack.status` shows it.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "The task whose fix merged.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "The channel's Slack id.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`sent`, `failed`, or `waiting` when Slack could not take it yet.",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "project",
+                  "channel",
+                  "state",
+                  "atMs"
+                ]
+              },
+              "description": "The latest replies, newest first."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What is wrong with taking messages, until it is mended."
+            }
+          },
+          "required": [
+            "connected",
+            "channels",
+            "names",
+            "canReply",
+            "replies",
+            "replied"
           ],
           "title": "Status"
         }
@@ -65735,8 +66679,8 @@
     },
     {
       "name": "slack.status",
-      "summary": "Whether the Slack gateway is set up, and how its connection stands.",
-      "description": "Whether the Slack gateway is set up, and how its connection stands.",
+      "summary": "Whether the Slack gateway is set up, how its connection stands, and its latest replies.",
+      "description": "Whether the Slack gateway is set up, how its connection stands, and its latest replies.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [],
@@ -65766,11 +66710,113 @@
                 "null"
               ],
               "description": "How the connection stands, as it last said."
+            },
+            "workspace": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "description": "Slack's names for the channels it was asked about."
+            },
+            "canReply": {
+              "type": "boolean",
+              "description": "Whether it has a bot token, so it can reply."
+            },
+            "replies": {
+              "type": "boolean",
+              "description": "Whether a message's thread hears when its fix merged."
+            },
+            "replied": {
+              "type": "array",
+              "items": {
+                "description": "A reply as `slack.status` shows it.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "The task whose fix merged.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "The channel's Slack id.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`sent`, `failed`, or `waiting` when Slack could not take it yet.",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "project",
+                  "channel",
+                  "state",
+                  "atMs"
+                ]
+              },
+              "description": "The latest replies, newest first."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What is wrong with taking messages, until it is mended."
             }
           },
           "required": [
             "connected",
-            "channels"
+            "channels",
+            "names",
+            "canReply",
+            "replies",
+            "replied"
           ],
           "title": "Status"
         }

@@ -3860,12 +3860,24 @@ export interface CoreMethods {
       notice: string;
     };
   };
+  /** For a core moving a project here: hold one of its attached files, or say whether it is held. */
+  "link.file": {
+    params: {
+      project: string;
+      name: string;
+      data?: string | null;
+    };
+    result: {
+      held: boolean;
+    };
+  };
   /** For a core taking a project over: move the project's home there. */
   "link.handover": {
     params: {
       project: string;
       to: string;
       projectThere: string;
+      leave?: boolean;
     };
     result: {
       machine: string;
@@ -3882,6 +3894,30 @@ export interface CoreMethods {
       snapshot?: unknown;
       last: number;
       more: boolean;
+    };
+  };
+  /** For a core moving a project here: take its log from before the move, newest first, and say how far back it goes. */
+  "link.log": {
+    params: {
+      project: string;
+      entries?: Array<unknown>;
+    };
+    result: {
+      oldest: number;
+    };
+  };
+  /** For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken. */
+  "link.receive": {
+    params: {
+      project: string;
+      name: string;
+      path: string;
+      version: string;
+      snapshot?: unknown;
+      config?: string | null;
+    };
+    result: {
+      home: boolean;
     };
   };
   /** For a linked core: sequence one of its changes to a project here. */
@@ -7735,6 +7771,20 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** Make another of your machines a project's home, so it goes on there with this one off. */
+  "project.move": {
+    params: {
+      project: string;
+      to: string;
+    };
+    result: {
+      project: string;
+      machine: string;
+      path: string;
+      files: number;
+      notes: Array<string>;
+    };
+  };
   /** Unregister a project. Its folder is left untouched; its open follow-ups are dropped. */
   "project.remove": {
     params: {
@@ -8501,6 +8551,7 @@ export interface CoreMethods {
       all?: boolean;
       project?: string | null;
       everywhere?: boolean;
+      brief?: boolean;
     };
     result: {
       runs: Array<{
@@ -8675,6 +8726,29 @@ export interface CoreMethods {
         error: string;
         sinceMs: number;
       }>;
+      briefs?: Array<{
+        id: string;
+        project: string;
+        task: string;
+        agent: string;
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
+        reason?: string | null;
+        pr?: {
+          number: number;
+          url: string;
+        } | null;
+        checks?: Array<{
+          name: string;
+          ok: boolean;
+        }>;
+        security?: {
+          status: "running" | "done" | "failed";
+          findings: Array<{
+            severity: string;
+          }>;
+        } | null;
+        updatedAtMs: number;
+      }> | null;
     };
   };
   /** Follow a run's log: every entry so far, then each new one as it comes. */
@@ -10598,21 +10672,58 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** The Slack channels the app's bot is in: those it can watch. */
+  "slack.channels": {
+    params: {
+      botToken?: string | null;
+    };
+    result: {
+      workspace: {
+        name: string;
+        url: string;
+      };
+      channels: Array<{
+        id: string;
+        name: string;
+      }>;
+    };
+  };
   /** Turn messages in Slack channels into triage tasks in a project. */
   "slack.connect": {
     params: {
       project: string;
       appToken: string;
       channels: Array<string>;
+      botToken?: string | null;
+      replies?: boolean | null;
     };
     result: {
       connected: boolean;
       project?: string | null;
       channels: Array<string>;
       state?: string | null;
+      workspace?: {
+        name: string;
+        url: string;
+      } | null;
+      names: Array<{
+        id: string;
+        name: string;
+      }>;
+      canReply: boolean;
+      replies: boolean;
+      replied: Array<{
+        task: string;
+        project: string;
+        channel: string;
+        state: string;
+        error?: string | null;
+        atMs: number;
+      }>;
+      problem?: string | null;
     };
   };
-  /** Stop the Slack gateway and forget its token. */
+  /** Stop the Slack gateway and forget its tokens. */
   "slack.disconnect": {
     params: Record<string, never>;
     result: {
@@ -10620,9 +10731,61 @@ export interface CoreMethods {
       project?: string | null;
       channels: Array<string>;
       state?: string | null;
+      workspace?: {
+        name: string;
+        url: string;
+      } | null;
+      names: Array<{
+        id: string;
+        name: string;
+      }>;
+      canReply: boolean;
+      replies: boolean;
+      replied: Array<{
+        task: string;
+        project: string;
+        channel: string;
+        state: string;
+        error?: string | null;
+        atMs: number;
+      }>;
+      problem?: string | null;
     };
   };
-  /** Whether the Slack gateway is set up, and how its connection stands. */
+  /** Change which channels are watched, where their messages go, or whether threads hear about merges. */
+  "slack.set": {
+    params: {
+      project?: string | null;
+      channels?: Array<string> | null;
+      replies?: boolean | null;
+    };
+    result: {
+      connected: boolean;
+      project?: string | null;
+      channels: Array<string>;
+      state?: string | null;
+      workspace?: {
+        name: string;
+        url: string;
+      } | null;
+      names: Array<{
+        id: string;
+        name: string;
+      }>;
+      canReply: boolean;
+      replies: boolean;
+      replied: Array<{
+        task: string;
+        project: string;
+        channel: string;
+        state: string;
+        error?: string | null;
+        atMs: number;
+      }>;
+      problem?: string | null;
+    };
+  };
+  /** Whether the Slack gateway is set up, how its connection stands, and its latest replies. */
   "slack.status": {
     params: Record<string, never>;
     result: {
@@ -10630,6 +10793,25 @@ export interface CoreMethods {
       project?: string | null;
       channels: Array<string>;
       state?: string | null;
+      workspace?: {
+        name: string;
+        url: string;
+      } | null;
+      names: Array<{
+        id: string;
+        name: string;
+      }>;
+      canReply: boolean;
+      replies: boolean;
+      replied: Array<{
+        task: string;
+        project: string;
+        channel: string;
+        state: string;
+        error?: string | null;
+        atMs: number;
+      }>;
+      problem?: string | null;
     };
   };
   /** Stop this core syncing the project. */

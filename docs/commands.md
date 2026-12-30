@@ -163,8 +163,11 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `linear.teams` |  | The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id). |
 | `linear.watch` | `project`: string, `key`: string, `stop?`: boolean | Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop. |
 | `linear.whoami` |  | Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token. |
-| `link.handover` | `project`: string, `to`: string, `projectThere`: string | For a core taking a project over: move the project's home there. |
+| `link.file` | `project`: string, `name`: string, `data?`: string | For a core moving a project here: hold one of its attached files, or say whether it is held. |
+| `link.handover` | `project`: string, `to`: string, `projectThere`: string, `leave?`: boolean | For a core taking a project over: move the project's home there. |
 | `link.hello` | `project`: string, `after`: integer | For a linked core: the entries of a project's log after `after`, or a snapshot. |
+| `link.log` | `project`: string, `entries?`: array | For a core moving a project here: take its log from before the move, newest first, and say how far back it goes. |
+| `link.receive` | `project`: string, `name`: string, `path`: string, `version`: string, `snapshot?`: any, `config?`: string | For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken. |
 | `link.submit` | `project`: string, `cid`: string, `actor`: string, `command`: any | For a linked core: sequence one of its changes to a project here. |
 | `link.submitMany` | `changes`: array | For a linked core: `link.submit` for several changes, in order. |
 | `machine.add` | `name`: string, `target?`: string, `command?`: array, `server?`: string, `install?`: boolean | Add one of your other machines, or a Dispatch server. |
@@ -297,6 +300,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `project.import` | `project`: string, `from?`: string | Copy a project's board from today's Dispatch. |
 | `project.link` | `machine`: string, `project`: string, `path`: string, `name?`: string, `team?`: string | Add a project whose home is on another of your machines. |
 | `project.list` |  | List registered projects. |
+| `project.move` | `project`: string, `to`: string | Make another of your machines a project's home, so it goes on there with this one off. |
 | `project.remove` | `project`: string | Unregister a project. Its folder is left untouched; its open follow-ups are dropped. |
 | `project.scripts` | `project`: string | The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`. |
 | `project.set` | `project`: string, `parent?`: string | Nest a project under another, or put it back at the top. |
@@ -313,7 +317,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `run.get` | `run`: string | Show one run. |
 | `run.heard` |  | What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered. |
 | `run.hello` |  | What a run's host starts: its phase, agent, prompt and caps. |
-| `run.list` | `all?`: boolean, `project?`: string, `everywhere?`: boolean | List runs: live ones unless --all, of every project unless --project. |
+| `run.list` | `all?`: boolean, `project?`: string, `everywhere?`: boolean, `brief?`: boolean | List runs: live ones unless --all, of every project unless --project. |
 | `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
 | `run.merge` | `run`: string, `expectedHead?`: string | Merge a run. |
 | `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
@@ -366,9 +370,11 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `sim.tap` | `device?`: string, `x`: number, `y`: number, `durationMs?`: integer | Tap a booted simulator's screen at a point (needs `idb`). |
 | `sim.type` | `device?`: string, `text`: string | Type text into the focused field (needs `idb`). |
 | `skill.list` | `project?`: string | List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body. |
-| `slack.connect` | `project`: string, `appToken`: string, `channels`: array | Turn messages in Slack channels into triage tasks in a project. |
-| `slack.disconnect` |  | Stop the Slack gateway and forget its token. |
-| `slack.status` |  | Whether the Slack gateway is set up, and how its connection stands. |
+| `slack.channels` | `botToken?`: string | The Slack channels the app's bot is in: those it can watch. |
+| `slack.connect` | `project`: string, `appToken`: string, `channels`: array, `botToken?`: string, `replies?`: boolean | Turn messages in Slack channels into triage tasks in a project. |
+| `slack.disconnect` |  | Stop the Slack gateway and forget its tokens. |
+| `slack.set` | `project?`: string, `channels?`: array, `replies?`: boolean | Change which channels are watched, where their messages go, or whether threads hear about merges. |
+| `slack.status` |  | Whether the Slack gateway is set up, how its connection stands, and its latest replies. |
 | `sync.release` | `project`: string, `from?`: string, `cid?`: string | Stop this core syncing the project. |
 | `sync.role` | `project`: string | Which core syncs this project with Linear or GitHub. |
 | `sync.take` | `project`: string, `from?`: string, `cid?`: string | Make this core the one that syncs the project. |

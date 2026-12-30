@@ -8,6 +8,7 @@ import { useCore, useProjects, useRuns } from '@/core/store';
 import { heldLabel } from '@/lib/machine';
 import { machineOf } from '@/lib/place';
 import { issuesLabel } from '@/lib/security';
+import { opening } from '@/lib/fenced';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
 import { IconButton } from '@/ui/ai/icon-button';
@@ -470,6 +471,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         )}
         {on('status') && <StatusPicker variant="icon" value={status} statuses={ctx.statuses} onChange={(s) => set({ status: s })} />}
         <span className="min-w-0 truncate text-[13px] font-medium">{text(t.fields.title) || t.key || 'Untitled'}</span>
+        <Said body={t.fields.body} className="min-w-0 shrink-[9999] truncate text-[12px]" />
         {on('subIssues') && <Progress t={t} />}
         <span className="min-w-4 flex-1" />
         <span className="flex shrink-0 items-center gap-1.5">
@@ -491,6 +493,13 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
     </IssueMenu>
   );
 }, sameRowProps);
+
+/** For a report from outside, whose title names only where it came from:
+ *  how it opens. */
+function Said({ body, className }: { body: unknown; className: string }) {
+  const line = opening(body);
+  return line ? <span className={cn('text-muted-foreground font-book', className)}>{line}</span> : null;
+}
 
 // ---------------------------------------------------------------- the card
 
@@ -533,7 +542,10 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
         </div>
         <div className="flex items-start gap-1.5">
           {on('status') && <StatusPicker variant="icon" className="-mt-0.5 size-5" value={status} statuses={ctx.statuses} onChange={(s) => set({ status: s })} />}
-          <span className="line-clamp-2 min-w-0 text-[13px] leading-[18px] font-medium">{text(t.fields.title) || t.key || 'Untitled'}</span>
+          <span className="line-clamp-2 min-w-0 text-[13px] leading-[18px] font-medium">
+            {text(t.fields.title) || t.key || 'Untitled'}
+            <Said body={t.fields.body} className="line-clamp-2 text-[12px]" />
+          </span>
         </div>
         {row.need ? <Waits need={row.need} className="h-5" /> : row.theirs && <TheirMark who={row.theirs} />}
         <div className="flex min-h-6 flex-wrap items-center gap-1">
