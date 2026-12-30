@@ -23,6 +23,7 @@ export type Run = CoreMethods['run.list']['result']['runs'][number];
 export type Project = { id: string; name?: string; path?: string; [k: string]: unknown };
 export type Line = CoreMethods['overseer.conversation']['result']['lines'][number];
 export type Conversation = CoreMethods['overseer.conversation']['result']['conversation'];
+export type Briefs = CoreMethods['overseer.brief.get']['result'];
 export type Item = CoreMethods['overseer.attention']['result']['items'][number];
 export type Watch = CoreMethods['watch.list']['result']['watches'][number];
 export type MachineStatus = CoreMethods['machine.status']['result'];

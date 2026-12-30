@@ -180,6 +180,14 @@ export interface ConversationLine {
   atMs: number;
 }
 
+/** The core's morning brief, as far as the phone needs it: its whole text is
+ *  a line of the conversation. */
+export interface MorningBrief {
+  atMs: number;
+  /** The whole of it in a sentence or two. */
+  headline: string;
+}
+
 export interface OverseerAction {
   id: string;
   kind: string;
@@ -342,6 +350,11 @@ export interface Methods {
   'overseer.conversation': {
     params: { conversation?: string };
     result: { conversation: Conversation; lines: ConversationLine[] };
+  };
+  /** Newer than the rest: an older core refuses it. */
+  'overseer.brief.get': {
+    params: NoParams;
+    result: { latest?: MorningBrief | null };
   };
   'overseer.say': {
     params: { text: string; conversation?: string };

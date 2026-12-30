@@ -52,6 +52,8 @@ import { Button } from '@/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import { admit, isImage, mimeOf, toBase64 } from './attach';
+import type { Brief } from './brief';
+import { BriefCard } from './BriefCard';
 import { type Exchange, exchangeOf, foldAnswer } from './delegation';
 import { HistoryMenu, openScope, ScopeMenu } from './Scope';
 import { offered } from './replies';
@@ -77,6 +79,7 @@ type Entry =
       writing?: boolean;
     }
   | { key: string; kind: 'card'; refs: Refs; at: number }
+  | { key: string; kind: 'brief'; brief: Brief; at: number }
   | { key: string; kind: 'watch'; head: string; output: string; at: number }
   | { key: string; kind: 'ask'; x: Exchange; at: number }
   | { key: string; kind: 'steps'; steps: { name: string; refused: boolean }[]; at: number };
@@ -118,7 +121,10 @@ export function entries(
       if (!foldAnswer(asks, l)) out.push({ key, kind: 'says', text: l.text, at: l.atMs });
       continue;
     }
-    if (l.role === 'watch') out.push({ key, kind: 'watch', ...watchFired(l.text), at: l.atMs });
+    if (l.role === 'brief') {
+      const brief = l.refs?.brief;
+      out.push(brief ? { key, kind: 'brief', brief, at: l.atMs } : { key, kind: 'says', text: l.text, at: l.atMs });
+    } else if (l.role === 'watch') out.push({ key, kind: 'watch', ...watchFired(l.text), at: l.atMs });
     else if (l.role === 'user')
       out.push({ key, kind: 'you', n: l.n, delivered: l.delivered, text: l.text, files: l.attachments ?? [], at: l.atMs });
     else if (l.role === 'report') {
@@ -417,6 +423,8 @@ const Row = memo(function Row({
       if (live && isAsk(live)) return <AskedLine it={live} />;
       return <AttentionCard refs={e.refs} live={live ?? null} at={e.at} />;
     }
+    case 'brief':
+      return <BriefCard brief={e.brief} />;
     case 'watch':
       return <WatchLine head={e.head} output={e.output} />;
     case 'you':
@@ -646,10 +654,10 @@ export default function Overseer() {
   const waiting = useWaitingFiles();
   const [model, setModel] = useModel();
   // `show('overseer', { draft })` puts words in the box (setup's first prompt).
-  // `show('overseer', { project })` opens that project's conversation.
+  // `show('overseer', { project })` opens that project's conversation, null Main's.
   // `{ ask }` (a notification, Needs you) puts that ask first above the composer.
   // `{ say }` sends those words at once (the Team page's Let an agent set it up).
-  const args = usePanelArgs<{ draft?: string; project?: string; ask?: string; say?: string }>('overseer');
+  const args = usePanelArgs<{ draft?: string; project?: string | null; ask?: string; say?: string }>('overseer');
   useEffect(() => {
     if (args.draft) setDraft(args.draft);
   }, [args]);

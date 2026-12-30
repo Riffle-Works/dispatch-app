@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 import { store } from './cache';
 import { waitForReady } from './connection';
 import { activeMac } from './macs';
-import { checkForNews } from './news';
+import { checkForBrief, checkForNews } from './news';
 import { connectionFor, readMacs } from './remote';
 import { CoreClient } from './rpc';
 import { listRuns } from './runList';
@@ -51,6 +51,7 @@ async function checkMac(): Promise<void> {
     store.set(`${mac.daemonId}/runs`, runs);
     store.flush();
     await checkForNews(mac, attention, runs, prefs);
+    await checkForBrief(mac, client, prefs);
   } finally {
     off();
     connection.stop();

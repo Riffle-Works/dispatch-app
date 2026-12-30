@@ -38,6 +38,9 @@ function row(line: ConversationLine): ThreadItem | null {
     case 'user':
     case 'assistant':
       return { key, kind: 'message', role: line.role, text };
+    // The morning brief reads as the Overseer's own words.
+    case 'brief':
+      return { key, kind: 'message', role: 'assistant', text };
     case 'tool':
       return { key, kind: 'tool', text };
     case 'error':

@@ -2,10 +2,11 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
 
 import { store } from './cache';
-import type { Attention, Run } from './core';
+import type { Attention, MorningBrief, Run } from './core';
 import type { Paired } from './macs';
-import { look, notificationFor, parseSeen } from './notify';
+import { look, lookAtBrief, notificationFor, parseSeen } from './notify';
 import type { NotifyPrefs } from './prefs';
+import type { CoreClient } from './rpc';
 import { type Titles, titleKey } from './titles';
 
 // Turning a look at the Mac into a notification: the one step both the open
@@ -82,6 +83,43 @@ export function checkForNews(
         trigger: null,
       });
     await Notifications.setBadgeCountAsync(result.badge);
+  });
+  chain = run.catch(() => undefined);
+  return run;
+}
+
+/** Notifies about the morning brief `mac` posted since the last look, once.
+ *  A core from before the brief has none to tell of. */
+export function checkForBrief(
+  mac: Paired,
+  client: Pick<CoreClient, 'call'>,
+  prefs: NotifyPrefs
+): Promise<void> {
+  const run = chain.then(async () => {
+    if (!prefs.enabled || !prefs.brief) return;
+    let latest: MorningBrief | null;
+    try {
+      latest = (await client.call('overseer.brief.get', {})).latest ?? null;
+    } catch {
+      return;
+    }
+    // Kept beside what was seen of the rest, in a file of its own.
+    const key = `${mac.daemonId}-brief`;
+    const kept = readSeen(key);
+    const last = kept === null ? undefined : (Number(kept[0]) || null);
+    const result = lookAtBrief(last, latest, Date.now());
+    writeSeen(key, result.seen === null ? [] : [String(result.seen)]);
+    if (result.note !== null)
+      await Notifications.scheduleNotificationAsync({
+        identifier: `${key}:${result.seen}`,
+        content: {
+          title: result.note.title,
+          body: result.note.body,
+          sound: 'default',
+          data: { url: result.note.url, daemonId: mac.daemonId },
+        },
+        trigger: null,
+      });
   });
   chain = run.catch(() => undefined);
   return run;

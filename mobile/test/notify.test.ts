@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { Attention, Run, Waiting } from '../src/core';
-import { look, newsOf, notificationFor, parseSeen } from '../src/notify';
+import {
+  look,
+  lookAtBrief,
+  newsOf,
+  notificationFor,
+  parseSeen,
+} from '../src/notify';
 
 const MAC = "Ada's Mac";
 const ALL = { waiting: true, failed: true, ready: true };
@@ -186,5 +192,37 @@ describe('the stored keys', () => {
     expect(parseSeen(null)).toBeNull();
     expect(parseSeen('{')).toBeNull();
     expect(parseSeen('[1]')).toBeNull();
+  });
+});
+
+describe('the morning brief', () => {
+  const HOUR = 3_600_000;
+  const brief = { atMs: 10 * HOUR, headline: '2 PRs need you.' };
+
+  test('a new one is told once, with its first line', () => {
+    const first = lookAtBrief(null, brief, 11 * HOUR);
+    expect(first).toEqual({
+      note: { title: 'Morning brief', body: '2 PRs need you.', url: '/overseer' },
+      seen: 10 * HOUR,
+    });
+    expect(lookAtBrief(first.seen, brief, 11 * HOUR).note).toBeNull();
+  });
+
+  test('the first look only remembers', () => {
+    expect(lookAtBrief(undefined, brief, 11 * HOUR)).toEqual({
+      note: null,
+      seen: 10 * HOUR,
+    });
+  });
+
+  test('one from hours ago is remembered, not told', () => {
+    expect(lookAtBrief(null, brief, 15 * HOUR)).toEqual({
+      note: null,
+      seen: 10 * HOUR,
+    });
+  });
+
+  test('a Mac that never posted one has none', () => {
+    expect(lookAtBrief(null, null, HOUR)).toEqual({ note: null, seen: null });
   });
 });
