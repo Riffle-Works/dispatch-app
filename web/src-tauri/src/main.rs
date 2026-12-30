@@ -6,8 +6,8 @@
 //! updater, `hub` lists and installs what dispatch.foo/hub reviewed, `outside` opens links in the browser, `onboarding` is the
 //! first-run welcome's host side, `coach` its spotlight over macOS's prompts and `setup` what it
 //! offers to import, `invites` hands the page a team invite link opened
-//! elsewhere. The webview is hidden until its first view with data is laid
-//! out, so the window never shows a blank or half-drawn page.
+//! elsewhere, `place` says which machine Dispatch runs on. The webview is
+//! hidden until its first view with data is laid out, so the window never shows a blank or half-drawn page.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -23,12 +23,13 @@ mod invites;
 mod onboarding;
 mod outside;
 mod panels;
+mod place;
 mod settings;
 mod setup;
 mod terminals;
 mod updates;
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -182,7 +183,9 @@ fn main() {
             // Before the feed: an agent may ask as soon as it starts.
             app.manage(browser::Panes::default());
             app.manage(browser_act::Turns::default());
-            app.manage(feed::Core::start(&handle, core_bin.as_deref()));
+            let chosen = Arc::new(place::Chosen::from_settings(&home, core_bin.as_deref()));
+            app.manage(feed::Core::start(&handle, &chosen));
+            app.manage(chosen);
             let p = panels::Panels::new(&home);
             panels::watch(handle.clone(), p.dir.clone());
             app.manage(p);
@@ -222,6 +225,8 @@ fn main() {
             browser::browser_leave,
             feed::snapshot,
             feed::call,
+            feed::call_here,
+            feed::place_use,
             feed::run_log,
             feed::run_unfollow,
             feed::look_now,

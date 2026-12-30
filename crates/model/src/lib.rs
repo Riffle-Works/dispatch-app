@@ -12,7 +12,7 @@ pub mod page;
 pub mod run_logs;
 pub mod teammates;
 
-pub use feed::{CoreState, FeedHandle, FeedMsg, follow};
+pub use feed::{CoreState, FeedHandle, FeedMsg, follow, follow_at};
 pub use mirror::{Change, Mirror, MirrorError};
 pub use page::Page;
 pub use teammates::Open;

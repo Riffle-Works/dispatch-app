@@ -3,7 +3,8 @@
 // Shell keeps one; `openNewTask` (`new-task.ts`) opens it.
 import { useEffect, useState } from 'react';
 
-import { call, type Project, useProjects } from '@/core/store';
+import { call, type Project, useCore, useProjects } from '@/core/store';
+import { machineOf } from '@/lib/place';
 import { projectName } from '@/panels/linear/account';
 import { addProject } from '@/shell/add-project';
 import { why } from '@/panels/settings/parts';
@@ -22,6 +23,7 @@ export default function NewTask() {
   const [title, setTitle] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [added, setAdded] = useState<Project | null>(null);
+  const on = useCore((s) => machineOf(s.core));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,9 +90,9 @@ export default function NewTask() {
               />
             ) : (
               <div className="flex flex-col items-start gap-2">
-                <p className="text-[13px]">A task lives in a project. Pick the folder you work in.</p>
+                <p className="text-[13px]">A task lives in a project. {on ? 'Add a repository.' : 'Pick the folder you work in.'}</p>
                 <Button type="button" size="sm" variant="outline" onClick={() => void add()}>
-                  Choose a folder…
+                  {on ? 'Add a project…' : 'Choose a folder…'}
                 </Button>
               </div>
             )}

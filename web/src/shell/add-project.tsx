@@ -1,12 +1,15 @@
 // Adding a project, wherever you are: pick its folder in the system's panel
-// and land on its tasks. The sidebar's +, the palette, Settings and the empty
-// pages all call this.
+// (or give its git address, when Dispatch runs on a server) and land on its
+// tasks. The sidebar's +, the palette, Settings and the empty pages all call
+// this.
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 
-import { call, type Project } from '@/core/store';
+import { call, coreNow, type Project } from '@/core/store';
+import { machineOf } from '@/lib/place';
 import { failureText } from '@/views/issue/run-action';
 import { show } from '@/shell/nav';
+import { askRepo } from '@/shell/repo-address';
 import { Button } from '@/ui/button';
 
 /** Adds `path`. A folder already here answers its project; a name another
@@ -22,9 +25,16 @@ export async function addFolder(path: string): Promise<Project & { fresh: boolea
   return { id: r.id, name: r.name, path: r.path, fresh: true };
 }
 
+/** A folder on the machine Dispatch runs on: picked here, or cloned there
+ *  from its git address. Null when the person closed the picker. */
+export function pickFolder(): Promise<string | null> {
+  const on = machineOf(coreNow());
+  return on ? askRepo(on) : invoke<string | null>('pick_folder');
+}
+
 /** Asks for a folder and adds it. Null when the person closed the picker. */
 export async function addProject() {
-  const folder = await invoke<string | null>('pick_folder');
+  const folder = await pickFolder();
   return folder ? addFolder(folder) : null;
 }
 

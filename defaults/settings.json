@@ -18,6 +18,7 @@
     "reduce": "system"
   },
   "core": {
-    "bin": null
+    "bin": null,
+    "machine": null
   }
 }

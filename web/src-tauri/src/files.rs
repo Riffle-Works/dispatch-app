@@ -5,6 +5,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+
+use tauri::State;
+
+use crate::place::Chosen;
 
 /// A file that is there, by its whole path.
 fn file(path: &str) -> Result<PathBuf, String> {
@@ -20,7 +25,10 @@ fn file(path: &str) -> Result<PathBuf, String> {
 
 /// Shows the file in Quick Look (`reveal`: in the Finder).
 #[tauri::command]
-pub fn file_show(path: String, reveal: bool) -> Result<(), String> {
+pub fn file_show(chosen: State<'_, Arc<Chosen>>, path: String, reveal: bool) -> Result<(), String> {
+    if let Some(machine) = chosen.place.machine() {
+        return Err(format!("{path} is on {machine}, not on this Mac"));
+    }
     let p = file(&path)?;
     let mut c = if reveal {
         let mut c = Command::new("/usr/bin/open");

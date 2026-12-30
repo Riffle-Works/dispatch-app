@@ -4,8 +4,9 @@
 import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIcon, ShieldAlertIcon } from 'lucide-react';
 import { createContext, memo, useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
-import { useProjects, useRuns } from '@/core/store';
-import { HELD_LABEL } from '@/lib/machine';
+import { useCore, useProjects, useRuns } from '@/core/store';
+import { heldLabel } from '@/lib/machine';
+import { machineOf } from '@/lib/place';
 import { issuesLabel } from '@/lib/security';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
@@ -322,10 +323,11 @@ function useMinute(): number {
 /** A running row's mark: a live dot and how long its agent has worked, or,
  *  while the core holds its start for a busy Mac, that it waits. */
 function Working({ run }: { run: LiveRun }) {
+  const on = useCore((s) => machineOf(s.core));
   if (run.held) {
     return (
-      <span title="It starts once the Mac has room" className="text-muted-foreground shrink-0 text-[12px]">
-        {HELD_LABEL}
+      <span title={`It starts once ${on ?? 'the Mac'} has room`} className="text-muted-foreground shrink-0 text-[12px]">
+        {heldLabel(on)}
       </span>
     );
   }

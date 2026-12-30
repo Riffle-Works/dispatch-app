@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use core_client::{Client, CorePaths, Notification};
+use core_client::{Client, CorePaths, Notification, Place};
 use serde_json::{Value, json};
 
 use crate::find;
@@ -33,6 +33,9 @@ pub enum CoreState {
         session: String,
         version: String,
         socket: String,
+        /// The machine it runs on, when that is not this one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
     },
     /// No core runs and none is installed where we looked.
     #[serde(rename_all = "camelCase")]
@@ -40,9 +43,14 @@ pub enum CoreState {
         looked: Vec<String>,
         install: String,
     },
-    /// A core was found but cannot be used right now.
+    /// A core was found but cannot be used right now. On another machine
+    /// (`machine`) it may well be working: only the way there is down.
     #[serde(rename_all = "camelCase")]
-    Down { error: String },
+    Down {
+        error: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
+    },
 }
 
 /// What the feed tells the app.
@@ -135,13 +143,32 @@ impl FeedHandle {
 /// How often the feed looks again for a core that is missing or down.
 const RETRY: Duration = Duration::from_secs(2);
 
+/// The same for one on another machine, where each look starts a program.
+const RETRY_FAR: Duration = Duration::from_secs(5);
+
+/// A core says something at least every 15 s (`heartbeat`). One on another
+/// machine that has not for this long is out of reach, whatever the
+/// connection still says: this machine slept, or changed networks.
+const SILENT: Duration = Duration::from_secs(45);
+
 /// While events keep coming, the Overseer is read again at most this often;
 /// otherwise as soon as they pause.
 const REREAD_EVERY: Duration = Duration::from_millis(500);
 
-/// Starts following. `send` returns false once nobody listens, which ends the thread.
+/// Starts following this machine's core. `send` returns false once nobody
+/// listens, which ends the thread.
 pub fn follow(
     paths: CorePaths,
+    candidates: Vec<PathBuf>,
+    send: impl Fn(FeedMsg) -> bool + Send + 'static,
+) -> (FeedHandle, JoinHandle<()>) {
+    follow_at(Place::Here(paths), candidates, send)
+}
+
+/// Starts following the core at `place`. `candidates` are this machine's
+/// core programs, to start one here when none runs.
+pub fn follow_at(
+    place: Place,
     candidates: Vec<PathBuf>,
     send: impl Fn(FeedMsg) -> bool + Send + 'static,
 ) -> (FeedHandle, JoinHandle<()>) {
@@ -149,31 +176,35 @@ pub fn follow(
     let h = handle.clone();
     let thread = std::thread::Builder::new()
         .name("core-feed".into())
-        .spawn(move || run(&paths, &candidates, &h, &send))
+        .spawn(move || run(&place, &candidates, &h, &send))
         .expect("spawn the feed thread");
     (handle, thread)
 }
 
-fn run(
-    paths: &CorePaths,
-    candidates: &[PathBuf],
-    handle: &FeedHandle,
-    send: &dyn Fn(FeedMsg) -> bool,
-) {
+fn run(place: &Place, candidates: &[PathBuf], handle: &FeedHandle, send: &dyn Fn(FeedMsg) -> bool) {
     // Every state is sent, repeats included: a failed send is how the feed
     // learns that the app has gone, and the app ignores a state it has.
     let mut say = |state: CoreState| -> bool { send(FeedMsg::State(state)) };
     if !say(CoreState::Looking) {
         return;
     }
+    let machine = place.machine().map(str::to_owned);
+    let retry = if machine.is_some() { RETRY_FAR } else { RETRY };
     loop {
-        let client = match connect(paths, candidates, &mut say) {
+        let found = match place {
+            Place::Here(paths) => connect(paths, candidates, &mut say),
+            Place::On { .. } => place.connect().map_err(|e| CoreState::Down {
+                error: e.to_string(),
+                machine: machine.clone(),
+            }),
+        };
+        let client = match found {
             Ok(c) => c,
             Err(state) => {
                 if !say(state) {
                     return;
                 }
-                wait(handle);
+                wait(handle, retry);
                 continue;
             }
         };
@@ -181,12 +212,13 @@ fn run(
             .call("core.status", &json!({}))
             .unwrap_or(Value::Null);
         let connected = CoreState::Connected {
-            session: status["session"]
-                .as_str()
-                .unwrap_or(&paths.session)
-                .to_owned(),
+            session: status["session"].as_str().unwrap_or("").to_owned(),
             version: status["version"].as_str().unwrap_or("").to_owned(),
-            socket: paths.socket.display().to_string(),
+            socket: match place {
+                Place::Here(paths) => paths.socket.display().to_string(),
+                Place::On { .. } => String::new(),
+            },
+            machine: machine.clone(),
         };
         let client = Arc::new(client);
         *handle.client.lock().expect("lock") = Some(client.clone());
@@ -196,16 +228,18 @@ fn run(
         // The runs read with `run.log` on this connection. Their entries
         // stream until it closes, resubscribes included, so each is read once.
         let mut following = BTreeSet::new();
-        let why = stream(&client, handle, send, &mut following);
+        let silent = machine.is_some().then_some(SILENT);
+        let why = stream(&client, handle, send, &mut following, silent);
         *handle.client.lock().expect("lock") = None;
         match why {
             Ended::Listener => return,
             Ended::Resubscribe => {}
             Ended::Closed(error) => {
-                if !say(CoreState::Down { error }) {
+                let machine = machine.clone();
+                if !say(CoreState::Down { error, machine }) {
                     return;
                 }
-                wait(handle);
+                wait(handle, retry);
             }
         }
     }
@@ -221,9 +255,7 @@ fn connect(
         match Client::connect(paths) {
             Ok(c) => return Ok(c),
             Err(e) if find::installed(candidates).is_none() => {
-                return Err(CoreState::Down {
-                    error: e.to_string(),
-                });
+                return Err(down(&e));
             }
             Err(_) => {}
         }
@@ -237,12 +269,16 @@ fn connect(
     say(CoreState::Starting {
         bin: bin.display().to_string(),
     });
-    find::start(&bin, paths).map_err(|e| CoreState::Down {
-        error: e.to_string(),
-    })?;
-    Client::connect(paths).map_err(|e| CoreState::Down {
-        error: e.to_string(),
-    })
+    find::start(&bin, paths).map_err(|e| down(&e))?;
+    Client::connect(paths).map_err(|e| down(&e))
+}
+
+/// This machine's core cannot be used, and why.
+fn down(why: &dyn std::fmt::Display) -> CoreState {
+    CoreState::Down {
+        error: why.to_string(),
+        machine: None,
+    }
 }
 
 enum Ended {
@@ -252,13 +288,15 @@ enum Ended {
 }
 
 /// Subscribes and forwards until the connection closes, the app asks for a
-/// fresh snapshot, or nobody listens. The Overseer is read after the
-/// snapshot and again after events that may change it.
+/// fresh snapshot, nothing was heard for `silent`, or nobody listens. The
+/// Overseer is read after the snapshot and again after events that may
+/// change it.
 fn stream(
     client: &Client,
     handle: &FeedHandle,
     send: &dyn Fn(FeedMsg) -> bool,
     following: &mut BTreeSet<String>,
+    silent: Option<Duration>,
 ) -> Ended {
     let Some(notes) = client.take_notifications() else {
         return Ended::Closed("the connection has no notification stream".into());
@@ -274,7 +312,11 @@ fn stream(
     let mut quiet = true;
     let mut marks = crate::overseer::RunMarks::default();
     let mut read_at = Instant::now();
+    let mut heard_at = Instant::now();
     loop {
+        if silent.is_some_and(|s| heard_at.elapsed() >= s) {
+            return Ended::Closed("nothing heard from it for a while".into());
+        }
         if handle.resubscribe.swap(false, Ordering::SeqCst) {
             return Ended::Resubscribe;
         }
@@ -305,7 +347,11 @@ fn stream(
             }
         }
         let wait = Duration::from_millis(if stale { 50 } else { 250 });
-        match notes.recv_timeout(wait) {
+        let note = notes.recv_timeout(wait);
+        if note.is_ok() {
+            heard_at = Instant::now();
+        }
+        match note {
             Ok(Notification::Event { seq, kind, params }) => {
                 quiet = false;
                 stale |= crate::overseer::rereads(&kind, &params, &mut marks);
@@ -333,10 +379,10 @@ fn stream(
 }
 
 /// Waits before looking again, or less when the app asks to look now.
-fn wait(handle: &FeedHandle) {
+fn wait(handle: &FeedHandle, retry: Duration) {
     let step = Duration::from_millis(100);
     let mut waited = Duration::ZERO;
-    while waited < RETRY {
+    while waited < retry {
         if handle.look_now.swap(false, Ordering::SeqCst) {
             break;
         }

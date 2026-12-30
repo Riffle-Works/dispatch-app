@@ -6,11 +6,11 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use core_client::CorePaths;
 use model::{CoreState, FeedHandle, FeedMsg, Mirror, Page};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, State};
 
+use crate::place::Chosen;
 use crate::{browser, browser_act};
 
 pub struct Model {
@@ -25,8 +25,8 @@ pub struct Core {
 }
 
 impl Core {
-    /// Starts following the core; `bin` is the person's `core.bin` setting.
-    pub fn start(app: &AppHandle, bin: Option<&std::path::Path>) -> Core {
+    /// Starts following the core where the person has Dispatch run.
+    pub fn start(app: &AppHandle, chosen: &Chosen) -> Core {
         let model = Arc::new(Mutex::new(Model {
             state: CoreState::Looking,
             mirror: Mirror::default(),
@@ -34,9 +34,9 @@ impl Core {
         }));
         let slot: Arc<OnceLock<FeedHandle>> = Arc::default();
         let (handle, m, s) = (app.clone(), model.clone(), slot.clone());
-        let (feed, _thread) = model::follow(
-            CorePaths::from_env(),
-            model::find::candidates_from_env(bin),
+        let (feed, _thread) = model::follow_at(
+            chosen.place.clone(),
+            chosen.candidates(),
             move |msg| {
                 // The handle is set right after `follow` returns; the first
                 // messages wait the few microseconds until then.
@@ -172,6 +172,33 @@ pub async fn call(core: State<'_, Core>, method: String, params: Value) -> Resul
         feed.reread_overseer();
     }
     out
+}
+
+/// Any method of this Mac's own core, wherever Dispatch runs: for the
+/// Settings page that sets up machines and moves projects to them.
+#[tauri::command]
+pub async fn call_here(
+    chosen: State<'_, std::sync::Arc<Chosen>>,
+    method: String,
+    params: Value,
+) -> Result<Value, String> {
+    let chosen = chosen.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || chosen.call_here(&method, &params))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Makes `machine` (or this Mac) where Dispatch runs, once it answered. The
+/// page then reopens the window (`app_relaunch`).
+#[tauri::command]
+pub async fn place_use(
+    chosen: State<'_, std::sync::Arc<Chosen>>,
+    machine: Option<String>,
+) -> Result<(), String> {
+    let chosen = chosen.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || chosen.choose(machine.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// A run's log, followed from now on: read now, then streamed (`core://runlog`).

@@ -3,12 +3,13 @@
 // what a teammate shared gets Add, which asks for your copy of its code
 // (`project.link`). `ShareNudge` is the same Share where tasks are read, so
 // nobody takes a project for shared when it is not.
-import { invoke } from '@tauri-apps/api/core';
 import { CloudOffIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { callAny, refusal, useCoreRead } from '@/components/mail';
-import { call, useProjects, useTasks } from '@/core/store';
+import { call, useCoreState, useProjects, useTasks } from '@/core/store';
+import { machineOf } from '@/lib/place';
+import { pickFolder } from '@/shell/add-project';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,6 +42,7 @@ export function TeamProjects({ team }: { team: TeamList }) {
   }, [refresh]);
   const mine = useProjects() as LocalProject[];
   const tasks = useTasks();
+  const core = useCoreState();
   const [sharing, setSharing] = useState<LocalProject | null>(null);
   const [replacing, setReplacing] = useState<{ row: SharedList['projects'][number]; path: string; old: LocalProject } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -69,7 +71,7 @@ export function TeamProjects({ team }: { team: TeamList }) {
     });
   const add = (row: SharedList['projects'][number]) =>
     step(row.project, async () => {
-      const path = await invoke<string | null>('pick_folder');
+      const path = await pickFolder();
       if (!path) return;
       const old = mine.find((p) => p.path === path);
       // Another shared project's folder: its board is not one to throw away.
@@ -105,7 +107,7 @@ export function TeamProjects({ team }: { team: TeamList }) {
             )}
             {r.kind === 'mine' && (
               <>
-                <span className="text-muted-foreground font-book text-[12px]">Only on this Mac</span>
+                <span className="text-muted-foreground font-book text-[12px]">Only on {machineOf(core) ?? 'this Mac'}</span>
                 <Button
                   size="xs"
                   variant="outline"
