@@ -363,6 +363,68 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** Carry on a past Claude Code chat in a terminal, in the folder it worked in. */
+  "chat.continue": {
+    params: {
+      chat: string;
+      fork?: boolean;
+    };
+    result: {
+      terminal?: string | null;
+      already: boolean;
+      elsewhere?: {
+        pid?: number | null;
+        folder?: string | null;
+      } | null;
+      folder?: string | null;
+    };
+  };
+  /** Take an imported chat out of Dispatch. Claude Code still has it. */
+  "chat.forget": {
+    params: {
+      chat: string;
+    };
+    result: {
+      chat: string;
+    };
+  };
+  /** Bring past Claude Code chats into Dispatch, to read and carry on here. */
+  "chat.import": {
+    params: {
+      chats: Array<string>;
+    };
+    result: {
+      chats: Array<{
+        id: string;
+        title: string;
+        folder?: string | null;
+        updatedAtMs: number;
+        snippet?: string | null;
+        imported?: boolean;
+        sinceMs: number;
+        terminal?: string | null;
+        session?: string | null;
+      }>;
+      missing: Array<string>;
+    };
+  };
+  /** The Claude Code chats brought into Dispatch, the latest first. */
+  "chat.imported": {
+    params: Record<string, never>;
+    result: {
+      chats: Array<{
+        id: string;
+        title: string;
+        folder?: string | null;
+        updatedAtMs: number;
+        snippet?: string | null;
+        imported?: boolean;
+        sinceMs: number;
+        terminal?: string | null;
+        session?: string | null;
+      }>;
+    };
+  };
   /** What was said in a past Claude Code chat: its last messages, without tool calls. */
   "chat.read": {
     params: {
@@ -376,6 +438,7 @@ export interface CoreMethods {
         folder?: string | null;
         updatedAtMs: number;
         snippet?: string | null;
+        imported?: boolean;
       };
       messages: Array<{
         who: string;
@@ -389,6 +452,8 @@ export interface CoreMethods {
     params: {
       query?: string | null;
       limit?: number | null;
+      folder?: string | null;
+      mine?: boolean;
     };
     result: {
       chats: Array<{
@@ -397,6 +462,7 @@ export interface CoreMethods {
         folder?: string | null;
         updatedAtMs: number;
         snippet?: string | null;
+        imported?: boolean;
       }>;
       partial: boolean;
     };

@@ -55,8 +55,12 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `channel.join` | `channel`: string, `member?`: string | Join a channel, creating it if it is new. |
 | `channel.leave` | `channel`: string, `member?`: string | Leave a channel. |
 | `channel.list` |  | List channels and their members. |
+| `chat.continue` | `chat`: string, `fork?`: boolean | Carry on a past Claude Code chat in a terminal, in the folder it worked in. |
+| `chat.forget` | `chat`: string | Take an imported chat out of Dispatch. Claude Code still has it. |
+| `chat.import` | `chats`: array | Bring past Claude Code chats into Dispatch, to read and carry on here. |
+| `chat.imported` |  | The Claude Code chats brought into Dispatch, the latest first. |
 | `chat.read` | `chat`: string, `limit?`: integer | What was said in a past Claude Code chat: its last messages, without tool calls. |
-| `chat.search` | `query?`: string, `limit?`: integer | Find your past Claude Code chats on this machine by what was said in them, from any app. With no query, the latest ones. |
+| `chat.search` | `query?`: string, `limit?`: integer, `folder?`: string, `mine?`: boolean | Find your past Claude Code chats on this machine by what was said in them, from any app. With no query, the latest ones. |
 | `cloud.add` | `target`: string, `host?`: string, `name?`: string, `signIns?`: array, `claudeToken?`: string, `workspace?`: string, `waitSeconds?`: integer, `teams?`: array, `approval?`: string | Set up a machine for runs: your own box over SSH, or a service in your Railway account. |
 | `cloud.check` |  | What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied. |
 | `cloud.clone` | `url`: string, `name`: string | Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set. |

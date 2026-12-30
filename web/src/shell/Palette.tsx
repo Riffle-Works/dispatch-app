@@ -3,6 +3,7 @@
 // What GPUI's topbar search did, as Linear's command menu. Loaded on first use.
 import {
   ArrowUpRightIcon,
+  DownloadIcon,
   MonitorIcon,
   MoonIcon,
   PinIcon,
@@ -42,6 +43,7 @@ import {
 import { Dialog, DialogContent, DialogTitle } from '@/ui/dialog';
 import { dispatchOrOpen } from '@/views/issue/DispatchButton';
 import { addAndOpen } from '@/shell/add-project';
+import { openImport } from '@/shell/import-chats';
 import { failureText, runAction, runActionLabel } from '@/views/issue/run-action';
 
 /** The task on screen: the task modal's, else the task page's (its last one when opened bare). */
@@ -167,6 +169,9 @@ export default function Palette({
               <CommandItem value="new task create issue" onSelect={() => go(() => openNewTask(here?.id))}>
                 <PlusIcon /> New task…
                 <CommandShortcut>{NEW_TASK_KEY}</CommandShortcut>
+              </CommandItem>
+              <CommandItem value="import claude sessions chats" onSelect={() => go(openImport)}>
+                <DownloadIcon /> Import Claude sessions…
               </CommandItem>
             </CommandGroup>
             <CommandGroup heading="Terminal">
