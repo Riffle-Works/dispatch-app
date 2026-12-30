@@ -19,9 +19,12 @@ import {
   taskName,
 } from '@/lib/names';
 import { labelColor } from '@/components/colors';
+import { dismissals, useDismissal } from '@/lib/dismissals';
 import { cn } from '@/lib/utils';
+import { whyNot } from '@/lib/why-not';
 import { openTarget, type Session, type Target } from '@/panels/sessions/model';
-import { openTarget as go } from '@/shell/task-modal';
+import { openOutside } from '@/shell/outside';
+import { openTarget as openPage } from '@/shell/task-modal';
 import { Button } from '@/ui/button';
 
 /** What a report line is about, by ids (the core's `LineRefs`). */
@@ -120,7 +123,7 @@ export function SubjectLink({
     <button
       type="button"
       title={[short && subject.name, ids].filter(Boolean).join(' · ') || undefined}
-      onClick={() => go(target)}
+      onClick={() => openPage(target)}
       className={cn(
         'hover:text-primary cursor-pointer text-left font-medium underline-offset-2 hover:underline',
         className
@@ -143,10 +146,79 @@ export async function answer(item: string, choice: string, body?: string) {
   await call('overseer.answer', (body === undefined ? { item, choice } : { item, choice, body }) as never);
 }
 
+const dismissed = dismissals(
+  (item) => answer(item, 'dismiss'),
+  (f, ms) => {
+    const t = setTimeout(f, ms);
+    return () => clearTimeout(t);
+  }
+);
+
+/** Answering one item where it shows: what is on its way, what it did, and why
+ *  the core refused. A dismissal is held for a moment so it can be undone. */
+export function useAnswer(it: Pick<Item, 'item' | 'atMs'>) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [refused, setRefused] = useState<unknown>(null);
+  const dismissal = useDismissal(dismissed, it);
+  const go = async (choice: string) => {
+    setRefused(null);
+    if (choice === 'dismiss') return dismissed.hold(it);
+    setBusy(choice);
+    try {
+      await answer(it.item, choice);
+      setDone(choice);
+    } catch (e) {
+      setRefused(e ?? 'no answer');
+    } finally {
+      setBusy(null);
+    }
+  };
+  return {
+    busy,
+    done: dismissal?.state === 'sent' ? 'dismiss' : done,
+    held: dismissal?.state === 'held',
+    refused: dismissal?.state === 'refused' && refused === null ? dismissal.why : refused,
+    go,
+    undo: () => dismissed.undo(it),
+  };
+}
+
+/** Why an answer was refused, in the core's words, with where to go next. */
+export function Refused({ why, className }: { why: unknown; className?: string }) {
+  if (why === null || why === undefined) return null;
+  const { text, url } = whyNot(why);
+  return (
+    <div role="alert" className={cn('font-book flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px]', className)}>
+      <span className="text-state-failed min-w-0 [overflow-wrap:anywhere] select-text">{text}</span>
+      {url && (
+        <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[11px]" onClick={() => void openOutside(url)}>
+          {new URL(url).hostname === 'github.com' ? 'Open on GitHub' : 'Open'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** A dismissal that can still be taken back. */
+export function Undoable({ onUndo, className }: { onUndo: () => void; className?: string }) {
+  return (
+    <div role="status" className={cn('text-muted-foreground font-book flex items-center gap-1 text-[12px]', className)}>
+      Dismissed
+      <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[11px]" onClick={onUndo}>
+        Undo
+      </Button>
+    </div>
+  );
+}
+
 const ago = (ms: number) => {
   const m = Math.round((Date.now() - ms) / 60000);
   return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
 };
+
+/** What a report line answers once its item is gone: nothing. */
+const GONE = { item: '', atMs: 0 };
 
 /** One report line in the Overseer's chat, as a card: who, what the tool
  *  wants (`cargo test · dispatch-core`), the answers. Answered or resolved, it
@@ -154,8 +226,7 @@ const ago = (ms: number) => {
 export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | null; at: number }) {
   const namer = useNamer();
   const subject = namer({ ...refs, names: live?.names });
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const { busy, done: chosen, held, refused, go, undo } = useAnswer(live ?? GONE);
   const kind = refs.kind;
 
   if (!live || chosen) {
@@ -170,13 +241,14 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
     );
   }
 
-  const go = (c: string) => {
-    setBusy(c);
-    answer(live.item, c)
-      .then(() => setChosen(c))
-      .catch(() => {})
-      .finally(() => setBusy(null));
-  };
+  if (held) {
+    return (
+      <div className="flex items-center gap-1.5 self-start text-[12px]">
+        <SubjectLink subject={subject} short className="text-muted-foreground font-book" />
+        <Undoable onUndo={undo} />
+      </div>
+    );
+  }
   const gate = kind === 'gate';
   const what = askedLine(live, kind);
   return (
@@ -204,12 +276,13 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
             size="xs"
             variant={i === 0 ? 'default' : 'ghost'}
             disabled={busy !== null}
-            onClick={() => go(c)}
+            onClick={() => void go(c)}
           >
             {answerLabel(kind, c)}
           </Button>
         ))}
       </div>
+      <Refused why={refused} />
     </div>
   );
 }

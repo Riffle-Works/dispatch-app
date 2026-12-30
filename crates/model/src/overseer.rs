@@ -33,8 +33,13 @@ pub struct Overseer {
 /// Events after which the feed reads the Overseer again: they may add or
 /// answer what waits, start a conversation, or change who leads. A
 /// `run.changed` counts only when `RunMarks` says the run really moved.
+///
+/// `overseer.typing` does not count: it comes four times a second while the
+/// Overseer writes, and the core keeps nothing of it. `overseer.line` and
+/// `overseer.changed` do, though they apply directly: the core marks lines
+/// delivered with no event but the conversation's change.
 pub fn rereads_after(kind: &str) -> bool {
-    kind.starts_with("overseer.")
+    (kind.starts_with("overseer.") && kind != "overseer.typing")
         || matches!(
             kind,
             "run.changed"
@@ -293,5 +298,9 @@ mod tests {
         ));
         assert!(rereads("message.sent", &json!({}), &mut marks));
         assert!(!rereads("task.changed", &json!({}), &mut marks));
+        assert!(!rereads("overseer.typing", &json!({}), &mut marks));
+        for kind in ["overseer.line", "overseer.changed", "overseer.flagged"] {
+            assert!(rereads(kind, &json!({}), &mut marks), "{kind}");
+        }
     }
 }

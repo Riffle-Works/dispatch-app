@@ -3401,6 +3401,7 @@ export interface CoreMethods {
         };
         skipped: Array<string>;
         truncated: Array<string>;
+        othersInitiatives: Array<string>;
         remaining: number;
         sync: {
           baseline: boolean;
@@ -3566,6 +3567,7 @@ export interface CoreMethods {
       };
       skipped: Array<string>;
       truncated: Array<string>;
+      othersInitiatives: Array<string>;
       remaining: number;
       sync: {
         baseline: boolean;
@@ -7293,6 +7295,10 @@ export interface CoreMethods {
     };
     result: {
       person: string;
+      you?: {
+        person: string;
+        names: Array<string>;
+      } | null;
       today: string;
       capacity?: number | null;
       sections: Array<{
