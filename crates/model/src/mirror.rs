@@ -118,6 +118,11 @@ pub const RULES: &[Rule] = &[
             key: &["/name"],
         },
     },
+    // Not in the snapshot: whoever shows imports reads `chat.imported` again.
+    Rule {
+        event: "chat.importsChanged",
+        op: Op::Nothing,
+    },
     Rule {
         event: "claim.granted",
         op: Op::ClaimGranted,

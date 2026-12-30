@@ -14,12 +14,14 @@ export type Terminal = CoreMethods['terminal.list']['result']['terminals'][numbe
 
 // The order groups are shown in. Needs you holds only sessions with a question
 // or approval pending on you; quiet ones (stalled, errored) wait on no one, so
-// they sit in their own group, collapsed. Teammates' live sessions have their
+// they sit in their own group, collapsed. Imported holds Claude Code sessions
+// brought in and not running (`useImports`), which are no core's sessions yet. Teammates' live sessions have their
 // own group: they wait on their person, not you.
 export const GROUPS = [
   { key: 'needs', title: 'Needs you', tint: 'var(--state-waiting-fg)' },
   { key: 'working', title: 'Working', tint: 'var(--state-landing-fg)' },
   { key: 'waiting', title: 'Waiting', tint: 'var(--text-ghost)' },
+  { key: 'imported', title: 'Imported', tint: 'var(--text-ghost)' },
   { key: 'quiet', title: 'Quiet', tint: 'var(--text-ghost)' },
   { key: 'teammates', title: 'Teammates', tint: 'var(--text-ghost)' },
   { key: 'ended', title: 'Ended', tint: 'var(--text-ghost)' },
@@ -116,7 +118,9 @@ export function rowsOf(
   tasks: Task[],
   runs: Run[],
   projects: Pick<Project, 'id' | 'name' | 'path'>[] = [],
-  asks: Asks = noAsks
+  asks: Asks = noAsks,
+  /** Imported sessions' titles, by the live session each is open as. */
+  titles: ReadonlyMap<string, string> = new Map()
 ): RowModel[] {
   const projectName = new Map(projects.map((p) => [p.id, p.name ?? null]));
   const names = new Map(terminals.map((t) => [t.id, t.name || t.argv.join(' ')]));
@@ -144,7 +148,9 @@ export function rowsOf(
       const bare = !s.label && !s.purpose && !s.status?.message;
       const title = held
         ? nameOfTask(held)
-        : bare && shell && !shell.startsWith(`${s.id}.`)
+        : bare && !other && titles.has(s.id)
+          ? titles.get(s.id)!
+          : bare && shell && !shell.startsWith(`${s.id}.`)
           ? shell
           : sessionName(s, { project });
       const said = held && s.status?.message ? s.status.message : null;
