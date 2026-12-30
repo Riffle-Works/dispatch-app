@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
 import { Empty } from '@/components/Empty';
-import { Markdown } from '@/components/Markdown';
+import { IdMarkdown } from '@/components/IdText';
 import { needsOf, whyOf } from '@/components/needs';
 import { RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { TryAgain } from '@/components/usage';
@@ -64,6 +64,8 @@ function Section({ title, count, children }: { title: string; count?: ReactNode;
   );
 }
 
+const KIND: Record<string, string> = { project: 'Project', milestone: 'Milestone', initiative: 'Initiative' };
+
 /** Project › parent › key, each a link. `inModal` keeps the parent in the modal. */
 export function TaskCrumbs({ data, inModal }: { data: IssueData; inModal?: boolean }) {
   const projects = useProjects();
@@ -94,7 +96,9 @@ export function TaskCrumbs({ data, inModal }: { data: IssueData; inModal?: boole
         </>
       )}
       <span aria-hidden>›</span>
-      <span className="text-foreground font-book truncate tabular-nums">{data.key}</span>
+      <span className="text-foreground font-book truncate tabular-nums">
+        {t.key || KIND[data.kind] || 'Task'}
+      </span>
     </nav>
   );
 }
@@ -209,7 +213,7 @@ export function TaskDetail({
                   · {ago(m.createdAtMs)}
                 </span>
               </div>
-              <Markdown content={m.body} />
+              <IdMarkdown content={m.body} />
             </div>
           ))}
         </Section>

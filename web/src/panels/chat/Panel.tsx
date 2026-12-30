@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Empty } from '@/components/Empty';
-import { Markdown } from '@/components/Markdown';
+import { IdMarkdown, LinkedText } from '@/components/IdText';
 import { carryOn, useImports } from '@/core/imports';
 import type { CoreMethods } from '@/core/methods.gen';
 import { call, useCoreState, useProjects } from '@/core/store';
@@ -162,10 +162,10 @@ export default function ChatPage() {
               >
                 {m.who === 'person' ? (
                   <div className="bg-surface-secondary rounded-card font-book max-w-full px-3 py-1.5 text-[13px] break-words whitespace-pre-wrap">
-                    {m.text}
+                    <LinkedText text={m.text} />
                   </div>
                 ) : (
-                  <Markdown content={m.text} />
+                  <IdMarkdown content={m.text} />
                 )}
               </li>
             ))}

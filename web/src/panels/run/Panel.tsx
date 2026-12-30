@@ -11,6 +11,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
 import { Empty } from '@/components/Empty';
+import { useLinking } from '@/components/links';
 import { RUN_ENDED, RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { StopRun } from '@/components/StopRun';
 import { TryAgain } from '@/components/usage';
@@ -111,6 +112,8 @@ export default function RunPage() {
   // Out of usage with its ask answered Leave stopped: it can still go on where it stopped.
   const leftStopped = !!r && isOutOfUsage(r) && !waiting.some((it) => it.kind === 'usage-limit');
   useEffect(() => setFocus(null), [at.run]);
+
+  const linking = useLinking(r?.project ?? task?.project);
 
   const send = () =>
     deliver(
@@ -264,6 +267,7 @@ export default function RunPage() {
                           : 'Message the agent'
                     }
                     ariaLabel="Message the run's agent"
+                    {...linking}
                   />
                 )
               )}

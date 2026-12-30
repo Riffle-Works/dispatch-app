@@ -10,7 +10,8 @@
     "build": "expo export --platform ios --output-dir dist",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "theme": "bun scripts/theme.ts"
+    "theme": "bun scripts/theme.ts",
+    "links": "bun scripts/links.ts"
   },
   "dependencies": {
     "@expo-google-fonts/geist": "0.4.2",

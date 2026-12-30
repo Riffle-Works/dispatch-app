@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { LinkText } from './linkText';
 import { type Block, parseMarkdown, plain, type Span } from './markdown';
 import { font, radius, size, useColours } from './theme';
 
@@ -11,6 +12,8 @@ function Spans({ spans }: { spans: Span[] }) {
   const c = useColours();
   return spans.map((span, i) => {
     const { href } = span;
+    if (href?.startsWith('dispatch:') === true)
+      return <LinkText key={i} words={span.text} href={href} />;
     return (
       <Text
         key={i}

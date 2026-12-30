@@ -148,11 +148,14 @@ export function useList<T = unknown>(name: ListName): T[] {
   return useCore((s) => (s.lists[name] ?? none) as T[]);
 }
 
+/** A list as the store holds it now: for a decision outside render. */
+export const listNow = <T,>(name: ListName) => (snap.lists[name] ?? none) as T[];
+
 export const useProjects = () => useList<Project>('projects');
 export const useTasks = () => useList<Task>('tasks');
 export const useRuns = () => useList<Run>('runs');
 /** The runs as the store holds them now: for a click's decision outside render. */
-export const runsNow = () => (snap.lists.runs ?? none) as Run[];
+export const runsNow = () => listNow<Run>('runs');
 
 // One map per task list, however many rows ask for it.
 const keysOf = new WeakMap<object, ReadonlyMap<string, string>>();

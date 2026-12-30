@@ -1,5 +1,6 @@
 import {
   ArrowUpIcon,
+  AtSignIcon,
   FileIcon,
   MicIcon,
   PaperclipIcon,
@@ -27,6 +28,7 @@ import {
 } from '../select';
 import { Spinner } from '../spinner';
 import { IconButton } from './icon-button';
+import { LinkMarks, type PromptBarLink, useLinkBox } from './link-box';
 import { Pill } from './pill';
 
 export type PromptBarReference = {
@@ -81,9 +83,12 @@ export type PromptBarProps = {
    * more than one `PromptBar` on a page, or needs its own label for test/assistive-tech
    * lookup. */
   ariaLabel?: string;
-  /** A completion list the caller renders for what is being typed: the text box
-   *  names it and its highlighted option, so screen readers announce moves. */
-  completion?: { listId: string; activeOptionId?: string };
+  /** Turns linking on: `@` lists what the words after it find, and `value`
+   *  carries what is picked as a link (`lib/links.ts`) while the box shows its
+   *  name. Omitted, an `@` is an `@`. */
+  onFindLinks?: (query: string) => PromptBarLink[];
+  /** Pasted text, with the addresses in it as links. */
+  onPasteLinks?: (text: string) => string;
   /** Puts the caret in the text box on mount, for a composer the user just opened. */
   focusOnMount?: boolean;
   /** Turns attaching on: a paperclip button, and files pasted or dropped onto
@@ -162,7 +167,8 @@ export function PromptBar({
   disabled = false,
   placeholder = 'Write a message…',
   ariaLabel = 'Prompt',
-  completion,
+  onFindLinks,
+  onPasteLinks,
   focusOnMount = false,
   onAttachFiles,
   attachments = [],
@@ -171,6 +177,8 @@ export function PromptBar({
 }: PromptBarProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const marksRef = useRef<HTMLDivElement>(null);
+  const link = useLinkBox(textareaRef, value, onChange, onFindLinks);
   const [dragging, setDragging] = useState(false);
   const canAttach = onAttachFiles !== undefined && !disabled;
 
@@ -190,12 +198,29 @@ export function PromptBar({
     !disabled &&
     !attaching;
 
-  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    if (!canAttach) return;
-    const files = filesIn(event.clipboardData);
-    if (files.length === 0) return;
+  function handleCopy(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const text = link.copied(event.currentTarget);
+    if (text === null) return;
     event.preventDefault();
-    onAttachFiles(files);
+    event.clipboardData.setData('text/plain', text);
+    if (event.type !== 'cut') return;
+    const { value: words, selectionStart, selectionEnd } = event.currentTarget;
+    link.type(words.slice(0, selectionStart) + words.slice(selectionEnd), selectionStart);
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = canAttach ? filesIn(event.clipboardData) : [];
+    if (files.length > 0) {
+      event.preventDefault();
+      onAttachFiles?.(files);
+      return;
+    }
+    if (onPasteLinks === undefined) return;
+    const text = event.clipboardData.getData('text/plain');
+    const linked = onPasteLinks(text);
+    if (linked === text) return;
+    event.preventDefault();
+    link.paste(event.currentTarget, linked);
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -214,6 +239,7 @@ export function PromptBar({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (link.key(event)) return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       if (canSubmit) onSubmit();
@@ -291,21 +317,34 @@ export function PromptBar({
         </div>
       )}
 
-      <textarea
-        ref={textareaRef}
-        rows={MIN_ROWS}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={handleKeyDown}
-        onPaste={handlePaste}
-        placeholder={placeholder}
-        disabled={disabled}
-        aria-label={ariaLabel}
-        aria-autocomplete={completion === undefined ? undefined : 'list'}
-        aria-controls={completion?.listId}
-        aria-activedescendant={completion?.activeOptionId}
-        className="text-foreground placeholder:text-muted-foreground min-h-7 w-full resize-none bg-transparent px-1 py-[5px] text-[13px] leading-[18px] [overflow-wrap:anywhere] outline-none"
-      />
+      <div className="relative flex">
+        <LinkMarks text={link.text} marks={link.marks} innerRef={marksRef} />
+        <textarea
+          ref={textareaRef}
+          rows={MIN_ROWS}
+          value={link.text}
+          onChange={(event) =>
+            link.type(event.target.value, event.target.selectionStart)
+          }
+          onSelect={(event) => link.track(event.currentTarget)}
+          onScroll={(event) => {
+            if (marksRef.current)
+              marksRef.current.scrollTop = event.currentTarget.scrollTop;
+          }}
+          onKeyDown={handleKeyDown}
+          onCopy={handleCopy}
+          onCut={handleCopy}
+          onPaste={handlePaste}
+          placeholder={placeholder}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          aria-autocomplete={onFindLinks === undefined ? undefined : 'list'}
+          aria-controls={link.completion?.listId}
+          aria-activedescendant={link.completion?.activeOptionId}
+          className="text-foreground placeholder:text-muted-foreground relative min-h-7 w-full resize-none bg-transparent px-1 py-[5px] text-[13px] leading-[18px] [overflow-wrap:anywhere] outline-none"
+        />
+      </div>
+      {link.list}
       {/* Anchored to the textarea rather than opened by a trigger of its own,
           and never taking focus: the human keeps typing while the command
           list follows what they type. */}
@@ -386,6 +425,15 @@ export function PromptBar({
         </div>
 
         <div className="flex items-center gap-1">
+          {onFindLinks !== undefined && (
+            <IconButton
+              label="Link"
+              disabled={disabled}
+              onClick={link.start}
+            >
+              <AtSignIcon aria-hidden />
+            </IconButton>
+          )}
           {onAttachFiles !== undefined && (
             <>
               <input

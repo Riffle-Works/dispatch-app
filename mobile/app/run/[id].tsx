@@ -18,6 +18,7 @@ import { store } from '../../src/cache';
 import type { Diff, LogEntry, Run } from '../../src/core';
 import { runGlyph } from '../../src/glyph';
 import { useLive, useStored, useStoreKey } from '../../src/live';
+import { plainLinks } from '../../src/links.gen';
 import { useMark } from '../../src/perf';
 import { useTitled } from '../../src/queries';
 import { useRemote } from '../../src/remote';
@@ -57,7 +58,7 @@ const showsDiff = (run: Run) => awaitsReview(run) || run.state === 'landed';
 
 /** One log line, as the run's activity reads at a glance. */
 function line(entry: LogEntry): string | null {
-  const text = entry.text.trim();
+  const text = plainLinks(entry.text.trim());
   if (text === '') return null;
   switch (entry.kind) {
     case 'assistant':

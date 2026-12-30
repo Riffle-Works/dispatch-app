@@ -14,6 +14,9 @@ import type { ProjectTasks } from './tasks';
 const loadProjects = (c: CoreClient) =>
   c.call('project.list', {}).then((r) => r.projects);
 
+/** The feed that keeps each client's open tasks, and how many use it. */
+const feeds = new WeakMap<CoreClient, { users: number; stop: () => void }>();
+
 /** Every project's open tasks and statuses, read in one round and kept
  *  current by the task events (src/taskFeed.ts). The projects come from the
  *  store when it has them. */
@@ -41,20 +44,35 @@ export function useOpenTasks() {
   loadRef.current = load;
   useEffect(() => {
     if (client === null) return;
-    const feed = new TaskFeed({
-      store,
-      key,
-      client,
-      reread: () => store.load(key, () => loadRef.current(client)),
-      projects: () => store.load(projectsKey, () => loadProjects(client)),
-    });
-    const wanted = new Set<string>(TASK_EVENTS);
-    const off = subscribe((event) => {
-      if (wanted.has(event.type)) feed.push(event);
-    });
+    // Two tabs read this list; one feed keeps it for both.
+    let shared = feeds.get(client);
+    if (shared === undefined) {
+      const feed = new TaskFeed({
+        store,
+        key,
+        client,
+        reread: () => store.load(key, () => loadRef.current(client)),
+        projects: () => store.load(projectsKey, () => loadProjects(client)),
+      });
+      const wanted = new Set<string>(TASK_EVENTS);
+      const off = subscribe((event) => {
+        if (wanted.has(event.type)) feed.push(event);
+      });
+      shared = {
+        users: 0,
+        stop: () => {
+          off();
+          feed.stop();
+        },
+      };
+      feeds.set(client, shared);
+    }
+    const mine = shared;
+    mine.users++;
     return () => {
-      off();
-      feed.stop();
+      if (--mine.users > 0) return;
+      mine.stop();
+      feeds.delete(client);
     };
   }, [client, key, projectsKey, subscribe]);
   return live;

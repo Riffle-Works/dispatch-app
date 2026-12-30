@@ -12,7 +12,7 @@ import { pickStatus } from '../../src/statusPicker';
 import { statusLabel } from '../../src/statuses';
 import { useTaskActions } from '../../src/taskActions';
 import { useStatuses, useTask } from '../../src/taskQueries';
-import { canStart, runsOf, taskName, textField } from '../../src/tasks';
+import { canStart, isWork, runsOf, taskName, textField } from '../../src/tasks';
 import { space } from '../../src/theme';
 import {
   Button,
@@ -101,7 +101,7 @@ export default function TaskScreen() {
               <Pill Icon={Folder} label={projectName} />
             )}
           </Pills>
-          {canStart(status, statuses, runs) ? (
+          {isWork(task) && canStart(status, statuses, runs) ? (
             <View style={{ marginHorizontal: space.gutter, marginTop: 16 }}>
               <Button
                 label={busy ? 'Starting…' : 'Start'}
