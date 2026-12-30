@@ -3,6 +3,7 @@
 import { type MouseEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Task } from '@/core/store';
+import { cn } from '@/lib/utils';
 import { Checkbox } from '@/ui/checkbox';
 
 import { clickIntent, EMPTY, howMany, prune, selectRange, setMany, toggle } from './selection';
@@ -63,12 +64,18 @@ export const noShiftSelect = (e: MouseEvent<HTMLElement>) => {
   if (e.shiftKey) e.preventDefault();
 };
 
+/** A checkbox while nothing is picked: there once its row or heading is under the pointer or
+ *  has the keyboard. With one ticked, every box shows. */
+export const AT_REST =
+  'opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-focus-visible/row:opacity-100 group-hover/header:opacity-100 focus-within:opacity-100';
+
 /** One row's checkbox. */
 export function RowBox({ select, id }: { select: RowSelect; id: string }) {
   const on = useIsSelected(select.store, id);
+  const any = useAnySelected(select.store);
   return (
     <span
-      className="flex size-4 shrink-0 cursor-pointer items-center justify-center"
+      className={cn('flex size-4 shrink-0 cursor-pointer items-center justify-center', !any && AT_REST)}
       onMouseDown={noShiftSelect}
       onClick={(e) => {
         e.stopPropagation();
@@ -83,8 +90,9 @@ export function RowBox({ select, id }: { select: RowSelect; id: string }) {
 /** A group's checkbox: picks every task in it, or clears them when all are. */
 export function GroupBox({ select, ids, label }: { select: RowSelect; ids: readonly string[]; label: string }) {
   const state = useSyncExternalStore(select.store.subscribe, () => howMany(select.store.get(), ids));
+  const any = useAnySelected(select.store);
   return (
-    <span className="flex size-4 shrink-0 items-center justify-center" onClick={(e) => e.stopPropagation()}>
+    <span className={cn('flex size-4 shrink-0 items-center justify-center', !any && AT_REST)} onClick={(e) => e.stopPropagation()}>
       {ids.length > 0 && (
         <Checkbox
           aria-label={label}

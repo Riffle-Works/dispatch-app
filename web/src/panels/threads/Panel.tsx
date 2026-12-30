@@ -74,7 +74,6 @@ function threadsOf(items: InboxItem[]): Map<string, Thread> {
 export default function Threads() {
   const frame = useFrame();
   const args = usePanelArgs<{ thread?: string }>('threads');
-  const channels = useList('channels');
   const teammates = useList<{ address?: string }>('teammates');
   const { teams } = useTeam();
   const inbox = useInbox();
@@ -136,14 +135,9 @@ export default function Threads() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Threads">
-        {channels.length > 0 && (
-          <span className="text-muted-foreground font-book text-[12px] tabular-nums">
-            {channels.length} {channels.length === 1 ? 'channel' : 'channels'}
-          </span>
-        )}
         <div data-tauri-drag-region className="h-full flex-1" />
       </PanelHeader>
-      <div className="border-border-subtle flex min-h-0 flex-1 border-t-[0.5px]">
+      <div className="flex min-h-0 flex-1">
         <div className="border-border-subtle flex w-[300px] shrink-0 flex-col border-r-[0.5px] pt-1">
           {inbox.items !== null && rows.length === 0 ? (
             <Empty>No mail.</Empty>

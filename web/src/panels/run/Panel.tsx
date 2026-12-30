@@ -152,7 +152,7 @@ export default function RunPage() {
                 <button
                   type="button"
                   className="hover:text-foreground shrink-0 font-medium"
-                  onClick={() => show('board', { project: project.id })}
+                  onClick={() => show('issues', { project: project.id })}
                 >
                   {project.name || 'Unnamed project'}
                 </button>

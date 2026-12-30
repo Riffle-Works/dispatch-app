@@ -9,6 +9,7 @@ import { PinIcon, PlayIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
+import { ProjectPick } from '@/components/ProjectPick';
 import { StateDot } from '@/components/session-state';
 import { useCoreState, useList, useProjects } from '@/core/store';
 import { PanelHeader } from '@/shell/layout';
@@ -18,7 +19,6 @@ import { Button } from '@/ui/button';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import type { Terminal } from '../sessions/model';
@@ -160,20 +160,9 @@ export default function ScriptsPanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader inset={frame.sidebarHidden} title={withFolder.length === 0 ? 'Scripts' : undefined}>
+      <PanelHeader inset={frame.sidebarHidden} title="Scripts">
         {project && (
-          <Select value={project.id} onValueChange={(v) => v && pick(v)}>
-            <SelectTrigger size="sm" aria-label="Project" className="font-medium">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {withFolder.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name || 'Unnamed project'}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <ProjectPick projects={withFolder} value={project.id} onChange={(v) => v && pick(v)} />
         )}
         <div data-tauri-drag-region className="h-full flex-1" />
       </PanelHeader>
@@ -189,7 +178,7 @@ export default function ScriptsPanel() {
         <div aria-label="Scripts" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
           {groups.map((g) => (
             <div key={g.id} className="mb-2 flex flex-col">
-              <GroupHeader className="h-8" name={g.title} count={g.items.length} />
+              <GroupHeader name={g.title} count={g.items.length} />
               {g.items.map((s) => (
                 <Row
                   key={scriptId(s)}

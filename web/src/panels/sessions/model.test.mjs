@@ -99,6 +99,17 @@ test('a session reads by its task, its words, else its project, never its id', (
   );
   assert.equal(run.title, 'APP-3 Edit every field');
   assert.equal(run.project, 'dispatch-app');
+  assert.equal(run.projectId, 'p-1');
+});
+
+test("the Overseer's own turn goes by its name, never its terminal's id", () => {
+  const [m] = rowsOf(
+    [session('t4', { terminal: 't4' })],
+    [{ id: 't4', name: 'o-19f8c2ab41-turn0', argv: ['claude'] }],
+    [],
+    []
+  );
+  assert.equal(m.title, 'Overseer');
 });
 
 test('only a pending question or approval puts a session in Needs you', () => {

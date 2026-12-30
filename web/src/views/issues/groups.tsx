@@ -1,11 +1,12 @@
-// What a group is called and drawn with: its name, its mark and, for status
-// groups, the tint the group bar picks up at its left edge.
-import { CircleCheckIcon, CircleDashedIcon, CircleIcon, DiamondIcon, FolderIcon, InboxIcon } from 'lucide-react';
+// What a group is called and drawn with: its name, its mark and, when it is
+// one of the states that have a colour, which.
+import { CircleCheckIcon, CircleDashedIcon, CircleIcon, DiamondIcon, FolderIcon } from 'lucide-react';
 import { useCallback, type ReactNode } from 'react';
 
 import { labelColor } from '@/components/colors';
+import type { WorkState } from '@/components/work-state';
 import { cn } from '@/lib/utils';
-import { PriorityGlyph, StatusGlyph, statusLabel, statusTint } from '@/components/task-glyphs';
+import { PriorityGlyph, StatusGlyph, statusLabel } from '@/components/task-glyphs';
 import { useProjects, useTasks } from '@/core/store';
 import { Dot, PersonAvatar, personName, priorityName } from '@/ui/properties';
 
@@ -13,8 +14,9 @@ import type { GroupField } from './model';
 
 export interface GroupLook {
   name: string;
-  icon: ReactNode;
-  tint?: string;
+  icon?: ReactNode;
+  /** One of the four states that have a colour; it brings its own mark. */
+  state?: WorkState;
 }
 
 const NONE_NAMES: Record<GroupField, string> = {
@@ -29,19 +31,19 @@ const NONE_NAMES: Record<GroupField, string> = {
   none: 'All tasks',
 };
 
-/** A dot that pulses while an agent works: the Running group's mark, and a running row's. */
+/** A dot that pulses while an agent works: a running row's mark. */
 export function LiveDot({ className }: { className?: string }) {
   return (
-    <span className={cn('relative flex size-2 shrink-0', className)}>
+    <span className={cn('relative inline-flex size-2 shrink-0 items-center justify-center', className)}>
       <span className="bg-state-working absolute inset-0 animate-ping rounded-full opacity-60" />
-      <span className="bg-state-working relative size-2 rounded-full" />
+      <span className="bg-state-working relative size-full rounded-full" />
     </span>
   );
 }
 
 const PROGRESS: Record<string, GroupLook> = {
-  needs: { name: 'Needs you', icon: <InboxIcon className="text-state-waiting" />, tint: 'var(--state-waiting-fg)' },
-  running: { name: 'Running', icon: <LiveDot />, tint: 'var(--state-working-fg)' },
+  needs: { name: 'Needs you', state: 'needs' },
+  running: { name: 'Working', state: 'working' },
   todo: { name: 'To do', icon: <CircleIcon className="text-muted-foreground" /> },
   done: { name: 'Done', icon: <CircleCheckIcon className="text-muted-foreground" /> },
 };
@@ -69,7 +71,7 @@ export function useGroupLook(field: GroupField) {
         case 'progress':
           return PROGRESS[key] ?? { name: key, icon: undefined };
         case 'status':
-          return { name: statusLabel(key), icon: <StatusGlyph status={key} />, tint: statusTint(key) };
+          return { name: statusLabel(key), icon: <StatusGlyph status={key} /> };
         case 'priority':
           return { name: priorityName(key), icon: <PriorityGlyph priority={key} /> };
         case 'assignee':

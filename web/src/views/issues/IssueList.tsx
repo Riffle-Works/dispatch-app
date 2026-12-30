@@ -1,4 +1,4 @@
-// The list: status-tinted group bars, sub-group bars, and rows with nested
+// The list: group headings, sub-group bars, and rows with nested
 // sub-issues. Virtualized, so 1,000 issues cost what 30 do.
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useMemo, useRef, useSyncExternalStore } from 'react';
@@ -11,23 +11,26 @@ import type { Issue } from './data';
 import { useGroupLook } from './groups';
 import { DROP_INTO, IssueRow, type Place, useGroupDrop, useIssues } from './IssueRow';
 import { type GroupField, type Row, type Section, uid } from './model';
+import { AT_REST } from './row-select';
 import { howMany } from './selection';
+import { useAnySelected } from './SelectionBar';
 
 type Item =
   | { kind: 'group'; id: string; section: Section<Issue>; place: Place; folded: boolean }
   | { kind: 'sub'; id: string; section: Section<Issue>; place: Place; folded: boolean }
   | { kind: 'row'; id: string; row: Row<Issue>; place: Place };
 
-const SIZE = { group: 40, sub: 32, row: 36 } as const;
+const SIZE = { group: 36, sub: 32, row: 32 } as const;
 
 /** A group's checkbox: selects every task in it, or clears them when all are. */
 function SelectGroup({ section }: { section: Section<Issue> }) {
   const ctx = useIssues();
   const ids = useMemo(() => section.rows.map((r) => uid(r.task)), [section]);
   const state = useSyncExternalStore(ctx.selection.subscribe, () => howMany(ctx.selection.get(), ids));
+  const any = useAnySelected(ctx.selection);
   if (ids.length === 0) return null;
   return (
-    <span data-select onClick={(e) => e.stopPropagation()} className="flex">
+    <span data-select onClick={(e) => e.stopPropagation()} className={cn('flex', !any && AT_REST)}>
       <Checkbox
         aria-label="Select all in group"
         checked={state === 'all'}
@@ -51,20 +54,15 @@ function GroupBar({
   const drop = useGroupDrop(item.place);
   const sub = item.kind === 'sub';
   return (
-    <div {...drop} className={cn('rounded-card', sub ? 'pt-0.5 pl-5' : 'pt-1', DROP_INTO)}>
+    <div {...drop} className={cn('rounded-card', sub ? 'pt-0.5 pl-5' : 'pt-1.5', DROP_INTO)}>
       <GroupHeader
-        tint={sub ? undefined : look.tint}
+        state={sub ? undefined : look.state}
         icon={look.icon}
-        name={
-          <span className="flex items-center gap-2">
-            <SelectGroup section={item.section} />
-            {look.name}
-          </span>
-        }
+        name={look.name}
+        actions={<SelectGroup section={item.section} />}
         count={item.section.count}
         collapsed={item.folded}
         onToggle={onToggle}
-        className={sub ? 'h-7 bg-transparent' : undefined}
       />
     </div>
   );

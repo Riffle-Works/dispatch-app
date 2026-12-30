@@ -3,6 +3,7 @@
 import { ArrowDownNarrowWideIcon, ArrowUpNarrowWideIcon, ColumnsIcon, ListIcon, SlidersHorizontalIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { IconButton } from '@/ui/ai/icon-button';
 import { Switch } from '@/ui/ai/switch';
 import { Button } from '@/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
@@ -74,10 +75,9 @@ export function DisplayPopover({ display, onChange }: { display: Display; onChan
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="secondary" size="xs" aria-label="Display options">
+          <IconButton label="Display options" title="Display" active={changed}>
             <SlidersHorizontalIcon />
-            Display
-          </Button>
+          </IconButton>
         }
       />
       <PopoverContent align="end" className="w-80 p-0">

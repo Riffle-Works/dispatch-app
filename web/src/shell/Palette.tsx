@@ -211,7 +211,7 @@ export default function Palette({
                 <CommandItem
                   key={p.id}
                   value={`project ${p.name || 'Unnamed project'}`}
-                  onSelect={() => go(() => show('board', { project: p.id }))}
+                  onSelect={() => go(() => show('issues', { project: p.id }))}
                 >
                   <ProjectMark id={p.id} className="mx-[3px]" />
                   {p.name || 'Unnamed project'}

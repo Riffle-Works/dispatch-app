@@ -6,7 +6,7 @@
 // a milestone's header the person's tasks in it, and picked rows go together,
 // as on Tasks. Same data and words as defaults/mods/week.
 // `show('week', {project, person, today})` opens it on any of them.
-import { ArrowUpRightIcon, PlayIcon } from 'lucide-react';
+import { ArrowUpRightIcon } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -14,19 +14,18 @@ import { Empty } from '@/components/Empty';
 import {
   Bar,
   day,
-  health,
   HealthDot,
   keyCell,
   left,
   Meter,
   openTask,
   person as name,
-  ProjectSelect,
   pts,
   usePlanning,
   useProjectPick,
   useTaskKeys,
 } from '@/components/planning';
+import { PICK, ProjectPick } from '@/components/ProjectPick';
 import { PriorityGlyph, StatusGlyph } from '@/components/task-glyphs';
 import { NeedMark, useNeeds } from '@/components/need-mark';
 import type { Need } from '@/components/needs';
@@ -168,28 +167,27 @@ export default function WeekPanel() {
       <PanelHeader inset={frame.sidebarHidden} title={isMe ? 'My week' : `${name(shown)}'s week`}>
         {people.length > 1 && (
           <Select value={shown ?? ''} onValueChange={(v) => v && choose(v === mine?.person ? null : v)}>
-            <SelectTrigger size="sm" aria-label="Person" data-bench="person">
+            <SelectTrigger size="sm" aria-label="Person" data-bench="person" className={PICK}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {people.map((p) => (
                 <SelectItem key={p} value={p}>
-                  {p === mine?.person ? `${name(p)} (you)` : name(p)}
+                  {name(p)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         )}
-        {project && <ProjectSelect projects={projects} value={project.id} onChange={pick} />}
+        {project && <ProjectPick projects={projects} value={project.id} onChange={(v) => v && pick(v)} />}
         <div data-tauri-drag-region className="h-full flex-1" />
-        {w && <span className="text-muted-foreground font-book text-[12px] tabular-nums">{day(w.today)}</span>}
+        {w && <Summary w={w} />}
       </PanelHeader>
       {notReady !== null ? (
         <Empty className="m-auto">{notReady}</Empty>
       ) : w === null ? null : (
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <Summary w={w} />
-          <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-16" role="list">
+          <div className="@container min-h-0 flex-1 overflow-y-auto px-1.5 pb-16" role="list">
             {w.sections.length === 0 && (
               <Empty className="px-2 py-3">
                 Nothing open for {isMe ? 'you' : name(shown)}.
@@ -197,11 +195,8 @@ export default function WeekPanel() {
             )}
             {groups.map(([label, sections]) =>
               sections.length === 0 ? null : (
-                <div key={label}>
-                  <div className="text-muted-foreground flex h-7 items-center gap-1.5 px-2 pt-1 text-[11px] font-medium">
-                    {label}
-                    <span className="font-book tabular-nums">{sections.reduce((n, s) => n + s.rows.length, 0)}</span>
-                  </div>
+                <div key={label} role="group" aria-label={label}>
+                  {label === 'Later' && <div className="border-border-subtle mx-2 my-2 border-t" />}
                   {sections.map((s) => (
                     <Milestone
                       key={sectionKey(s)}
@@ -227,35 +222,18 @@ export default function WeekPanel() {
 
 const sectionKey = (s: Section) => s.milestone ?? 'none';
 
-/** The week at a glance: counts, and this week's points against capacity. */
+/** This week's points, against capacity when one is set. */
 function Summary({ w }: { w: Week }) {
-  const t = w.totals;
   const cap = w.capacity ?? null;
-  const planned = t.pointsThisWeek ?? 0;
+  const planned = w.totals.pointsThisWeek ?? 0;
   const over = cap !== null && planned > cap;
-  const stat = (label: string, n: number, tone?: string) => (
-    <span className="flex items-baseline gap-1">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-medium tabular-nums" style={tone && n > 0 ? { color: tone } : undefined}>
-        {n}
-      </span>
-    </span>
-  );
+  const points = cap === null ? pts(planned) : `${pts(planned)} of ${pts(cap)}`;
+  if (planned === 0) return null;
   return (
-    <div className="border-border-subtle flex h-8 shrink-0 items-center gap-4 border-b px-3.5 text-[12px]">
-      {stat('Open', t.open)}
-      {stat('Due this week', t.thisWeek)}
-      {stat('Overdue', t.overdue, 'var(--red)')}
-      {stat('New to you', t.new, 'var(--accent)')}
-      <span className="flex-1" />
-      <span className="flex items-center gap-2">
-        <span className="text-muted-foreground">This week</span>
-        <span className={cn('font-book tabular-nums', over ? 'text-(--red)' : 'text-(--text-secondary)')}>
-          {cap === null ? `${pts(planned)}, no capacity set` : `${pts(planned)} of ${pts(cap)}`}
-        </span>
-        {cap !== null && <Bar share={cap > 0 ? planned / cap : 0} color={over ? 'var(--red)' : 'var(--accent)'} className="w-20" />}
-      </span>
-    </div>
+    <span className="font-book flex items-center gap-2 pr-1 text-[12px] tabular-nums" title="This week">
+      {cap !== null && <Bar share={cap > 0 ? planned / cap : 0} color={over ? 'var(--red)' : 'var(--accent)'} className="w-20" />}
+      <span className={over ? 'text-(--red)' : 'text-muted-foreground'}>{points}</span>
+    </span>
   );
 }
 
@@ -291,21 +269,18 @@ const Milestone = memo(function Milestone({
       setBusy(false);
     }
   };
-  const [words, color] = health(s.status);
   const p = s.progress ?? { completed: 0, scope: 0 };
   return (
     <div className="pt-1">
       <GroupHeader
-        className="h-8"
-        tint={color}
         icon={<HealthDot status={s.status} />}
         name={
           <span className="flex min-w-0 items-center gap-2">
-            <GroupBox select={select} ids={tasks.map(uid)} label="Select these tasks" />
             {s.milestone ? (
               <button
                 type="button"
                 className="hover:text-foreground truncate text-left"
+                title={s.title ?? undefined}
                 onClick={() => openTask(project, s.milestone!)}
               >
                 {s.title ?? 'No milestone'}
@@ -320,26 +295,26 @@ const Milestone = memo(function Milestone({
         onToggle={() => onFold(sectionKey(s))}
         actions={
           <span className="font-book flex items-center gap-3 text-[12px]">
-            {projectTitle && <span className="text-muted-foreground max-w-40 truncate">{projectTitle}</span>}
+            {/* The project and the bar give way first, so a narrow window keeps the name. */}
+            {projectTitle && <span className="text-muted-foreground hidden max-w-40 truncate @3xl:block">{projectTitle}</span>}
             {s.milestone && (
               <span className="text-muted-foreground tabular-nums">{s.due ? day(s.due) : 'No target date'}</span>
             )}
             {s.due && (
               <span
-                className={cn('w-[72px] tabular-nums', (s.daysLeft ?? 0) < 0 ? 'text-(--red)' : 'text-muted-foreground')}
+                className={cn(
+                  'w-[72px] tabular-nums',
+                  (s.daysLeft ?? 0) < 0 ? 'text-(--red)' : s.status === 'at_risk' ? 'text-(--amber)' : 'text-muted-foreground'
+                )}
               >
                 {left(s.daysLeft)}
               </span>
             )}
-            {s.due && (
-              <span className="w-16" style={{ color }}>
-                {words}
-              </span>
-            )}
-            {s.milestone && <Meter completed={p.completed} scope={p.scope} />}
+            {s.milestone && <Meter completed={p.completed} scope={p.scope} className="hidden @2xl:flex" />}
+            <GroupBox select={select} ids={tasks.map(uid)} label="Select these tasks" />
             <span className="flex w-28 justify-end">
               {ready > 0 && (
-                <DispatchSplit label={`Dispatch ${ready}`} disabled={busy} onDispatch={(context) => void dispatchAll(context)} />
+                <DispatchSplit quiet label={`Dispatch ${ready}`} disabled={busy} onDispatch={(context) => void dispatchAll(context)} />
               )}
             </span>
           </span>
@@ -366,31 +341,25 @@ const Milestone = memo(function Milestone({
   );
 });
 
-/** A row's action: Open run while an agent has the task, else Dispatch. A quiet
- * play mark at rest, the whole button (its chevron adds context) on hover or
- * focus. Clicks stay here, so they never open the task. */
+/** A row's action: Open run while an agent has the task, else Dispatch (its
+ * chevron adds context) once the row is hovered or focused. Clicks stay here,
+ * so they never open the task. */
 function RowAction({ task, run }: { task: Task; run: string | null }) {
   return (
     <span
-      className="flex w-[104px] shrink-0 items-center justify-end"
+      className="flex w-28 shrink-0 items-center justify-end"
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
       {run !== null ? (
-        <Button size="xs" variant="secondary" onClick={() => show('run', { run })}>
+        <Button size="xs" variant="ghost" onClick={() => show('run', { run })}>
           <ArrowUpRightIcon />
           Open run
         </Button>
       ) : (
-        <>
-          <PlayIcon
-            aria-hidden
-            className="text-muted-foreground mr-1.5 size-3 group-focus-within/row:hidden group-hover/row:hidden group-focus-visible/row:hidden group-has-[[data-popup-open]]/row:hidden"
-          />
-          <span className="hidden items-center group-focus-within/row:flex group-hover/row:flex group-focus-visible/row:flex has-[[data-popup-open]]:flex">
-            <DispatchSplit onDispatch={(context) => dispatch(task, context)} />
-          </span>
-        </>
+        <span className="hidden items-center group-focus-within/row:flex group-hover/row:flex group-focus-visible/row:flex has-[[data-popup-open]]:flex">
+          <DispatchSplit quiet onDispatch={(context) => dispatch(task, context)} />
+        </span>
       )}
     </span>
   );
@@ -452,7 +421,7 @@ const TaskRow = memo(function TaskRow({
           >
             {r.estimate == null ? '–' : pts(r.estimate)}
           </span>
-          {task && (run !== null || canDispatch) ? <RowAction task={task} run={run} /> : <span className="w-[104px]" />}
+          {task && (run !== null || canDispatch) ? <RowAction task={task} run={run} /> : <span className="w-28" />}
         </span>
       }
     />

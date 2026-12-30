@@ -192,10 +192,13 @@ export function LabelPicker({
   onChange,
   labels,
   onCreate,
+  dots = false,
   ...p
 }: PickerProps & {
   values: readonly string[];
   onChange: (labels: string[]) => void;
+  /** Several labels read as their dots alone, named in the hover. */
+  dots?: boolean;
   /** The label registry (D1); every label in use, if absent. */
   labels?: PropertyOption[];
   /** Make a label from the search. Without it, a new name is just added. */
@@ -238,7 +241,8 @@ export function LabelPicker({
               <TagIcon />
             )
           }
-          label={label}
+          label={dots && values.length > 1 ? <span className="sr-only">{values.join(', ')}</span> : label}
+          title={dots && values.length > 1 ? values.join(', ') : undefined}
           muted={!values.length}
         />
       }
@@ -253,11 +257,14 @@ export function EstimatePicker({
   value,
   onChange,
   scale = 'fibonacci',
+  bare = false,
   ...p
 }: PickerProps & {
   value?: number | null;
   onChange: (points: number | null) => void;
   scale?: EstimateScale;
+  /** The number alone. */
+  bare?: boolean;
 }) {
   const v = value == null ? NONE : String(value);
   return (
@@ -271,8 +278,9 @@ export function EstimatePicker({
       trigger={
         <PropertyTrigger
           {...triggerProps(p)}
-          icon={<ChartNoAxesColumnIcon />}
-          label={value == null && p.variant === 'chip' ? 'Estimate' : estimateName(value, scale)}
+          icon={bare ? undefined : <ChartNoAxesColumnIcon />}
+          title={bare ? estimateName(value, scale) : undefined}
+          label={bare ? value : value == null && p.variant === 'chip' ? 'Estimate' : estimateName(value, scale)}
           muted={value == null}
         />
       }

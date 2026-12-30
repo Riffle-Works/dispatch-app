@@ -75,7 +75,7 @@ export function TaskCrumbs({ data, inModal }: { data: IssueData; inModal?: boole
       <button
         type="button"
         className="hover:text-foreground truncate font-medium"
-        onClick={() => show('board', { project: t.project })}
+        onClick={() => show('issues', { project: t.project })}
       >
         {project?.name || 'Project'}
       </button>

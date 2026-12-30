@@ -13,7 +13,7 @@ export function NewTaskIcon({ project }: { project?: string | null }) {
   const live = useCoreState().state === 'connected';
   return (
     <Tooltip>
-      <TooltipTrigger render={<IconButton label="New task" filled disabled={!live} onClick={() => openNewTask(project)} />}>
+      <TooltipTrigger render={<IconButton label="New task" disabled={!live} onClick={() => openNewTask(project)} />}>
         <PlusIcon />
       </TooltipTrigger>
       <TooltipContent>

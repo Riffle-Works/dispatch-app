@@ -7,13 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { Empty } from '@/components/Empty';
 import { useNeeds, useTheirWaits } from '@/components/need-mark';
+import { ProjectPick } from '@/components/ProjectPick';
 import { STATUS_ORDER } from '@/components/task-glyphs';
 import { useCore, useProjects, useRuns } from '@/core/store';
 import { ShareNudge } from '@/panels/team/Projects';
 import { sameFindings, taskFindings } from '@/lib/security';
-import { setProjectInView } from '@/shell/nav';
+import { setProjectInView, show } from '@/shell/nav';
 import { NewTaskIcon } from '@/shell/NewTaskButton';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import { useLabelOptions, useMilestoneOptions, usePeopleOptions } from '@/ui/properties';
 import { dispatchOrOpen } from '@/views/issue/DispatchButton';
@@ -93,7 +93,7 @@ export function IssuesView({
   /** The display to start from (a saved view's); else the viewer's last. */
   display?: unknown;
   /** Renders the header: given the project picker, layout switch and Display button. */
-  header: (controls: ReactNode, total: number | null) => ReactNode;
+  header: (controls: ReactNode) => ReactNode;
   /** Shown in place of "No tasks." when there are no tasks in any project. */
   empty?: ReactNode;
 }) {
@@ -108,6 +108,14 @@ export function IssuesView({
     }
   });
   const project = projectProp ?? (picked === ALL ? null : picked);
+  const pick = (id: string | null) => {
+    setPicked(id ?? ALL);
+    try {
+      localStorage.setItem('issues.project', id ?? ALL);
+    } catch {}
+    // Opened on a project: back to the page that keeps its own pick.
+    if (projectProp !== undefined) show('issues', {});
+  };
   useEffect(() => setProjectInView(project), [project]);
   const q = useIssueQuery(display, project);
   const { patch, optimistic, refresh } = q;
@@ -262,36 +270,15 @@ export function IssuesView({
   );
 
   const controls = (
-    <div className="flex items-center gap-1.5">
+    <div className="flex h-full min-w-0 flex-1 items-center gap-1.5">
       {error && (
         <span role="alert" className="text-red max-w-64 truncate text-[12px]" title={error}>
           {error}
         </span>
       )}
-      {projectProp === undefined && (
-        <Select
-          value={picked}
-          onValueChange={(v) => {
-            setPicked(v || ALL);
-            try {
-              localStorage.setItem('issues.project', v || ALL);
-            } catch {}
-          }}
-        >
-          <SelectTrigger size="sm" aria-label="Project" className="max-w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All projects</SelectItem>
-            {projects.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.name || 'Unnamed project'}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
+      <ProjectPick all projects={projects} value={project} onChange={pick} />
       <ShareNudge project={project} />
+      <div data-tauri-drag-region className="h-full flex-1" />
       <ToggleGroup
         value={[display.layout]}
         onValueChange={(v: string[]) => v[0] && setDisplay({ layout: v[0] as 'list' | 'board' })}
@@ -321,7 +308,7 @@ export function IssuesView({
 
   return (
     <IssueContext.Provider value={ctx}>
-      {header(controls, answer?.total ?? null)}
+      {header(controls)}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {body}
         <SelectionBar store={selection} selected={selectedIssues} />

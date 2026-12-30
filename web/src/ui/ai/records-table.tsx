@@ -42,9 +42,8 @@ export type RecordsSort = { key: string; dir: 'asc' | 'desc' } | null;
 export type RecordsGroup = {
   key: string;
   name: ReactNode | null;
-  /** The header's 14px glyph and its left-edge tint. */
+  /** The header's 14px glyph. */
   icon?: ReactNode;
-  tint?: string;
   collapsed?: boolean;
   onToggle?: () => void;
   onAdd?: () => void;
@@ -395,7 +394,6 @@ export function RecordsTable({
             <GroupHeader
               name={section.name}
               icon={section.icon}
-              tint={section.tint}
               count={section.rows.length}
               collapsed={section.collapsed}
               onToggle={section.onToggle}

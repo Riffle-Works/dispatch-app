@@ -202,7 +202,6 @@ export default function Team() {
         .filter((p) => !teams.length || p.live.length + p.today.length + p.mail.length + p.lost.length > 0),
     [base, lost, teams, off]
   );
-  const live = theirs.filter((s) => s.state !== 'ended').length;
   const [box, setBox] = useState<Box | null>(null);
   useEffect(() => {
     if (args.session) setBox({ id: args.session, kind: 'message' });
@@ -215,12 +214,9 @@ export default function Team() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Team">
-        {people.length > 0 && (
-          <span className="text-muted-foreground font-book text-[12px] tabular-nums">{live} live</span>
-        )}
         <div data-tauri-drag-region className="h-full flex-1" />
       </PanelHeader>
-      <div className="border-border-subtle min-h-0 flex-1 overflow-y-auto border-t-[0.5px] px-1.5 pt-1.5 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {phrase ? (
           <div className="px-2 pt-1">
             <Phrase />
@@ -293,7 +289,6 @@ function PersonGroup({
   return (
     <section className="flex flex-col" data-person={p.key}>
       <GroupHeader
-        className="h-8 rounded-[6px]"
         icon={
           <span className="bg-surface-control flex size-3.5 items-center justify-center rounded-full text-[7px] font-semibold">
             {initials(p.name)}

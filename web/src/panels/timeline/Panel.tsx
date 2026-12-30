@@ -4,6 +4,7 @@
 // no lead and milestones with no date. Click a bar or a lane to open it.
 // Same data and words as defaults/mods/timeline.
 // `show('timeline', {project, today})` opens it on any.
+import { ProjectPick } from '@/components/ProjectPick';
 import { TriangleAlertIcon } from 'lucide-react';
 import { memo, type CSSProperties, useEffect, useMemo, useRef } from 'react';
 
@@ -11,12 +12,9 @@ import { Empty } from '@/components/Empty';
 import {
   day,
   health,
-  HEALTH,
   monthName,
   openTask,
   person as name,
-  ProjectSelect,
-  type Standing,
   usePlanning,
   useProjectPick,
 } from '@/components/planning';
@@ -34,7 +32,6 @@ type BarData = Lane['bars'][number];
 type Args = { project?: string; today?: string };
 
 const BLOCKS: Record<string, string> = { no_lead: 'no lead', next_milestone_invalid: 'next milestone incomplete' };
-const LEGEND: Standing[] = ['on_track', 'at_risk', 'overdue', 'unscheduled'];
 const DAY_MS = 86400000;
 const DAY_W = 16; // px per day
 const LABEL_W = 240;
@@ -62,10 +59,9 @@ export default function TimelinePanel() {
       if (l.project) titles.set(l.project, l.title);
       for (const b of [...l.bars, ...l.undated]) titles.set(b.milestone, b.title);
     }
-    const bars = lanes.reduce((n, l) => n + l.bars.length + l.undated.length, 0);
     const start = ms(d.windowStart);
     const days = Math.round((ms(d.windowEnd) - start) / DAY_MS) + 1;
-    return { lanes, titles, bars, start, days };
+    return { lanes, titles, start, days };
   }, [d]);
 
   const toToday = () => {
@@ -94,22 +90,8 @@ export default function TimelinePanel() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Timeline">
-        {project && <ProjectSelect projects={projects} value={project.id} onChange={pick} />}
-        {d && facts && (
-          <span className="text-muted-foreground font-book truncate text-[12px] tabular-nums">
-            {plural(facts.lanes.length, 'project')} · {plural(facts.bars, 'milestone')} · {day(d.windowStart)} –{' '}
-            {day(d.windowEnd)}
-          </span>
-        )}
+        {project && <ProjectPick projects={projects} value={project.id} onChange={(v) => v && pick(v)} />}
         <div data-tauri-drag-region className="h-full flex-1" />
-        <span className="text-muted-foreground font-book hidden items-center gap-3 text-[12px] lg:flex">
-          {LEGEND.map((s) => (
-            <span key={s} className="flex items-center gap-1">
-              <span className="size-2 rounded-[2px]" style={{ background: HEALTH[s][1] }} />
-              {HEALTH[s][0]}
-            </span>
-          ))}
-        </span>
         {d && (
           <Button size="sm" variant="ghost" data-bench="today" onClick={toToday}>
             Today

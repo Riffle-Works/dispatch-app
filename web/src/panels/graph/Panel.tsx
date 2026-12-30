@@ -9,12 +9,12 @@ import { ChevronRightIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
+import { ProjectPick } from '@/components/ProjectPick';
 import { call, useCoreEvent, useOverseer, useProjects, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
-import { show, usePanelArgs } from '@/shell/nav';
+import { usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 
 import { Chart } from './Chart';
@@ -193,7 +193,7 @@ export default function Graph() {
   const renderDispatch = useCallback(
     (milestone: string) =>
       pid === null || !progress.has(milestone) ? null : (
-        <MilestoneDispatch project={pid} milestone={milestone} progress={progress.get(milestone)} onChanged={reload} />
+        <MilestoneDispatch quiet project={pid} milestone={milestone} progress={progress.get(milestone)} onChanged={reload} />
       ),
     [pid, progress, reload]
   );
@@ -267,21 +267,10 @@ export default function Graph() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader inset={frame.sidebarHidden} title={projects.length === 0 ? 'Graph' : undefined}>
+      <PanelHeader inset={frame.sidebarHidden} title="Graph">
         {projects.length > 0 && (
           <>
-            <Select value={pid ?? ''} onValueChange={(v) => v && pickProject(v)}>
-              <SelectTrigger size="sm" aria-label="Project" className="font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name || 'Unnamed project'}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <ProjectPick projects={projects} value={pid} onChange={(v) => v && pickProject(v)} />
             {trail.length > 0 && (
               <nav aria-label="Scope" className="flex min-w-0 items-center gap-0.5">
                 {crumb('Whole board', false, () => go(WHOLE, DEFAULT_LEVEL.workspace), 'whole')}

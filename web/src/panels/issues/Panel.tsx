@@ -19,17 +19,9 @@ export default function Issues() {
         project={args.project}
         display={args.display}
         empty={<Start />}
-        header={(controls, total) => (
+        header={(controls) => (
           <>
-            <PanelHeader
-              inset={frame.sidebarHidden}
-              title={
-                <span className="flex items-baseline gap-1.5">
-                  Tasks
-                  {total !== null && <span className="text-muted-foreground font-book text-[12px] tabular-nums">{total}</span>}
-                </span>
-              }
-            >
+            <PanelHeader inset={frame.sidebarHidden} title="Tasks">
               {controls}
             </PanelHeader>
             <ImportLine />

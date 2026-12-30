@@ -13,6 +13,7 @@ import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
 import { askedLine, ProjectTag, Refused, SubjectLink, Undoable, useAnswer, useNamer } from '@/components/attention';
 import { StopRun } from '@/components/StopRun';
+import type { WorkState } from '@/components/work-state';
 import { isLive } from '@/views/issue/run-action';
 import { Empty } from '@/components/Empty';
 import { call, type Item, type Line, type Run, useList, useOverseer, useRuns, type Watch } from '@/core/store';
@@ -22,6 +23,7 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
 import { usePanelArgs } from '@/shell/nav';
+import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
 
@@ -62,8 +64,7 @@ function Ask({ it, live, focus }: { it: Item; live: Run | null; focus: Focus }) 
       ref={ref}
       className={cn('rounded-control flex flex-col gap-1 px-0.5 py-1', focus !== null && 'bg-surface-selected')}
     >
-      <AskCard it={it} />
-      {live && <StopRun run={live.id} className="h-5 self-start" />}
+      <AskCard it={it} stop={live && <StopRun run={live.id} />} />
     </div>
   );
 }
@@ -95,18 +96,20 @@ function Waiting({
       <div className="flex items-center gap-1.5 text-[13px]">
         <k.icon className={cn('size-3 shrink-0', k.tone)} />
         <span className="font-book min-w-0 truncate">
-          <SubjectLink subject={subject} short /> {verb}
+          <SubjectLink subject={subject} /> <span className="text-muted-foreground">{verb}</span>
           {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
         </span>
-        {subject.project && <ProjectTag id={subject.projectId} name={subject.project} className="ml-auto max-w-24 shrink" />}
-        <span
-          className={cn(
-            'text-muted-foreground font-book shrink-0 text-[11px] tabular-nums',
-            !subject.project && 'ml-auto'
-          )}
-        >
-          {ago(it.atMs)}
-        </span>
+        <span className="flex-1" />
+        {!done &&
+          !held &&
+          buttons.map((c) => (
+            <Button key={c} size="xs" variant="secondary" disabled={busy !== null} onClick={() => void go(c)}>
+              {answerLabel(it.kind, c)}
+            </Button>
+          ))}
+        {live && !done && !held && <StopRun run={live.id} />}
+        {subject.project && <ProjectTag id={subject.projectId} name={subject.project} className="w-24 shrink" />}
+        <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums">{ago(it.atMs)}</span>
         {it.choices.includes('dismiss') && !done && !held && (
           <IconButton label="Dismiss" className="-my-1 size-5" onClick={() => void go('dismiss')}>
             <XIcon />
@@ -126,34 +129,13 @@ function Waiting({
           {subject.where && !subject.project && <span className="font-book"> · {subject.where}</span>}
         </p>
       )}
-      {live && !done && !held && (
-        <div className="pl-[18px]">
-          <StopRun run={live.id} className="h-5" />
-        </div>
-      )}
       {held ? (
         <Undoable onUndo={undo} className="pl-[18px]" />
       ) : done ? (
         <div className="text-muted-foreground flex items-center gap-1 pl-[18px] text-[12px]">
           <CheckIcon className="size-3" /> {answerLabel(it.kind, done)}
         </div>
-      ) : (
-        buttons.length > 0 && (
-          <div className="flex flex-wrap gap-1 pl-[18px]">
-            {buttons.map((c, i) => (
-              <Button
-                key={c}
-                size="xs"
-                variant={i === 0 ? 'default' : 'ghost'}
-                disabled={busy !== null}
-                onClick={() => void go(c)}
-              >
-                {answerLabel(it.kind, c)}
-              </Button>
-            ))}
-          </div>
-        )
-      )}
+      ) : null}
       {!held && !done && <Refused why={refused} className="pl-[18px]" />}
     </div>
   );
@@ -222,23 +204,21 @@ function Watching({ w }: { w: Watch }) {
 
 function Section({
   title,
+  state,
   count,
   action,
   children,
 }: {
   title: string;
+  /** Its colour, while it holds anything. */
+  state?: WorkState;
   count?: number;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="flex flex-col">
-      <div className="text-muted-foreground flex h-7 items-center gap-1.5 px-2 text-[11px] font-medium">
-        {title}
-        {count !== undefined && count > 0 && <span className="font-book tabular-nums">{count}</span>}
-        <span className="flex-1" />
-        {action}
-      </div>
+      <GroupHeader state={count ? state : undefined} name={title} count={count || undefined} actions={action} className="mt-1.5" />
       {children}
     </section>
   );
@@ -280,7 +260,7 @@ export default function ComingIn() {
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Coming in" />
       <div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-3 pb-2">
-        <Section title="Needs you" count={items.length}>
+        <Section title="Needs you" state="needs" count={items.length}>
           {items.length === 0 ? (
             <Empty>Nothing.</Empty>
           ) : (

@@ -123,7 +123,7 @@ Use the kit, never a hand-rolled control. Everything is re-exported from
 `@dispatch/ui`):
 
 - **Structure:** `PanelHeader`, `ScrollArea`, `Separator`, `Sheet` (a peek over the panel), `Tabs`, `Empty` (the one empty state: a single muted line).
-- **Rows:** `ListRow` (with `className="h-8 px-2"`), `GroupHeader` (`className="h-8"`), `LabelPill`, `Pill`, `StatusGlyph`, `PriorityGlyph`, `labelColor`.
+- **Rows:** `ListRow` (with `className="h-8 px-2"`), `GroupHeader` (`state` when the group is one of the four in `work-state`), `LabelPill`, `Pill`, `StatusGlyph`, `PriorityGlyph`, `labelColor`.
 - **Controls:** `Button` (`size="xs"` / `"sm"`, `variant="ghost"` for quiet actions), `IconButton` (header actions, with a `Tooltip`), `Select` (its trigger is the pill; `size="sm"` in headers), `ToggleGroup`, `InputGroup` (search fields), `DropdownMenu`, `Checkbox`, `Kbd`.
 - **AI:** `PromptBar` (any composer), `ToolChip`, `ShimmerLabel` (working/thinking), `Markdown` (lazy-loaded).
 
@@ -171,7 +171,7 @@ in your PR, and cite them in the PR description.
 | Panel header | 36 px | `PanelHeader` (`h-9`) |
 | Nav row, section heading | 28 px | `h-7` |
 | List row | 32 px | `ListRow className="h-8 px-2"` |
-| Group header | 32 px | `GroupHeader className="h-8"` |
+| Group header | 28 px | `GroupHeader` |
 | Controls | 28 px (24 px small) | `size="sm"` / `size="xs"` |
 | Pills in rows | 20 px | `LabelPill className="h-5 text-[11px]"` |
 | Body text | 13 px | default |

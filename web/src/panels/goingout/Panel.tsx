@@ -1,7 +1,6 @@
-// Beside the Overseer: your open follow-ups, then what is going out: runs that
-// need you, at work, ready to land, and failed. From the core's `followups`
-// and `runs` lists (streamed; nothing is fetched). A part with nothing in it
-// is left out.
+// Beside the Overseer: your open follow-ups, then what is going out: runs at
+// work, ready to land, and failed. From the core's `followups` and `runs`
+// lists (streamed; nothing is fetched). A part with nothing in it is left out.
 import { PanelRightCloseIcon } from 'lucide-react';
 import { memo, type ReactNode, useMemo } from 'react';
 
@@ -12,7 +11,6 @@ import { ProjectMark } from '@/components/project-color';
 import { StopRun } from '@/components/StopRun';
 import { VirtualList } from '@/components/VirtualList';
 import { WORK, type WorkState, workState } from '@/components/work-state';
-import { WorkGlyph } from '@/components/WorkGlyph';
 import { type Run, useList, useOverseer, useRuns, useTasks } from '@/core/store';
 import { isOutOfUsage } from '@/lib/usage';
 import { cn } from '@/lib/utils';
@@ -21,12 +19,13 @@ import { PanelHeader } from '@/shell/layout';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 import { useFrame } from '@/shell/frame';
+import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
 import { Button } from '@/ui/button';
 
-/** What needs you first, then as work goes. */
-const ORDER: WorkState[] = ['needs', 'working', 'ready', 'failed'];
+/** As work goes. What needs you is Coming in's to say, and the ask is in the conversation. */
+const ORDER: WorkState[] = ['working', 'ready', 'failed'];
 
 // What a run's section does not say already.
 const STATE_WORDS: Record<string, string> = {
@@ -42,8 +41,7 @@ const STATE_WORDS: Record<string, string> = {
   'checks-failed': 'checks failed',
 };
 
-/** A run's row, by its project's colour: its section says its state. Opens its task, and the ask
- *  there when it needs you (pinned in the conversation beside this too). */
+/** A run's row, by its project's colour: its section says its state. Opens its task. */
 function RunRow({ r, title, state }: { r: Run; title: string; state: WorkState }) {
   const says = isOutOfUsage(r) ? 'out of usage' : (STATE_WORDS[r.state] ?? r.state);
   return (
@@ -55,10 +53,14 @@ function RunRow({ r, title, state }: { r: Run; title: string; state: WorkState }
       title={title}
       trailing={
         <span className="flex items-center gap-1.5">
-          {says && state !== 'needs' && (
+          {says && (
             <span className="font-book text-muted-foreground text-[11px]">{says}</span>
           )}
-          {(state === 'working' || state === 'needs') && <StopRun run={r.id} className="h-5" />}
+          {state === 'working' && (
+            <span className="opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 focus-within:opacity-100">
+              <StopRun run={r.id} className="h-5" />
+            </span>
+          )}
         </span>
       }
     />
@@ -68,14 +70,10 @@ function RunRow({ r, title, state }: { r: Run; title: string; state: WorkState }
 /** The runs in one state, under its glyph and colour; nothing when there are none. */
 function Section({ state, count, children }: { state: WorkState; count: number; children: ReactNode }) {
   if (count === 0) return null;
-  const { says, band } = WORK[state];
+  const { says } = WORK[state];
   return (
     <section aria-label={says} className="flex flex-col">
-      <div className={cn('rounded-control mt-1.5 mb-0.5 flex h-7 items-center gap-2 px-2 text-[12px] font-medium', band)}>
-        <WorkGlyph state={state} />
-        {says}
-        <span className="font-book tabular-nums">{count}</span>
-      </div>
+      <GroupHeader state={state} name={says} count={count} className="mt-1.5 mb-0.5" />
       {children}
     </section>
   );

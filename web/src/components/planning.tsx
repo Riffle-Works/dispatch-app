@@ -1,6 +1,6 @@
 // What the planning panels (`week`, `allocation`, `timeline`) share: the
 // words and colours of a milestone's standing, dates and points in words, the
-// project picker, opening a task, and reading a `planning.*` method again
+// project picked, opening a task, and reading a `planning.*` method again
 // whenever the board changes (keeping the last answer meanwhile).
 import { useEffect, useRef, useState } from 'react';
 
@@ -9,7 +9,6 @@ export { useTaskKeys } from '@/core/store';
 import type { CoreMethod, CoreMethods } from '@/core/methods.gen';
 import { cn } from '@/lib/utils';
 import { panel } from '@/shell/registry';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { openTaskModal } from '@/shell/task-modal';
 
 export type Standing = 'overdue' | 'on_track' | 'empty' | 'complete' | 'unscheduled' | 'at_risk';
@@ -112,33 +111,6 @@ export function useProjectPick(name: string, asked?: string) {
     } catch {}
   };
   return { projects, project, pick };
-}
-
-/** The project picker for a panel header; nothing when there is only one project. */
-export function ProjectSelect({
-  projects,
-  value,
-  onChange,
-}: {
-  projects: Project[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  if (projects.length < 2) return null;
-  return (
-    <Select value={value} onValueChange={(v) => v && onChange(v)}>
-      <SelectTrigger size="sm" aria-label="Project">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {projects.map((p) => (
-          <SelectItem key={p.id} value={p.id}>
-            {p.name || 'Unnamed project'}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
 }
 
 const BOARD_EVENTS = ['task.', 'project.', 'planning.'];

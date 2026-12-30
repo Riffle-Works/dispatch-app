@@ -9,6 +9,7 @@ import { CircleAlertIcon, GitCommitHorizontalIcon, PencilLineIcon, SearchIcon } 
 import { Fragment, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
+import { ProjectPick } from '@/components/ProjectPick';
 import { ago, useCoreRead } from '@/components/mail';
 import { Markdown } from '@/components/Markdown';
 import { VirtualList } from '@/components/VirtualList';
@@ -22,7 +23,6 @@ import { useFrame } from '@/shell/frame';
 import { ListRow } from '@/ui/ai/list-row';
 import { Button } from '@/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 
 import { why } from '../settings/parts';
 import { SourceButton, SourceDialog } from './Source';
@@ -124,24 +124,11 @@ export default function Docs() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader inset={frame.sidebarHidden} title={projects.length === 0 ? 'Docs' : undefined}>
+      <PanelHeader inset={frame.sidebarHidden} title="Docs">
         {projects.length > 0 && (
           <>
-            <Select value={project?.id ?? ''} onValueChange={(v) => v && pick(v)}>
-              <SelectTrigger size="sm" aria-label="Project" className="font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name || 'Unnamed project'}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {docs.length > 0 && (
-              <span className="text-muted-foreground font-book text-[12px] tabular-nums">{docs.length}</span>
-            )}
+            <ProjectPick projects={projects} value={project?.id ?? null} onChange={(v) => v && pick(v)} />
+            <div data-tauri-drag-region className="h-full flex-1" />
             {project && (
               <SourceButton
                 source={source}
@@ -150,7 +137,6 @@ export default function Docs() {
                 onOpen={() => setPicking(true)}
               />
             )}
-            <div data-tauri-drag-region className="h-full flex-1" />
             <InputGroup className="h-7 w-56">
               <InputGroupAddon>
                 <SearchIcon aria-hidden />
@@ -170,7 +156,7 @@ export default function Docs() {
       {projects.length === 0 ? (
         <Empty className="m-auto">No projects.</Empty>
       ) : (
-        <div className="border-border-subtle flex min-h-0 flex-1 border-t-[0.5px]">
+        <div className="flex min-h-0 flex-1">
           <div className="border-border-subtle flex w-[300px] shrink-0 flex-col border-r-[0.5px] pt-1">
             {hits ? (
               hits.length === 0 ? (

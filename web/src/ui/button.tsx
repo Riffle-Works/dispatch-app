@@ -7,17 +7,18 @@ const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
-      // Indigo is only the primary; secondary/outline are the control-surface pill,
-      // ghost has no fill at all (a header action), destructive is red text on that pill.
+      // One shape for all. Indigo is only the primary, the one next thing on a page;
+      // secondary/outline are the control surface, ghost has no fill at all (a header
+      // action), destructive is red text on the control surface.
       variant: {
         default:
           'rounded-[6px] bg-primary text-primary-foreground hover:bg-[var(--accent-hover)]',
         destructive:
-          'rounded-pill border-[0.5px] border-border-chip bg-surface-control text-red hover:bg-surface-active focus-visible:ring-destructive',
+          'rounded-[6px] border-[0.5px] border-border-chip bg-surface-control text-red hover:bg-surface-active focus-visible:ring-destructive',
         outline:
-          'rounded-pill border-[0.5px] border-border-chip bg-surface-control text-(--text-secondary) hover:bg-surface-active',
+          'rounded-[6px] border-[0.5px] border-border-chip bg-surface-control text-(--text-secondary) hover:bg-surface-active',
         secondary:
-          'rounded-pill border-[0.5px] border-border-chip bg-surface-control text-(--text-secondary) hover:bg-surface-active',
+          'rounded-[6px] border-[0.5px] border-border-chip bg-surface-control text-(--text-secondary) hover:bg-surface-active',
         ghost:
           'rounded-control bg-transparent text-muted-foreground hover:text-(--text-secondary)',
         link: 'rounded-control text-primary underline-offset-4 hover:underline',
