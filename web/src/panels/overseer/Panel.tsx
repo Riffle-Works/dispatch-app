@@ -36,9 +36,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/ui/alert';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
 import {
-  CHOICES,
   choiceForConversation,
   choiceOf,
+  offeredWith,
   openParams,
   storeChoice,
   storedChoice,
@@ -63,7 +63,6 @@ import { stepsLine } from './tools';
 import { type MessageState, messageStates, retryHow } from './turn';
 import { watchFired } from './watch';
 
-const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
 const STARTERS = ['What needs me?', 'Plan a milestone', 'What blocks the release?', 'What landed today?'];
 
 /** A file a person attached to a line, as the core saved it. */
@@ -774,7 +773,9 @@ export default function Overseer() {
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Overseer">
         <ScopeMenu scope={shown.scope} choose={shown.choose} />
-        {open && c && (
+        {/* The menu under the box says the model; here only when this
+            conversation is on another. */}
+        {switching && (
           <span className="text-muted-foreground font-book truncate text-[12px] tabular-nums">
             {choiceForConversation(c.agent, c.model).label}
           </span>
@@ -957,7 +958,7 @@ export default function Overseer() {
                       : 'Ask, or tell it what to do'
                 }
                 ariaLabel="Message the Overseer"
-                models={MODELS}
+                models={offeredWith(model)}
                 modelId={model}
                 onModelChange={setModel}
                 onAttachFiles={waiting.attach}

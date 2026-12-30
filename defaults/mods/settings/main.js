@@ -12,7 +12,7 @@ import { chip, link, button, viewControls } from "./ui.js";
 import { Linear } from "./linear.js";
 
 // The models a new Overseer conversation can open with, as the Overseer lists them.
-const MODELS = ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "Agent's default"];
+const MODELS = ["Opus", "Sonnet", "Haiku", "Agent's default", "Fable"];
 
 // The layouts that ship, and what each is for.
 const LAYOUTS = [
