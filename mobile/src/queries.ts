@@ -8,6 +8,7 @@ import { useLive, useStored, useStoreKey } from './live';
 import { byStanding, milestonesOf, type MilestoneRow } from './milestones';
 import { useRemote } from './remote';
 import type { CoreClient } from './rpc';
+import { listRuns } from './runList';
 import { applyRunEvent } from './runs';
 import {
   missingTitles,
@@ -28,12 +29,9 @@ export const READY_LIMIT = 6;
 /** A task ready to start, with the project it is in. */
 export type ReadyTask = NextTask & { project: string; projectName: string };
 
-const loadRuns = (c: CoreClient) =>
-  c.call('run.list', { all: true }).then((r) => r.runs);
-
 /** Every run, kept current by the events that carry one. */
 export function useRuns() {
-  return useLive<Run[]>('runs', loadRuns, ['run.changed', 'run.started', 'run.security'], {
+  return useLive<Run[]>('runs', listRuns, ['run.changed', 'run.started', 'run.security'], {
     apply: applyRunEvent,
   });
 }
