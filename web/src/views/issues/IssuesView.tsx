@@ -6,6 +6,7 @@ import { ColumnsIcon, ListIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Empty } from '@/components/Empty';
+import { useNeeds, useTheirWaits } from '@/components/need-mark';
 import { STATUS_ORDER } from '@/components/task-glyphs';
 import { useCore, useProjects, useRuns } from '@/core/store';
 import { ShareNudge } from '@/panels/team/Projects';
@@ -40,13 +41,32 @@ import {
 } from './model';
 import { EMPTY, prune, selectRange, setMany, toggle, visibleOrder } from './selection';
 import { createSelectionStore, SelectionBar, useAnySelected } from './SelectionBar';
-import { openTaskModal } from '@/shell/task-modal';
+import { openTaskModal, useTaskModal } from '@/shell/task-modal';
 
 const ALL = 'all';
 
 /** Opens an issue in the task modal. */
 function openIssue(t: Issue) {
   openTaskModal(t.project, t.id);
+}
+
+/** The modal hands focus back to the row it opened from. Answered there, the
+ *  task may have moved to another group and its old row be gone: its new row
+ *  takes the focus, so the keyboard stays where it was. */
+function useRowFocus() {
+  const at = useTaskModal();
+  const was = useRef(at);
+  useEffect(() => {
+    const left = was.current;
+    was.current = at;
+    if (at !== null || left === null) return;
+    // After the modal has closed and tried its own way back.
+    const t = setTimeout(() => {
+      if (document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>(`[data-uid="${CSS.escape(uid(left))}"]`)?.focus();
+    }, 200);
+    return () => clearTimeout(t);
+  }, [at]);
 }
 
 const rank = (s: string) => {
@@ -101,11 +121,16 @@ export function IssuesView({
   const runs = useRuns();
   const liveRun = useStable(useMemo(() => liveRuns(runs), [runs]), sameLive);
   const findings = useStable(useMemo(() => taskFindings(runs), [runs]), sameFindings);
+  useRowFocus();
+  // What waits on you (Coming in's items, by task), and on teammates.
+  const needs = useNeeds();
+  const theirs = useTheirWaits();
   const list = useMemo(() => {
     if (!answer) return [];
     const d = { subIssues: display.subIssues, group, subGroup, emptyGroups: display.emptyGroups };
-    return withRuns(group === 'progress' ? progressSections(answer, liveRun, d, folded) : toSections(answer, d, folded), liveRun, findings);
-  }, [answer, display.subIssues, display.emptyGroups, group, subGroup, folded, liveRun, findings]);
+    const made = group === 'progress' ? progressSections(answer, liveRun, d, folded, needs) : toSections(answer, d, folded);
+    return withRuns(made, liveRun, findings, needs, theirs);
+  }, [answer, display.subIssues, display.emptyGroups, group, subGroup, folded, liveRun, findings, needs, theirs]);
 
   // The project's statuses: the core's status groups (in the project's order) and any status in use.
   const statusList = useMemo(() => {
