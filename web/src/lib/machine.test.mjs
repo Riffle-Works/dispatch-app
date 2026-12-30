@@ -16,6 +16,7 @@ test('a busy Mac says how many wait, and why in one line', () => {
     why: 'Memory pressure is critical. New runs start once it calms.',
   });
   assert.equal(busyNote({ busy: true, why: 'x', waiting: 0 }).label, 'Mac busy', 'no count when none wait');
+  assert.equal(busyNote({ busy: true, waiting: 1 }, 'box').label, 'box busy · 1 waiting', 'a server says its name');
   assert.equal(busyNote({ busy: true, waiting: 1 }).why, 'It is short on room. New runs start once it calms.');
 });
 

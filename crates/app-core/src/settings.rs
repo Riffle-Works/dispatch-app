@@ -67,6 +67,10 @@ pub struct Sounds {
 pub struct CoreSettings {
     /// A core program to use before looking anywhere else.
     pub bin: Option<String>,
+    /// The machine whose core the window works with, as this machine's core
+    /// names it; none for this machine's own.
+    #[serde(default)]
+    pub machine: Option<String>,
 }
 
 /// The smallest and largest zoom the app accepts.
@@ -110,7 +114,8 @@ impl Settings {
 }
 
 /// The settings a command (from a mod, a key or `dispatch-app run`) may change.
-/// Anything that names a program, a folder, a URL or a token (`core.bin`, and
+/// Anything that names a program, a folder, a URL or a token (`core.bin`,
+/// and `core.machine`, which has a command of its own, and
 /// whatever is added later) changes only by the person editing settings.json:
 /// mods have no other way to run a program, and must not get one here.
 pub const SETTABLE: &[&str] = &[

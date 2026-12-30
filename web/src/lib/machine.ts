@@ -9,11 +9,13 @@ export interface MachineLike {
   waiting: number;
 }
 
-/** The sidebar's footer while the Mac is busy: a label and one line of why.
- *  Null while it is calm, so the footer shows nothing. */
-export function busyNote(s: MachineLike | null): { label: string; why: string } | null {
+/** The sidebar's footer while the Mac is busy (or `on`, the server Dispatch
+ *  runs on): a label and one line of why. Null while it is calm, so the
+ *  footer shows nothing. */
+export function busyNote(s: MachineLike | null, on: string | null = null): { label: string; why: string } | null {
   if (!s?.busy) return null;
-  const label = s.waiting > 0 ? `Mac busy · ${s.waiting} waiting` : 'Mac busy';
+  const busy = `${on ?? 'Mac'} busy`;
+  const label = s.waiting > 0 ? `${busy} · ${s.waiting} waiting` : busy;
   const cause = s.why?.trim() || 'it is short on room';
   return { label, why: `${cause[0].toUpperCase()}${cause.slice(1)}. New runs start once it calms.` };
 }
@@ -25,4 +27,4 @@ export function heldForMachine(r: { state: string; pending?: { do: string } | nu
 }
 
 /** What a held run shows in place of how long it has worked. */
-export const HELD_LABEL = 'Waiting — Mac busy';
+export const heldLabel = (on: string | null = null) => `Waiting — ${on ?? 'Mac'} busy`;
