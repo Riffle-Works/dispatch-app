@@ -273,11 +273,12 @@ export function insertMention(text: string, start: number, caret: number, handle
 
 /**
  * `@handle`s outside code, as Markdown links to `mention:handle`, so the
- * renderer can show them as chips. Code spans and fences are left alone.
+ * renderer can show them as chips. Code spans, fences and links to things in
+ * Dispatch are left alone.
  */
 export function linkMentions(md: string): string {
   return md
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+    .split(/(```[\s\S]*?```|`[^`\n]*`|\[(?:\\.|[^[\]\\\n])*\]\(dispatch:[^\s)]*\))/g)
     .map((part, i) =>
       i % 2 === 1 ? part : part.replace(/(^|[\s(])@([A-Za-z][\w.-]*[\w])/g, (_, pre, h) => `${pre}[@${h}](mention:${h})`)
     )

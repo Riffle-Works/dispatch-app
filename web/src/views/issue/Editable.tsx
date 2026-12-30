@@ -4,6 +4,7 @@
 // and putting the old text back on Esc.
 import { useEffect, useRef, useState } from 'react';
 
+import { idChip } from '@/components/IdText';
 import { Markdown } from '@/components/Markdown';
 import { fenced } from '@/lib/fenced';
 import { cn } from '@/lib/utils';
@@ -116,10 +117,10 @@ export function BodyField({ value, onSave }: { value: string; onSave: (v: string
           <p className="border-border border-l-2 pl-3 text-[13px] leading-[1.6] break-words whitespace-pre-wrap">
             {outside.words}
           </p>
-          {outside.after && <Markdown content={outside.after} />}
+          {outside.after && <Markdown content={outside.after} link={idChip} />}
         </div>
       ) : value.trim() ? (
-        <Markdown content={value} />
+        <Markdown content={value} link={idChip} />
       ) : (
         <p className="text-muted-foreground font-book text-[13px]">Add description…</p>
       )}

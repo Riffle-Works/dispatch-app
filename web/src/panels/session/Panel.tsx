@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { OwnFollowups } from '@/components/followups';
+import { useLinking } from '@/components/links';
 import { StateDot, stateTone } from '@/components/session-state';
 import { call, useCoreState, useList } from '@/core/store';
 import { cn } from '@/lib/utils';
@@ -55,6 +56,8 @@ export default function SessionPage() {
   const s = sessions.find((x) => x.id === id);
   const { draft, setDraft, sending, said, send: deliver } = useComposer(id);
   const [dock, setDock] = useDock(id);
+
+  const linking = useLinking();
 
   const title = s ? sessionName(s) : 'Session';
   const ended = s?.state === 'ended';
@@ -133,6 +136,7 @@ export default function SessionPage() {
                   disabled={sending}
                   placeholder="Message"
                   ariaLabel="Message the session's agent"
+                  {...linking}
                 />
               )}
             </div>

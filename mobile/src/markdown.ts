@@ -8,7 +8,7 @@ export interface Span {
   italic?: true;
   strike?: true;
   code?: true;
-  /** An http(s) address to open. */
+  /** An http(s) address to open, or a `dispatch:` one (src/linkText.tsx). */
   href?: string;
 }
 
@@ -202,8 +202,9 @@ export function parseInline(text: string, marks: Marks = {}): Span[] {
     else if (italic !== undefined)
       out.push(...parseInline(italic, { ...marks, italic: true }));
     else if (m[9] !== undefined) {
-      // Only a web address opens; a file path reads as its words.
-      const href = /^https?:\/\//i.test(m[10] ?? '') ? m[10] : undefined;
+      // Only a web address or a thing in Dispatch opens; a file path reads as
+      // its words.
+      const href = /^(https?:\/\/|dispatch:)/i.test(m[10] ?? '') ? m[10] : undefined;
       out.push(
         ...parseInline(m[9], href === undefined ? marks : { ...marks, href })
       );
