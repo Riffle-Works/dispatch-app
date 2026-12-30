@@ -46,6 +46,7 @@ import {
 } from '@/ui/context-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
+import { openCounts } from '@/views/issue/place';
 
 type UpdateState = {
   current: string;
@@ -189,15 +190,7 @@ export function Sidebar({
 }) {
   const projects = useProjects();
   const tasks = useTasks();
-  const open = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const t of tasks) {
-      const s = String(t.fields.status ?? '');
-      if (!['done', 'landed', 'canceled', 'dropped'].includes(s))
-        n.set(t.project, (n.get(t.project) ?? 0) + 1);
-    }
-    return n;
-  }, [tasks]);
+  const open = useMemo(() => openCounts(tasks), [tasks]);
 
   const counts = useCore((st) => counted.map((p) => p.count?.(st)).join(','));
   const countOf = useMemo(() => {

@@ -46,9 +46,9 @@ export function LabelPill({
 /** The 28px pill-button recipe, shared with `SelectTrigger` so a select and a
  * `SelectPill` are literally the same control. */
 export const PILL_BUTTON_CLASS =
-  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-pill border-[0.5px] border-border-chip bg-surface-control px-2.5 text-[12px] font-medium whitespace-nowrap text-(--text-secondary) transition-colors duration-100 outline-none hover:bg-surface-active disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0";
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border-[0.5px] border-border-chip bg-surface-control px-2.5 text-[12px] font-medium whitespace-nowrap text-(--text-secondary) transition-colors duration-100 outline-none hover:bg-surface-active disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0";
 
-/** The 28px secondary button: a pill on the control surface. A real `<button>` unless
+/** The 28px secondary button, on the control surface. A real `<button>` unless
  * `render` names another element. */
 export function PillButton({ className, ...props }: ButtonPrimitive.Props) {
   return (

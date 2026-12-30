@@ -9,6 +9,7 @@ import { ChevronRightIcon, PlayIcon, WorkflowIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
+import { ProjectPick } from '@/components/ProjectPick';
 import { call, type Project, type Task, useCoreEvent, useProjects, useTasks } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
 import { cn } from '@/lib/utils';
@@ -20,10 +21,7 @@ import { openTaskModal } from '@/shell/task-modal';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
-import { Pill } from '@/ui/ai/pill';
 import { TextButton } from '@/ui/ai/text-button';
-import { Button } from '@/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 import { MilestoneDispatch, useMilestoneProgress } from '@/views/issue/MilestoneDispatch';
 import type { MilestoneProgress } from '@/views/issue/milestone-dispatch';
@@ -73,7 +71,6 @@ const WARNINGS: Record<string, string> = {
   unplanned: 'In no milestone',
   no_capacity: 'No capacity set',
 };
-const RISKY = new Set<Standing>(['at_risk', 'overdue']);
 const REFRESH_ON = ['task.', 'planning.', 'project.'];
 
 const day = (s?: string | null) => (s ? `${MONTHS[Number(s.slice(5, 7)) - 1]} ${Number(s.slice(8, 10))}` : '');
@@ -224,6 +221,7 @@ function Row({
       onClick={() => open(project, c.id)}
       select={
         <>
+          <GroupBox select={select} ids={under} label={`Select ${c.title}'s tasks`} />
           <span className="flex size-5 shrink-0" onClick={(e) => e.stopPropagation()}>
             {under.length > 0 && (
               <IconButton
@@ -236,7 +234,6 @@ function Row({
               </IconButton>
             )}
           </span>
-          <GroupBox select={select} ids={under} label={`Select ${c.title}'s tasks`} />
         </>
       }
       title={
@@ -249,7 +246,7 @@ function Row({
               {c.lead ? person(c.lead) : 'no lead'}
             </span>
           )}
-          {a.isNext && <Pill className="h-5 shrink-0 px-1.5 text-[11px] text-(--accent)">next</Pill>}
+          {a.isNext && <span className="text-muted-foreground font-book shrink-0 text-[12px]">next</span>}
         </span>
       }
       trailing={
@@ -281,7 +278,7 @@ function Row({
           <span className="flex w-[104px] shrink-0 justify-end" onClick={(e) => e.stopPropagation()}>
             {dispatch}
           </span>
-          <span className="w-7 shrink-0" onClick={(e) => e.stopPropagation()}>
+          <span className="w-7 shrink-0 opacity-0 group-hover/row:opacity-100 focus-within:opacity-100" onClick={(e) => e.stopPropagation()}>
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -313,7 +310,7 @@ const CLOSED = new Set(['completed', 'canceled']);
 
 /** A milestone's Dispatch, in the order its tasks block each other. */
 function Send(p: { project: string; milestone: string; progress: MilestoneProgress | undefined; onChanged: () => void }) {
-  return p.progress ? <MilestoneDispatch {...p} /> : null;
+  return p.progress ? <MilestoneDispatch quiet {...p} /> : null;
 }
 
 export default function Projects() {
@@ -340,11 +337,6 @@ export default function Projects() {
     const containers = data.progress.containers;
     const gaps = new Map(data.rubric.milestones.map((m) => [m.id, m.rubric]));
     const projs = containers.filter((c) => c.kind === 'project');
-    const risky = projs.filter(
-      (c) =>
-        RISKY.has(c.assessment.status) ||
-        containers.some((m) => m.project === c.id && RISKY.has(m.assessment.status))
-    ).length;
     const groups = [
       ...containers
         .filter((c) => c.kind === 'initiative')
@@ -357,7 +349,7 @@ export default function Projects() {
     const milestonesOf = (id: string | null) =>
       containers.filter((c) => c.kind === 'milestone' && (c.project ?? null) === id);
     const dated = containers.some((c) => c.kind !== 'initiative' && (c.start || c.due));
-    return { gaps, projs, risky, groups, milestonesOf, dated };
+    return { gaps, projs, groups, milestonesOf, dated };
   }, [data]);
 
   const all = useTasks();
@@ -409,36 +401,19 @@ export default function Projects() {
   const unplaced = idsIn(null);
 
   const warnings = data?.audit.warnings ?? [];
+  const byKind = [...new Set(warnings.map((w) => w.kind))].map((k) => [k, warnings.filter((w) => w.kind === k)] as const);
 
   return (
     <div className="@container flex h-full min-h-0 flex-col">
-      <PanelHeader inset={frame.sidebarHidden} title={projects.length === 0 ? 'Projects' : undefined}>
+      <PanelHeader inset={frame.sidebarHidden} title="Projects">
         {projects.length > 0 && (
           <>
-            <Select value={pid ?? ''} onValueChange={(v) => v && pick(v)}>
-              <SelectTrigger size="sm" aria-label="Project" className="font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name || 'Unnamed project'}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {view !== null && data !== null && (
-              <span className="text-muted-foreground font-book text-[12px] tabular-nums">
-                {view.projs.length > 0 &&
-                  `${view.projs.length} ${view.projs.length === 1 ? 'project' : 'projects'} · ${view.risky} at risk · `}
-                {day(data.progress.today)}
-              </span>
-            )}
+            <ProjectPick projects={projects} value={pid} onChange={(v) => v && pick(v)} />
             <div data-tauri-drag-region className="h-full flex-1" />
             {project?.path && (
-              <Button size="sm" variant="ghost" onClick={() => show('scripts', { project: project.id })}>
-                <PlayIcon /> Scripts
-              </Button>
+              <IconButton label="Scripts" title="Scripts" onClick={() => show('scripts', { project: project.id })}>
+                <PlayIcon />
+              </IconButton>
             )}
           </>
         )}
@@ -458,7 +433,6 @@ export default function Projects() {
               {view.groups.map((g) => (
                 <div key={g.id ?? 'none'} className="mb-2 flex flex-col">
                   <GroupHeader
-                    className="h-8"
                     name={
                       g.id !== null ? (
                         <TextButton className="text-inherit" onClick={() => pid !== null && open(pid, g.id!)}>
@@ -509,16 +483,15 @@ export default function Projects() {
               ))}
               {loose.length > 0 && (
                 <div className="mb-2 flex flex-col">
-                  {view.projs.length > 0 && <GroupHeader className="h-8" name="No project" count={loose.length} />}
+                  {view.projs.length > 0 && <GroupHeader name="No project" count={loose.length} />}
                   {loose.map((m) => milestone(m, false))}
                 </div>
               )}
               {unplaced.length > 0 && (
                 <div className="mb-2 flex flex-col">
                   <GroupHeader
-                    className="h-8"
-                    icon={<GroupBox select={select} ids={unplaced} label="Select tasks in no milestone" />}
                     name="No milestone"
+                    actions={<GroupBox select={select} ids={unplaced} label="Select tasks in no milestone" />}
                     count={unplaced.length}
                     collapsed={folded.has('none')}
                     onToggle={() => fold('none')}
@@ -529,36 +502,31 @@ export default function Projects() {
             </div>
             <SelectionBar store={select.store} selected={select.selected} />
           </div>
-          <aside aria-label="Warnings" className="max-h-48 shrink-0 overflow-y-auto border-t border-(--border-subtle) px-1.5 pb-2 @5xl:max-h-none @5xl:w-72 @5xl:border-t-0 @5xl:border-l">
-            <h2 className="text-muted-foreground flex h-8 items-center gap-1.5 px-1.5 text-[11px] font-medium">
-              Warnings
-              {warnings.length > 0 && <span className="text-(--text-ghost) tabular-nums">{warnings.length}</span>}
-            </h2>
+          <aside aria-label="Warnings" className="max-h-48 shrink-0 overflow-y-auto border-t border-(--border-subtle) px-1.5 pb-2 @5xl:max-h-none @5xl:w-56 @5xl:pt-1 @5xl:border-t-0 @5xl:border-l">
             {warnings.length === 0 ? (
               <Empty>No risks.</Empty>
             ) : (
-              <ul className="flex flex-col gap-0.5">
-                {warnings.map((w, i) => (
-                  <li key={`${w.kind}-${w.subject}-${i}`}>
-                    <button
-                      type="button"
-                      onClick={() => pid !== null && open(pid, w.subject)}
-                      className="hover:bg-surface-hover flex w-full flex-col gap-0.5 rounded-control px-1.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              <ul className="flex flex-col gap-3 pt-1">
+                {byKind.map(([kind, all]) => (
+                  <li key={kind} className="flex flex-col">
+                    <span
+                      className="flex h-6 items-center gap-2 px-1.5 text-[12px] font-medium"
+                      style={{ color: all[0].severity === 'risk' ? 'var(--red)' : 'var(--amber)' }}
                     >
-                      <span className="flex items-center gap-1.5 text-[11px]">
-                        <span
-                          aria-hidden
-                          className="size-1.5 shrink-0 rounded-full"
-                          style={{ background: w.severity === 'risk' ? 'var(--red)' : 'var(--amber)' }}
-                        />
-                        <span style={{ color: w.severity === 'risk' ? 'var(--red)' : 'var(--amber)' }}>
-                          {WARNINGS[w.kind] ?? w.kind}
-                        </span>
-                        <span className="text-muted-foreground">{w.severity}</span>
-                      </span>
-                      <span className="truncate text-[12.5px] font-medium">{w.title}</span>
-                      <span className="text-muted-foreground font-book line-clamp-2 text-[12px] leading-snug">{w.detail}</span>
-                    </button>
+                      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+                      {WARNINGS[kind] ?? kind}
+                    </span>
+                    {all.map((w, i) => (
+                      <button
+                        key={`${w.subject}-${i}`}
+                        type="button"
+                        title={w.detail}
+                        onClick={() => pid !== null && open(pid, w.subject)}
+                        className="hover:bg-surface-hover rounded-control truncate px-1.5 py-0.5 pl-5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {person(w.title)}
+                      </button>
+                    ))}
                   </li>
                 ))}
               </ul>

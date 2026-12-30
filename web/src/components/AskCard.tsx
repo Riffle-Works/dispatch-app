@@ -7,7 +7,7 @@
 // agent of yours it is for. The same card is pinned
 // above the Overseer's composer, in Needs you, in a run's row and on its page.
 import { CheckIcon, ChevronRightIcon, HourglassIcon, ShieldQuestionIcon, UsersIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { answer, useNamer } from '@/components/attention';
 import { askChoiceLabel, askChoices, askDetails, askView } from '@/components/asks';
@@ -100,6 +100,7 @@ export function AskCard({
   who,
   className,
   pinned = false,
+  stop,
 }: {
   it: Item;
   /** Who asks, when it is not a task's (`The Overseer`). */
@@ -107,6 +108,8 @@ export function AskCard({
   className?: string;
   /** Pinned above the composer: the strongest look. */
   pinned?: boolean;
+  /** Stops what asks, at the card's top right. */
+  stop?: ReactNode;
 }) {
   const limit = useItemLimit(it);
   const usage = it.kind === 'usage-limit';
@@ -184,6 +187,7 @@ export function AskCard({
             {from && where && <span className="shrink-0">in {where}</span>}
           </p>
         </div>
+        {stop && <div className="flex shrink-0 items-center gap-1.5">{stop}</div>}
       </div>
       {replies ? (
         <form
@@ -206,7 +210,7 @@ export function AskCard({
           {choices
             .filter((c) => c !== 'reply')
             .map((c) => (
-              <Button key={c} type="button" size="xs" variant="ghost" disabled={busy !== null} onClick={() => void go(c)}>
+              <Button key={c} type="button" size="xs" variant="secondary" disabled={busy !== null} onClick={() => void go(c)}>
                 {askChoiceLabel(c)}
               </Button>
             ))}
@@ -217,7 +221,7 @@ export function AskCard({
             <Button
               key={c}
               size="xs"
-              variant={i === 0 ? 'default' : c === 'deny' ? 'secondary' : 'ghost'}
+              variant={i === 0 ? 'default' : 'secondary'}
               // Nothing is allowed before the whole request is read.
               disabled={busy !== null || (c !== 'deny' && (!read || unread))}
               onClick={() => void go(c)}

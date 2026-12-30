@@ -26,10 +26,10 @@ const SWATCH = {
 const ACCENT = '#2563eb';
 const TONES = ['#4cb782', '#f2994a', '#eb5757'];
 
-const CHOICES: { id: Appearance; label: string; about: string }[] = [
-  { id: 'system', label: 'System', about: 'Follows macOS' },
-  { id: 'light', label: 'Light', about: 'Always light' },
-  { id: 'dark', label: 'Dark', about: 'Always dark' },
+const CHOICES: { id: Appearance; label: string }[] = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
 ];
 
 const ASKS = [
@@ -78,7 +78,6 @@ export default function CustomizeLook() {
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Look" />
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
-        <Heading about="the whole window follows at once">Appearance</Heading>
         <div role="radiogroup" aria-label="Appearance" className="flex flex-wrap gap-3 px-2 pt-1">
           {CHOICES.map((c) => {
             const on = appearance === c.id;
@@ -117,7 +116,6 @@ export default function CustomizeLook() {
                 </div>
                 <div className="flex h-5 items-center gap-1.5 px-0.5 text-[13px]">
                   <span className={cn(on ? 'font-medium' : 'text-(--text-secondary)')}>{c.label}</span>
-                  <span className="text-muted-foreground font-book text-[11px]">{c.about}</span>
                   {on && <CheckIcon className="ml-auto size-3.5 text-(--accent)" />}
                 </div>
               </button>
@@ -125,7 +123,7 @@ export default function CustomizeLook() {
           })}
         </div>
         <div className="pt-4">
-          <Heading about="compact fits more on screen">Density</Heading>
+          <Heading>Density</Heading>
           <ToggleGroup
             value={[density]}
             onValueChange={(v) => v[0] && setDensity(v[0] as Density)}
@@ -140,7 +138,7 @@ export default function CustomizeLook() {
           </ToggleGroup>
         </div>
         <div className="pt-4">
-          <Heading about="the agent makes it a panel file you can undo">Anything else</Heading>
+          <Heading>Anything else</Heading>
           <div className="flex flex-wrap gap-1.5 px-2">
             {ASKS.map((text) => (
               <PillButton key={text} className="h-6 text-[11px]" onClick={() => ask(text)}>

@@ -291,7 +291,7 @@ export function Shell() {
               <Sidebar
                 view={view}
                 onView={(v) => show(v)}
-                onProject={(id) => show('board', { project: id })}
+                onProject={(id) => show('issues', { project: id })}
                 files={files}
                 onHide={() => setHidden(true)}
               />

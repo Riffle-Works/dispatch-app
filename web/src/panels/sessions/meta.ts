@@ -17,5 +17,4 @@ export const meta: PanelMeta = {
     for (const x of (s.lists.sessions ?? []) as Session[]) if (asksYou(x, asks)) n++;
     return n || undefined;
   },
-  attention: true,
 };

@@ -8,13 +8,13 @@
 import { ArrowRightIcon, TriangleAlertIcon } from 'lucide-react';
 import { memo, useState } from 'react';
 
+import { ProjectPick } from '@/components/ProjectPick';
 import { Empty } from '@/components/Empty';
 import {
   day,
   keyCell,
   openTask,
   person as name,
-  ProjectSelect,
   pts,
   usePlanning,
   useProjectPick,
@@ -82,7 +82,6 @@ export default function Allocation() {
 
   const p = plan.data;
   const n = p?.totals.actions ?? 0;
-  const allocating = p?.projects.filter((x) => x.actions.length > 0).length ?? 0;
 
   const allocate = async () => {
     if (id === null) return;
@@ -113,13 +112,7 @@ export default function Allocation() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Allocation">
-        {project && <ProjectSelect projects={projects} value={project.id} onChange={pick} />}
-        {p && (
-          <span className="text-muted-foreground font-book truncate text-[12px] tabular-nums">
-            {plural(n, 'task')} to assign in {plural(allocating, 'project')} · {p.totals.blockedProjects} blocked ·{' '}
-            {day(p.today)}
-          </span>
-        )}
+        {project && <ProjectPick projects={projects} value={project.id} onChange={(v) => v && pick(v)} />}
         <div data-tauri-drag-region className="h-full flex-1" />
         {said && (
           <span className={cn('font-book truncate text-[12px]', said.bad ? 'text-(--red)' : 'text-muted-foreground')}>
@@ -202,7 +195,6 @@ const ProjectPreview = memo(function ProjectPreview({ p, project }: { p: PlanPro
   return (
     <div className="pt-1">
       <GroupHeader
-        className="h-8"
         icon={<span aria-hidden className="size-2 rounded-full" style={{ background: color }} />}
         name={
           <button type="button" className="hover:text-foreground truncate text-left" onClick={() => openTask(project, p.project)}>

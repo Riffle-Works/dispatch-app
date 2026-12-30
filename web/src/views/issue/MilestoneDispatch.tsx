@@ -67,6 +67,7 @@ export function MilestoneDispatch({
   progress,
   onChanged,
   className,
+  quiet,
 }: {
   project: string;
   milestone: string;
@@ -74,6 +75,8 @@ export function MilestoneDispatch({
   /** After a dispatch or a stop, so the caller reads progress again. */
   onChanged?: () => void;
   className?: string;
+  /** As `DispatchSplit`'s. */
+  quiet?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const button = milestoneButton(progress);
@@ -115,6 +118,7 @@ export function MilestoneDispatch({
       )}
       <span className="ml-auto shrink-0">
         <DispatchSplit
+          quiet={quiet}
           label="Dispatch"
           disabled={busy}
           canDispatch={button.canDispatch}

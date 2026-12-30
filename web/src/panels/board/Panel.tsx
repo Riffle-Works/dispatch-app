@@ -26,9 +26,9 @@ import {
   STATUS_ORDER,
   StatusGlyph,
   statusLabel,
-  statusTint,
 } from '@/components/task-glyphs';
 import { type Task, useProjects, useTasks } from '@/core/store';
+import { ProjectPick } from '@/components/ProjectPick';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { NoProjects } from '@/shell/add-project';
@@ -173,24 +173,15 @@ export default function Board() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader inset={frame.sidebarHidden} title={projects.length === 0 ? 'Board' : undefined}>
+      <PanelHeader inset={frame.sidebarHidden} title="Board">
         {projects.length > 0 && (
           <>
-            <Select value={project?.id ?? ''} onValueChange={(v) => setProjectId(v)}>
-              <SelectTrigger size="sm" aria-label="Project" className="font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name || 'Unnamed project'}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span className="text-muted-foreground font-book text-[12px] tabular-nums">
-              {tasks.length === mine.length ? mine.length : `${tasks.length} of ${mine.length}`}
-            </span>
+            <ProjectPick projects={projects} value={project?.id ?? null} onChange={(v) => v && setProjectId(v)} />
+            {tasks.length !== mine.length && (
+              <span className="text-muted-foreground font-book text-[12px] tabular-nums">
+                {tasks.length} of {mine.length}
+              </span>
+            )}
             <ShareNudge project={project?.id} />
             <div data-tauri-drag-region className="h-full flex-1" />
             <InputGroup className="h-7 w-48">
@@ -359,15 +350,9 @@ const StatusHeader = memo(function StatusHeader({
 }) {
   return (
     <GroupHeader
-      className="h-8 rounded-[6px]"
-      tint={statusTint(st)}
       icon={<StatusGlyph status={st} />}
-      name={
-        <span className="flex items-center gap-2">
-          {box}
-          {statusLabel(st)}
-        </span>
-      }
+      name={statusLabel(st)}
+      actions={box}
       count={count}
       collapsed={collapsed}
       onToggle={() => onToggle(st)}
@@ -399,7 +384,7 @@ const ListLayout = memo(function ListLayout({
   const v = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (rows[i].kind === 'group' ? 36 : 32),
+    estimateSize: (i) => (rows[i].kind === 'group' ? (i > 0 ? 34 : 28) : 32),
     getItemKey: (i) =>
       rows[i].kind === 'group'
         ? `g:${(rows[i] as { status: string }).status}`
@@ -421,7 +406,7 @@ const ListLayout = memo(function ListLayout({
           return (
             <div
               key={item.key}
-              className={cn(row.kind === 'group' && item.index > 0 && 'pt-1')}
+              className={cn(row.kind === 'group' && item.index > 0 && 'pt-1.5')}
               style={{
                 position: 'absolute',
                 top: 0,
@@ -492,7 +477,7 @@ function Column({ s, list, onOpen, select }: { s: string; list: Task[] } & Opens
   });
   return (
     <section className="flex h-full w-64 shrink-0 flex-col">
-      <div className="flex h-8 shrink-0 items-center gap-1.5 px-2 text-[12px] font-medium">
+      <div className="group/header flex h-7 shrink-0 items-center gap-2 px-2 text-[12px] font-medium text-(--text-secondary)">
         <StatusGlyph status={s} />
         {statusLabel(s)}
         <span className="text-muted-foreground font-book tabular-nums">{list.length}</span>

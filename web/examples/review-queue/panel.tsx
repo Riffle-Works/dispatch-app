@@ -30,10 +30,8 @@ export default function ReviewQueue() {
           return (
             <div key={p.id}>
               <GroupHeader
-                className="h-8"
                 name={p.name ?? p.id}
                 count={mine.length}
-                tint="var(--status-green)"
               />
               {mine.map((t) => (
                 <ListRow

@@ -1,4 +1,4 @@
-// The board: a column per group with a tinted head, and, with a sub-grouping,
+// The board: a column per group with its head, and, with a sub-grouping,
 // a swimlane per sub-group across every column. Cards drag between columns
 // and lanes and reorder within one.
 import { ChevronDownIcon } from 'lucide-react';
@@ -80,7 +80,7 @@ function ColumnHead({ section, field }: { section: Section<Issue>; field: GroupF
   const drop = useGroupDrop({ section, group: section.key });
   return (
     <div {...drop} className={cn(COLUMN, 'rounded-card px-1', DROP_INTO)}>
-      <GroupHeader tint={look.tint} icon={look.icon} name={look.name} count={section.count} />
+      <GroupHeader state={look.state} icon={look.icon} name={look.name} count={section.count} />
     </div>
   );
 }

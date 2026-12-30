@@ -18,13 +18,13 @@ export type Terminal = CoreMethods['terminal.list']['result']['terminals'][numbe
 // brought in and not running (`useImports`), which are no core's sessions yet. Teammates' live sessions have their
 // own group: they wait on their person, not you.
 export const GROUPS = [
-  { key: 'needs', title: 'Needs you', tint: 'var(--state-waiting-fg)' },
-  { key: 'working', title: 'Working', tint: 'var(--state-landing-fg)' },
-  { key: 'waiting', title: 'Waiting', tint: 'var(--text-ghost)' },
-  { key: 'imported', title: 'Imported', tint: 'var(--text-ghost)' },
-  { key: 'quiet', title: 'Quiet', tint: 'var(--text-ghost)' },
-  { key: 'teammates', title: 'Teammates', tint: 'var(--text-ghost)' },
-  { key: 'ended', title: 'Ended', tint: 'var(--text-ghost)' },
+  { key: 'needs', title: 'Needs you' },
+  { key: 'working', title: 'Working' },
+  { key: 'waiting', title: 'Waiting' },
+  { key: 'imported', title: 'Imported' },
+  { key: 'quiet', title: 'Quiet' },
+  { key: 'teammates', title: 'Teammates' },
+  { key: 'ended', title: 'Ended' },
 ] as const;
 const G = Object.fromEntries(GROUPS.map((g, i) => [g.key, i])) as Record<(typeof GROUPS)[number]['key'], number>;
 
@@ -80,6 +80,7 @@ export type RowModel = {
   run: Run | null;
   /** The project it works in, by name: its run's, else the one its folder is in. */
   project: string | null;
+  projectId: string | null;
 };
 
 /** Where clicking a row goes: `show(view, args)`. */
@@ -139,22 +140,24 @@ export function rowsOf(
       const run = other ? undefined : (runBySession.get(s.id) ?? (s.run ? runById.get(s.run) : undefined));
       // The task it holds: its run's, else the one the core says it works on.
       const held = run ? taskById.get(run.task) : s.task ? taskById.get(s.task) : undefined;
-      const project = run
-        ? (projectName.get(run.project) ?? null)
-        : (projectOf(s.cwd, projects)?.name ?? null);
-      // Never the id: a session goes by its task, its words, its project,
-      // its terminal's name, then its folder.
+      const projectId = run?.project ?? projectOf(s.cwd, projects)?.id ?? null;
+      const project = projectId ? (projectName.get(projectId) ?? null) : null;
+      // Never an id: a session goes by its task, its words, its project,
+      // its terminal's name, then its folder. The Overseer's own turns run in
+      // terminals named after its conversation.
       const shell = s.terminal ? names.get(s.terminal) : null;
       const bare = !s.label && !s.purpose && !s.status?.message;
       const title = held
         ? nameOfTask(held)
-        : bare && !other && titles.has(s.id)
+        : /^o-\w+-turn\d+$/.test(shell ?? '')
+          ? 'Overseer'
+          : bare && !other && titles.has(s.id)
           ? titles.get(s.id)!
           : bare && shell && !shell.startsWith(`${s.id}.`)
           ? shell
           : sessionName(s, { project });
       const said = held && s.status?.message ? s.status.message : null;
-      return { s, title, said, task, run: run ?? null, project };
+      return { s, title, said, task, run: run ?? null, project, projectId };
     });
 }
 

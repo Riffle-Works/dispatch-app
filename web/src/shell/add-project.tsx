@@ -43,7 +43,7 @@ export async function addAndOpen() {
   try {
     const p = await addProject();
     if (!p) return;
-    show('board', { project: p.id });
+    show('issues', { project: p.id });
     toast(p.fresh ? `${p.name} is added` : `${p.name} is already here`);
   } catch (e) {
     toast.error(failureText(e));

@@ -7,8 +7,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { call, useCoreEvent, useCoreState, useProjects } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
 import { Empty } from '@/components/Empty';
+import { ProjectPick } from '@/components/ProjectPick';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
+import { IconButton } from '@/ui/ai/icon-button';
 import { Switch } from '@/ui/ai/switch';
 import { Button } from '@/ui/button';
 import {
@@ -18,7 +20,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/ui/dropdown-menu';
-import { NativeSelect, NativeSelectOption } from '@/ui/native-select';
 import { Sheet, SheetContent } from '@/ui/sheet';
 
 import { why } from '../settings/parts';
@@ -116,29 +117,14 @@ export default function Automations() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Automations">
-        <div className="flex-1" />
-        {projects.length > 1 && (
-          <NativeSelect
-            size="sm"
-            aria-label="Project"
-            className="w-auto"
-            value={project}
-            onChange={(e) => setProject(e.target.value)}
-          >
-            {projects.map((p) => (
-              <NativeSelectOption key={p.id} value={p.id}>
-                {p.name ?? 'A project'}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        )}
+        <ProjectPick projects={projects} value={project} onChange={(v) => v && setProject(v)} />
+        <div data-tauri-drag-region className="h-full flex-1" />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button size="xs" disabled={!live || !project}>
+              <IconButton label="New automation" title="New automation" disabled={!live || !project}>
                 <PlusIcon />
-                New
-              </Button>
+              </IconButton>
             }
           />
           <DropdownMenuContent align="end" className="w-72">

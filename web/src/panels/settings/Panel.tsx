@@ -279,7 +279,7 @@ function Projects({ live }: { live: boolean }) {
     <Section id="projects" aside={note}>
       {projects.map((p) => (
         <Row key={p.id} label={p.name || 'Unnamed project'} about={typeof p.path === 'string' ? p.path : undefined}>
-          <Button size="xs" variant="ghost" onClick={() => show('board', { project: p.id })}>
+          <Button size="xs" variant="ghost" onClick={() => show('issues', { project: p.id })}>
             Tasks
           </Button>
         </Row>

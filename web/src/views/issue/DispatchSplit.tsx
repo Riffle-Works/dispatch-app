@@ -18,6 +18,7 @@ export function DispatchSplit({
   label = 'Dispatch',
   extra,
   size = 'xs',
+  quiet = false,
 }: {
   /** Starts the run(s); `context` is the popover's text, when it has any. */
   onDispatch: (context?: string) => void;
@@ -28,7 +29,10 @@ export function DispatchSplit({
   /** More in the popover, at the start of its footer (a milestone's Stop); `close` shuts it. */
   extra?: (close: () => void) => ReactNode;
   size?: 'xs' | 'sm';
+  /** Grey: one of many on the page. Blue is for the one next thing. */
+  quiet?: boolean;
 }) {
+  const variant = quiet ? 'secondary' : 'default';
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const submit = () => {
@@ -38,7 +42,7 @@ export function DispatchSplit({
   };
   return (
     <ButtonGroup className="gap-px">
-      <Button size={size} disabled={disabled || !canDispatch} onClick={() => onDispatch()}>
+      <Button variant={variant} size={size} disabled={disabled || !canDispatch} onClick={() => onDispatch()}>
         <PlayIcon />
         {label}
       </Button>
@@ -46,6 +50,7 @@ export function DispatchSplit({
         <PopoverTrigger
           render={
             <Button
+              variant={variant}
               size={size}
               disabled={disabled || (!canDispatch && !extra)}
               aria-label={canDispatch ? `${label} with context` : 'More'}

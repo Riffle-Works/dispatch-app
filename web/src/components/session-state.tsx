@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 export type SessionState = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'stalled' | 'ended';
 
 const TONE: Record<SessionState, { dot: string; ink: string }> = {
-  working: { dot: 'bg-state-landing', ink: 'text-state-landing' },
+  working: { dot: 'bg-state-working', ink: 'text-state-working' },
   blocked: { dot: 'bg-state-waiting', ink: 'text-state-waiting' },
   error: { dot: 'bg-state-failed', ink: 'text-state-failed' },
   stalled: { dot: 'bg-state-failed', ink: 'text-state-failed' },

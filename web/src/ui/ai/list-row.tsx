@@ -94,7 +94,7 @@ export type ListRowProps = {
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
   /** Present → the row grows a hover-revealed checkbox at the far left. */
   onSelectToggle?: (selected: boolean) => void;
-  /** A checkbox of the caller's at the far left, always shown. */
+  /** A checkbox of the caller's at the far left. */
   select?: ReactNode;
   /** Accessible name for the checkbox; defaults to "Select". */
   selectLabel?: string;

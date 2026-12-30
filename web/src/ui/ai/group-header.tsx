@@ -1,17 +1,19 @@
 import { ChevronDownIcon, PlusIcon } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
+import { WORK, type WorkState } from '@/components/work-state';
 import { cn } from '../lib/utils';
 import { IconButton } from './icon-button';
 
 export type GroupHeaderProps = {
-  /** The group's status colour; the bar's left edge picks up `--tint-strength` of it. */
-  tint?: string;
-  /** 14px status glyph, epic swatch or milestone target. */
+  /** One of the four states that have a colour: the bar takes its tint, its ink and its glyph.
+   *  Every other group is plain. */
+  state?: WorkState;
+  /** 14px status glyph, epic swatch or milestone target; `state` brings its own. */
   icon?: ReactNode;
-  /** 13px/500. */
+  /** 12px/500. */
   name: ReactNode;
-  /** 13px/450 muted, after the name. */
+  /** 12px/450, after the name. */
   count?: number;
   /** Collapsed state; the chevron rotates and `onToggle` flips it. */
   collapsed?: boolean;
@@ -26,11 +28,11 @@ export type GroupHeaderProps = {
   className?: string;
 };
 
-/** The 36px status group bar over a run of `ListRow`s: quaternary surface faintly tinted
- * by the status colour at its left edge, a collapse chevron, the status glyph,
- * name, count, and a `+` on the right. */
+/** The 28px heading over a run of `ListRow`s, the same on every screen: a collapse chevron,
+ * a glyph, the name, its count, and what it can do on the right. Only a `WorkState` tints it,
+ * so a colour always means the same thing. */
 export function GroupHeader({
-  tint,
+  state,
   icon,
   name,
   count,
@@ -42,16 +44,14 @@ export function GroupHeader({
   sticky = false,
   className,
 }: GroupHeaderProps) {
-  const style =
-    tint !== undefined ? ({ '--tint': tint } as CSSProperties) : undefined;
+  const work = state && WORK[state];
   return (
     <div
       data-slot="group-header"
       data-collapsed={collapsed || undefined}
-      style={style}
       className={cn(
-        'group/header flex h-9 shrink-0 items-center gap-2 rounded-card bg-surface-quaternary px-2',
-        tint !== undefined && 'status-tint',
+        'group/header flex h-7 shrink-0 items-center gap-2 rounded-control px-2 text-[12px] font-medium',
+        work ? work.band : 'text-(--text-secondary)',
         sticky && 'sticky top-0 z-10',
         className
       )}
@@ -62,7 +62,7 @@ export function GroupHeader({
           aria-label={collapsed ? 'Expand group' : 'Collapse group'}
           aria-expanded={!collapsed}
           onClick={onToggle}
-          className="text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-[4px]"
+          className={cn('flex size-4 shrink-0 items-center justify-center rounded-[4px]', !work && 'text-muted-foreground')}
         >
           <ChevronDownIcon
             aria-hidden
@@ -73,24 +73,24 @@ export function GroupHeader({
           />
         </button>
       )}
-      {icon !== undefined && (
+      {(work || icon !== undefined) && (
         <span
           data-slot="group-header-icon"
           className="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5"
         >
-          {icon}
+          {work ? <work.icon aria-hidden /> : icon}
         </span>
       )}
       <span
         data-slot="group-header-name"
-        className="min-w-0 truncate text-[13px] font-medium text-(--text-secondary)"
+        className="min-w-0 truncate"
       >
         {name}
       </span>
       {count !== undefined && (
         <span
           data-slot="group-header-count"
-          className="font-book text-muted-foreground shrink-0 text-[13px] tabular-nums"
+          className={cn('font-book shrink-0 tabular-nums', !work && 'text-muted-foreground')}
         >
           {count}
         </span>

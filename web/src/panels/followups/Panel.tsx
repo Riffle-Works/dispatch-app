@@ -103,11 +103,6 @@ export default function Followups() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Follow-ups">
-        {connected && (
-          <span className="text-muted-foreground font-book text-[12px] tabular-nums">
-            {all.length - snoozedCount} open
-          </span>
-        )}
         {args.session && (
           <span className="bg-surface-control font-book flex h-6 items-center gap-1 rounded-full pr-0.5 pl-2 text-[12px]">
             <span className="max-w-48 truncate">{sessionTitle(only ?? null, args.session, names)}</span>
@@ -155,7 +150,6 @@ export default function Followups() {
               <div className={cn(!r.first && 'pt-1')}>
                 <div className="cursor-pointer" onClick={() => toggle(g.key)}>
                   <GroupHeader
-                    className="h-8 rounded-[6px]"
                     icon={g.id ? <StateDot state={s?.state ?? 'ended'} /> : undefined}
                     name={<span className="truncate">{sessionTitle(s, g.id, names)}</span>}
                     count={g.items.length}

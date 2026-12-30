@@ -10,6 +10,7 @@ import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from '
 
 import { Empty } from '@/components/Empty';
 import { ago, useOpenBySession } from '@/components/followups';
+import { ProjectMark } from '@/components/project-color';
 import { StateDot, stateTone } from '@/components/session-state';
 import { type Imported, useImports } from '@/core/imports';
 import { useCoreState, useList, useOverseer, useProjects, useRuns, useTasks } from '@/core/store';
@@ -83,8 +84,6 @@ export default function Sessions() {
     () => rowsOf(sessions, terminals, tasks, runs, projects, asks, titles),
     [sessions, terminals, tasks, runs, projects, asks, titles]
   );
-  const live = useMemo(() => sessions.filter((s) => !theirs(s) && s.state !== 'ended').length, [sessions]);
-  const blocked = useMemo(() => sessions.filter((s) => groupOf(s, asks) === 0).length, [sessions, asks]);
   const rows = useMemo(() => {
     const shown =
       query === ''
@@ -122,18 +121,11 @@ export default function Sessions() {
       out.push({ kind: 'group', group: i, count: members.length });
       // A filter looks through collapsed groups too.
       if (!collapsed.has(GROUPS[i].key) || query !== '') {
-        // Within a group, by project: each project's sessions under its name.
+        // Within a group, each project's sessions together: the row names it.
         const byProject = [...members].sort((a, b) =>
           (a.project ?? '\uffff').localeCompare(b.project ?? '\uffff')
         );
-        const several = new Set(members.map((m) => m.project)).size > 1;
-        let last: string | null | undefined;
-        for (const m of byProject) {
-          if (several && m.project !== last)
-            out.push({ kind: 'project', group: i, name: m.project ?? 'No project' });
-          last = m.project;
-          out.push({ kind: 'session', m });
-        }
+        for (const m of byProject) out.push({ kind: 'session', m });
       }
     });
     return out;
@@ -155,15 +147,6 @@ export default function Sessions() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Sessions">
-        {connected && (
-          <span className="text-muted-foreground font-book text-[12px] tabular-nums">{live} live</span>
-        )}
-        {connected && blocked > 0 && (
-          <span className="text-state-waiting flex items-center gap-1.5 text-[12px] tabular-nums">
-            <StateDot state="blocked" className="size-1.5" />
-            {blocked} need{blocked === 1 ? 's' : ''} you
-          </span>
-        )}
         <div data-tauri-drag-region className="h-full flex-1" />
         {connected && (
           <IconButton label="Import Claude sessions" title="Import Claude sessions" onClick={openImport}>
@@ -227,7 +210,7 @@ const List = memo(function List({
     count: rows.length,
     getScrollElement: () => scroller.current,
     estimateSize: (i) =>
-      rows[i].kind === 'group' ? (i > 0 ? 36 : 32) : rows[i].kind === 'project' ? 24 : 32,
+      rows[i].kind === 'group' ? (i > 0 ? 34 : 28) : rows[i].kind === 'project' ? 24 : 32,
     getItemKey: (i) => {
       const r = rows[i];
       return r.kind === 'group'
@@ -254,7 +237,7 @@ const List = memo(function List({
           return (
             <div
               key={item.key}
-              className={cn(row.kind === 'group' && item.index > 0 && 'pt-1')}
+              className={cn(row.kind === 'group' && item.index > 0 && 'pt-1.5')}
               style={{
                 position: 'absolute',
                 top: 0,
@@ -304,9 +287,8 @@ const Group = memo(function Group({
   return (
     <div className="cursor-pointer" data-group={g.key} onClick={() => onToggle(g.key)}>
       <GroupHeader
-        className="h-8 rounded-[6px]"
-        tint={g.tint}
-        name={<span className={cn(g.key === 'needs' && 'text-state-waiting')}>{g.title}</span>}
+        state={g.key === 'needs' || g.key === 'working' ? g.key : undefined}
+        name={g.title}
         count={count}
         collapsed={collapsed}
         onToggle={noop}
@@ -355,7 +337,6 @@ const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; fol
       }
       trailing={
         <span className="font-book flex shrink-0 items-center gap-2.5 text-[12px]">
-          {waiting && <span className="text-state-waiting max-w-48 truncate">needs {waiting}</span>}
           {followups > 0 && (
             <button
               type="button"
@@ -381,7 +362,13 @@ const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; fol
               <span className={cn('block h-full rounded-full', tone.dot)} style={{ width: `${pct}%` }} />
             </span>
           )}
-          {!waiting && <span className={cn('w-14 text-right', tone.ink)}>{s.state ?? ''}</span>}
+          {!waiting && !['working', 'idle', 'ended'].includes(s.state ?? 'idle') && <span className={tone.ink}>{s.state}</span>}
+          {m.project && (
+            <span className="text-muted-foreground flex w-28 items-center gap-1.5">
+              <ProjectMark id={m.projectId} />
+              <span className="truncate">{m.project}</span>
+            </span>
+          )}
         </span>
       }
       onClick={open}

@@ -42,7 +42,8 @@ import type { Issue } from './data';
 import { LiveDot } from './groups';
 import { type Change, type Display, type LiveRun, type Row, sameRowProps, type Section, uid } from './model';
 import { clickIntent } from './selection';
-import { type SelectionStore, useIsSelected } from './SelectionBar';
+import { AT_REST } from './row-select';
+import { type SelectionStore, useAnySelected, useIsSelected } from './SelectionBar';
 
 /** Where a row sits: its section (for drop order) and its group and lane keys. */
 export interface Place {
@@ -219,15 +220,16 @@ function Trailing({ row, board }: { row: Row<Issue>; board?: boolean }) {
   const due = text(t.fields.dueDate) || null;
   const milestone = text(t.fields.milestone) || null;
   const chip = 'h-5 px-1.5 text-[11px]';
+  const bare = 'h-5 border-0 bg-transparent px-0 text-[12px] font-book text-muted-foreground tabular-nums';
   const cells: ReactNode[] = [];
   if (on('labels') && labels.length)
-    cells.push(<LabelPicker key="l" variant="chip" className={chip} values={labels} labels={ctx.labels} onChange={(l) => set({ fields: { labels: l } })} />);
+    cells.push(<LabelPicker key="l" variant="chip" dots className={bare} values={labels} labels={ctx.labels} onChange={(l) => set({ fields: { labels: l } })} />);
   if (on('milestone') && milestone)
     cells.push(
       <MilestonePicker key="m" variant="chip" className={chip} value={milestone} milestones={ctx.milestones} onChange={(m) => set({ fields: { milestone: m } })} />
     );
   if (on('estimate') && estimate != null)
-    cells.push(<EstimatePicker key="e" variant="chip" className={chip} value={estimate} onChange={(e) => set({ fields: { estimate: e } })} />);
+    cells.push(<EstimatePicker key="e" variant="chip" bare className={cn(bare, !board && 'w-5 justify-end')} value={estimate} onChange={(e) => set({ fields: { estimate: e } })} />);
   if (on('dueDate') && due)
     cells.push(<DatePicker key="d" variant="chip" className={chip} value={due} onChange={(d) => set({ fields: { dueDate: d } })} />);
   if (on('project') && !board)
@@ -391,18 +393,19 @@ function RowAction({ t, run }: { t: Issue; run: string | null }) {
           Open run
         </Button>
       ) : (
-        <DispatchSplit onDispatch={(context) => ctx.dispatch(t, context)} />
+        <DispatchSplit quiet onDispatch={(context) => ctx.dispatch(t, context)} />
       )}
     </span>
   );
 }
 
 /**
- * The row's checkbox: always there, its border readable at rest.
+ * The row's checkbox: out of sight until the row is hovered or something is picked.
  * Its click is the row's toggle (Shift-click a range), so it never opens the issue.
  */
 function SelectBox({ t, selected }: { t: Issue; selected: boolean }) {
   const ctx = useIssues();
+  const any = useAnySelected(ctx.selection);
   return (
     <span
       data-select
@@ -411,7 +414,7 @@ function SelectBox({ t, selected }: { t: Issue; selected: boolean }) {
         e.stopPropagation();
         ctx.select(t, e.shiftKey ? 'range' : 'toggle');
       }}
-      className="flex size-4 shrink-0 items-center justify-center"
+      className={cn('flex size-4 shrink-0 items-center justify-center', !any && AT_REST)}
     >
       <Checkbox checked={selected} tabIndex={-1} aria-label="Select" />
     </span>
@@ -441,28 +444,13 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         onClick={(e) => rowClick(e, t, ctx)}
         onKeyDown={(e) => rowKey(e, t, ctx)}
         className={cn(
-          'group/row hover:bg-surface-hover focus-visible:bg-surface-hover flex h-9 cursor-default items-center gap-1.5 rounded-control pr-2 pl-1 outline-none',
+          'group/row hover:bg-surface-hover focus-visible:bg-surface-hover flex h-8 cursor-default items-center gap-1.5 rounded-control pr-2 pl-1 outline-none',
           selected && 'bg-surface-selected hover:bg-surface-selected',
           DROP_LINE
         )}
         style={{ paddingLeft: 4 + row.depth * 20 }}
       >
         <SelectBox t={t} selected={selected} />
-        {nested && (
-          <span className="flex size-4 shrink-0 items-center justify-center">
-            {row.children > 0 && (
-              <button
-                type="button"
-                aria-label={row.collapsed ? 'Show sub-tasks' : 'Hide sub-tasks'}
-                aria-expanded={!row.collapsed}
-                onClick={() => ctx.toggleFold(uid(t))}
-                className="text-muted-foreground hover:text-foreground flex size-4 items-center justify-center rounded-[4px]"
-              >
-                <ChevronRightIcon className={cn('size-3 transition-transform duration-100', !row.collapsed && 'rotate-90')} />
-              </button>
-            )}
-          </span>
-        )}
         {on('priority') && <PriorityPicker variant="icon" value={text(t.fields.priority)} onChange={(priority) => set({ priority })} />}
         {on('id') && (
           <span className="text-muted-foreground w-16 shrink-0 truncate text-[12px] tabular-nums" title={t.id}>
@@ -473,8 +461,20 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         <span className="min-w-0 truncate text-[13px] font-medium">{text(t.fields.title) || t.key || 'Untitled'}</span>
         <Said body={t.fields.body} className="min-w-0 shrink-[9999] truncate text-[12px]" />
         {on('subIssues') && <Progress t={t} />}
+        {nested && row.children > 0 && (
+          // After the title, so every row starts at the same place.
+          <button
+            type="button"
+            aria-label={row.collapsed ? 'Show sub-tasks' : 'Hide sub-tasks'}
+            aria-expanded={!row.collapsed}
+            onClick={() => ctx.toggleFold(uid(t))}
+            className="text-muted-foreground hover:text-foreground flex size-4 shrink-0 items-center justify-center rounded-[4px]"
+          >
+            <ChevronRightIcon className={cn('size-3 transition-transform duration-100', !row.collapsed && 'rotate-90')} />
+          </button>
+        )}
         <span className="min-w-4 flex-1" />
-        <span className="flex shrink-0 items-center gap-1.5">
+        <span className="flex shrink-0 items-center gap-3">
           <Shield findings={row.findings} />
           {row.need ? (
             // Narrow, the title keeps its room and the mark its kind.
@@ -548,7 +548,7 @@ export const IssueCard = memo(function IssueCard({ row, place }: { row: Row<Issu
           </span>
         </div>
         {row.need ? <Waits need={row.need} className="h-5" /> : row.theirs && <TheirMark who={row.theirs} />}
-        <div className="flex min-h-6 flex-wrap items-center gap-1">
+        <div className="flex min-h-6 flex-wrap items-center gap-x-2.5 gap-y-1">
           {on('priority') && (
             <PriorityPicker variant="icon" className="size-5" value={text(t.fields.priority)} onChange={(priority) => set({ priority })} />
           )}

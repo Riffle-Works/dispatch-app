@@ -10,6 +10,7 @@ import {
   milestoneOf,
   moveToMilestone,
   moveToProject,
+  openCounts,
   projectOf,
   reorder,
 } from './place.ts';
@@ -86,4 +87,17 @@ test('reorder: numbers the whole list when a neighbour has no order', () => {
     { id: 'a', sortOrder: 2 },
     { id: 'b', sortOrder: 3 },
   ]);
+});
+
+test('place: a project counts the open tasks Tasks lists, never a container', () => {
+  const at = (project, id, fields) => ({ ...t(id, fields), project });
+  const n = openCounts([
+    at('web', 'i', { kind: 'initiative', status: 'todo' }),
+    at('web', 'm', { kind: 'milestone', status: 'todo' }),
+    at('web', 'a', { status: 'todo' }),
+    at('web', 'b', { status: 'in-progress' }),
+    at('web', 'c', { status: 'done' }),
+    at('api', 'd', { status: 'landed' }),
+  ]);
+  assert.deepEqual([...n], [['web', 2]]);
 });

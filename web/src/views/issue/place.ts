@@ -17,6 +17,15 @@ const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is s
 export const kindOf = (t: PlaceTask) => str(t.fields.kind) ?? 'task';
 export const isContainer = (t: PlaceTask) => CONTAINERS.has(kindOf(t));
 
+const CLOSED = new Set(['done', 'landed', 'canceled', 'dropped']);
+/** How many open tasks each project has, as Tasks lists them: never a container. */
+export function openCounts(tasks: readonly (PlaceTask & { project: string })[]): Map<string, number> {
+  const n = new Map<string, number>();
+  for (const t of tasks)
+    if (!isContainer(t) && !CLOSED.has(str(t.fields.status) ?? '')) n.set(t.project, (n.get(t.project) ?? 0) + 1);
+  return n;
+}
+
 const find = <T extends PlaceTask>(tasks: readonly T[], id: string | null) => (id ? tasks.find((x) => x.id === id) : undefined);
 
 /** The nearest task of `kind` at or above `start`, walking `parent`. */
