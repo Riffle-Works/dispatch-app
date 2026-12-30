@@ -369,3 +369,56 @@ test('Running holds every task with a live run, named by id or key, whatever its
   assert.equal(list[0].rows[0].run.id, 'r-1', 'a run named by key rides on its row');
   assert.equal(list[0].rows[3].run.held, true);
 });
+
+test('Needs you comes first, out of every other group, and never folds a sub-task away', () => {
+  const tasks = [
+    t('t-1', { status: 'todo' }),
+    t('t-2', { status: 'done' }),
+    t('t-3', { status: 'started' }),
+    t('t-4', { parent: 't-3' }),
+    t('t-5', { status: 'started' }),
+  ];
+  const live = liveRuns(
+    ['t-3', 't-4', 't-5'].map((task) => ({ id: `r-${task}`, project: 'p', task, state: 'working', createdAtMs: 1, updatedAtMs: 2 }))
+  );
+  const need = (kind) => ({ kind, run: 'r', label: kind, detail: null, atMs: 1, more: 0 });
+  // t-1 is named by its key, as a run started by key names it.
+  const needs = new Map([
+    ['p/DIS-1', need('review')],
+    ['p/t-3', need('gate')],
+    ['p/t-4', need('question')],
+  ]);
+  const of = (subIssues) =>
+    withRuns(progressSections({ tasks, total: 5, groups: [] }, live, { subIssues }, new Set(['p/t-3']), needs), live, undefined, needs);
+  const list = of('nested');
+  assert.deepEqual(
+    list.map((s) => [s.key, s.rows.map((r) => r.task.id)]),
+    [
+      ['needs', ['t-1', 't-3', 't-4']],
+      ['running', ['t-5']],
+      ['done', ['t-2']],
+    ]
+  );
+  assert.equal(list[0].rows[0].need.kind, 'review');
+  assert.equal(list[1].rows[0].need, null);
+  assert.deepEqual(
+    of('hidden')[0].rows.map((r) => r.task.id),
+    ['t-1', 't-3', 't-4'],
+    'a display without sub-tasks still shows one that waits'
+  );
+});
+
+test('a row redraws when what it waits for changes, and rides in any grouping', () => {
+  const task = t('t-1');
+  const need = { kind: 'gate', run: 'r', label: 'Approval', detail: 'ls', atMs: 1, more: 0 };
+  const row = (n, theirs) =>
+    withRuns([{ key: 'todo', count: 1, order: [0], rows: [{ task, index: 0, depth: 0, children: 0, collapsed: false }], subs: [] }],
+      new Map(), undefined, n ? new Map([['p/t-1', n]]) : undefined, theirs ? new Map([['t-1', theirs]]) : undefined)[0];
+  const props = (s) => ({ row: s.rows[0], place: { section: s, group: 'todo' } });
+  assert.deepEqual(row(need).rows[0].need, need);
+  assert.ok(sameRowProps(props(row(need)), props(row({ ...need }))));
+  assert.ok(!sameRowProps(props(row(need)), props(row({ ...need, detail: 'pwd' }))));
+  assert.ok(!sameRowProps(props(row(need)), props(row(null))));
+  assert.equal(row(null, 'maya').rows[0].theirs, 'maya');
+  assert.ok(!sameRowProps(props(row(null, 'maya')), props(row(null))));
+});
