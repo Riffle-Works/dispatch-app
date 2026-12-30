@@ -24,6 +24,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { inTauri, useCore, useCoreState, useMachine, useProjects, useTasks } from '@/core/store';
 import { busyNote } from '@/lib/machine';
+import { coreWords, machineOf } from '@/lib/place';
 import { cn } from '@/lib/utils';
 import { labelColor } from '@/components/colors';
 import { addAndOpen } from '@/shell/add-project';
@@ -66,7 +67,7 @@ function useUpdate() {
 
 /** While the Mac is busy: how many runs wait, and (hover or click) why. */
 function MachineBusy() {
-  const note = busyNote(useMachine());
+  const note = busyNote(useMachine(), machineOf(useCoreState()));
   if (!note) return null;
   return (
     <Popover>
@@ -92,22 +93,24 @@ function Footer() {
   const appearance = useAppearance();
   const update = useUpdate();
   const Icon = APPEARANCE_ICON[appearance];
+  const words = coreWords(core);
   const status =
-    core.state === 'connected'
-      ? `Core ${core.version} · session ${core.session}`
-      : core.state === 'down'
-        ? `Core down: ${core.error}`
-        : core.state === 'missing'
-          ? `No core installed. ${core.install}`
-          : core.state === 'starting'
-            ? 'Starting the core…'
-            : 'Looking for the core…';
+    words?.about ??
+    (core.state === 'missing'
+      ? `No core installed. ${core.install}`
+      : core.state === 'starting'
+        ? 'Starting the core…'
+        : 'Looking for the core…');
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 px-2">
       <Tooltip>
         <TooltipTrigger
           render={
-            <span className="text-muted-foreground font-book flex min-w-0 flex-1 items-center gap-1.5 pl-1 text-[11px]" />
+            <button
+              type="button"
+              onClick={() => show('settings', { section: 'place' })}
+              className="text-muted-foreground hover:text-foreground font-book flex min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1 text-left text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
           }
         >
           <span
@@ -121,7 +124,7 @@ function Footer() {
             )}
           />
           <span className="truncate">
-            {core.state === 'connected' ? `Core ${core.version}` : core.state === 'down' ? 'Core down' : core.state === 'missing' ? 'No core' : 'Starting…'}
+            {words?.label ?? (core.state === 'missing' ? 'No core' : 'Starting…')}
           </span>
         </TooltipTrigger>
         <TooltipContent>{status}</TooltipContent>

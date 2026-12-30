@@ -17,6 +17,7 @@ import {
   PaletteIcon,
   PanelLeftIcon,
   PlugIcon,
+  ServerIcon,
   SmartphoneIcon,
   SparklesIcon,
   SunriseIcon,
@@ -27,6 +28,7 @@ import {
 import { type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 
 import { call, useCore, useCoreState, useProjects } from '@/core/store';
+import { machineOf } from '@/lib/place';
 import { addProject } from '@/shell/add-project';
 import { Embedded, PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
@@ -46,6 +48,7 @@ import { Connectors } from './Connectors';
 import { Linear } from './Linear';
 import { Row, Section, useNote, why } from './parts';
 import { Phone } from './Phone';
+import { Place } from './Place';
 import { Pins } from './Pins';
 import { Skills } from './Skills';
 import { Slack } from './Slack';
@@ -67,6 +70,7 @@ const PAGES: Page[] = [
   { id: 'automations', title: 'Automations', icon: ZapIcon, group: 'Work', embeds: 'automations' },
   { id: 'skills', title: 'Skills', icon: BookOpenIcon, group: 'Work' },
   { id: 'worktrees', title: 'Worktrees', icon: HardDriveIcon, group: 'Work' },
+  { id: 'place', title: 'Always on', icon: ServerIcon, group: 'Connections' },
   { id: 'team', title: 'Team', icon: UsersIcon, group: 'Connections' },
   { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
   { id: 'slack', title: 'Slack', icon: HashIcon, group: 'Connections' },
@@ -139,6 +143,7 @@ export default function Settings() {
     linear: <Linear projects={projects} live={live} />,
     slack: <Slack projects={projects} live={live} />,
     connectors: <Connectors projects={projects} live={live} />,
+    place: <Place />,
     iphone: <Phone live={live} />,
     team: <Team />,
   };
@@ -237,6 +242,7 @@ type Member = { path: string; subdir: string; name: string; project?: string };
 
 function Projects({ live }: { live: boolean }) {
   const projects = useProjects();
+  const on = useCore((s) => machineOf(s.core));
   const [busy, setBusy] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [note, say] = useNote();
@@ -285,7 +291,7 @@ function Projects({ live }: { live: boolean }) {
       ))}
       <Row label="Add a project">
         <Button size="sm" disabled={!live || busy} onClick={() => void add()}>
-          Choose a folder…
+          {on ? 'Add…' : 'Choose a folder…'}
         </Button>
       </Row>
     </Section>

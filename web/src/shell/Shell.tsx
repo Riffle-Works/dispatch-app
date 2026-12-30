@@ -21,6 +21,7 @@ import { type Frame, FrameContext } from '@/shell/frame';
 import { forceTheme } from '@/shell/theme';
 import { goBack, goForward, show, useView } from '@/shell/nav';
 import { isNewTaskKey, openNewTask, useNewTask } from '@/shell/new-task';
+import { useAskedRepo } from '@/shell/repo-address';
 import { useHistoryGestures } from '@/shell/NavArrows';
 import { useTaskModal } from '@/shell/task-modal';
 import { startWelcome, useWelcome } from '@/shell/welcome';
@@ -30,6 +31,7 @@ import { Toaster } from '@/ui/sonner';
 const FilePanel = lazy(() => import('@/shell/file-panels'));
 const Palette = lazy(() => import('@/shell/Palette'));
 const NewTask = lazy(() => import('@/shell/NewTask'));
+const RepoAddress = lazy(() => import('@/shell/RepoAddress'));
 const TaskModal = lazy(() => import('@/shell/TaskModal'));
 const Onboarding = lazy(() => import('@/onboarding/Onboarding'));
 
@@ -93,6 +95,7 @@ export function Shell() {
   if (taskRef) taskSeen.current = true;
   const taskOpen = taskSeen.current;
   // New task, the same way.
+  const repoAsked = useAskedRepo() !== null;
   const newTask = useNewTask();
   const newTaskSeen = useRef(false);
   if (newTask.open) newTaskSeen.current = true;
@@ -253,6 +256,13 @@ export function Shell() {
         <Suspense fallback={null}>
           <Boundary name="new task">
             <NewTask />
+          </Boundary>
+        </Suspense>
+      )}
+      {repoAsked && (
+        <Suspense fallback={null}>
+          <Boundary name="add a project">
+            <RepoAddress />
           </Boundary>
         </Suspense>
       )}

@@ -6,7 +6,8 @@ import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CoreMethods } from '@/core/methods.gen';
-import { call } from '@/core/store';
+import { call, useCore } from '@/core/store';
+import { machineOf } from '@/lib/place';
 import { Button } from '@/ui/button';
 
 import { ago, Row, Section, useEvery, useNote, why } from './parts';
@@ -36,6 +37,7 @@ function linkLine(l: List | null): string {
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export function Phone({ live }: { live: boolean }) {
+  const on = useCore((s) => machineOf(s.core));
   const [list, setList] = useState<List | null>(null);
   const [code, setCode] = useState<Code | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -150,7 +152,7 @@ export function Phone({ live }: { live: boolean }) {
       ) : (
         <Row
           label="Pair an iPhone"
-          about={linkLine(list) || undefined}
+          about={[on && `The phone reaches ${on}, so it works with this Mac closed.`, linkLine(list)].filter(Boolean).join(' ') || undefined}
         >
           <Button size="sm" disabled={off || busy === 'pair' || !live} onClick={() => void pair()}>
             {busy === 'pair' ? 'Making a code…' : 'Show pairing code'}
