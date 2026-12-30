@@ -34,6 +34,7 @@ import { forceTheme } from '@/shell/theme';
 import { goBack, goForward, show, useView } from '@/shell/nav';
 import { isNewTaskKey, openNewTask, useNewTask } from '@/shell/new-task';
 import { useAskedRepo } from '@/shell/repo-address';
+import { useImportOpen } from '@/shell/import-chats';
 import { useHistoryGestures } from '@/shell/NavArrows';
 import { useTaskModal } from '@/shell/task-modal';
 import { startWelcome, useWelcome } from '@/shell/welcome';
@@ -44,6 +45,7 @@ const FilePanel = lazy(() => import('@/shell/file-panels'));
 const Palette = lazy(() => import('@/shell/Palette'));
 const NewTask = lazy(() => import('@/shell/NewTask'));
 const RepoAddress = lazy(() => import('@/shell/RepoAddress'));
+const ImportChats = lazy(() => import('@/shell/ImportChats'));
 const TaskModal = lazy(() => import('@/shell/TaskModal'));
 const Onboarding = lazy(() => import('@/onboarding/Onboarding'));
 
@@ -164,6 +166,8 @@ export function Shell() {
   const newTask = useNewTask();
   const newTaskSeen = useRef(false);
   if (newTask.open) newTaskSeen.current = true;
+  const importSeen = useRef(false);
+  if (useImportOpen()) importSeen.current = true;
 
   const fileName = view.startsWith('file:') ? view.slice(5) : view;
   const file = files.find((f) => f.name === fileName);
@@ -347,6 +351,13 @@ export function Shell() {
         <Suspense fallback={null}>
           <Boundary name="add a project">
             <RepoAddress />
+          </Boundary>
+        </Suspense>
+      )}
+      {importSeen.current && (
+        <Suspense fallback={null}>
+          <Boundary name="import">
+            <ImportChats />
           </Boundary>
         </Suspense>
       )}

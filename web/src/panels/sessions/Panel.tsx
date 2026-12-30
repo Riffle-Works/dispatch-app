@@ -5,20 +5,25 @@
 // machine, so it opens their task.
 // One virtualized list of 32px rows: a hundred agents cost what ten do.
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ListTodoIcon, SearchIcon } from 'lucide-react';
+import { DownloadIcon, HistoryIcon, ListTodoIcon, SearchIcon } from 'lucide-react';
 import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
-import { useOpenBySession } from '@/components/followups';
+import { ago, useOpenBySession } from '@/components/followups';
 import { StateDot, stateTone } from '@/components/session-state';
+import { type Imported, useImports } from '@/core/imports';
 import { useCoreState, useList, useOverseer, useProjects, useRuns, useTasks } from '@/core/store';
+import { groupChats } from '@/lib/chats';
 import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
+import { openImport } from '@/shell/import-chats';
 import { show } from '@/shell/nav';
 import { openTarget as go } from '@/shell/task-modal';
 import { useFrame } from '@/shell/frame';
 import { GroupHeader } from '@/ui/ai/group-header';
+import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
+import { Button } from '@/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group';
 
 import { Chats } from './Chats';
@@ -37,7 +42,8 @@ import {
 type Row =
   | { kind: 'group'; group: number; count: number }
   | { kind: 'project'; group: number; name: string }
-  | { kind: 'session'; m: RowModel };
+  | { kind: 'session'; m: RowModel }
+  | { kind: 'chat'; c: Imported };
 
 /** Collapsed groups, kept per viewer; Quiet and Ended start collapsed. */
 const FOLDED = 'sessions.folded';
@@ -68,9 +74,14 @@ export default function Sessions() {
   const items = useOverseer().items;
   const asks = useMemo(() => new Set(items.flatMap((i) => (i.session ? [i.session] : []))), [items]);
 
+  const imports = useImports();
+  const titles = useMemo(
+    () => new Map(imports.flatMap((c) => (c.session ? [[c.session, c.title] as const] : []))),
+    [imports]
+  );
   const all = useMemo(
-    () => rowsOf(sessions, terminals, tasks, runs, projects, asks),
-    [sessions, terminals, tasks, runs, projects, asks]
+    () => rowsOf(sessions, terminals, tasks, runs, projects, asks, titles),
+    [sessions, terminals, tasks, runs, projects, asks, titles]
   );
   const live = useMemo(() => sessions.filter((s) => !theirs(s) && s.state !== 'ended').length, [sessions]);
   const blocked = useMemo(() => sessions.filter((s) => groupOf(s, asks) === 0).length, [sessions, asks]);
@@ -84,8 +95,28 @@ export default function Sessions() {
               (m.project ?? '').toLowerCase().includes(query) ||
               (m.s.client ?? '').toLowerCase().includes(query)
           );
+    // One that runs is the session it runs as, above.
+    const resting = groupChats(
+      imports.filter((c) => !c.session),
+      projects
+    ).flatMap((g) => {
+      const chats = g.name.toLowerCase().includes(query)
+        ? g.chats
+        : g.chats.filter((c) => c.title.toLowerCase().includes(query));
+      return chats.length === 0 ? [] : [{ ...g, chats }];
+    });
     const out: Row[] = [];
-    GROUPS.forEach((_, i) => {
+    GROUPS.forEach((g, i) => {
+      if (g.key === 'imported') {
+        if (resting.length === 0) return;
+        out.push({ kind: 'group', group: i, count: resting.reduce((n, p) => n + p.chats.length, 0) });
+        if (collapsed.has(g.key) && query === '') return;
+        for (const p of resting) {
+          if (resting.length > 1) out.push({ kind: 'project', group: i, name: p.name });
+          for (const c of p.chats) out.push({ kind: 'chat', c });
+        }
+        return;
+      }
       const members = shown.filter((m) => groupOf(m.s, asks) === i);
       if (members.length === 0) return;
       out.push({ kind: 'group', group: i, count: members.length });
@@ -106,7 +137,7 @@ export default function Sessions() {
       }
     });
     return out;
-  }, [all, query, collapsed, asks]);
+  }, [all, query, collapsed, asks, imports, projects]);
 
   const toggle = useCallback((key: string) => {
     setCollapsed((c) => {
@@ -135,6 +166,11 @@ export default function Sessions() {
         )}
         <div data-tauri-drag-region className="h-full flex-1" />
         {connected && (
+          <IconButton label="Import Claude sessions" title="Import Claude sessions" onClick={openImport}>
+            <DownloadIcon />
+          </IconButton>
+        )}
+        {connected && (
           <InputGroup className="h-7 w-48">
             <InputGroupAddon>
               <SearchIcon aria-hidden />
@@ -151,8 +187,13 @@ export default function Sessions() {
       </PanelHeader>
       {!connected ? (
         <Empty className="m-auto">Waiting for the core…</Empty>
-      ) : sessions.length === 0 ? (
-        <Empty className="m-auto">No sessions.</Empty>
+      ) : sessions.length === 0 && imports.length === 0 ? (
+        <div className="m-auto flex flex-col items-center gap-2">
+          <Empty>No sessions</Empty>
+          <Button size="sm" onClick={openImport}>
+            Import from Claude
+          </Button>
+        </div>
       ) : rows.length === 0 ? (
         <Empty className="m-auto">No matches.</Empty>
       ) : (
@@ -189,7 +230,13 @@ const List = memo(function List({
       rows[i].kind === 'group' ? (i > 0 ? 36 : 32) : rows[i].kind === 'project' ? 24 : 32,
     getItemKey: (i) => {
       const r = rows[i];
-      return r.kind === 'group' ? `g:${r.group}` : r.kind === 'project' ? `p:${r.group}:${r.name}` : r.m.s.id;
+      return r.kind === 'group'
+        ? `g:${r.group}`
+        : r.kind === 'project'
+          ? `p:${r.group}:${r.name}`
+          : r.kind === 'chat'
+            ? `c:${r.c.id}`
+            : r.m.s.id;
     },
     overscan: 8,
     useFlushSync: false,
@@ -228,6 +275,8 @@ const List = memo(function List({
                 <div className="text-muted-foreground font-book flex h-6 items-end px-2 pb-0.5 text-[11px]">
                   {row.name}
                 </div>
+              ) : row.kind === 'chat' ? (
+                <ChatRow c={row.c} />
               ) : (
                 <SessionRow m={row.m} followups={followups.get(row.m.s.id) ?? 0} />
               )}
@@ -263,6 +312,21 @@ const Group = memo(function Group({
         onToggle={noop}
       />
     </div>
+  );
+});
+
+/** An imported session nobody runs now: a click opens what was said in it. */
+const ChatRow = memo(function ChatRow({ c }: { c: Imported }) {
+  return (
+    <ListRow
+      role="listitem"
+      data-chat={c.id}
+      className="h-8 px-2"
+      leading={<HistoryIcon />}
+      title={c.title}
+      date={ago(c.updatedAtMs)}
+      onClick={() => show('chat', { chat: c.id })}
+    />
   );
 });
 
