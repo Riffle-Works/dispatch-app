@@ -60,10 +60,9 @@ export default function ComingInSlot({ active }: SlotProps) {
         <InboxIcon aria-hidden />
         <span className="min-w-0 flex-1 truncate">Coming in</span>
         {n > 0 && (
-          <>
-            <span aria-hidden className="bg-primary size-1.5 shrink-0 rounded-full" />
-            <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums">{n}</span>
-          </>
+          <span className="bg-state-waiting min-w-[18px] shrink-0 rounded-full px-1 text-center text-[11px] leading-[18px] font-semibold text-(--on-state-waiting) tabular-nums">
+            {n}
+          </span>
         )}
       </button>
       {rows.slice(0, FEW).map(({ row, count }) => (

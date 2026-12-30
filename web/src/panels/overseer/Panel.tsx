@@ -15,6 +15,7 @@ import {
   PanelRightIcon,
   RotateCwIcon,
   ShieldQuestionIcon,
+  SparklesIcon,
   SquarePenIcon,
   WrenchIcon,
 } from 'lucide-react';
@@ -25,7 +26,7 @@ import { askView, isAsk } from '@/components/asks';
 import { answer, AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { StopButton } from '@/components/StopRun';
 import { IdMarkdown, useNamed } from '@/components/IdText';
-import { labelColor } from '@/components/colors';
+import { ProjectMark } from '@/components/project-color';
 import { call, inTauri, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
 import { keepSame } from '@/lib/same';
 import { clearOffer, notNow, useOffer } from '@/onboarding/offer';
@@ -60,7 +61,7 @@ import { offered } from './replies';
 import { useShown } from './shown';
 import { type Tidied, tidy } from './tidy';
 import { stepsLine } from './tools';
-import { type MessageState, messageStates, retryHow } from './turn';
+import { firstWords, type MessageState, messageStates, retryHow } from './turn';
 import { watchFired } from './watch';
 
 const MODELS = CHOICES.map(({ id, label }) => ({ id, label }));
@@ -314,9 +315,7 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
         >
           <ChevronRightIcon className={cn('text-muted-foreground size-3 shrink-0 transition-transform', open && 'rotate-90')} />
           <span className="text-muted-foreground shrink-0">{x.side === 'to' ? '→' : '←'}</span>
-          {x.side === 'to' && (
-            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: labelColor(name) }} />
-          )}
+          {x.side === 'to' && <ProjectMark id={x.project} />}
           <span className="shrink-0 font-medium">{name}:</span>
           <span className="font-book min-w-0 truncate">{text}</span>
           {waiting && <ShimmerLabel className="ml-auto shrink-0 text-[12px]">Working</ShimmerLabel>}
@@ -407,11 +406,14 @@ function Steps({ steps }: { steps: { name: string; refused: boolean }[] }) {
 const Row = memo(function Row({
   e,
   live,
+  speaks = false,
   onOpen,
 }: {
   e: Entry;
   /** For a card: what waits on it now (`useLiveItems`), or null once answered. */
   live?: Item | null;
+  /** The Overseer's first words since you spoke: its mark goes beside them. */
+  speaks?: boolean;
   onOpen?: (conversation: string) => void;
 }) {
   switch (e.kind) {
@@ -440,7 +442,7 @@ const Row = memo(function Row({
             </ul>
           )}
           {e.text !== '' && (
-            <div className="bg-surface-secondary rounded-card font-book px-3 py-1.5 text-[13px] whitespace-pre-wrap">
+            <div className="bg-you-tint rounded-card font-book px-3 py-1.5 text-[13px] whitespace-pre-wrap">
               {e.text}
             </div>
           )}
@@ -448,7 +450,16 @@ const Row = memo(function Row({
       );
     case 'says':
       return (
-        <div title={time(e.at)} className="self-stretch">
+        <div title={time(e.at)} className="relative self-stretch">
+          {speaks && (
+            <span
+              role="img"
+              aria-label="The Overseer"
+              className="bg-overseer-tint text-overseer absolute top-0 -left-7 flex size-5 items-center justify-center rounded-[6px]"
+            >
+              <SparklesIcon className="size-3" />
+            </span>
+          )}
           <IdMarkdown content={e.text} />
           {e.writing && <StreamingCaret />}
         </div>
@@ -680,6 +691,7 @@ export default function Overseer() {
   const turn = useMemo(() => messageStates(lines, c, now), [lines, c, now]);
   const list = useMemo(() => entries(lines, shown.scope === null, turn.said), [lines, shown.scope, turn.said]);
   const live = useLiveItems(list, o.items);
+  const speaks = useMemo(() => firstWords(list), [list]);
   const lastYou = useMemo(() => list.findLast((e) => e.kind === 'you')?.key, [list]);
   const asks = useMemo(() => pinnedAsks(o.items, args.ask), [o.items, args.ask]);
   const gate = (s: MessageState | undefined) =>
@@ -816,9 +828,9 @@ export default function Overseer() {
               const el = e.currentTarget;
               setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
             }}
-            className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto [overflow-wrap:anywhere]"
+            className="@container min-h-0 flex-1 overflow-x-hidden overflow-y-auto [overflow-wrap:anywhere]"
           >
-            <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-3 px-4 pt-2 pb-4 [&>*]:shrink-0">
+            <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-3 px-4 pt-2 pb-4 @max-[776px]:pl-11 [&>*]:shrink-0">
               {list.length === 0 ? (
                 <div className="my-auto flex flex-col gap-2 py-8">
                   {setup && !setup.asked && (
@@ -859,13 +871,16 @@ export default function Overseer() {
                     />
                   </Fragment>
                 ) : (
-                  <Row key={e.key} e={e} live={live.get(e.key)} onOpen={openConversation} />
+                  <Row key={e.key} e={e} live={live.get(e.key)} speaks={speaks.has(e.key)} onOpen={openConversation} />
                 )
               )}
               {sending && <ShimmerLabel className="self-end text-[12px]">Sending…</ShimmerLabel>}
               {/* The reply being written, until its line arrives. */}
               {shown.typing !== '' ? (
-                <Row e={{ key: 'typing', kind: 'says', text: shown.typing, at: Date.now(), writing: true }} />
+                <Row
+                  e={{ key: 'typing', kind: 'says', text: shown.typing, at: Date.now(), writing: true }}
+                  speaks={!list.slice(list.findLastIndex((e) => e.kind === 'you') + 1).some((e) => e.kind === 'says')}
+                />
               ) : (
                 thinking && unprompted && <ShimmerLabel className="self-start text-[13px]">Thinking…</ShimmerLabel>
               )}

@@ -1,15 +1,18 @@
-// Beside the Overseer: your open follow-ups, then what is going out: runs at
-// work, runs ready to land, and runs that failed. From the core's `followups`
+// Beside the Overseer: your open follow-ups, then what is going out: runs that
+// need you, at work, ready to land, and failed. From the core's `followups`
 // and `runs` lists (streamed; nothing is fetched). A part with nothing in it
 // is left out.
-import { CircleAlertIcon, LoaderCircleIcon, PanelRightCloseIcon, PlaneLandingIcon } from 'lucide-react';
+import { PanelRightCloseIcon } from 'lucide-react';
 import { memo, type ReactNode, useMemo } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { isAsk } from '@/components/asks';
 import { type Followup, FollowupRow, openFollowup, useFollowups } from '@/components/followups';
+import { ProjectMark } from '@/components/project-color';
 import { StopRun } from '@/components/StopRun';
 import { VirtualList } from '@/components/VirtualList';
+import { WORK, type WorkState, workState } from '@/components/work-state';
+import { WorkGlyph } from '@/components/WorkGlyph';
 import { type Run, useList, useOverseer, useRuns, useTasks } from '@/core/store';
 import { isOutOfUsage } from '@/lib/usage';
 import { cn } from '@/lib/utils';
@@ -22,9 +25,8 @@ import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
 import { Button } from '@/ui/button';
 
-const WORKING = new Set(['starting', 'working', 'fixing', 'waiting', 'checking', 'reviewing']);
-const READY = new Set(['ready', 'pr-open']);
-const FAILED = new Set(['failed', 'checks-failed']);
+/** What needs you first, then as work goes. */
+const ORDER: WorkState[] = ['needs', 'working', 'ready', 'failed'];
 
 // What a run's section does not say already.
 const STATE_WORDS: Record<string, string> = {
@@ -40,53 +42,38 @@ const STATE_WORDS: Record<string, string> = {
   'checks-failed': 'checks failed',
 };
 
-/** A run's row; a run held on an ask says Needs you, and opens on it (the ask itself is pinned
- *  in the conversation beside this). */
-function RunRow({ r, title, asks }: { r: Run; title: string; asks: boolean }) {
-  const Icon = WORKING.has(r.state)
-    ? LoaderCircleIcon
-    : READY.has(r.state)
-      ? PlaneLandingIcon
-      : CircleAlertIcon;
+/** A run's row, by its project's colour: its section says its state. Opens its task, and the ask
+ *  there when it needs you (pinned in the conversation beside this too). */
+function RunRow({ r, title, state }: { r: Run; title: string; state: WorkState }) {
+  const says = isOutOfUsage(r) ? 'out of usage' : (STATE_WORDS[r.state] ?? r.state);
   return (
     <ListRow
       role="button"
       className="h-8 px-2"
       onClick={() => openTaskModal(r.project, r.task)}
-      leading={
-        <Icon
-          className={cn(
-            WORKING.has(r.state)
-              ? 'text-state-working'
-              : READY.has(r.state)
-                ? 'text-state-ready'
-                : 'text-state-failed',
-            r.state === 'waiting' && 'text-state-waiting'
-          )}
-        />
-      }
+      leading={<ProjectMark named id={r.project} />}
       title={title}
       trailing={
         <span className="flex items-center gap-1.5">
-          <span
-            className={cn('font-book text-[11px] tabular-nums', asks ? 'text-state-waiting font-medium' : 'text-muted-foreground')}
-          >
-            {asks ? 'Needs you' : isOutOfUsage(r) ? 'out of usage' : (STATE_WORDS[r.state] ?? r.state)}
-          </span>
-          {WORKING.has(r.state) && <StopRun run={r.id} className="h-5" />}
+          {says && state !== 'needs' && (
+            <span className="font-book text-muted-foreground text-[11px]">{says}</span>
+          )}
+          {(state === 'working' || state === 'needs') && <StopRun run={r.id} className="h-5" />}
         </span>
       }
     />
   );
 }
 
-/** Runs in one state; nothing when there are none. */
-function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+/** The runs in one state, under its glyph and colour; nothing when there are none. */
+function Section({ state, count, children }: { state: WorkState; count: number; children: ReactNode }) {
   if (count === 0) return null;
+  const { says, band } = WORK[state];
   return (
-    <section aria-label={title} className="flex flex-col">
-      <div className="text-muted-foreground flex h-7 items-center gap-1.5 px-2 text-[11px] font-medium">
-        {title}
+    <section aria-label={says} className="flex flex-col">
+      <div className={cn('rounded-control mt-1.5 mb-0.5 flex h-7 items-center gap-2 px-2 text-[12px] font-medium', band)}>
+        <WorkGlyph state={state} />
+        {says}
         <span className="font-book tabular-nums">{count}</span>
       </div>
       {children}
@@ -122,25 +109,19 @@ export default function GoingOut() {
   const tasks = useTasks();
   const frame = useFrame();
   const titles = useMemo(() => new Map(tasks.map((t) => [t.id, String(t.fields.title ?? t.key ?? 'Untitled')])), [tasks]);
-  const groups = useMemo(
-    () => ({
-      working: runs.filter((r) => WORKING.has(r.state)),
-      ready: runs.filter((r) => READY.has(r.state)),
-      failed: runs.filter((r) => FAILED.has(r.state)).slice(-10),
-    }),
-    [runs]
-  );
   const items = useOverseer().items;
-  const row = (r: Run) => (
-    <RunRow
-      key={r.id}
-      r={r}
-      title={titles.get(r.task) ?? r.task}
-      asks={items.some((i) => i.run === r.id && isAsk(i))}
-    />
-  );
+  const groups = useMemo(() => {
+    const asking = new Set(items.filter(isAsk).map((i) => i.run));
+    const by: Record<WorkState, Run[]> = { needs: [], working: [], ready: [], failed: [] };
+    for (const r of runs) {
+      const state = workState(r, asking.has(r.id));
+      if (state) by[state].push(r);
+    }
+    by.failed = by.failed.slice(-10);
+    return by;
+  }, [runs, items]);
   const waits = followups.length > 0;
-  const going = groups.working.length + groups.ready.length + groups.failed.length;
+  const going = ORDER.reduce((n, state) => n + groups[state].length, 0);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader title={waits ? 'Follow-ups' : 'Going out'}>
@@ -162,18 +143,16 @@ export default function GoingOut() {
         <div
           className={cn(
             'min-h-0 overflow-y-auto px-1.5 pb-2',
-            waits ? 'border-border-subtle max-h-1/2 shrink-0 border-t pt-1' : 'flex-1'
+            waits ? 'border-border-subtle max-h-1/2 shrink-0 border-t' : 'flex-1'
           )}
         >
-          <Section title="Working" count={groups.working.length}>
-            {groups.working.map(row)}
-          </Section>
-          <Section title="Ready to land" count={groups.ready.length}>
-            {groups.ready.map(row)}
-          </Section>
-          <Section title="Failed" count={groups.failed.length}>
-            {groups.failed.map(row)}
-          </Section>
+          {ORDER.map((state) => (
+            <Section key={state} state={state} count={groups[state].length}>
+              {groups[state].map((r) => (
+                <RunRow key={r.id} r={r} state={state} title={titles.get(r.task) ?? r.task} />
+              ))}
+            </Section>
+          ))}
         </div>
       ) : (
         !waits && <Empty className="m-auto">Nothing going out.</Empty>

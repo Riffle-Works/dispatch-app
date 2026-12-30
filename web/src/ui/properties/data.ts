@@ -4,6 +4,7 @@
 import { useMemo } from 'react';
 
 import { labelColor } from '@/components/colors';
+import { projectColor } from '@/components/project-color';
 import { useList, useProjects, useTasks } from '@/core/store';
 
 import { labelsFromTasks, peopleFromTasks, type PropertyOption } from './model';
@@ -30,7 +31,7 @@ export function useProjectOptions(): PropertyOption[] {
   return useMemo(
     () =>
       projects
-        .map((p) => ({ value: p.id, label: p.name || p.id, keywords: [p.id], color: labelColor(p.name || p.id) }))
+        .map((p) => ({ value: p.id, label: p.name || p.id, keywords: [p.id], color: projectColor(projects, p.id) }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     [projects]
   );

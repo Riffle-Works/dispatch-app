@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { failureOf, messageStates, resetsOf, retryHow } from './turn.ts';
+import { failureOf, firstWords, messageStates, resetsOf, retryHow } from './turn.ts';
 
 let n = 0;
 const line = (role, text = 'x', at = 0, delivered = true) => ({ n: ++n, role, text, atMs: at, delivered });
@@ -75,4 +75,9 @@ test("out of usage: the core's reset time wins, a message no turn took fails too
   assert.deepEqual(after, { kind: 'failed', failure: { kind: 'out-of-usage', words: 'Out of usage. Resets 4 PM.' } });
   assert.equal(retryHow({ delivered: true }, out), 'retry');
   assert.equal(retryHow({ delivered: true }, { outOfUsage: null }), 'say');
+});
+
+test("the Overseer's mark goes beside its first words after each message of yours", () => {
+  const list = ['says', 'you', 'steps', 'says', 'card', 'says', 'you', 'says'].map((kind, i) => ({ key: `l-${i}`, kind }));
+  assert.deepEqual([...firstWords(list)], ['l-0', 'l-3', 'l-7']);
 });

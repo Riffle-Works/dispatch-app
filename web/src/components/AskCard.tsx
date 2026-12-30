@@ -152,7 +152,7 @@ export function AskCard({
       role="group"
       aria-label={v.title}
       className={cn(
-        'bg-surface-quaternary rounded-card shadow-card flex flex-col gap-1.5 p-2.5',
+        'bg-state-waiting-tint rounded-card shadow-card flex flex-col gap-1.5 p-2.5',
         pinned && 'ring-state-waiting/60 ring-1',
         className
       )}

@@ -5,11 +5,14 @@ import { memo, type ReactNode, useMemo } from 'react';
 
 import { type Project, type Run, type Task, useCore } from '@/core/store';
 import { linkIds, type Lookup, nameIds, sharedLookup, targetOf, textWith } from '@/lib/ids';
+import { cn } from '@/lib/utils';
 import type { Session } from '@/panels/sessions/model';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 
 import { Markdown } from './Markdown';
+import { useTaskState, WorkGlyph } from './WorkGlyph';
+import { WORK } from './work-state';
 
 const lookupIn = sharedLookup();
 const none: never[] = [];
@@ -40,18 +43,39 @@ function openHref(href: string) {
   else show('session', { session: t.id });
 }
 
+/** A chip that opens what it names. A task's says what its work is doing, by glyph and colour. */
+function IdChip({ href, title, children }: { href: string; title?: string; children: ReactNode }) {
+  const t = targetOf(href);
+  const state = useTaskState(t?.kind === 'task' ? t.id : null);
+  return (
+    <button
+      type="button"
+      data-state={state ?? undefined}
+      title={[title, state && WORK[state].says, 'click to open'].filter(Boolean).join(' · ')}
+      onClick={() => openHref(href)}
+      className={cn(
+        'rounded-pill mx-px inline-flex max-w-full items-baseline gap-1 border-[0.5px] px-1.5 align-baseline text-[12px] leading-[18px] font-medium',
+        state ? WORK[state].chip : 'bg-surface-quaternary border-border-chip hover:bg-surface-active'
+      )}
+    >
+      {state && (
+        <>
+          <WorkGlyph state={state} className="size-3 self-center" />
+          <span className="sr-only">{WORK[state].says}: </span>
+        </>
+      )}
+      <span className="truncate">{children}</span>
+    </button>
+  );
+}
+
 /** A `dispatch:` link as a chip; other links render as links. */
 function idChip(href: string | undefined, children: ReactNode, title?: string): ReactNode | undefined {
   if (!href?.startsWith('dispatch:')) return undefined;
   return (
-    <button
-      type="button"
-      title={title ? `${title} · click to open` : undefined}
-      onClick={() => openHref(href)}
-      className="bg-surface-quaternary border-border-chip hover:bg-surface-active rounded-pill mx-px inline-flex max-w-full items-baseline border-[0.5px] px-1.5 align-baseline text-[12px] leading-[18px] font-medium"
-    >
-      <span className="truncate">{children}</span>
-    </button>
+    <IdChip href={href} title={title}>
+      {children}
+    </IdChip>
   );
 }
 

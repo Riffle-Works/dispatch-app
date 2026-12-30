@@ -26,7 +26,7 @@ import { inTauri, useCore, useCoreState, useMachine, useProjects, useTasks } fro
 import { busyNote } from '@/lib/machine';
 import { coreWords, machineOf } from '@/lib/place';
 import { cn } from '@/lib/utils';
-import { labelColor } from '@/components/colors';
+import { ProjectMark } from '@/components/project-color';
 import { addAndOpen } from '@/shell/add-project';
 import { useFlag } from '@/shell/layout';
 import { show } from '@/shell/nav';
@@ -278,12 +278,7 @@ export function Sidebar({
                 : projects.map((p) => ({
                     id: `project:${p.id}`,
                     label: p.name || 'Unnamed project',
-                    icon: (
-                      <span
-                        className="mx-[3px] block size-2 rounded-[3px]"
-                        style={{ background: labelColor(p.name ?? p.id) }}
-                      />
-                    ),
+                    icon: <ProjectMark id={p.id} className="mx-[3px]" />,
                     count: open.get(p.id) || undefined,
                   })),
           },
