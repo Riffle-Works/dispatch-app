@@ -25,7 +25,8 @@ import { AskCard } from '@/components/AskCard';
 import { askView, isAsk } from '@/components/asks';
 import { answer, AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { StopButton } from '@/components/StopRun';
-import { IdMarkdown, useNamed } from '@/components/IdText';
+import { IdMarkdown, LinkedText, useNamed } from '@/components/IdText';
+import { useLinking } from '@/components/links';
 import { ProjectMark } from '@/components/project-color';
 import { call, inTauri, type Item, type Line, useCoreState, useOverseer, useProjects } from '@/core/store';
 import { keepSame } from '@/lib/same';
@@ -327,7 +328,7 @@ function Ask({ x, onOpen }: { x: Exchange; onOpen?: (conversation: string) => vo
       {open && (
         <div className="border-border ml-[7px] flex flex-col gap-1.5 border-l py-1 pl-3">
           {/* The row above shows a short ask whole; only a long one repeats here. */}
-          {x.text.length > 90 && <p className="font-book whitespace-pre-wrap">{text}</p>}
+          {x.text.length > 90 && <p className="font-book whitespace-pre-wrap"><LinkedText text={x.text} /></p>}
           {x.reply !== null && <IdMarkdown content={x.reply} />}
           {x.conversation && onOpen && (
             <Button size="xs" variant="ghost" className="-ml-2 self-start" onClick={() => onOpen(x.conversation!)}>
@@ -442,7 +443,7 @@ const Row = memo(function Row({
           )}
           {e.text !== '' && (
             <div className="bg-you-tint rounded-card font-book px-3 py-1.5 text-[13px] whitespace-pre-wrap">
-              {e.text}
+              <LinkedText text={e.text} />
             </div>
           )}
         </div>
@@ -780,6 +781,7 @@ export default function Overseer() {
     void send(offer.text);
   };
 
+  const linking = useLinking(shown.scope);
   const connected = core.state === 'connected';
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -973,6 +975,7 @@ export default function Overseer() {
                       : 'Ask, or tell it what to do'
                 }
                 ariaLabel="Message the Overseer"
+                {...linking}
                 models={offeredWith(model)}
                 modelId={model}
                 onModelChange={setModel}

@@ -6,7 +6,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDownIcon, ChevronRightIcon } from 'lucide-react';
 import { memo, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
 
-import { Markdown } from '@/components/Markdown';
+import { IdMarkdown, LinkedText } from '@/components/IdText';
 import { cn } from '@/lib/utils';
 import { ShimmerLabel } from '@/ui/ai/shimmer';
 import { Button } from '@/ui/button';
@@ -33,14 +33,14 @@ const RowView = memo(function RowView({
     case 'say':
       return (
         <div title={clock(x.at)} className="py-1.5 [overflow-wrap:anywhere]">
-          <Markdown content={x.text} />
+          <IdMarkdown content={x.text} />
         </div>
       );
     case 'you':
       return (
         <div className="flex flex-col items-end gap-0.5 py-1.5">
           <div className="bg-surface-secondary rounded-card font-book max-w-[80%] px-3 py-1.5 text-[13px] whitespace-pre-wrap">
-            {x.text}
+            <LinkedText text={x.text} />
           </div>
           <span className="text-muted-foreground font-book text-[11px] tabular-nums">
             {clock(x.at)} · {x.mark}

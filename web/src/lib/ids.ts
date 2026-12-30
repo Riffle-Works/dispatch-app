@@ -2,14 +2,29 @@
 // `claude-code-214a7d` or its bare `214a7d`) swapped for what a person reads:
 // a run or task by its key and title, a project by its name, a session by its
 // label. Ids the app does not know stay as written, and so does anything in
-// code. Pure, so node --test covers it.
+// code. A task's key (`APP-3`) links too, and keeps its own words. Pure, so
+// node --test covers it.
+import { type ItemKind, itemKind, linkTo, plainLinks } from './links.ts';
 import { sessionName } from './names.ts';
 
 export type IdKind = 'task' | 'run' | 'project' | 'session';
 
 /** What an id stands for: its label, and where a click on it goes (`href`,
- *  `dispatch:<kind>/...`). A run carries its task's id, to drop `(t-…)` after it. */
-export type Known = { kind: IdKind; label: string; href: string; task?: string };
+ *  `dispatch:<kind>/...`). A run carries its task's id, to drop `(t-…)` after it.
+ *  `item` and `status`: which of the four on a board it is, and how it stands.
+ *  `title`: its whole title; `key`: its key. `also`: the others a key names, when two projects
+ *  share a prefix. */
+export type Known = {
+  kind: IdKind;
+  label: string;
+  href: string;
+  task?: string;
+  item?: ItemKind;
+  status?: string;
+  title?: string;
+  key?: string;
+  also?: Known[];
+};
 export type Lookup = ReadonlyMap<string, Known>;
 
 type Lists = {
@@ -33,9 +48,11 @@ export function short(title: string, n = 32): string {
   return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`;
 }
 
-/** `APP-3 · Attach images…`: a task's key and short title, or whichever is known. */
-function taskLabel(t: Lists['tasks'][number]): string | null {
+/** `APP-3 · Attach images…`: a task's key and short title, or whichever is
+ *  known. A project, initiative or milestone goes by its title. */
+export function taskLabel(t: { key?: string | null; fields?: Record<string, unknown> }): string | null {
   const title = typeof t.fields?.title === 'string' ? short(t.fields.title) : null;
+  if (title && itemKind(t.fields?.kind) !== 'task') return title;
   return [t.key, title].filter((x) => x && String(x).trim() !== '').join(' · ') || null;
 }
 
@@ -47,8 +64,29 @@ export function lookupOf({ tasks, runs, projects, sessions }: Lists): Map<string
   for (const t of tasks) {
     taskById.set(t.id, t);
     const label = taskLabel(t);
-    if (label) out.set(t.id, { kind: 'task', label, href: `dispatch:task/${t.project}/${t.id}` });
+    if (!label) continue;
+    const known: Known = {
+      kind: 'task',
+      label,
+      href: `dispatch:task/${t.project}/${t.id}`,
+      item: itemKind(t.fields?.kind),
+      status: typeof t.fields?.status === 'string' ? t.fields.status : '',
+      title: typeof t.fields?.title === 'string' ? t.fields.title.trim() : '',
+      key: t.key ?? undefined,
+    };
+    // The same id on two boards: a link that names its board finds its own.
+    const other = out.get(t.id);
+    if (other) out.set(other.href, other).set(known.href, known);
+    out.set(t.id, known);
+    if (t.key) byKey(out, t.key, known);
   }
+  // An old key still names a task that moved, unless another has it now.
+  for (const t of tasks)
+    if (Array.isArray(t.fields?.movedFrom))
+      for (const old of t.fields.movedFrom) {
+        const now = out.get(t.id);
+        if (typeof old === 'string' && now && !out.has(old)) out.set(old, { ...now, label: old });
+      }
   const projectName = new Map<string, string>();
   for (const p of projects) {
     if (!p.name) continue;
@@ -73,8 +111,23 @@ export function lookupOf({ tasks, runs, projects, sessions }: Lists): Map<string
   return out;
 }
 
-const sameKnown = (a: Known | undefined, b: Known) =>
-  a !== undefined && a.kind === b.kind && a.label === b.label && a.href === b.href && a.task === b.task;
+/** `key` names `known`, and whatever it named before. */
+function byKey(out: Map<string, Known>, key: string, known: Known) {
+  const had = out.get(key);
+  out.set(key, { ...known, label: key, also: had ? [...(had.also ?? []), { ...had, also: undefined }] : undefined });
+}
+
+const sameKnown = (a: Known | undefined, b: Known): boolean =>
+  a !== undefined &&
+  a.kind === b.kind &&
+  a.label === b.label &&
+  a.href === b.href &&
+  a.task === b.task &&
+  a.item === b.item &&
+  a.status === b.status &&
+  a.title === b.title &&
+  (a.also?.length ?? 0) === (b.also?.length ?? 0) &&
+  (b.also ?? []).every((k, i) => sameKnown(a.also?.[i], k));
 
 /** `lookupOf`, built once per change of the lists however many texts ask, and
  *  the same Map as before while no id's name or place changed (a run's turn
@@ -108,7 +161,7 @@ export function textWith(text: string, swap: (text: string, lookup: Lookup) => s
 }
 
 /** The parts of markdown no id is swapped in: fenced code blocks, inline code,
- *  link destinations and autolinks, as [start, end) offsets in order. */
+ *  links and autolinks, as [start, end) offsets in order. */
 export function codeRanges(md: string): [number, number][] {
   const ranges: [number, number][] = [];
   // Fenced blocks, line by line: from an opening fence to its closing one (or the end).
@@ -128,7 +181,7 @@ export function codeRanges(md: string): [number, number][] {
   if (open) ranges.push([open.at, md.length]);
   const inFence = (i: number) => ranges.some(([a, b]) => i >= a && i < b);
   const fences = ranges.length;
-  for (const re of [/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, /\]\([^)\s]*(?:\s+"[^"]*")?\)/g, /<[a-z][\w+.-]*:[^>\s]*>/gi]) {
+  for (const re of [/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, /(?:\[(?:\\.|[^[\]\\])*)?\]\([^)\s]*(?:\s+"[^"]*")?\)/g, /<[a-z][\w+.-]*:[^>\s]*>/gi]) {
     for (const m of md.matchAll(re)) {
       const a = m.index ?? 0;
       if (!inFence(a)) ranges.push([a, a + m[0].length]);
@@ -136,6 +189,16 @@ export function codeRanges(md: string): [number, number][] {
   }
   if (ranges.length > fences) ranges.sort((x, y) => x[0] - y[0]);
   return ranges;
+}
+
+/** Which one a key means. Two projects can share a prefix: then it is the one
+ *  whose title `after` goes on with (`APP-4 Fix login`), and else none, since
+ *  a link must never open the wrong one. */
+function meant(k: Known | undefined, after: string): Known | undefined {
+  if (!k?.also) return k;
+  const next = after.replace(/^[\s:·"“'()[\]*_-]+/, '').toLowerCase();
+  const fits = [k, ...k.also].filter((x) => x.title && next.startsWith(x.title.slice(0, 24).toLowerCase()));
+  return fits.length === 1 ? { ...fits[0], also: undefined } : undefined;
 }
 
 /** Swaps known ids outside code for `swap(known, id)`. A run's id followed by
@@ -148,17 +211,17 @@ function swapIds(text: string, lookup: Lookup, swap: (k: Known, id: string) => s
     const part = text.slice(a, b);
     return part.replace(
       /(?<![\w-])([A-Za-z0-9][\w-]*[A-Za-z0-9])(?:(\s*\()([\w-]+)\))?(?![\w-])/g,
-      (whole, id: string, gap: string | undefined, inner: string | undefined) => {
-        const k = lookup.get(id);
+      (whole, id: string, gap: string | undefined, inner: string | undefined, at: number) => {
+        const k = meant(lookup.get(id), part.slice(at + id.length));
         if (!k) {
           if (!gap || inner === undefined) return whole;
           // The first word was no id; the one in parentheses may be.
-          const ik = lookup.get(inner);
+          const ik = meant(lookup.get(inner), '');
           return ik ? `${id}${gap}${swap(ik, inner)})` : whole;
         }
         if (gap && inner !== undefined) {
           if (k.kind === 'run' && k.task === inner) return swap(k, id);
-          const ik = lookup.get(inner);
+          const ik = meant(lookup.get(inner), '');
           return `${swap(k, id)}${gap}${ik ? swap(ik, inner) : inner})`;
         }
         return swap(k, id);
@@ -173,20 +236,30 @@ function swapIds(text: string, lookup: Lookup, swap: (k: Known, id: string) => s
   return out + free(from, text.length);
 }
 
-/** Text that reads literally in markdown link text. */
-const escapeMd = (s: string) => s.replace(/[\\`*_[\]<>]/g, (c) => `\\${c}`);
-
 /** Markdown with each known id as a link (`[APP-3 · Fix it](dispatch:run/r-1 "r-1")`),
  *  for a renderer to draw as a chip; the id stays in the link's title. */
 export function linkIds(md: string, lookup: Lookup): string {
   if (lookup.size === 0) return md;
-  return swapIds(md, lookup, (k, id) => `[${escapeMd(k.label)}](${k.href} "${id}")`);
+  return swapIds(md, lookup, (k, id) => linkTo(k.label, k.href).replace(/\)$/, ` "${id}")`));
 }
 
-/** Plain text with each known id as its label. */
+/** What a `dispatch:` link goes to now, by its id: a teammate's board has
+ *  another project id for the same task. */
+export function knownAt(href: string, lookup: Lookup): Known | undefined {
+  const t = targetOf(href);
+  if (!t) return undefined;
+  const k = lookup.get(href) ?? lookup.get(t.id);
+  if (k?.kind !== t.kind) return undefined;
+  // An agent may write the key in the id's place: the board says whose it is.
+  if (!k.also) return k;
+  const board = t.kind === 'task' ? `dispatch:task/${t.project}/` : '';
+  return [k, ...k.also].find((x) => x.href.startsWith(board));
+}
+
+/** Plain text with each link and known id as its label. */
 export function nameIds(text: string, lookup: Lookup): string {
-  if (lookup.size === 0) return text;
-  return swapIds(text, lookup, (k) => k.label);
+  const said = plainLinks(text, (l) => knownAt(l.href, lookup)?.label);
+  return lookup.size === 0 ? said : swapIds(said, lookup, (k) => k.label);
 }
 
 /** Where a `dispatch:` link goes, or null for any other link. */

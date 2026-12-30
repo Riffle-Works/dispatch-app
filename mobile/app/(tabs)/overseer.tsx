@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import ArrowUp from 'lucide-react-native/icons/arrow-up';
+import AtSign from 'lucide-react-native/icons/at-sign';
 import SquarePen from 'lucide-react-native/icons/square-pen';
 import Wrench from 'lucide-react-native/icons/wrench';
 import { useEffect, useRef, useState } from 'react';
@@ -11,12 +12,14 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import type { Waiting } from '../../src/core';
+import { LinkInput, LinkList, useLinkBox } from '../../src/linkBox';
+import { Said } from '../../src/linkText';
 import type { ThreadItem } from '../../src/overseer';
+import { useOpenTasks } from '../../src/taskQueries';
 import { font, leading, size, useColours } from '../../src/theme';
 import {
   Button,
@@ -91,21 +94,29 @@ function Line({
     case 'message':
       return item.role === 'user' ? (
         <View style={[s.bubble, { backgroundColor: c.surface3 }]}>
-          <Text style={[s.text, { color: c.text }]}>{item.text}</Text>
+          <Text style={[s.text, { color: c.text }]}>
+            <Said text={item.text} />
+          </Text>
         </View>
       ) : (
-        <Text style={[s.text, s.say, { color: c.text }]}>{item.text}</Text>
+        <Text style={[s.text, s.say, { color: c.text }]}>
+          <Said text={item.text} />
+        </Text>
       );
     case 'live':
       return (
         <View style={[s.say, s.live]}>
-          <Text style={[s.text, { color: c.text }]}>{item.text}</Text>
+          <Text style={[s.text, { color: c.text }]}>
+            <Said text={item.text} />
+          </Text>
           <Caret />
         </View>
       );
     case 'narration':
       return (
-        <Text style={[s.text, s.say, { color: c.text2 }]}>{item.text}</Text>
+        <Text style={[s.text, s.say, { color: c.text2 }]}>
+          <Said text={item.text} />
+        </Text>
       );
     case 'tool':
       return (
@@ -204,7 +215,10 @@ export default function Overseer() {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     setError(err instanceof Error ? err.message : String(err));
   };
-  const [text, setText] = useState('');
+  // What a message links to, and what its links are called now.
+  useOpenTasks();
+  const box = useLinkBox();
+  const { message: text, clear } = box;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const list = useRef<FlatList<ThreadItem>>(null);
@@ -219,7 +233,7 @@ export default function Overseer() {
     setError(null);
     try {
       await view.send(line);
-      setText('');
+      clear();
     } catch (err) {
       fail(err);
     } finally {
@@ -283,6 +297,7 @@ export default function Overseer() {
         {error === null ? null : (
           <Text style={[s.meta, s.error, { color: c.red }]}>{error}</Text>
         )}
+        <LinkList box={box} />
         <View
           style={[
             s.composer,
@@ -294,16 +309,21 @@ export default function Overseer() {
             },
           ]}
         >
-          <TextInput
-            value={text}
-            onChangeText={setText}
+          <LinkInput
+            box={box}
             placeholder={
               view.conversation === undefined ? 'Ask the Overseer…' : 'Reply…'
             }
-            placeholderTextColor={c.text4}
-            multiline
             style={[s.input, { color: c.text }]}
           />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Link"
+            onPress={box.ask}
+            style={s.at}
+          >
+            <AtSign color={c.text3} size={18} strokeWidth={1.9} />
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send"
@@ -425,6 +445,12 @@ const s = StyleSheet.create({
     maxHeight: 140,
     paddingTop: 10,
     paddingBottom: 10,
+  },
+  at: {
+    width: 32,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   send: {
     width: 36,

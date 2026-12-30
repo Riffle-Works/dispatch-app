@@ -1,6 +1,7 @@
 // What waits on you about a run besides an ask (AskCard has those): its kind,
 // what happened in a line, and its answers as buttons. Shared by the run page
 // and the task detail.
+import { LinkedText } from '@/components/IdText';
 import type { ReactNode } from 'react';
 
 import { Refused, Undoable, useAnswer } from '@/components/attention';
@@ -34,7 +35,7 @@ export function WaitingCard({
         <k.icon aria-hidden className="size-3" />
         {KIND_LABEL[it.kind] ?? 'Needs you'}
       </div>
-      <p className="font-book text-[13px] leading-snug [overflow-wrap:anywhere]">{it.asked?.text ?? plainTodo(it.todo, it.names)}</p>
+      <p className="font-book text-[13px] leading-snug [overflow-wrap:anywhere]">{it.kind === 'question' && it.asked ? <LinkedText text={it.asked.text} /> : (it.asked?.text ?? plainTodo(it.todo, it.names))}</p>
       {why && <p className="text-muted-foreground font-book text-[12px] leading-snug [overflow-wrap:anywhere]">{why}</p>}
       {held ? (
         <Undoable onUndo={undo} />

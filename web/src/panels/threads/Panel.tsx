@@ -9,6 +9,8 @@ import { ChevronDownIcon, CircleAlertIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
+import { LinkedText, useNamed } from '@/components/IdText';
+import { useLinking } from '@/components/links';
 import {
   ago,
   type InboxItem,
@@ -212,6 +214,7 @@ const ThreadRow = memo(function ThreadRow({
   onOpen: (id: string) => void;
 }) {
   const m = th.latest;
+  const body = useNamed(m.body);
   return (
     <ListRow
       role="listitem"
@@ -220,7 +223,7 @@ const ThreadRow = memo(function ThreadRow({
       selected={selected}
       onClick={() => onOpen(th.id)}
       id={m.who ? <span className="text-[12px]">{sender(m)}</span> : undefined}
-      title={<span className={cn(!th.unread && 'font-book text-(--text-secondary)')}>{m.body}</span>}
+      title={<span className={cn(!th.unread && 'font-book text-(--text-secondary)')}>{body}</span>}
       trailing={
         th.unread > 0 ? (
           <span className="bg-primary text-primary-foreground flex h-4 min-w-4 items-center justify-center rounded-[4px] px-1 text-[11px] tabular-nums">
@@ -259,6 +262,7 @@ function ThreadView({
     MAIL_EVENTS,
     thread
   );
+  const linking = useLinking();
   const messages = read.data;
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -301,7 +305,9 @@ function ThreadView({
                   {ago(m.createdAtMs)}
                 </span>
               </div>
-              <p className="font-book text-[13px] leading-[1.55] whitespace-pre-wrap">{m.body}</p>
+              <p className="font-book text-[13px] leading-[1.55] whitespace-pre-wrap">
+                <LinkedText text={m.body} />
+              </p>
               {failedWhy.has(m.id) && (
                 <p className="text-state-failed font-book text-[12px]">Not delivered: {failedWhy.get(m.id)}</p>
               )}
@@ -334,6 +340,7 @@ function ThreadView({
           disabled={sending || !last}
           placeholder="Reply"
           ariaLabel="Reply to the thread"
+          {...linking}
         />
       </div>
     </>
