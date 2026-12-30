@@ -4,7 +4,18 @@
 // viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] back and forward, ⌥⌘] the right column, ⌘1… the pinned views, ⌘, Settings, C a new task.
 // On a first launch the welcome (`src/onboarding`) covers it all.
 import { invoke } from '@tauri-apps/api/core';
-import { Activity, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { inTauri, isLoaded, useCore, useCoreState } from '@/core/store';
 import { cn } from '@/lib/utils';
@@ -12,6 +23,7 @@ import { AskAlerts } from '@/shell/AskAlerts';
 import { Boundary } from '@/shell/Boundary';
 import { runBench } from '@/shell/bench';
 import { ResizeEdge, useFlag, useWidth } from '@/shell/layout';
+import { savedChoice, type SideChoice, sideShown, tight } from '@/shell/side';
 import { usePanelFiles } from '@/shell/panel-files';
 import { preloadIdle } from '@/shell/preload';
 import { getPins } from '@/shell/pins';
@@ -65,19 +77,74 @@ function Column({
   width,
   setWidth,
   reset,
+  over,
   children,
 }: {
   width: number;
   setWidth: (w: number) => void;
   reset: () => void;
+  /** Laid over the view, where there is no room beside it. */
+  over: boolean;
   children: ReactNode;
 }) {
   return (
-    <aside className="relative h-full min-h-0 shrink-0" style={{ width }}>
+    <aside
+      className={cn('h-full min-h-0 shrink-0', over ? 'bg-background shadow-overlay absolute inset-y-0 right-0 z-30' : 'relative')}
+      style={{ width }}
+    >
       {children}
       <ResizeEdge side="left" width={width} onWidth={setWidth} onReset={reset} />
     </aside>
   );
+}
+
+const SIDE = 'frame.right';
+
+/** The right column: whether it shows (`side.ts`), and showing or hiding it. */
+function useSide(main: number, width: number, count: number) {
+  const [choice, setChoice] = useState<SideChoice>(() => {
+    try {
+      return savedChoice(localStorage.getItem(SIDE), localStorage.getItem('frame.right.hidden'));
+    } catch {
+      return null;
+    }
+  });
+  const [over, setOver] = useState(false);
+  // Stays open once it opened itself: finishing the last follow-up moves nothing.
+  const waited = useRef(false);
+  waited.current ||= count > 0;
+  const narrow = tight(main, width);
+  const shown = sideShown({ choice, waited: waited.current, tight: narrow, over });
+  useEffect(() => {
+    if (!narrow) setOver(false);
+  }, [narrow]);
+  const set = useCallback(
+    (show: boolean) => {
+      if (narrow) return setOver(show);
+      const next = show ? 'shown' : 'hidden';
+      setChoice(next);
+      try {
+        localStorage.setItem(SIDE, next);
+      } catch {}
+    },
+    [narrow]
+  );
+  return { shown, over: narrow, set };
+}
+
+/** An element's width, px, as it changes. */
+function useMeasured() {
+  const ref = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const seen = new ResizeObserver(() => setWidth(el.clientWidth));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  return [ref, width] as const;
 }
 
 export function Shell() {
@@ -85,9 +152,7 @@ export function Shell() {
   const files = usePanelFiles();
   const [hidden, setHidden] = useFlag('frame.sidebar.hidden');
   const [sideW, setSideW, resetSideW] = useWidth('frame.sidebar.width', 200, 176, 320);
-  // The Overseer opens as the conversation alone; ⌥⌘] brings the column back.
-  const [rightOff, setRightOff] = useFlag('frame.right.hidden', true);
-  const [rightW, setRightW, resetRightW] = useWidth('frame.right.width', 256, 200, 420);
+  const [rightW, setRightW, resetRightW] = useWidth('frame.right.width', 280, 200, 420);
   // ⌘K; the palette's chunk loads the first time it opens.
   const [palette, setPalette] = useState<boolean | null>(null);
   const welcome = useWelcome();
@@ -110,6 +175,23 @@ export function Shell() {
   const sides = shown?.sides === true;
   const Right = sidePanel('right');
   const rightFile = Right && files.find((f) => f.name === Right.name);
+  // The Overseer opens as the conversation alone until something waits beside it.
+  const [main, mainW] = useMeasured();
+  const waits = useCore((s) => Right?.count?.(s) ?? 0);
+  const { shown: rightOn, over: rightOver, set: setRight } = useSide(mainW, rightW, waits);
+  // Over the view, it goes with it.
+  useEffect(() => {
+    if (rightOver && !sides) setRight(false);
+  }, [rightOver, sides, setRight]);
+  useEffect(() => {
+    if (!rightOver || !rightOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role=dialog],[role=menu]')) return;
+      setRight(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rightOver, rightOn, setRight]);
 
   // Launch options: screenshots and benches pick the view, theme and board.
   useEffect(() => {
@@ -143,7 +225,7 @@ export function Shell() {
       if (!e.metaKey || e.ctrlKey || welcome.open) return;
       // ⌥ changes e.key (] becomes ‘), so the column goes by the key's place.
       if (e.altKey) {
-        if (e.code === 'BracketRight') setRightOff((c) => !c);
+        if (e.code === 'BracketRight') setRight(!rightOn);
         else return;
       } else if (e.key === 'k') setPalette((o) => !o);
       else if (e.key === '\\') setHidden((h) => !h);
@@ -158,7 +240,7 @@ export function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setHidden, setRightOff, welcome.open]);
+  }, [setHidden, setRight, rightOn, welcome.open]);
   // C: a new task, from any page. Not over a dialog, and not without a core to make it.
   const connected = useCoreState().state === 'connected';
   useEffect(() => {
@@ -178,9 +260,9 @@ export function Shell() {
     () => ({
       sidebarHidden: hidden,
       toggleSidebar: () => setHidden((h) => !h),
-      right: { collapsed: rightOff, toggle: () => setRightOff((c) => !c), present: sides && !!Right },
+      right: { collapsed: !rightOn, toggle: () => setRight(!rightOn), present: sides && !!Right, count: waits },
     }),
-    [hidden, rightOff, sides, Right, setHidden, setRightOff]
+    [hidden, rightOn, waits, sides, Right, setHidden, setRight]
   );
 
   // Views stay mounted once shown (React's <Activity>: hidden ones keep their
@@ -218,6 +300,7 @@ export function Shell() {
           </div>
         </Activity>
         <main
+          ref={main}
           className={cn(
             'bg-background border-border-panel shadow-panel relative my-1.5 mr-1.5 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px] border-[0.5px]',
             hidden && 'ml-1.5'
@@ -232,8 +315,9 @@ export function Shell() {
               </Activity>
             ))}
             {sidesSeen.current && Right && (
-              <Activity mode={sides && !rightOff ? 'visible' : 'hidden'}>
-                <Column width={rightW} setWidth={setRightW} reset={resetRightW}>
+              <Activity mode={sides && rightOn ? 'visible' : 'hidden'}>
+                {rightOver && <div aria-hidden className="absolute inset-0 z-20" onClick={() => setRight(false)} />}
+                <Column width={rightW} setWidth={setRightW} reset={resetRightW} over={rightOver}>
                   <Boundary name="right">{rightFile ? <FilePanel file={rightFile} /> : <Right.Component />}</Boundary>
                 </Column>
               </Activity>

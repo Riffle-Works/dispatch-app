@@ -27,7 +27,8 @@ export type PanelMeta = {
   /**
    * A count beside it in the sidebar, read from the core's state (a pure
    * selector, run on every change: keep it cheap). `attention` adds the dot
-   * that means it waits on the person.
+   * that means it waits on the person. The `right` panel's opens its column by
+   * itself, until the person hides it.
    */
   count?: (s: Snapshot) => number | undefined;
   attention?: boolean;

@@ -1,8 +1,8 @@
 // The Overseer: the open conversation and its composer. Calls as the GPUI mod
 // made them: overseer.open (with the chosen model) when none is open,
 // overseer.say, overseer.end for a new one, overseer.willing to turn it on.
-// What waits on you is Coming in, at the sidebar's top (panels/comingin); runs
-// going out are the right column (panels/goingout).
+// What waits on you is Coming in, at the sidebar's top (panels/comingin); your
+// follow-ups and the runs going out are the right column (panels/goingout).
 import { invoke } from '@tauri-apps/api/core';
 import {
   ArrowDownIcon,
@@ -539,26 +539,30 @@ function SignIn({ agent, conversation }: { agent: string; conversation: string }
   );
 }
 
-/** Shows or hides Going out, the right column. */
-function GoingOutToggle() {
+/** Shows or hides the right column: your follow-ups, then runs. Hidden, it says how many wait there. */
+function SideToggle() {
   const s = useFrame().right;
   if (!s.present) return null;
+  const does = `${s.collapsed ? 'Show' : 'Hide'} follow-ups and runs`;
+  const waits = s.collapsed && s.count > 0 ? s.count : null;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <IconButton
-            label={`${s.collapsed ? 'Show' : 'Hide'} Going out`}
+            label={waits ? `${does} (${waits})` : does}
             active={!s.collapsed}
+            className={cn(waits && 'w-auto gap-1 px-2 text-[12px] tabular-nums')}
             data-bench="toggle-right"
             onClick={s.toggle}
           />
         }
       >
         <PanelRightIcon />
+        {waits}
       </TooltipTrigger>
       <TooltipContent>
-        {s.collapsed ? 'Show' : 'Hide'} Going out <span className="text-tooltip-muted ml-1">⌥⌘]</span>
+        {does} <span className="text-tooltip-muted ml-1">⌥⌘]</span>
       </TooltipContent>
     </Tooltip>
   );
@@ -798,7 +802,7 @@ export default function Overseer() {
             <TooltipContent>New conversation</TooltipContent>
           </Tooltip>
         )}
-        <GoingOutToggle />
+        <SideToggle />
       </PanelHeader>
 
       {!connected ? (

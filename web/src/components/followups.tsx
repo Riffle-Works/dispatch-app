@@ -70,6 +70,13 @@ export function useFollowups(opts: { session?: string; run?: string; snoozed?: b
 }
 
 
+/** Where a follow-up opens: its task in the modal, else where it came from. */
+export function openFollowup(f: Followup, terminalOf: (session: string) => string | null | undefined) {
+  const { project, task } = f;
+  if (project && task) return () => openTaskModal(project, task);
+  return openSource(f, terminalOf);
+}
+
 /** Open what a follow-up came from: its run, else its session's terminal. */
 export function openSource(f: Followup, terminalOf: (session: string) => string | null | undefined) {
   if (f.run) return () => show('run', { run: f.run });
@@ -142,6 +149,7 @@ export const FollowupRow = memo(function FollowupRow({
   indent = 0,
   at,
   of,
+  wrap = false,
 }: {
   f: Followup;
   /** Opens where it came from, when that is on this machine. */
@@ -150,6 +158,8 @@ export const FollowupRow = memo(function FollowupRow({
   /** Its place in the list and the list's length, for a list that draws only the rows on screen. */
   at?: number;
   of?: number;
+  /** For a narrow column: the title wraps, and the actions sit over the row's end on hover. */
+  wrap?: boolean;
 }) {
   const projects = useProjects();
   const keys = useTaskKeys();
@@ -172,7 +182,7 @@ export const FollowupRow = memo(function FollowupRow({
       aria-posinset={at}
       aria-setsize={of}
       indent={indent}
-      className={cn('group/fu h-8 px-2', leaving && 'opacity-50')}
+      className={cn('group/fu px-2', wrap ? 'h-auto min-h-8 items-start py-1.5 leading-5' : 'h-8', leaving && 'opacity-50')}
       leading={
         <button
           type="button"
@@ -181,14 +191,17 @@ export const FollowupRow = memo(function FollowupRow({
             e.stopPropagation();
             done();
           }}
-          className="border-border-chip hover:bg-surface-control flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1px]"
+          className={cn(
+            'border-border-chip hover:bg-surface-control flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1px]',
+            wrap && 'mt-[6px]'
+          )}
         >
           {leaving && <CheckIcon className="size-2.5" />}
         </button>
       }
       title={
         <span className="flex min-w-0 items-baseline gap-2" title={f.body ?? f.title}>
-          <span className="truncate">{f.title}</span>
+          <span className={wrap ? 'line-clamp-3 font-book [overflow-wrap:anywhere] whitespace-normal' : 'truncate'}>{f.title}</span>
           {f.task && keys.has(f.task) && (
             <button
               type="button"
@@ -212,7 +225,14 @@ export const FollowupRow = memo(function FollowupRow({
               until {new Date(f.snoozedUntilMs ?? 0).toLocaleDateString(undefined, { weekday: 'short' })}
             </span>
           )}
-          <span className="hidden items-center gap-0.5 group-hover/fu:flex">
+          <span
+            className={cn(
+              'items-center gap-0.5',
+              wrap
+                ? 'bg-surface-popover shadow-card rounded-control absolute top-1 right-1 flex opacity-0 group-focus-within/fu:opacity-100 group-hover/fu:opacity-100 has-data-popup-open:opacity-100'
+                : 'hidden group-hover/fu:flex'
+            )}
+          >
             <Action label="Done" onClick={done}>
               <CheckIcon />
             </Action>
@@ -237,7 +257,7 @@ export const FollowupRow = memo(function FollowupRow({
               </Action>
             )}
           </span>
-          <span className="text-muted-foreground w-8 text-right tabular-nums group-hover/fu:hidden">
+          <span className={cn('text-muted-foreground w-8 text-right tabular-nums', !wrap && 'group-hover/fu:hidden')}>
             {ago(f.createdMs)}
           </span>
         </span>
