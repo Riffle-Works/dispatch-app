@@ -1,19 +1,25 @@
 // A task's page body, shared by the full task page (`Panel.tsx`) and the task
 // modal (`shell/TaskModal.tsx`): the issue view (every field edits in place)
-// with the task's runs and the mail about it above its activity.
-import { HourglassIcon, MailIcon } from 'lucide-react';
+// with what it waits on you for above its title, answered there, and the
+// task's runs and the mail about it above its activity.
+import { ArrowUpRightIcon, HourglassIcon, MailIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
+import { AskCard } from '@/components/AskCard';
+import { isAsk } from '@/components/asks';
 import { Empty } from '@/components/Empty';
 import { Markdown } from '@/components/Markdown';
+import { needsOf, whyOf } from '@/components/needs';
 import { RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { TryAgain } from '@/components/usage';
-import { call, useCoreEvent, useProjects, useRuns } from '@/core/store';
+import { WaitingCard } from '@/components/WaitingCard';
+import { call, type Item, type Run, useCoreEvent, useOverseer, useProjects, useRuns } from '@/core/store';
 import { useDebounced } from '@/lib/debounce';
 import { isOutOfUsage, outOfUsageWords } from '@/lib/usage';
 import { show } from '@/shell/nav';
-import { openTaskModal } from '@/shell/task-modal';
+import { closeTaskModal, openTaskModal } from '@/shell/task-modal';
 import { ListRow } from '@/ui/ai/list-row';
+import { Button } from '@/ui/button';
 import { type IssueActions, type IssueData, IssueView } from '@/views/issue';
 
 import { mentions } from './mail';
@@ -93,7 +99,52 @@ export function TaskCrumbs({ data, inModal }: { data: IssueData; inModal?: boole
   );
 }
 
-/** The issue view plus the task's runs and mail. */
+function OpenRun({ run }: { run: string }) {
+  return (
+    <Button
+      size="xs"
+      variant="ghost"
+      onClick={() => {
+        closeTaskModal();
+        show('run', { run });
+      }}
+    >
+      <ArrowUpRightIcon />
+      Open run
+    </Button>
+  );
+}
+
+/** What the task waits on you for, with its answers: the first thing on its
+ *  page. It takes the focus when the task opens, not its first button, so the
+ *  Enter that opened the task never answers it; a question's box takes it
+ *  itself, to type straight away. */
+function NeedsYou({ items, runs }: { items: readonly Item[]; runs: readonly Run[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section
+      aria-label="Needs you"
+      tabIndex={items[0].kind === 'question' ? undefined : 0}
+      className="focus-visible:ring-ring rounded-card mb-4 flex flex-col gap-1.5 outline-none focus-visible:ring-2"
+    >
+      {items.map((it) =>
+        isAsk(it) ? (
+          <AskCard key={it.item} it={it} who={it.kind === 'usage-limit' ? undefined : 'its agent'} pinned />
+        ) : (
+          <WaitingCard
+            key={`${it.kind}:${it.item}`}
+            it={it}
+            why={whyOf(it, runs.find((r) => r.id === it.run))}
+            actions={it.run ? <OpenRun run={it.run} /> : undefined}
+            className="bg-surface-quaternary rounded-card shadow-card ring-state-waiting/60 p-2.5 ring-1"
+          />
+        )
+      )}
+    </section>
+  );
+}
+
+/** The issue view plus what it waits on you for, the task's runs and mail. */
 export function TaskDetail({
   data,
   actions,
@@ -105,9 +156,11 @@ export function TaskDetail({
   const t = data.task;
   const mine = useMemo(() => runs.filter((r) => r.project === t.project && r.task === t.id).toReversed(), [runs, t]);
   const mail = useMail(t.id);
+  const items = useOverseer().items;
+  const needs = useMemo(() => needsOf(items, runs, { project: t.project, id: t.id, key: data.key }), [items, runs, t, data.key]);
 
   return (
-    <IssueView data={data} actions={actions}>
+    <IssueView data={data} actions={actions} top={<NeedsYou items={needs} runs={mine} />}>
       <Section title="Runs" count={mine.length || undefined}>
         {mine.length === 0 ? (
           <Empty>No runs.</Empty>

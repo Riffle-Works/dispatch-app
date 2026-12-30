@@ -180,7 +180,7 @@ function useFileDrop(onFiles: (paths: string[]) => void) {
   return over;
 }
 
-function Page({ data, actions, children }: { data: IssueData; actions: IssueActions; children?: ReactNode }) {
+function Page({ data, actions, top, children }: { data: IssueData; actions: IssueActions; top?: ReactNode; children?: ReactNode }) {
   const run = useRun();
   const t = data.task;
   const save = (k: 'title' | 'body') => (v: string) => run(`${k === 'title' ? 'Title' : 'Description'} not saved`, actions.set({ [k]: v }));
@@ -196,6 +196,7 @@ function Page({ data, actions, children }: { data: IssueData; actions: IssueActi
     <div className="relative flex min-h-0 flex-1">
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto" data-bench-scroll>
         <div className="mx-auto flex w-full max-w-[760px] flex-col px-6 pt-6 pb-10">
+          {top}
           <TitleField value={String(t.fields.title ?? '')} onSave={save('title')} />
           <div className="mt-2">
             <BodyField value={typeof t.fields.body === 'string' ? t.fields.body : ''} onSave={save('body')} />
@@ -230,9 +231,20 @@ function Page({ data, actions, children }: { data: IssueData; actions: IssueActi
 
 /**
  * The whole page below the host's header. `children` are extra sections
- * shown above the activity (the task panel's runs and mail).
+ * shown above the activity (the task panel's runs and mail); `top` goes above
+ * the title (what waits on you).
  */
-export function IssueView({ data, actions, children }: { data: IssueData; actions: IssueActions; children?: ReactNode }) {
+export function IssueView({
+  data,
+  actions,
+  top,
+  children,
+}: {
+  data: IssueData;
+  actions: IssueActions;
+  top?: ReactNode;
+  children?: ReactNode;
+}) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [data.task.id]);
   return (
@@ -258,7 +270,7 @@ export function IssueView({ data, actions, children }: { data: IssueData; action
             </Button>
           </div>
         )}
-        <Page data={data} actions={actions}>
+        <Page data={data} actions={actions} top={top}>
           {children}
         </Page>
       </div>
