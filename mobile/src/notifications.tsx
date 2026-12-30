@@ -10,6 +10,7 @@ import { useStoreKey } from './live';
 import { checkForBrief, checkForNews } from './news';
 import { useAttention, useRuns } from './queries';
 import { useRemote } from './remote';
+import { listRuns } from './runList';
 import { usePrefs } from './settings';
 
 // Notifications while the app runs, and what a tap on one opens. While open,
@@ -125,11 +126,7 @@ export function NotificationWatcher() {
     void store
       .load(attentionKey, () => client.call('overseer.attention', {}))
       .catch(() => undefined);
-    void store
-      .load(runsKey, () =>
-        client.call('run.list', { all: true }).then((r) => r.runs)
-      )
-      .catch(() => undefined);
+    void store.load(runsKey, () => listRuns(client)).catch(() => undefined);
     return () => {
       offAttention();
       offRuns();
