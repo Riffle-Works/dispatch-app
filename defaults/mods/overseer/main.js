@@ -29,9 +29,10 @@ const SPEAKERS = { user: "You", assistant: "Overseer", report: "Flag" };
 // Questions to start from, sent as they are.
 const STARTERS = ["What needs me?", "Plan a milestone", "What blocks the release?", "What landed today?"];
 
-// The models a new conversation can open with; `null` is the agent's own
-// default (Claude Code's configured model).
-const MODELS = [["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5"], [null, "Agent's default"]];
+// The models a new conversation can open with, by the aliases Claude Code
+// keeps on the newest; `null` is the agent's own default. A pick is stored
+// by its place, so add to the end.
+const MODELS = [["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"], [null, "Agent's default"], ["fable", "Fable"]];
 
 // The modes: Default asks before acting; Auto grants the everyday actions
 // for an hour (`overseer.grant`), which the core then takes without asking.
