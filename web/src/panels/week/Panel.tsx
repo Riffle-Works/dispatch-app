@@ -296,7 +296,7 @@ const Milestone = memo(function Milestone({
         actions={
           <span className="font-book flex items-center gap-3 text-[12px]">
             {/* The project and the bar give way first, so a narrow window keeps the name. */}
-            {projectTitle && <span className="text-muted-foreground hidden max-w-40 truncate @3xl:block">{projectTitle}</span>}
+            {projectTitle && <span className="text-muted-foreground hidden max-w-40 truncate @4xl:block">{projectTitle}</span>}
             {s.milestone && (
               <span className="text-muted-foreground tabular-nums">{s.due ? day(s.due) : 'No target date'}</span>
             )}
