@@ -25,7 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
 import type { Terminal } from '../sessions/model';
 import { stateOf } from './commands';
-import { defaultProject, projectAt, tabsOf, tabTitle } from './model';
+import { defaultProject, isShell, projectAt, tabsOf, tabTitle } from './model';
 import {
   closeTerminal,
   hideTerminals,
@@ -41,7 +41,7 @@ const TerminalView = lazy(() => import('./TerminalView'));
 
 const dot = (t: Terminal) => {
   const s = stateOf(t).kind;
-  return s === 'running' ? 'working' : s === 'failed' ? 'error' : 'ended';
+  return s === 'running' ? (isShell(t) ? 'idle' : 'working') : s === 'failed' ? 'error' : 'ended';
 };
 
 export default function TerminalDock() {

@@ -33,17 +33,16 @@ function themeOf(el: HTMLElement): ITheme {
   const css = getComputedStyle(el);
   const v = (name: string) => css.getPropertyValue(name).trim();
   const dark = document.documentElement.dataset.theme === 'dark';
+  // Bright colours are the same inks: the library's own are too pale on a light panel.
+  const inks = { Red: v('--red'), Green: v('--green'), Yellow: v('--amber'), Blue: v('--accent'), Magenta: v('--violet'), Cyan: v('--teal') };
   return {
     background: v('--surface-panel'),
     foreground: v('--text-primary'),
     cursor: v('--text-primary'),
     cursorAccent: v('--surface-panel'),
     selectionBackground: dark ? 'rgba(94,106,210,0.38)' : 'rgba(94,106,210,0.22)',
-    red: v('--red'),
-    green: v('--green'),
-    yellow: v('--amber'),
-    blue: v('--accent'),
-    cyan: v('--teal'),
+    selectionForeground: v('--text-primary'),
+    ...Object.fromEntries(Object.entries(inks).flatMap(([k, c]) => [[k.toLowerCase(), c], [`bright${k}`, c]])),
     brightBlack: v('--text-ghost'),
     // Light panels need dark "white": ANSI white on #f9f9fa is unreadable.
     ...(dark

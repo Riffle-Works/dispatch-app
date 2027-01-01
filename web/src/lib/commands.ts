@@ -38,12 +38,17 @@ function typed(source: string): string | null {
   let open = false;
   for (const line of lines) {
     let said: string;
-    if (open) said = line.replace(/^> ?/, '');
-    else if (line.startsWith(`${prompt} `)) said = line.slice(2);
+    if (open) {
+      // Without its `>`, this may be output.
+      if (!/^>(?: |$)/.test(line)) return null;
+      said = line.slice(2);
+    } else if (line.startsWith(`${prompt} `)) said = line.slice(2);
     else if (/^[$%#] /.test(line)) return null;
     else continue;
     out.push(said);
     open = goesOn(said);
+    // In a comment a backslash continues nothing: what follows is output.
+    if (open && /(?:^|\s)#/.test(said)) return null;
   }
   const command = out.join('\n');
   return open || !whole(command) ? null : command;

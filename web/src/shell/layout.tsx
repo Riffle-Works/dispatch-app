@@ -133,6 +133,8 @@ export function ResizeEdge({
       role="separator"
       aria-orientation="vertical"
       onDoubleClick={onReset}
+      // A drag selects no text, and leaves the keyboard where it was.
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         start.current = { x: e.clientX, w: width };
         document.body.style.cursor = 'col-resize';

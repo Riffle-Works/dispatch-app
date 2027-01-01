@@ -27,6 +27,8 @@ test('a console block that is not plain gives nothing', () => {
     '$ echo "a\n> b"',
     '$ cat <<EOF\n> a\n> EOF',
     '$ make \\',
+    '$ make \\\nrm -rf x',
+    '$ make # in C:\\\n> rm -rf x',
   ])
     assert.equal(runnable('console', s), null, s);
 });
