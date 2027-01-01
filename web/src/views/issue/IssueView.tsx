@@ -187,7 +187,7 @@ function Page({ data, actions, top, children }: { data: IssueData; actions: Issu
   const over = useFileDrop(
     useCallback(
       (paths: string[]) => {
-        for (const p of paths) void run(`${p.split('/').pop()} not attached`, actions.attach(p));
+        for (const p of paths) void run(`${p.split(/[\\/]/).pop()} not attached`, actions.attach(p));
       },
       [actions, run]
     )

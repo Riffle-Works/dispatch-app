@@ -2,7 +2,7 @@
 name = "dispatch-app"
 description = "Dispatch's window: Tauri v2 + React, a client of the core whose every panel is a file."
 # Kept equal to [workspace.package] version in ../../Cargo.toml (scripts/package-macos.sh checks).
-version = "1.0.37"
+version = "1.0.38"
 edition = "2024"
 license = "FSL-1.1-ALv2"
 publish = false
@@ -31,6 +31,16 @@ libc = "0.2"
 
 # The updater (crates/dispatch-app/src/update.rs) downloads into a temp folder.
 tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+# One Dispatch at a time; a second hands over the link it was opened with.
+tauri-plugin-single-instance = "2"
+# A Browser pane's screenshot, for its agent. The versions wry has.
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
+base64 = "0.22"
+# Waiting for the process a relaunch takes over from.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

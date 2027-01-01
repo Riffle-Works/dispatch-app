@@ -19,6 +19,7 @@ import {
 } from 'react';
 
 import { inTauri, isLoaded, useCore, useCoreState } from '@/core/store';
+import { commandKey, onWindows } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 import { AskAlerts } from '@/shell/AskAlerts';
 import { Boundary } from '@/shell/Boundary';
@@ -230,7 +231,9 @@ export function Shell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.ctrlKey || welcome.open) return;
+      if (!commandKey(e) || welcome.open) return;
+      // A terminal's program reads Ctrl keys itself; AltGr is Ctrl+Alt to the page.
+      if (onWindows && (e.getModifierState('AltGraph') || (e.target instanceof Element && e.target.closest('[data-terminal]')))) return;
       // ⌥ changes e.key (] becomes ‘), so the column goes by the key's place.
       if (e.altKey) {
         if (e.code === 'BracketRight') setRight(!rightOn);

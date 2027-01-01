@@ -56,7 +56,7 @@ const noIds = (s: string) =>
 
 const cap = (s: string) => (s[0]?.toUpperCase() ?? '') + s.slice(1);
 const cut = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const file = (p: string) => p.replace(/\/+$/, '').split('/').pop() || p;
+const file = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
 
 /** A tool's input as fields: JSON when it parses, else the `"key": "value"`
  *  pairs a cut-off JSON still shows. Null when the text is not JSON. */

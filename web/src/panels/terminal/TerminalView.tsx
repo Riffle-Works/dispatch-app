@@ -13,6 +13,7 @@ import { FitAddon, init, type ITheme, Terminal } from 'ghostty-web';
 import { useEffect, useRef, useState } from 'react';
 
 import { call } from '@/core/store';
+import { commandKey, onWindows } from '@/lib/platform';
 import { openOutside } from '@/shell/outside';
 
 type Output = { attach: string; data: string; repaint?: boolean };
@@ -110,14 +111,18 @@ function start(el: HTMLElement, fontFamily: string, terminal: string, live: bool
     theme: themeOf(el),
     onLinkActivate: (url) => void Promise.resolve(openOutside(url)).catch(() => {}),
   });
-  // ⌘C copies the selection; the window's own ⌘ keys are the window's.
+  // ⌘C copies the selection; the window's own ⌘ keys are the window's. On
+  // Windows Ctrl is the program's too: only Ctrl+V, and Ctrl+C over a
+  // selection, are not. A copy clears it, so the next Ctrl+C interrupts.
   term.attachCustomKeyEventHandler((e) => {
-    if (!e.metaKey) return true;
-    if (e.type === 'keydown' && e.key === 'c' && term.hasSelection()) {
+    if (!commandKey(e) || (onWindows && e.altKey)) return !e.metaKey;
+    const copies = e.key.toLowerCase() === 'c' && !e.shiftKey && term.hasSelection();
+    if (copies && e.type === 'keydown') {
       e.preventDefault();
       void navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
+      if (onWindows) term.clearSelection();
     }
-    return false;
+    return onWindows && !copies && e.key.toLowerCase() !== 'v';
   });
   const fit = new FitAddon();
   term.loadAddon(fit);

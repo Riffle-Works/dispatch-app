@@ -91,7 +91,7 @@ export function Import() {
     setNote(null);
     const folder = await invoke<string | null>('pick_folder').catch((e) => (setNote(why(e)), null));
     if (!folder) return;
-    const name = folder.split('/').filter(Boolean).pop() ?? folder;
+    const name = folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
     setMade((m) =>
       m.proposal && !m.proposal.picks.some((p) => p.path === folder)
         ? {
@@ -170,7 +170,7 @@ export function Import() {
                   key={h.path}
                   className="text-muted-foreground font-book mt-1 text-[11.5px] leading-[1.45]"
                 >
-                  {h.path.replace(/^\/Users\/[^/]+/, '~')}: {h.projects.length} project
+                  {h.path.replace(/^(\/Users\/[^/]+|[A-Z]:\\Users\\[^\\]+)/, '~')}: {h.projects.length} project
                   {h.projects.length === 1 ? '' : 's'}
                 </div>
               ))}
@@ -202,7 +202,7 @@ function Row({ pick, onToggle }: { pick: Pick; onToggle: (checked: boolean) => v
           )}
         </div>
         <div className="text-muted-foreground font-book mt-0.5 truncate text-[12px]">
-          {pick.path.replace(/^\/Users\/[^/]+/, '~')}
+          {pick.path.replace(/^(\/Users\/[^/]+|[A-Z]:\\Users\\[^\\]+)/, '~')}
         </div>
       </div>
       <div className="text-muted-foreground font-book max-w-[40%] shrink-0 text-right text-[12px] leading-[1.4]">

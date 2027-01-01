@@ -8,9 +8,12 @@
 //! Access. macOS grants both to the app it holds responsible for a process,
 //! and a core this app starts (and every agent that core runs) is the app's.
 
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+#[cfg(any(not(windows), test))]
+use std::{ffi::OsString, path::PathBuf};
+use std::path::Path;
+use std::process::Command;
+#[cfg(not(windows))]
+use std::process::Stdio;
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -25,6 +28,7 @@ const LABEL: &str = "coach";
 pub enum Grant {
     Granted,
     Denied,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     NotDetermined,
     Unknown,
 }
@@ -85,6 +89,9 @@ pub async fn permission_request(app: AppHandle, kind: String) -> Result<Grant, S
 
 /// The System Settings pane where a permission is turned on.
 pub fn pane_url(kind: &str, bundle: Option<&str>) -> Option<String> {
+    if cfg!(windows) {
+        return (kind == "notifications").then(|| "ms-settings:notifications".into());
+    }
     Some(match kind {
         "notifications" => match bundle {
             Some(id) => format!("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={id}"),
@@ -99,6 +106,14 @@ pub fn pane_url(kind: &str, bundle: Option<&str>) -> Option<String> {
 #[tauri::command]
 pub fn settings_open(kind: String) -> Result<(), String> {
     let url = pane_url(&kind, mac::bundle_id().as_deref()).ok_or_else(|| format!("no pane for {kind}"))?;
+    open(&url)
+}
+
+#[cfg(windows)]
+use crate::windows::open;
+
+#[cfg(not(windows))]
+fn open(url: &str) -> Result<(), String> {
     Command::new("/usr/bin/open")
         .arg(url)
         .status()
@@ -241,7 +256,12 @@ impl Spec {
 /// Launch Services opened (Finder, the Dock, `open`, or Relaunch below).
 /// Granted while such an app ran: `head` read it within 2 seconds, while
 /// the app's own reads stayed refused.
+///
+/// Windows has no such permission: an app reads what its person can.
 fn full_disk_access() -> Grant {
+    if cfg!(windows) {
+        return Grant::Granted;
+    }
     let Some(home) = std::env::home_dir() else {
         return Grant::Unknown;
     };
@@ -265,8 +285,18 @@ fn disk_probe(db: &Path) -> Grant {
 #[tauri::command]
 pub fn app_relaunch(app: AppHandle) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    reopen(&exe)?;
+    app.exit(0);
+    Ok(())
+}
+
+#[cfg(windows)]
+use crate::windows::relaunch as reopen;
+
+#[cfg(not(windows))]
+fn reopen(exe: &Path) -> Result<(), String> {
     let env: Vec<(String, String)> = std::env::vars().collect();
-    let argv = relaunch_argv(mac::bundle_path().as_deref(), &exe, &env);
+    let argv = relaunch_argv(mac::bundle_path().as_deref(), exe, &env);
     Command::new("/bin/sh")
         .arg("-c")
         .arg("while kill -0 \"$0\" 2>/dev/null; do sleep 0.1; done; exec \"$@\"")
@@ -276,9 +306,8 @@ pub fn app_relaunch(app: AppHandle) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("could not relaunch: {e}"))?;
-    app.exit(0);
-    Ok(())
+        .map(drop)
+        .map_err(|e| format!("could not relaunch: {e}"))
 }
 
 /// What opens the new Dispatch. A bundle goes through Launch Services
@@ -286,6 +315,7 @@ pub fn app_relaunch(app: AppHandle) -> Result<(), String> {
 /// checks the app itself, as when opened from Finder; it keeps the
 /// `DISPATCH_*` settings this launch had, except the one-shot
 /// `DISPATCH_WELCOME`. An unbundled build is run again as is.
+#[cfg(any(not(windows), test))]
 fn relaunch_argv(bundle: Option<&Path>, exe: &Path, env: &[(String, String)]) -> Vec<OsString> {
     let Some(bundle) = bundle else {
         return vec![exe.into()];
@@ -440,17 +470,24 @@ mod mac {
 #[cfg(not(target_os = "macos"))]
 mod mac {
     use super::Grant;
+    /// Windows allows notifications until the person turns them off.
+    #[cfg(windows)]
+    pub fn notifications() -> Grant {
+        if crate::windows::notifications_off() { Grant::Denied } else { Grant::Granted }
+    }
     pub fn bundle_id() -> Option<String> {
         None
     }
+    #[cfg(not(windows))]
     pub fn bundle_path() -> Option<std::path::PathBuf> {
         None
     }
+    #[cfg(not(windows))]
     pub fn notifications() -> Grant {
         Grant::Unknown
     }
     pub fn request_notifications() -> Option<Grant> {
-        None
+        cfg!(windows).then(notifications)
     }
     pub fn settings_window() -> Option<(f64, f64, f64, f64)> {
         None
@@ -464,6 +501,14 @@ mod mac {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn only_notifications_have_a_page_in_windows_settings() {
+        assert_eq!(pane_url("notifications", None).unwrap(), "ms-settings:notifications");
+        assert!(pane_url("full-disk-access", None).is_none());
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn each_permission_opens_its_own_pane() {
         assert_eq!(
@@ -474,6 +519,7 @@ mod tests {
         assert!(pane_url("camera", None).is_none());
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_probe_reads_granted_denied_or_unknown_from_the_database() {
         use std::os::unix::fs::PermissionsExt as _;

@@ -11,6 +11,7 @@ import { BellIcon, HardDriveIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { inTauri, useProjects } from '@/core/store';
+import { onWindows } from '@/lib/platform';
 import { why } from '@/panels/settings/parts';
 import { ShimmerLabel } from '@/ui/ai/shimmer';
 import { Badge } from '@/ui/badge';
@@ -93,6 +94,8 @@ export function Permissions() {
         now = await invoke<Grant>('permission_request', { kind });
         if (now === 'granted') return setPerms((p) => p && { ...p, notifications: now });
       }
+      // Windows never asks: its settings page is open, with nothing to point at.
+      if (onWindows) return void (await invoke('settings_open', { kind }));
       const r = perms?.responsible;
       const spec = coachFor(kind, now, kind === 'full-disk-access' && r && !r.own ? r.name : undefined);
       if (spec.target === 'settings') await invoke('settings_open', { kind });
@@ -135,7 +138,7 @@ export function Permissions() {
             }
           />
         </Item>
-        <Item
+        {!onWindows && <Item
           icon={<HardDriveIcon />}
           label="Full Disk Access"
           badge={guarded.length ? <Need /> : <Optional />}
@@ -168,7 +171,7 @@ export function Permissions() {
               Relaunch to apply
             </Button>
           )}
-        </Item>
+        </Item>}
         {error && <div className="text-red font-book px-4 py-2 text-[12px]">{error}</div>}
       </Card>
     </div>

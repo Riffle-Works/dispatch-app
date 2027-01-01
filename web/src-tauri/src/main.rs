@@ -28,6 +28,8 @@ mod settings;
 mod setup;
 mod terminals;
 mod updates;
+#[cfg(windows)]
+mod windows;
 
 use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -116,12 +118,20 @@ fn launch_options() -> Value {
     })
 }
 
+/// Windows draws an app's menu inside its window, where this one has nothing
+/// to offer: WebView2 does copy, paste and undo itself.
+#[cfg(windows)]
+fn menu(_: &tauri::App) -> tauri::Result<()> {
+    Ok(())
+}
+
 /// The menu bar, set once the app has launched. Tauri's default menu is set
 /// before launch, and AppKit then adds the text-input items (Writing Tools,
 /// Dictation, Emoji) to its Edit menu inside `finishLaunching`, loading
 /// frameworks on the main thread first: the biggest part of start-up on an
 /// Intel Mac. Set afterwards, the same items arrive without blocking launch.
 /// The Edit menu is what makes ⌘C, ⌘V and ⌘Z work in the page's text fields.
+#[cfg(not(windows))]
 fn menu(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{MenuBuilder, SubmenuBuilder};
     let dispatch = SubmenuBuilder::new(app, "Dispatch")
@@ -158,6 +168,8 @@ fn menu(app: &tauri::App) -> tauri::Result<()> {
 fn main() {
     STARTED.get_or_init(Instant::now);
     mark("main");
+    #[cfg(windows)]
+    windows::wait_for_last();
     let home = AppHome::from_env();
     for line in [
         home.moved_notice(),
@@ -172,7 +184,15 @@ fn main() {
     let core_bin = settings::core_bin(&home);
     mark("builder");
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // First of the plugins: a second Dispatch hands over its arguments and
+    // quits before it starts anything. macOS does this itself.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        windows::front(app);
+        invites::on_args(app, &args);
+    }));
+    builder
         .enable_macos_default_menu(false)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -195,6 +215,8 @@ fn main() {
             app.manage(coach::Spec::default());
             app.manage(coach::DiskSeen::default());
             app.manage(invites::Pending::default());
+            #[cfg(windows)]
+            invites::on_args(&handle, &std::env::args().collect::<Vec<_>>());
             app.manage(terminals::Terminals::default());
             app.manage(updates::Updates::new(core_bin.clone()));
             updates::schedule(&handle);
@@ -242,6 +264,8 @@ fn main() {
             onboarding::agents_status,
             onboarding::agents_install,
             onboarding::pick_folder,
+            onboarding::pick_run_file,
+            onboarding::save_run_file,
             onboarding::notify_test,
             coach::permissions_status,
             coach::permission_request,

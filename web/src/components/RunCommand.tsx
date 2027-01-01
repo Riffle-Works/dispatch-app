@@ -8,6 +8,7 @@ import { useLinked } from '@/components/IdText';
 import { ProjectMark } from '@/components/project-color';
 import { useCoreState, useProjects, useRuns } from '@/core/store';
 import { folderFor, projectNamed } from '@/lib/commands';
+import { folderName } from '@/lib/names';
 import type { RunState } from '@/panels/terminal/commands';
 import { projectAt } from '@/panels/terminal/model';
 import { openTerminal, useCommand } from '@/panels/terminal/open';
@@ -63,7 +64,7 @@ export function RunCommand({ command, from, line }: { command: string; from: Run
     (last
       ? again
         ? folderOf(again)
-        : { cwd: last.cwd, name: last.cwd.split('/').pop() || last.cwd }
+        : { cwd: last.cwd, name: folderName(last.cwd) || last.cwd }
       : about
         ? folderOf(about)
         : HOME);

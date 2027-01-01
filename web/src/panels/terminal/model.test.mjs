@@ -80,6 +80,8 @@ test("an agent's terminal is never the person's: its session's, its run's, or a 
 test("the person's are their shells, what the app started for them, and a conversation's commands", () => {
   assert.equal(isYours(term('t1'), {}), true);
   assert.equal(isYours(term('t1', { argv: ['/bin/zsh', '-l'] }), {}), true);
+  for (const exe of ['C:\\Windows\\System32\\cmd.exe', 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', 'powershell.exe', '/opt/homebrew/bin/nu'])
+    assert.equal(isYours(term('t1', { argv: [exe] }), {}), true, exe);
   const script = term('t2', { argv: ['/bin/sh', '-c', 'make'], startedAtMs: 5 });
   assert.equal(isYours(script, { t2: 5 }), true);
   assert.equal(isYours(script, { t2: 4 }), false, 'the id came round again');

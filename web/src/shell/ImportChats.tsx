@@ -192,7 +192,7 @@ function GroupRow({ g, picked, onPick }: { g: Group<Chat>; picked: ReadonlySet<s
   return (
     <div
       className="text-muted-foreground flex h-[34px] items-end gap-2 px-2 pb-1.5 text-[12px] font-medium"
-      title={g.key.startsWith('/') ? g.key : undefined}
+      title={/^(\/|[A-Z]:)/i.test(g.key) ? g.key : undefined}
     >
       <span className="flex size-4 items-center justify-center">
         {!all && (

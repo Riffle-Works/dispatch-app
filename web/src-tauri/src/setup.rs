@@ -5,7 +5,6 @@
 //! any older Dispatch home. The Overseer is handed this to propose from.
 
 use std::collections::{BTreeMap, HashMap};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::UNIX_EPOCH;
@@ -83,16 +82,18 @@ pub fn scan_here() -> Result<Scan, String> {
 }
 
 pub fn scan(home: &Path, current_core: Option<&Path>) -> Scan {
-    let mut found: BTreeMap<(u64, u64), Repo> = BTreeMap::new();
+    let mut found: BTreeMap<FolderId, Repo> = BTreeMap::new();
     let mut add = |dir: &Path, source: &'static str, active: Option<u64>| {
         let Some(root) = repo_root(dir) else { return };
+        // Claude Code writes Windows paths with `/`; put together again from
+        // its parts, a path has the system's own.
+        let root: PathBuf = root.components().collect();
         if !worth(&root, home) {
             return;
         }
         // By file id, not path: `~/Code` and `~/code` are one folder on a
         // case-insensitive disk.
-        let Ok(meta) = std::fs::metadata(&root) else { return };
-        let id = (meta.dev(), meta.ino());
+        let Some(id) = folder_id(&root) else { return };
         let r = found.entry(id).or_insert_with(|| Repo {
             name: root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
             path: root.display().to_string(),
@@ -132,6 +133,23 @@ pub fn scan(home: &Path, current_core: Option<&Path>) -> Scan {
     Scan { repos, claude: claude(home), codex: codex(home), homes }
 }
 
+/// What tells one folder from another, however its path is written.
+#[cfg(unix)]
+type FolderId = (u64, u64);
+#[cfg(not(unix))]
+type FolderId = PathBuf;
+
+#[cfg(unix)]
+fn folder_id(dir: &Path) -> Option<FolderId> {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::metadata(dir).ok().map(|m| (m.dev(), m.ino()))
+}
+
+#[cfg(not(unix))]
+fn folder_id(dir: &Path) -> Option<FolderId> {
+    dir.canonicalize().ok()
+}
+
 fn children(dir: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut v: Vec<PathBuf> = rd
@@ -168,7 +186,7 @@ pub fn repo_root(dir: &Path) -> Option<PathBuf> {
 
 /// Not the home folder itself, and nothing temporary or in Library.
 fn worth(p: &Path, home: &Path) -> bool {
-    let s = p.to_string_lossy();
+    let s = p.to_string_lossy().replace('\\', "/");
     p != home
         && p.starts_with(home)
         && !p.starts_with(home.join("Library"))
@@ -177,7 +195,8 @@ fn worth(p: &Path, home: &Path) -> bool {
 }
 
 fn guarded(p: &Path, home: &Path) -> bool {
-    ["Documents", "Desktop", "Downloads", "Library/Mobile Documents"].iter().any(|g| p.starts_with(home.join(g)))
+    cfg!(target_os = "macos")
+        && ["Documents", "Desktop", "Downloads", "Library/Mobile Documents"].iter().any(|g| p.starts_with(home.join(g)))
 }
 
 fn mtime_ms(p: &Path) -> Option<u64> {
@@ -306,6 +325,7 @@ fn dispatch_homes(home: &Path, current: Option<&Path>) -> Vec<Home> {
 }
 
 fn home_projects(db: &Path) -> Vec<String> {
+    // Older Dispatch homes are Macs': Windows has neither them nor this.
     let out = Command::new("/usr/bin/sqlite3")
         .args(["-readonly", "-noheader", "-list"])
         .arg(db)
@@ -382,7 +402,7 @@ mod tests {
         let alpha = s.repos.iter().find(|r| r.name == "alpha").unwrap();
         assert!(alpha.board && !alpha.guarded && alpha.sources == ["folder"]);
         let notes = s.repos.iter().find(|r| r.name == "notes-app").unwrap();
-        assert!(notes.guarded && notes.sources == ["claude"]);
+        assert!(notes.guarded == cfg!(target_os = "macos") && notes.sources == ["claude"]);
         assert!(s.claude.found);
         assert_eq!(s.claude.mcp.len(), 2);
         assert!(!s.codex.found);

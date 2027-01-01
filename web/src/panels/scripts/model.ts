@@ -58,8 +58,8 @@ export const runningIn = <Q extends T>(s: S, terminals: Q[]): Q | undefined =>
 /** The folder a workspace member's script runs in, relative to the project; '' at its root. */
 export function memberOf(root: string, cwd: string): string {
   if (cwd === root) return '';
-  const base = root.endsWith('/') ? root : `${root}/`;
-  return cwd.startsWith(base) ? cwd.slice(base.length) : cwd;
+  const base = root.replace(/[\\/]+$/, '');
+  return cwd.startsWith(base) && /[\\/]/.test(cwd.charAt(base.length)) ? cwd.slice(base.length + 1) : cwd;
 }
 
 /** Pinned first (changed ones too), then a group per source in `SOURCES` order; empty groups left out. */

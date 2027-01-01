@@ -21,11 +21,11 @@ export function placeOf(folder: string | null | undefined, projects: HasPath[]):
   let best: HasPath | null = null;
   for (const p of projects) {
     if (!p.path) continue;
-    const path = p.path.replace(/\/+$/, '');
-    if ((folder === path || folder.startsWith(`${path}/`)) && path.length > (best?.path?.length ?? 0)) best = p;
+    const path = p.path.replace(/[\\/]+$/, '');
+    if ((folder === path || /[\\/]/.test(folder.startsWith(path) ? folder.charAt(path.length) : '')) && path.length > (best?.path?.length ?? 0)) best = p;
   }
-  const root = folder.split('/.claude/worktrees/')[0].replace(/\/+$/, '');
-  const name = root.split('/').pop() || root || '/';
+  const root = folder.split(/[\\/]\.claude[\\/]worktrees[\\/]/)[0].replace(/[\\/]+$/, '');
+  const name = root.split(/[\\/]/).pop() || root || '/';
   return best ? { key: best.id, name: best.name || name } : { key: root, name };
 }
 

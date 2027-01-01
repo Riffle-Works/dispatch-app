@@ -2,6 +2,7 @@
 // task, or switch the appearance.
 // What GPUI's topbar search did, as Linear's command menu. Loaded on first use.
 import {
+  ArrowRightLeftIcon,
   ArrowUpRightIcon,
   DownloadIcon,
   MonitorIcon,
@@ -16,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import { useEffect, useMemo, useState } from 'react';
 
+import { openRunFile } from '@/components/MoveRun';
 import { ProjectMark } from '@/components/project-color';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { type Task, useList, useProjects, useRuns, useTasks } from '@/core/store';
@@ -221,6 +223,9 @@ export default function Palette({
                   {p.name || 'Unnamed project'}
                 </CommandItem>
               ))}
+              <CommandItem value="open a run file moved import" onSelect={() => go(() => void openRunFile())}>
+                <ArrowRightLeftIcon /> Open a run file…
+              </CommandItem>
               <CommandItem value="add a project new folder" onSelect={() => go(() => void addAndOpen())}>
                 <PlusIcon /> Add a project…
               </CommandItem>

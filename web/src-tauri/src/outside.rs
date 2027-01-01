@@ -2,6 +2,7 @@
 //! the person's browser. A Tauri webview does nothing with `window.open` or
 //! `target="_blank"`, so the page asks for `open_url` instead.
 
+#[cfg(not(windows))]
 use std::process::Command;
 
 use tauri::Url;
@@ -20,8 +21,16 @@ fn outside(url: &str) -> Result<Url, String> {
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
     let u = outside(&url)?;
+    open(u.as_str())
+}
+
+#[cfg(windows)]
+use crate::windows::open;
+
+#[cfg(not(windows))]
+fn open(url: &str) -> Result<(), String> {
     Command::new("/usr/bin/open")
-        .arg(u.as_str())
+        .arg(url)
         .status()
         .map_err(|e| e.to_string())
         .and_then(|s| {

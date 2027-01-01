@@ -41,6 +41,11 @@ const MOST_DMG: &str = "1000000000";
 pub const AGENTS_KEEP_RUNNING: &str = "Running agents keep running: their terminals outlive the core, which restarts on the new version.";
 
 /// Said when this window does not run from Dispatch.app.
+#[cfg(windows)]
+pub const NOT_A_BUNDLE: &str =
+    "Dispatch does not update itself on Windows yet: run a newer installer over this one.";
+/// Said when this window does not run from Dispatch.app.
+#[cfg(not(windows))]
 pub const NOT_A_BUNDLE: &str = "This window does not run from Dispatch.app (it was built from source), so it does not update itself.";
 
 /// What `update()` hands mods before anything was looked for: `current`,
@@ -433,9 +438,16 @@ impl Drop for Mounted {
     }
 }
 
+/// Only Dispatch.app replaces itself, so there is nothing to reopen.
+#[cfg(not(unix))]
+pub fn reopen_after(_pid: u32, _program: &Path) -> Result<(), String> {
+    Err(NOT_A_BUNDLE.into())
+}
+
 /// Starts `program` once this process (`pid`) has gone, with this process's
 /// arguments and environment, in its own process group so that it outlives
 /// whatever started this one.
+#[cfg(unix)]
 pub fn reopen_after(pid: u32, program: &Path) -> Result<(), String> {
     use std::os::unix::process::CommandExt as _;
     let args: Vec<String> = std::env::args().skip(1).collect();

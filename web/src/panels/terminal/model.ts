@@ -27,7 +27,7 @@ export function tabTitle(t: T, labels: Record<string, string>, projects: P[]): s
     t.name ||
     command ||
     projectAt(projects, t.cwd)?.name ||
-    [t.argv[0]?.split('/').pop(), ...t.argv.slice(1)].join(' ').trim() ||
+    [t.argv[0]?.split(/[\\/]/).pop(), ...t.argv.slice(1)].join(' ').trim() ||
     'Terminal'
   );
 }
@@ -42,7 +42,7 @@ export function nextTab(tabs: string[], closed: string): string | null {
 
 /** A shell to type in, started with nothing to run. */
 export const isShell = (t: Pick<T, 'argv'>) =>
-  /^-?(?:ba|z|fi|da|k|nu|tc|c)?sh$|^-?(?:nu|pwsh)$/.test(t.argv[0]?.split('/').pop() ?? '') &&
+  /^-?(?:(?:ba|z|fi|da|k|tc|c|pw)?sh|powershell|nu|cmd)(?:\.exe)?$/i.test(t.argv[0]?.split(/[\\/]/).pop() ?? '') &&
   t.argv.slice(1).every((a) => /^(?:-l|-i|-li|-il|--login)$/.test(a));
 
 /** Terminals the app started for the person: id, and when it started (ids can come round again). */

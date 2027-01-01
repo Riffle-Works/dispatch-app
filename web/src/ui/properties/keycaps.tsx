@@ -3,6 +3,8 @@
 // `S` is one key, `⇧ D` is Shift+D, `G I` (no modifier) is a sequence.
 import type { ReactNode } from 'react';
 
+import { onWindows } from '@/lib/platform';
+
 import { Kbd } from '../kbd';
 import { splitKeycaps } from '../lib/keycaps';
 import { cn } from '../lib/utils';
@@ -25,7 +27,7 @@ export const PROPERTY_KEYS = {
 export type PropertyKey = keyof typeof PROPERTY_KEYS;
 
 const MODIFIERS: Record<string, 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'> = {
-  '⌘': 'metaKey',
+  '⌘': onWindows ? 'ctrlKey' : 'metaKey',
   '⇧': 'shiftKey',
   '⌥': 'altKey',
   '⌃': 'ctrlKey',
@@ -37,7 +39,7 @@ export function Keycaps({ keys, className }: { keys: string; className?: string 
     <span data-slot="keycaps" className={cn('inline-flex shrink-0 items-center gap-0.5', className)}>
       {splitKeycaps(keys).map((k, i) => (
         <Kbd key={`${k}-${i}`} className="min-w-4 px-1 text-[10px] leading-[15px]">
-          {k}
+          {onWindows && k === '⌘' ? 'Ctrl' : k}
         </Kbd>
       ))}
     </span>

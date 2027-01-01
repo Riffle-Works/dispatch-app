@@ -5,6 +5,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 
 import { PanelLeftIcon } from 'lucide-react';
 
+import { onWindows } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 import { useFrame } from '@/shell/frame';
 import { NavArrows } from '@/shell/NavArrows';
@@ -41,7 +42,7 @@ export function PanelHeader({
       data-tauri-drag-region
       className={cn(
         'flex h-9 shrink-0 items-center gap-1.5 px-2 text-[13px] select-none',
-        inset && 'pl-[72px]',
+        inset && !onWindows && 'pl-[72px]',
         className
       )}
     >
