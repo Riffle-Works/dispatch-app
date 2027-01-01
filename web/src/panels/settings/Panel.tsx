@@ -9,6 +9,7 @@ import {
   BotIcon,
   FolderIcon,
   FolderKanbanIcon,
+  GitPullRequestIcon,
   HardDriveIcon,
   HashIcon,
   KeyboardIcon,
@@ -45,6 +46,7 @@ import { Kbd } from '@/ui/kbd';
 import { panelList, useArea } from '../customize/area';
 import { TeamSetup } from '../team/Setup';
 import { Connectors } from './Connectors';
+import { Github } from './Github';
 import { Linear } from './Linear';
 import { MorningBrief } from './MorningBrief';
 import { Row, Section, useNote, why } from './parts';
@@ -73,6 +75,7 @@ const PAGES: Page[] = [
   { id: 'worktrees', title: 'Worktrees', icon: HardDriveIcon, group: 'Work' },
   { id: 'place', title: 'Always on', icon: ServerIcon, group: 'Connections' },
   { id: 'team', title: 'Team', icon: UsersIcon, group: 'Connections' },
+  { id: 'github', title: 'GitHub', icon: GitPullRequestIcon, group: 'Connections' },
   { id: 'linear', title: 'Linear', icon: WaypointsIcon, group: 'Connections' },
   { id: 'slack', title: 'Slack', icon: HashIcon, group: 'Connections' },
   { id: 'connectors', title: 'Connectors', icon: PlugIcon, group: 'Connections' },
@@ -142,6 +145,7 @@ export default function Settings() {
     projects: <Projects live={live} />,
     skills: <Skills projects={projects} live={live} />,
     worktrees: <Worktrees live={live} />,
+    github: <Github projects={projects} live={live} />,
     linear: <Linear projects={projects} live={live} />,
     slack: <Slack projects={projects} live={live} />,
     connectors: <Connectors projects={projects} live={live} />,

@@ -18,6 +18,7 @@ import {
   sessionName,
   taskName,
 } from '@/lib/names';
+import { ConnectGithub, UntilConnected } from '@/components/github-connect';
 import { ProjectMark } from '@/components/project-color';
 import { dismissals, useDismissal } from '@/lib/dismissals';
 import { cn } from '@/lib/utils';
@@ -186,12 +187,13 @@ export function useAnswer(it: Pick<Item, 'item' | 'atMs'>) {
   };
 }
 
-/** Why an answer was refused, in the core's words, with where to go next. */
-export function Refused({ why, className }: { why: unknown; className?: string }) {
+/** Why an answer was refused, in the core's words, with where to go next.
+ *  `project`: whose answer it was, so a missing GitHub connection can be made here. */
+export function Refused({ why, project, className }: { why: unknown; project?: string | null; className?: string }) {
   if (why === null || why === undefined) return null;
-  const { text, url } = whyNot(why);
-  return (
-    <div role="alert" className={cn('font-book flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px]', className)}>
+  const { text, url, connect } = whyNot(why);
+  const said = (
+    <div role="alert" className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
       <span className="text-state-failed min-w-0 [overflow-wrap:anywhere] select-text">{text}</span>
       {url && (
         <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[11px]" onClick={() => void openOutside(url)}>
@@ -199,6 +201,16 @@ export function Refused({ why, className }: { why: unknown; className?: string }
         </Button>
       )}
     </div>
+  );
+  const box = cn('font-book flex flex-col gap-1.5 text-[12px]', className);
+  if (!connect || !project) return <div className={box}>{said}</div>;
+  return (
+    <UntilConnected project={project}>
+      <div className={box}>
+        {said}
+        <ConnectGithub project={project} url={url} />
+      </div>
+    </UntilConnected>
   );
 }
 
@@ -284,7 +296,7 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
           </Button>
         ))}
       </div>
-      <Refused why={refused} />
+      <Refused why={refused} project={live.project} />
     </div>
   );
 }

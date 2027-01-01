@@ -2,11 +2,11 @@
 // run's id in front, and the link they end on as somewhere to go. Pure, for
 // node --test.
 
-export type WhyNot = { text: string; url: string | null };
+/** `connect`: connecting the project to GitHub is what would help. */
+export type WhyNot = { text: string; url: string | null; connect: boolean };
 
 const URL_AT = /https?:\/\/[^\s)`'"]+/;
 const NO_GITHUB = 'Dispatch isn’t connected to GitHub for this project.';
-const CONNECT = 'Connect it in a terminal in the project’s folder: dispatch-core integrate connect --provider github';
 /** The words that lead to the link, which the button says instead. */
 const LEAD_IN = /[\s.;:,]*(?:(?:;|\.)\s*)?(?:Merge it on GitHub|Look at it again on GitHub|merge #\d+ on GitHub)\s*$/i;
 
@@ -22,12 +22,12 @@ export function whyNot(e: unknown): WhyNot {
   }
   // The commonest refusal, on every new project. (The core's own words name
   // the project by id, and say it twice.)
-  if (/no GitHub connection/.test(said)) said = url ? NO_GITHUB : `${NO_GITHUB} ${CONNECT}`;
+  if (/no GitHub connection/.test(said)) return { text: NO_GITHUB, url, connect: true };
   // `r-4f2a… moved: …`: the row already names the task.
   said = said.replace(/^`dispatch\.call`:\s*/, '').replace(/^r-[0-9a-f]{6,} /, 'This run ');
   // The core's hint follows its words with no stop between them.
   said = said.replace(/([^.!?]) (?=(?:A run is ready to merge|Look at it again before) )/, '$1. ');
   said = said.replace(/\s+/g, ' ').trim() || 'The core gave no reason';
   said = said[0].toUpperCase() + said.slice(1);
-  return { text: /[.!?]$/.test(said) || said.endsWith(CONNECT) ? said : `${said}.`, url };
+  return { text: /[.!?]$/.test(said) ? said : `${said}.`, url, connect: false };
 }

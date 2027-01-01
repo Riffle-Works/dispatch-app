@@ -58,7 +58,7 @@ export function WaitingCard({
           {actions}
         </div>
       )}
-      {!held && <Refused why={refused} />}
+      {!held && <Refused why={refused} project={it.project} />}
     </div>
   );
 }
