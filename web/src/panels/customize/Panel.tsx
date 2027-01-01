@@ -9,7 +9,7 @@
 //
 // `show('customize', {draft})` puts words in the box (Files and Live do, for
 // "Ask the agent"); `show('customize', {terminal})` shows that conversation.
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { StateDot } from '@/components/session-state';
@@ -20,7 +20,7 @@ import { useFrame } from '@/shell/frame';
 import type { Terminal } from '@/panels/sessions/model';
 import { ListRow } from '@/ui/ai/list-row';
 import { PillButton } from '@/ui/ai/pill';
-import { PromptBar } from '@/ui/ai/prompt-bar';
+import { type PromptBarHandle, PromptBar } from '@/ui/ai/prompt-bar';
 import { Button } from '@/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 
@@ -54,12 +54,16 @@ export default function Customize() {
   const open = (a: Record<string, unknown>) => (embedded ? setPanelArgs('customize', a) : show('customize', a));
   const [agent, pick] = useState<Agent>(agentName);
   const [draft, setDraft] = useState('');
+  const box = useRef<PromptBarHandle>(null);
+  const add = (words: string) => box.current?.add(words);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
 
   // A draft from "Ask the agent" lands in the box once per call.
   useEffect(() => {
-    if (args.draft) setDraft(args.draft);
+    if (!args.draft) return;
+    if (box.current) add(args.draft);
+    else setDraft(args.draft);
   }, [args.draft, args._seq]);
 
   const ours = useMemo(() => terminals.filter((t) => OURS.test(t.name ?? '')), [terminals]);
@@ -143,13 +147,14 @@ export default function Customize() {
           </div>
           <div className="shadow-hairline-top flex shrink-0 flex-col gap-1.5 px-2 pt-2 pb-2">
             <PromptBar
+              ref={box}
               value={draft}
               onChange={setDraft}
               onSubmit={() => void send()}
               placeholder={live ? `Tell ${label(agentOf(shown))} more` : `Start again with ${label(agent)}`}
               ariaLabel="Message the agent"
             />
-            <Examples onPick={setDraft} compact />
+            <Examples onPick={add} compact />
             {error && <p className="text-state-failed px-1 text-[12px]">{error}</p>}
           </div>
         </>
@@ -160,6 +165,7 @@ export default function Customize() {
               <h2 className="text-[15px] font-semibold">What should change?</h2>
             </div>
             <PromptBar
+              ref={box}
               value={draft}
               onChange={setDraft}
               onSubmit={() => void send()}
@@ -168,7 +174,7 @@ export default function Customize() {
               focusOnMount
             />
             {error && <p className="text-state-failed px-1 text-[12px]">{error}</p>}
-            <Examples onPick={setDraft} />
+            <Examples onPick={add} />
             {ours.length > 0 && (
               <section className="flex flex-col">
                 <Heading count={ours.length}>Earlier conversations</Heading>
