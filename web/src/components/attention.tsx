@@ -4,7 +4,7 @@
 // per report line, answered in place) and Coming in (one dense row per item).
 // Ids show only in a hover.
 import { CheckIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { call, type Item, type Line, useList, useProjects, useRuns, useTasks } from '@/core/store';
 import {
@@ -21,6 +21,7 @@ import {
 import { ConnectGithub, UntilConnected } from '@/components/github-connect';
 import { ProjectMark } from '@/components/project-color';
 import { dismissals, useDismissal } from '@/lib/dismissals';
+import { returnToMessageBox } from '@/components/message-box';
 import { cn } from '@/lib/utils';
 import { whyNot } from '@/lib/why-not';
 import { openTarget, type Session, type Target } from '@/panels/sessions/model';
@@ -241,6 +242,7 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
   const namer = useNamer();
   const subject = namer({ ...refs, names: live?.names });
   const { busy, done: chosen, held, refused, go, undo } = useAnswer(live ?? GONE);
+  const card = useRef<HTMLDivElement>(null);
   const kind = refs.kind;
 
   if (!live || chosen) {
@@ -267,6 +269,7 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
   const what = askedLine(live, kind);
   return (
     <div
+      ref={card}
       data-slot="attention-card"
       className="bg-surface-quaternary rounded-card shadow-card flex flex-col gap-2 self-stretch p-2.5"
     >
@@ -290,7 +293,10 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
             size="xs"
             variant={i === 0 ? 'default' : 'ghost'}
             disabled={busy !== null}
-            onClick={() => void go(c)}
+            onClick={() => {
+              returnToMessageBox(card.current);
+              void go(c);
+            }}
           >
             {answerLabel(kind, c)}
           </Button>

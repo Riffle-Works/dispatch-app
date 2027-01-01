@@ -242,7 +242,8 @@ export function PromptBar({
     if (link.key(event)) return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      if (canSubmit) onSubmit();
+      // A held Enter began elsewhere, such as on the button that gave focus here.
+      if (canSubmit && !event.repeat) onSubmit();
     }
   }
 
@@ -322,6 +323,7 @@ export function PromptBar({
         <LinkMarks text={link.text} marks={link.marks} innerRef={marksRef} />
         <textarea
           ref={textareaRef}
+          data-slot="prompt-input"
           rows={MIN_ROWS}
           value={link.text}
           onChange={(event) =>

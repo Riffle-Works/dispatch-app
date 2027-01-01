@@ -24,6 +24,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { AskCard } from '@/components/AskCard';
 import { askView, isAsk } from '@/components/asks';
 import { answer, AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
+import { returnToMessageBox } from '@/components/message-box';
 import { StopButton } from '@/components/StopRun';
 import { RunContext, type RunFrom } from '@/components/run-context';
 import { IdMarkdown, LinkedText, useNamed } from '@/components/IdText';
@@ -225,6 +226,7 @@ function MessageStatus({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ask = useRef<HTMLDivElement>(null);
   if (!state) return null;
   const retry = (label: string) => (
     <Button
@@ -259,10 +261,18 @@ function MessageStatus({
       return <ShimmerLabel className={cn(row, 'text-[12px]')}>The Overseer is thinking…</ShimmerLabel>;
     case 'waiting':
       return (
-        <div className={cn(row, 'text-state-waiting')}>
+        <div ref={ask} className={cn(row, 'text-state-waiting')}>
           <ShieldQuestionIcon className="size-3.5" />
           <span className="text-foreground">Waiting for you: {gate ? askView(gate).title : 'an answer'}</span>
-          {gate && <StopButton className="h-5" stop={() => answer(gate.item, 'deny')} />}
+          {gate && (
+            <StopButton
+              className="h-5"
+              stop={() => {
+                returnToMessageBox(ask.current);
+                return answer(gate.item, 'deny');
+              }}
+            />
+          )}
         </div>
       );
     case 'failed':
