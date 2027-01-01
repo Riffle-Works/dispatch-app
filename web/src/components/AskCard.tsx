@@ -10,7 +10,7 @@ import { CheckIcon, ChevronRightIcon, HourglassIcon, ShieldQuestionIcon, UsersIc
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { answer, useNamer } from '@/components/attention';
-import { askChoiceLabel, askChoices, askDetails, askView, isOverseerAction } from '@/components/asks';
+import { actionFields, askChoiceLabel, askChoices, askDetails, askView, isOverseerAction } from '@/components/asks';
 import type { Shown } from '@/components/connections';
 import { useItemLimit } from '@/components/usage';
 import { call, type Item } from '@/core/store';
@@ -48,7 +48,7 @@ function useGateInput(it: Item) {
         const i = action ? data?.action : data?.input;
         if (i && typeof i === 'object' && !Array.isArray(i)) input = i as Record<string, unknown>;
         // Its title is a summary: never allowed on that alone.
-        else if (action) failed = true;
+        if (action && actionFields(input).length === 0) failed = true;
       })
       .catch(() => {
         failed = true;

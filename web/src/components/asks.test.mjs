@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { askChoiceLabel, askChoices, askDetails, askView, fieldsOf, isAsk, isOverseerAction } from './asks.ts';
+import { actionFields, askChoiceLabel, askChoices, askDetails, askView, fieldsOf, isAsk, isOverseerAction } from './asks.ts';
 
 const gate = (tool, text) => ({ kind: 'gate', choices: ['approve', 'deny'], asked: { tool, text } });
 
@@ -166,4 +166,7 @@ test('an action the Overseer asks for is an ask, with every field shown before A
     assert.equal(askDetails(x, v, null), null);
   }
   assert.ok(!isOverseerAction(gate('Bash', 'ls')));
+  // Nothing to show keeps Allow off; a field set to nothing is still shown.
+  for (const none of [null, {}, { model: null }]) assert.deepEqual(actionFields(none), []);
+  assert.deepEqual(actionFields({ body: '' }), [{ key: 'body', value: '(empty)' }]);
 });

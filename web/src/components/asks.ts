@@ -232,6 +232,13 @@ const whole = (t: string) => {
 
 const valueOf = (x: unknown) => (typeof x === 'string' ? x : (JSON.stringify(x, null, 2) ?? String(x)));
 
+/** What an action of the Overseer's sets, each field of it; one left null is
+ *  not set. None means there is nothing to approve it by. */
+export const actionFields = (input?: Record<string, unknown> | null): AskField[] =>
+  Object.entries(input ?? {})
+    .filter(([, x]) => x !== null)
+    .map(([key, x]) => ({ key, value: x === '' ? '(empty)' : valueOf(x) }));
+
 /** A gate's whole request for Details: the tool and every field, nested ones
  *  as indented JSON, and `open` when the card's words leave anything out (a
  *  field they do not say, a nested value, an id, a request cut short), so the
@@ -245,8 +252,8 @@ export function askDetails(
   const tool = it.asked?.tool?.trim() || null;
   if (isOverseerAction(it)) {
     // Always open: the title is a summary, and a yes covers every field.
-    const given = Object.entries(input ?? {}).filter(([, x]) => x !== null && x !== '');
-    return given.length === 0 ? null : { fields: given.map(([key, x]) => ({ key, value: valueOf(x) })), open: true };
+    const fields = actionFields(input);
+    return fields.length === 0 ? null : { fields, open: true };
   }
   if (it.kind === 'question' || !tool) return null;
   const text = (it.asked?.text ?? '').trim();
