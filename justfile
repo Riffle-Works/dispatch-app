@@ -25,6 +25,11 @@ check-window:
     cargo build --locked -p dispatch-app
     cargo test --workspace --locked -- --ignored --test-threads=1
 
+# The Tauri host's own tests (its own workspace), among them what an agent's
+# Browser pane may see, in real webviews (macOS, a logged-in session).
+check-host:
+    cd web/src-tauri && cargo test --locked
+
 # Rewrite the generated command reference after a change to the commands.
 # The test that writes it lives in a library; `--lib` skips building the app
 # (and GPUI), `--workspace` keeps the features (and so the cache) that

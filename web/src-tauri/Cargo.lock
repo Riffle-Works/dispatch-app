@@ -825,6 +825,7 @@ version = "1.0.37"
 dependencies = [
  "app-core",
  "block2",
+ "cookie",
  "core-client",
  "libc",
  "model",

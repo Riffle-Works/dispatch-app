@@ -1,21 +1,24 @@
 // A browser in the dock. In the app it is a native child webview laid over
 // the pane (`browser_*` in src-tauri/src/browser.rs), hidden whenever the pane
 // or the window is, closed with the pane (kept, hidden, while the session's
-// agent is using it: `browser_leave`); pages cannot call Dispatch. In the
+// agent is using it: `browser_leave`); pages cannot call Dispatch. The agent's
+// page is a webview of its own, signed out of everything until the person
+// shares a site's sign-in (the key; the host asks them to confirm). In the
 // browser dev harness, where no native webview exists, it is an iframe.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ArrowLeftIcon, ArrowRightIcon, RotateCwIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeftIcon, ArrowRightIcon, KeyRoundIcon, RotateCwIcon } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { Empty } from '@/components/Empty';
 import { inTauri } from '@/core/store';
 import { IconButton } from '@/ui/ai/icon-button';
 import { InputGroup, InputGroupInput } from '@/ui/input-group';
 import { Spinner } from '@/ui/spinner';
+import { Tabs, TabsList, TabsTrigger } from '@/ui/tabs';
 
 import type { Session } from '../sessions/model';
-import { normalizeUrl, webviewId } from './browser';
+import { agentWebviewId, normalizeUrl, originOf, type Side, sideOf, webviewId } from './browser';
 import { Tip } from './tip';
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -36,10 +39,70 @@ function useWindowShown() {
   return shown;
 }
 
+const savedPage = (session: string) => `session.browser.${session}`;
+
 export function BrowserPane({ session: s, visible }: { session: Session; visible: boolean }) {
-  const id = webviewId(s.id);
-  const saved = `session.browser.${s.id}`;
-  const [page, setPage] = useState<string | null>(() => localStorage.getItem(saved));
+  const agentId = agentWebviewId(s.id);
+  const pickedKey = `session.browser.side.${s.id}`;
+  const [agent, setAgent] = useState(false);
+  const [picked, setPicked] = useState(() => localStorage.getItem(pickedKey) as Side | null);
+  // Settled when the agent's page turns up, not each time yours changes.
+  const [yours, setYours] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    const found = () => {
+      if (!live) return;
+      setYours(!!localStorage.getItem(savedPage(s.id)));
+      setAgent(true);
+    };
+    void invoke<string | null>('browser_page', { id: agentId })
+      .then((url) => url && found())
+      .catch(() => {});
+    const un = agent ? null : listen<{ id: string }>('browser://page', (e) => e.payload.id === agentId && found());
+    return () => {
+      live = false;
+      void un?.then((f) => f());
+    };
+  }, [agent, agentId, s.id]);
+
+  const side = sideOf(agent, picked, yours);
+  const pick = (to: Side) => {
+    setPicked(to);
+    localStorage.setItem(pickedKey, to);
+  };
+  const sides = agent && (
+    <Tabs value={side} onValueChange={(v) => pick(v as Side)} className="shrink-0">
+      <TabsList aria-label="Whose page" className="h-6!">
+        <TabsTrigger value="you" className="h-6">
+          You
+        </TabsTrigger>
+        <TabsTrigger value="agent" className="h-6">
+          Agent
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+  return (
+    <>
+      <div className={side === 'you' ? 'h-full' : 'hidden'}>
+        <BrowserView session={s.id} side="you" visible={visible && side === 'you'} sides={sides} />
+      </div>
+      {agent && (
+        <div className={side === 'agent' ? 'h-full' : 'hidden'}>
+          <BrowserView session={s.id} side="agent" visible={visible && side === 'agent'} sides={sides} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function BrowserView({ session, side, visible, sides }: { session: string; side: Side; visible: boolean; sides: ReactNode }) {
+  const agents = side === 'agent';
+  const id = agents ? agentWebviewId(session) : webviewId(session);
+  const saved = savedPage(session);
+  // An agent's page is not reopened: its sign-ins went with it.
+  const [page, setPage] = useState<string | null>(() => (agents ? null : localStorage.getItem(saved)));
   const [text, setText] = useState(page ?? '');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -58,9 +121,9 @@ export function BrowserPane({ session: s, visible }: { session: Session; visible
     (url: string) => {
       setPage(url);
       setText(url);
-      localStorage.setItem(saved, url);
+      if (!agents) localStorage.setItem(saved, url);
     },
-    [saved]
+    [agents, saved]
   );
 
   const go = useCallback(
@@ -145,6 +208,25 @@ export function BrowserPane({ session: s, visible }: { session: Session; visible
     };
   }, [id, native]);
 
+  // The sites this agent may use as the person.
+  const [shared, setShared] = useState<string[]>([]);
+  const look = useCallback(() => {
+    if (agents) void invoke<string[]>('browser_shared', { id }).then(setShared, () => {});
+  }, [agents, id]);
+  useEffect(look, [look, page]);
+  const origin = originOf(page);
+  const isShared = !!origin && shared.includes(origin);
+  const share = async () => {
+    setErr(null);
+    try {
+      if (isShared) await adopt(await invoke<string>('browser_unshare', { id }));
+      else await invoke('browser_share', { id });
+    } catch (e) {
+      setErr(String(e));
+    }
+    look();
+  };
+
   const step = (action: 'back' | 'forward' | 'reload') => {
     if (!native) return action === 'reload' && setFrameKey((k) => k + 1);
     if (open.current) void invoke('browser_go', { id, action }).catch((e) => setErr(String(e)));
@@ -161,6 +243,7 @@ export function BrowserPane({ session: s, visible }: { session: Session; visible
           else setErr('Not a web address.');
         }}
       >
+        {sides}
         <Tip label="Back">
           <IconButton label="Back" className="size-6" disabled={!page || !native} onClick={() => step('back')}>
             <ArrowLeftIcon />
@@ -186,6 +269,21 @@ export function BrowserPane({ session: s, visible }: { session: Session; visible
             spellCheck={false}
           />
         </InputGroup>
+        {agents && (
+          <Tip label={isShared ? 'Stop sharing your sign-in' : 'Share your sign-in'}>
+            <IconButton
+              label={isShared ? 'Stop sharing your sign-in' : 'Share your sign-in'}
+              className="size-6"
+              active={isShared}
+              filled={isShared}
+              aria-pressed={isShared}
+              disabled={!origin || !native}
+              onClick={() => void share()}
+            >
+              <KeyRoundIcon />
+            </IconButton>
+          </Tip>
+        )}
       </form>
       {err && <p className="text-state-failed font-book px-3 pb-1 text-[12px] [overflow-wrap:anywhere]">{err}</p>}
       <div ref={host} className="relative min-h-0 flex-1">
