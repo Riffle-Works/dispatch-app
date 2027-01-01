@@ -5,7 +5,7 @@ const SHELLS = new Set(['sh', 'bash', 'zsh', 'shell']);
 
 /** Characters that make a command other than it looks: controls (a bare
  *  carriage return too), zero-width ones, and those that reorder text. */
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]|[\u{e0000}-\u{e007f}]/u;
 
 /** Whether `line`, a command so far, goes on in the next line: it ends in a
  *  lone backslash. */

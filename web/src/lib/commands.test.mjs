@@ -41,7 +41,7 @@ test('a shell block written with its prompt is not run as shown', () => {
 });
 
 test('a command with characters that do not show has no play', () => {
-  for (const c of ['\u200b', '\u202e', '\u2066', '\ufeff', '\u0007', '\u001b', '\r', '\u00ad'])
+  for (const c of ['\u200b', '\u202e', '\u2066', '\ufeff', '\u0007', '\u001b', '\r', '\u00ad', '\u180e', '\u{e0041}'])
     assert.equal(runnable('sh', `ls ${c}x`), null, c.codePointAt(0).toString(16));
   assert.equal(runnable('sh', "echo 'héllo 🎉'\tx"), "echo 'héllo 🎉'\tx");
 });
