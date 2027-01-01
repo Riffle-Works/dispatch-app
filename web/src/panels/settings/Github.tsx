@@ -2,7 +2,7 @@
 // one opens pull requests for its runs.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useConnectGithub, useGithubTimes } from '@/components/github-connect';
+import { githubSeen, useConnectGithub, useGithubTimes } from '@/components/github-connect';
 import type { CoreMethods } from '@/core/methods.gen';
 import { call, type Project } from '@/core/store';
 import { NOTICE } from '@/lib/github';
@@ -31,26 +31,33 @@ function One({ p, live, say }: { p: Project; live: boolean; say: (text: string, 
   const [link, setLink] = useState<Link | null>();
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { button, form } = useConnectGithub(p.id, { disabled: !live });
   const name = p.name || 'Unnamed project';
 
   // Only the newest answer counts: one asked before a connect says "not connected".
   const asked = useRef(0);
+  const connected = useRef(false);
   const read = useCallback(async () => {
     const n = ++asked.current;
     try {
       const { connections } = await call('integrate.status', { project: p.id });
       if (n !== asked.current) return;
-      setLink(connections.find((c) => c.provider === 'github') ?? null);
+      const now = connections.find((c) => c.provider === 'github') ?? null;
+      setLink(now);
       setFailed(null);
+      const fresh = now && !connected.current;
+      connected.current = !!now;
+      if (fresh) githubSeen(p.id);
     } catch (e) {
       if (n === asked.current) setFailed(why(e));
     }
   }, [p.id]);
   useEvery(live ? EVERY : null, () => void read());
+  // Connected from this window: no Connect again while that is read back.
   const times = useGithubTimes(p.id);
   useEffect(() => {
-    if (times) void read();
+    if (!times) return;
+    setLink((was) => was ?? undefined);
+    void read();
   }, [times, read]);
 
   const disconnect = async () => {
@@ -65,17 +72,31 @@ function One({ p, live, say }: { p: Project; live: boolean; say: (text: string, 
   };
 
   if (link === undefined) return <Row label={name} about={failed ?? 'Asking the core…'} />;
-  if (link === null)
-    return (
-      <Row label={name} about={form}>
-        {button}
-      </Row>
-    );
+  if (link === null) return <Unconnected project={p.id} name={name} live={live} failed={failed} />;
+  const problem = failed ?? link.problem ?? link.last?.errors[0];
   return (
-    <Row label={name} about={[link.settings.repo, link.problem].filter(Boolean).join('. ')}>
+    <Row
+      label={name}
+      about={
+        <>
+          {link.settings.repo}
+          {problem && <p className="text-red">{problem}</p>}
+        </>
+      }
+    >
       <Button size="xs" variant="ghost" disabled={!live || busy} onClick={() => void disconnect()}>
         Disconnect
       </Button>
+    </Row>
+  );
+}
+
+/** Its own, so what was typed goes once the project is connected. */
+function Unconnected({ project, name, live, failed }: { project: string; name: string; live: boolean; failed: string | null }) {
+  const { button, form } = useConnectGithub(project, { disabled: !live });
+  return (
+    <Row label={name} about={form || failed}>
+      {button}
     </Row>
   );
 }

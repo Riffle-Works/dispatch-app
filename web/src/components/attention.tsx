@@ -4,7 +4,7 @@
 // per report line, answered in place) and Coming in (one dense row per item).
 // Ids show only in a hover.
 import { CheckIcon } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { call, type Item, type Line, useList, useProjects, useRuns, useTasks } from '@/core/store';
 import {
@@ -18,7 +18,7 @@ import {
   sessionName,
   taskName,
 } from '@/lib/names';
-import { ConnectGithub, useGithubTimes } from '@/components/github-connect';
+import { ConnectGithub, UntilConnected } from '@/components/github-connect';
 import { ProjectMark } from '@/components/project-color';
 import { dismissals, useDismissal } from '@/lib/dismissals';
 import { cn } from '@/lib/utils';
@@ -202,25 +202,16 @@ export function Refused({ why, project, className }: { why: unknown; project?: s
       )}
     </div>
   );
+  const box = cn('font-book flex flex-col gap-1.5 text-[12px]', className);
+  if (!connect || !project) return <div className={box}>{said}</div>;
   return (
-    <div className={cn('font-book flex flex-col gap-1.5 text-[12px]', className)}>
-      {connect && project ? (
-        <UntilConnected project={project}>
-          {said}
-          <ConnectGithub project={project} url={url} />
-        </UntilConnected>
-      ) : (
-        said
-      )}
-    </div>
+    <UntilConnected project={project}>
+      <div className={box}>
+        {said}
+        <ConnectGithub project={project} url={url} />
+      </div>
+    </UntilConnected>
   );
-}
-
-/** Shows until the project is connected to GitHub, here or anywhere in the window. */
-function UntilConnected({ project, children }: { project: string; children: ReactNode }) {
-  const times = useGithubTimes(project);
-  const [before] = useState(times);
-  return times > before ? null : children;
 }
 
 /** A dismissal that can still be taken back. */
