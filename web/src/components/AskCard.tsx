@@ -10,7 +10,7 @@ import { CheckIcon, ChevronRightIcon, HourglassIcon, ShieldQuestionIcon, UsersIc
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { answer, useNamer } from '@/components/attention';
-import { askChoiceLabel, askChoices, askDetails, askView } from '@/components/asks';
+import { actionFields, askChoiceLabel, askChoices, askDetails, askView, isOverseerAction } from '@/components/asks';
 import type { Shown } from '@/components/connections';
 import { useItemLimit } from '@/components/usage';
 import { call, type Item } from '@/core/store';
@@ -33,7 +33,8 @@ const DONE: Record<string, string> = {
 /** A gate's whole input (the item holds a summary cut short), null when it
  *  cannot be read, whether the read is over, and whether it failed. A question reads nothing. */
 function useGateInput(it: Item) {
-  const gate = it.kind === 'gate' ? it.item : null;
+  const gate = it.kind === 'gate' || it.kind === 'proposal' ? it.item : null;
+  const action = isOverseerAction(it);
   // Kept with the gate it was read for: a card shown for another gate starts unread.
   const [got, setGot] = useState<{ gate: string; input: Record<string, unknown> | null; failed: boolean } | null>(null);
   useEffect(() => {
@@ -43,8 +44,11 @@ function useGateInput(it: Item) {
     let failed = false;
     void call('gate.get', { gate })
       .then((r) => {
-        const i = (r.gate.data as { input?: unknown } | null | undefined)?.input;
+        const data = r.gate.data as { input?: unknown; action?: unknown } | null | undefined;
+        const i = action ? data?.action : data?.input;
         if (i && typeof i === 'object' && !Array.isArray(i)) input = i as Record<string, unknown>;
+        // Its title is a summary: never allowed on that alone.
+        if (action && actionFields(input).length === 0) failed = true;
       })
       .catch(() => {
         failed = true;
@@ -53,7 +57,7 @@ function useGateInput(it: Item) {
     return () => {
       on = false;
     };
-  }, [gate]);
+  }, [gate, action]);
   if (gate === null) return { input: null, read: true, failed: false };
   const mine = got?.gate === gate ? got : null;
   return { input: mine?.input ?? null, read: mine !== null, failed: mine?.failed ?? false };
@@ -183,7 +187,7 @@ export function AskCard({
           )}
           <p className="text-muted-foreground font-book flex min-w-0 items-center gap-1 text-[12px]">
             {!usage && <span className="shrink-0">{from ? 'For' : 'Asked by'}</span>}
-            <Who it={it} who={from ? undefined : who} />
+            <Who it={it} who={from ? undefined : (who ?? (isOverseerAction(it) ? 'The Overseer' : undefined))} />
             {from && where && <span className="shrink-0">in {where}</span>}
           </p>
         </div>
@@ -231,7 +235,7 @@ export function AskCard({
           ))}
         </div>
       )}
-      {unread && <p className="text-muted-foreground font-book pl-[22px] text-[12px]">Couldn't load the full request. Deny, or allow it from the run.</p>}
+      {unread && <p className="text-muted-foreground font-book pl-[22px] text-[12px]">Couldn't load the full request. Deny it, or try again later.</p>}
       {error && <p className="text-state-failed font-book pl-[22px] text-[12px]">Not answered: {error}</p>}
       {details && (
         // Keyed on what it shows, so the whole request arriving opens it afresh.

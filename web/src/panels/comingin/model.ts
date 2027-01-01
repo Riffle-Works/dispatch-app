@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 
 import type { Item } from '@/core/store';
+import { isOverseerAction } from '../../components/asks.ts';
 import { collapse } from '../../lib/names.ts';
 
 export const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
   gate: { icon: ShieldCheckIcon, tone: 'text-state-waiting' },
+  proposal: { icon: ShieldCheckIcon, tone: 'text-state-waiting' },
   question: { icon: MessageCircleQuestionIcon, tone: 'text-state-waiting' },
   review: { icon: PlaneLandingIcon, tone: 'text-state-review' },
   pr: { icon: GitPullRequestIcon, tone: 'text-state-review' },
@@ -33,9 +35,10 @@ export const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
 export const iconOf = (kind: string) => ICON[kind] ?? { icon: BellIcon, tone: 'text-muted-foreground' };
 
 /** What makes two items the same news: the kind and what it is about. Two
- *  teammates asking for one agent are two asks, each with its own answer. */
+ *  teammates asking for one agent are two asks, each with its own answer; so
+ *  are two actions the Overseer asks for from one session. */
 export const sameAs = (it: Item) =>
-  `${it.kind}:${it.kind === 'connection' ? it.item : (it.task ?? it.session ?? it.item)}`;
+  `${it.kind}:${it.kind === 'connection' || isOverseerAction(it) ? it.item : (it.task ?? it.session ?? it.item)}`;
 
 /** What waits on you, oldest first, repeats folded into one with a count. */
 export const waiting = (items: readonly Item[]) =>
