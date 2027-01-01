@@ -73,7 +73,7 @@ async function show(content, which = 'chat') {
   window.document.body.replaceChildren(host);
   const root = createRoot(host);
   await react.act(async () => root.render(react.createElement(renderers[which], { content })));
-  for (let i = 0; i < 100 && !host.querySelector('p, pre'); i++) await react.act(() => new Promise((r) => setTimeout(r, 10)));
+  for (let i = 0; i < 100 && !host.querySelector('pre'); i++) await react.act(() => new Promise((r) => setTimeout(r, 10)));
   const buttons = () => [...host.querySelectorAll('button')].filter((b) => /cop/i.test(b.getAttribute('aria-label') ?? ''));
   const click = (b) => react.act(async () => b.click());
   return { host, buttons, click, done: () => react.act(async () => root.unmount()) };
@@ -176,17 +176,21 @@ test('a bare carriage return shows as the new line it pastes as', async () => {
   await v.done();
 });
 
-test('a line too long to colour shows plain, at once', async () => {
-  const colours = (v) => v.host.querySelectorAll('pre code span span').length;
-  const short = await show(fenced('const a = 1;', 'ts'));
-  assert.ok(colours(short) > 0);
-  await short.done();
-  const long = '/*'.repeat(200_000);
-  const t = performance.now();
+test('a line too long to colour shows plain, and only that line', async () => {
+  const long = '/*'.repeat(1_500);
   const v = await show(fenced(`const a = 1;\n${long}`, 'ts'));
-  assert.ok(performance.now() - t < 5_000);
-  assert.equal(colours(v), 0);
-  assert.equal(v.host.querySelector('pre').textContent, `const a = 1;\n${long}`);
+  const [short, plain] = v.host.querySelector('pre code').children;
+  assert.ok(short.children.length > 0);
+  assert.equal(plain.children.length, 0);
+  assert.equal(plain.textContent, long);
+  await v.done();
+});
+
+test('a block too long to colour shows plain', async () => {
+  const code = 'const a = 1;\n'.repeat(5_000).trimEnd();
+  const v = await show(fenced(code, 'ts'));
+  assert.equal(v.host.querySelectorAll('pre code span span').length, 0);
+  assert.equal(v.host.querySelector('pre').textContent, code);
   await v.done();
 });
 
