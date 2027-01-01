@@ -67,7 +67,7 @@ impl Chosen {
     pub fn choose(&self, machine: Option<&str>) -> Result<(), String> {
         if let Some(machine) = machine {
             let bin = model::find::installed(&self.candidates)
-                .ok_or("Dispatch's core is not installed on this Mac")?;
+                .ok_or("Dispatch's core is not installed on this computer")?;
             let there = Place::On {
                 machine: machine.to_owned(),
                 bin,

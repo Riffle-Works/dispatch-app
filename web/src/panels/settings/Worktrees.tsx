@@ -48,7 +48,7 @@ export function bytes(n: number): string {
 
 /** The home folder as `~`, so long paths fit. */
 function short(path: string): string {
-  return path.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
+  return path.replace(/^(\/Users\/[^/]+|[A-Z]:\\Users\\[^\\]+)/, '~').replace(/^\/home\/[^/]+/, '~');
 }
 
 export function Worktrees({ live }: { live: boolean }) {

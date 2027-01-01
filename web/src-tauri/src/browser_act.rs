@@ -269,9 +269,15 @@ fn snapshot(v: &Webview) -> Result<String, String> {
         .ok_or_else(|| "the page could not be drawn".to_owned())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn snapshot(v: &Webview) -> Result<String, String> {
+    use base64::Engine as _;
+    crate::windows::snapshot(v).map(|png| base64::engine::general_purpose::STANDARD.encode(png))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn snapshot(_: &Webview) -> Result<String, String> {
-    Err("screenshots need macOS".into())
+    Err("screenshots need macOS or Windows".into())
 }
 
 #[cfg(test)]

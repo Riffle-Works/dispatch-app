@@ -16,10 +16,10 @@ import { Button } from '@/ui/button';
  *  folder has gets its parent's in front (`work-app`). */
 export async function addFolder(path: string): Promise<Project & { fresh: boolean }> {
   const { projects } = await call('project.list', {});
-  const real = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  const real = path.length > 1 ? path.replace(/(?<!:)[\\/]+$/, '') : path;
   const here = projects.find((p) => p.path === real);
   if (here) return { ...here, fresh: false };
-  const [name = '', parent = ''] = real.split('/').reverse();
+  const [name = '', parent = ''] = real.split(/[\\/]/).reverse();
   const taken = projects.some((p) => p.name === name) && parent;
   const r = await call('project.add', taken ? { path: real, name: `${parent}-${name}` } : { path: real });
   return { id: r.id, name: r.name, path: r.path, fresh: true };

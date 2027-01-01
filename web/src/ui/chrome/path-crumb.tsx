@@ -9,7 +9,7 @@ export function PathCrumb({
   path: string;
   className?: string;
 }) {
-  const segments = path.split('/').filter(Boolean);
+  const segments = path.split(/[\\/]/).filter(Boolean);
   return (
     <span
       className={cn(

@@ -1129,7 +1129,10 @@ version = "1.0.38"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
+ "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -6,3 +6,6 @@ target/
 
 # Run scratch (build output, screenshots tooling); never committed
 /.dispatch-scratch/
+
+# The core, put beside the app for its Windows installer (scripts/package-windows.ps1)
+/web/src-tauri/binaries/

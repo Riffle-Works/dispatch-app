@@ -1,9 +1,11 @@
 //! Files an agent handed its person (`session.shareFile`): looked at with
 //! Quick Look, which shows a file and never runs it, or shown in the Finder.
+//! Windows has no such look, so there both show it in File Explorer.
 //! Nothing here opens one, since `open` would launch an app or a script an
 //! agent chose.
 
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::process::Command;
 use std::sync::Arc;
 
@@ -27,9 +29,18 @@ fn file(path: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn file_show(chosen: State<'_, Arc<Chosen>>, path: String, reveal: bool) -> Result<(), String> {
     if let Some(machine) = chosen.place.machine() {
-        return Err(format!("{path} is on {machine}, not on this Mac"));
+        return Err(format!("{path} is on {machine}, not on this computer"));
     }
-    let p = file(&path)?;
+    show(&file(&path)?, reveal)
+}
+
+#[cfg(windows)]
+fn show(p: &Path, _reveal: bool) -> Result<(), String> {
+    crate::windows::reveal(p)
+}
+
+#[cfg(not(windows))]
+fn show(p: &Path, reveal: bool) -> Result<(), String> {
     let mut c = if reveal {
         let mut c = Command::new("/usr/bin/open");
         c.arg("-R");
@@ -40,7 +51,7 @@ pub fn file_show(chosen: State<'_, Arc<Chosen>>, path: String, reveal: bool) -> 
         c
     };
     let mut child = c
-        .arg(&p)
+        .arg(p)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()

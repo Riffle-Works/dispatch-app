@@ -85,7 +85,7 @@ export const tilde = (p: string | null) => (p ?? '').replace(/^\/(Users|home)\/[
 
 /** A path inside the app folder, relative to it: `panels/clock/panel.tsx`. */
 export const inFolder = (p: string | null) =>
-  p && area.home && p.startsWith(`${area.home}/`) ? p.slice(area.home.length + 1) : tilde(p);
+  p && area.home && (p.startsWith(`${area.home}/`) || p.startsWith(`${area.home}\\`)) ? p.slice(area.home.length + 1) : tilde(p);
 
 // --- Reading the folder -----------------------------------------------------
 
