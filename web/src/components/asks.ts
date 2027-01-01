@@ -31,7 +31,12 @@ export type AskView = {
 
 /** Whether an item is an ask: something the person answers to let work go on. */
 export const isAsk = (it: { kind: string }) =>
-  it.kind === 'gate' || it.kind === 'question' || it.kind === 'usage-limit' || it.kind === 'connection';
+  it.kind === 'gate' || it.kind === 'proposal' || it.kind === 'question' || it.kind === 'usage-limit' || it.kind === 'connection';
+
+/** Whether the Overseer asks for an action of its own: a start, a new task, a
+ *  merge. Its gate holds the action whole (`gate.get`). */
+export const isOverseerAction = (it: { kind: string; gateType?: string | null }) =>
+  it.kind === 'proposal' || it.gateType === 'overseer-action';
 
 const SERVERS: Record<string, string> = {
   linear: 'Linear',
@@ -225,6 +230,8 @@ const whole = (t: string) => {
   }
 };
 
+const valueOf = (x: unknown) => (typeof x === 'string' ? x : (JSON.stringify(x, null, 2) ?? String(x)));
+
 /** A gate's whole request for Details: the tool and every field, nested ones
  *  as indented JSON, and `open` when the card's words leave anything out (a
  *  field they do not say, a nested value, an id, a request cut short), so the
@@ -236,6 +243,11 @@ export function askDetails(
   input?: Record<string, unknown> | null
 ): { fields: AskField[]; open: boolean } | null {
   const tool = it.asked?.tool?.trim() || null;
+  if (isOverseerAction(it)) {
+    // Always open: the title is a summary, and a yes covers every field.
+    const given = Object.entries(input ?? {}).filter(([, x]) => x !== null && x !== '');
+    return given.length === 0 ? null : { fields: given.map(([key, x]) => ({ key, value: valueOf(x) })), open: true };
+  }
   if (it.kind === 'question' || !tool) return null;
   const text = (it.asked?.text ?? '').trim();
   const f: Record<string, unknown> = input ?? fieldsOf(text) ?? (text ? { request: text } : {});
@@ -248,7 +260,7 @@ export function askDetails(
     { key: 'tool', value: tool },
     ...Object.entries(f).map(([key, x]) => ({
       key,
-      value: typeof x === 'string' ? x : (JSON.stringify(x, null, 2) ?? String(x)),
+      value: valueOf(x),
     })),
   ];
   return { fields, open: cutShort || Object.values(f).some((x) => x !== null && !said(x)) };

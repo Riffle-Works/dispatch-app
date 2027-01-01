@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { askChoiceLabel, askChoices, askDetails, askView, fieldsOf, isAsk } from './asks.ts';
+import { askChoiceLabel, askChoices, askDetails, askView, fieldsOf, isAsk, isOverseerAction } from './asks.ts';
 
 const gate = (tool, text) => ({ kind: 'gate', choices: ['approve', 'deny'], asked: { tool, text } });
 
@@ -142,4 +142,28 @@ test('what a teammate wrote is quoted, and every message waiting is counted', ()
   assert.equal(v.title, "Let Bob's agent talk to yours?", 'their words never become the question');
   assert.equal(askView(connection(['x'], { who: null })).title, "Let a teammate's agent talk to yours?");
   assert.equal(askView({ kind: 'connection', choices: [] }).line, null);
+});
+
+test('an action the Overseer asks for is an ask, with every field shown before Allow', () => {
+  const text = 'The Overseer asks to start a claude run on P-2 Login, telling it “Keep the old API.” (project p).';
+  const it = { kind: 'gate', gateType: 'overseer-action', choices: ['approve', 'deny'], asked: { text } };
+  const proposal = { ...it, kind: 'proposal' };
+  assert.ok(isAsk(proposal));
+  const notes = 'Keep the old API. '.repeat(40);
+  for (const x of [it, proposal]) {
+    assert.ok(isOverseerAction(x));
+    const v = askView(x);
+    assert.equal(v.title, text);
+    const d = askDetails(x, v, { kind: 'dispatch', task: 't-1', context: notes, model: null });
+    assert.deepEqual(d, {
+      fields: [
+        { key: 'kind', value: 'dispatch' },
+        { key: 'task', value: 't-1' },
+        { key: 'context', value: notes },
+      ],
+      open: true,
+    });
+    assert.equal(askDetails(x, v, null), null);
+  }
+  assert.ok(!isOverseerAction(gate('Bash', 'ls')));
 });

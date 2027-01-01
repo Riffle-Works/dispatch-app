@@ -38,3 +38,15 @@ test('two teammates asking for one agent stay two rows, each with its own answer
     ]
   );
 });
+
+test('actions the Overseer asks for from one session stay one row each', () => {
+  const ask = (id, atMs) => ({ ...item(id, 'gate', atMs), session: 't1', gateType: 'overseer-action' });
+  const rows = waiting([ask('m-1', 10), ask('m-2', 20)]);
+  assert.deepEqual(
+    rows.map((r) => [r.row.item, r.count]),
+    [
+      ['m-1', 1],
+      ['m-2', 1],
+    ]
+  );
+});
