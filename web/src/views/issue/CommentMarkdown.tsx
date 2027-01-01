@@ -3,6 +3,8 @@
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { MessageCode } from '@/components/MessageCode';
+
 import { linkMentions } from './activity';
 
 export default function CommentMarkdown({ content }: { content: string }) {
@@ -11,6 +13,7 @@ export default function CommentMarkdown({ content }: { content: string }) {
       remarkPlugins={[remarkGfm]}
       urlTransform={(url) => (url.startsWith('mention:') ? url : defaultUrlTransform(url))}
       components={{
+        pre: MessageCode,
         a: ({ href, children, ...rest }) =>
           href?.startsWith('mention:') ? (
             <span className="bg-primary/10 text-primary rounded-[4px] px-1 py-px font-medium">{children}</span>

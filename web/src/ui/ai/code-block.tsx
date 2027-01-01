@@ -2,12 +2,14 @@ import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { useStreamedText } from '../ai/use-streamed-text';
+import { Button } from '../button';
 
 export type CodeBlockLanguage = 'ts' | 'tsx' | 'css' | 'json';
 
 export type CodeBlockProps = {
   code: string;
-  language: CodeBlockLanguage;
+  /** Names the block in its header. One the tokenizer knows is coloured; any other is plain. */
+  language?: string;
   /** File name shown in the header bar, e.g. `churn.ts`. Omitted entirely when absent. */
   filename?: string;
   /** Reveals `code` line by line via `useStreamedText` instead of rendering it whole. */
@@ -155,6 +157,9 @@ const RULES: Record<CodeBlockLanguage, TokenRule[]> = {
   ],
 };
 
+const isKnown = (language: string | undefined): language is CodeBlockLanguage =>
+  language !== undefined && Object.hasOwn(RULES, language);
+
 const COMPILED_RULES = new Map<CodeBlockLanguage, RegExp>();
 
 // Builds (and caches) a single alternation regex for a language's rules, one named
@@ -231,9 +236,10 @@ const TOKEN_CLASS: Record<CodeTokenKind, string> = {
 const COPIED_RESET_MS = 1500;
 
 /** Framed source snippet: mono filename + language label header with a copy button,
- * and a horizontally-scrollable `font-mono` body. `streaming` reveals `code` one
- * completed line at a time (via `useStreamedText`), each line fading in on arrival —
- * skipped entirely under reduced motion. Matches the showcase's "Code Block" primitive. */
+ * and a `font-mono` body whose long lines wrap. The wrapping is CSS alone; what is copied
+ * is `code`. `streaming` reveals `code` one completed line at a time (via
+ * `useStreamedText`), each line fading in on arrival — skipped entirely under reduced
+ * motion. Matches the showcase's "Code Block" primitive. */
 export function CodeBlock({
   code,
   language,
@@ -252,8 +258,12 @@ export function CodeBlock({
     };
   }, []);
 
-  function handleCopy() {
-    void navigator.clipboard?.writeText(code).catch(() => undefined);
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      return;
+    }
     onCopy?.(code);
     setCopied(true);
     if (resetTimer.current) clearTimeout(resetTimer.current);
@@ -276,35 +286,35 @@ export function CodeBlock({
             </span>
           )}
           <span className="text-muted-foreground shrink-0 text-[11.5px]">
-            {LANGUAGE_LABEL[language]}
+            {isKnown(language) ? LANGUAGE_LABEL[language] : language}
           </span>
         </span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           aria-label={copied ? 'Copied' : 'Copy code'}
-          onClick={handleCopy}
-          className="text-muted-foreground hover:bg-surface-hover-strong hover:text-foreground ease-out-expo flex h-6 shrink-0 items-center gap-1 rounded-[6px] px-1.5 text-[11.5px] font-medium transition-colors duration-100"
+          onClick={() => void handleCopy()}
         >
-          {copied ? (
-            <CheckIcon aria-hidden className="text-green size-3" />
-          ) : (
-            <CopyIcon aria-hidden className="size-3" />
-          )}
+          {copied ? <CheckIcon aria-hidden className="text-green" /> : <CopyIcon aria-hidden />}
           {copied ? 'Copied' : 'Copy'}
-        </button>
+        </Button>
+        <span role="status" className="sr-only">
+          {copied ? 'Copied' : ''}
+        </span>
       </div>
-      <pre className="overflow-x-auto px-3 py-2.5">
-        <code className="text-foreground block font-mono text-sm whitespace-pre">
+      <pre className="px-3 py-2.5">
+        <code className="text-foreground block font-mono text-[12px] leading-[1.55] [overflow-wrap:anywhere] whitespace-pre-wrap">
           {lines.map((line, index) => (
-            <div key={index} className={lineClassName}>
-              {line === ''
-                ? ' '
-                : tokenizeLine(line, language).map((token, tokenIndex) => (
+            <span key={index} className={lineClassName}>
+              {isKnown(language)
+                ? tokenizeLine(line, language).map((token, tokenIndex) => (
                     <span key={tokenIndex} className={TOKEN_CLASS[token.kind]}>
                       {token.text}
                     </span>
-                  ))}
-            </div>
+                  ))
+                : line}
+              {index < lines.length - 1 && '\n'}
+            </span>
           ))}
         </code>
       </pre>

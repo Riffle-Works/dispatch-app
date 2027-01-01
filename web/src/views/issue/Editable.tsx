@@ -88,18 +88,18 @@ export function BodyField({ value, onSave }: { value: string; onSave: (v: string
       />
     );
   return (
-    // A region that turns into its editor: links inside still work, any other click edits.
+    // A region that turns into its editor: links and buttons inside still work, any other click edits.
     <div
       role="button"
       tabIndex={0}
       aria-label="Edit description"
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest('a')) return;
+        if ((e.target as HTMLElement).closest('a, button')) return;
         if (window.getSelection()?.toString()) return;
         setEditing(true);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && e.target === e.currentTarget) {
           e.preventDefault();
           setEditing(true);
         }
