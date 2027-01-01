@@ -2,14 +2,13 @@
 //!
 //! Types, one function per method and the `METHODS` table are generated from
 //! `schema/dispatch.openrpc.json` by `build.rs`. This file holds only the
-//! transport: one Unix socket, or the pipe to another machine's core
+//! transport: one Unix socket (`local`; a named pipe on Windows), or the pipe to another machine's core
 //! (`place`), a reader thread that routes answers to their
 //! callers and notifications (`event`, `heartbeat`, `missed`, a terminal's
 //! output) to a channel the app drains.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -19,6 +18,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 pub mod home;
+pub mod local;
+#[cfg(windows)]
+mod pipe;
 pub mod place;
 
 pub use place::Place;
@@ -196,7 +198,7 @@ impl Client {
 
     /// Connects to a socket without proving anything; most methods then refuse.
     pub fn connect_socket(path: &Path) -> Result<Client, CallError> {
-        let stream = UnixStream::connect(path)?;
+        let stream = local::connect(path)?;
         let reader = stream.try_clone()?;
         Client::over(reader, stream, None)
     }

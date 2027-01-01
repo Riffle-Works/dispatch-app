@@ -12,6 +12,7 @@ import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
 import { Empty } from '@/components/Empty';
 import { useLinking } from '@/components/links';
+import { MoveRun } from '@/components/MoveRun';
 import { RUN_ENDED, RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { StopRun } from '@/components/StopRun';
 import { TryAgain } from '@/components/usage';
@@ -182,6 +183,7 @@ export default function RunPage() {
           <div className="truncate pl-1 font-medium">Run</div>
         )}
         <div className="flex-1" />
+        {r && !['landed', 'closed'].includes(r.state) && <MoveRun key={`move ${r.id}`} run={r.id} />}
         {r && live && <StopRun key={r.id} run={r.id} />}
         {found && (
           <span className="font-book flex shrink-0 items-center gap-1.5 pr-1 text-[12px]">

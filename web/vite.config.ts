@@ -3,9 +3,12 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
-// The webview is the Mac's own WebKit; macOS 13 ships Safari 16.
+import { windowsWordsPlugin } from './windows-words';
+
+// The webview is the Mac's own WebKit; macOS 13 ships Safari 16. On Windows
+// it is WebView2, a current Chromium.
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), ...(process.platform === 'win32' ? [windowsWordsPlugin()] : [])],
   clearScreen: false,
   server: { port: 5179, strictPort: true },
   resolve: {

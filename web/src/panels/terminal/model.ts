@@ -22,7 +22,7 @@ export function tabTitle(t: T, labels: Record<string, string>, projects: P[]): s
     labels[t.id] ||
     t.name ||
     projectAt(projects, t.cwd)?.name ||
-    [t.argv[0]?.split('/').pop(), ...t.argv.slice(1)].join(' ').trim() ||
+    [t.argv[0]?.split(/[\\/]/).pop(), ...t.argv.slice(1)].join(' ').trim() ||
     'Terminal'
   );
 }

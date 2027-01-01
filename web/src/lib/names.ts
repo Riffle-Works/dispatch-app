@@ -25,7 +25,7 @@ export const clientName = (c?: string | null) =>
 
 /** The last part of a folder. */
 export const folderName = (p?: string | null) =>
-  p ? (p.replace(/\/+$/, '').split('/').pop() ?? null) : null;
+  p ? (p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null) : null;
 
 /** `APP-3 Edit every field`, or whichever half is known. */
 export function taskName(key?: string | null, title?: string | null): string | null {

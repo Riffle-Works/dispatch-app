@@ -77,7 +77,7 @@ fn connect_on(
     paths: &CorePaths,
 ) -> Result<Client, CallError> {
     let home = paths.dir.parent().unwrap_or(std::path::Path::new("/"));
-    let mut child = Command::new(bin)
+    let mut child = crate::local::quiet(&mut Command::new(bin))
         .args(["connect", "--on", machine])
         .env("DISPATCH_CORE_HOME", home)
         .env("DISPATCH_SESSION", &paths.session)
@@ -138,7 +138,7 @@ fn said(words: &[String]) -> String {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 

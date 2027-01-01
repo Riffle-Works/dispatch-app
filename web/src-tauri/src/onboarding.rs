@@ -43,7 +43,7 @@ impl Onboarding {
 
 /// Runs the core with `args` and `--json`: its JSON result, or why it refused.
 fn core_json(bin: PathBuf, args: Vec<&'static str>) -> Result<Value, String> {
-    let out = Command::new(&bin)
+    let out = core_client::local::quiet(&mut Command::new(&bin))
         .args(&args)
         .arg("--json")
         .output()
@@ -184,6 +184,37 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
             .file()
             .set_title("Add a project")
             .blocking_pick_folder()
+            .and_then(|p| p.into_path().ok())
+            .map(|p| p.display().to_string())
+    })
+    .await
+}
+
+/// The run file the person picks, to go on with its run here.
+#[tauri::command]
+pub async fn pick_run_file(app: AppHandle) -> Result<Option<String>, String> {
+    blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Open a run")
+            .add_filter("Dispatch run", &["dispatchrun"])
+            .blocking_pick_file()
+            .and_then(|p| p.into_path().ok())
+            .map(|p| p.display().to_string())
+    })
+    .await
+}
+
+/// Where the person saves `run`, to open on another computer.
+#[tauri::command]
+pub async fn save_run_file(app: AppHandle, run: String) -> Result<Option<String>, String> {
+    blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Move a run")
+            .set_file_name(format!("{run}.dispatchrun"))
+            .add_filter("Dispatch run", &["dispatchrun"])
+            .blocking_save_file()
             .and_then(|p| p.into_path().ok())
             .map(|p| p.display().to_string())
     })

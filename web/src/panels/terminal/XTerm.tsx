@@ -14,6 +14,7 @@ import { type ITheme, Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 
 import { call } from '@/core/store';
+import { commandKey, onWindows } from '@/lib/platform';
 
 type Output = { attach: string; data: string; repaint?: boolean };
 type Closed = { attach: string; reason?: string; exitCode?: number | null };
@@ -75,10 +76,18 @@ export default function XTerm({
       allowProposedApi: false,
     });
     // ⌘C copies the selection (and isn't sent as ^C); with nothing selected
-    // it falls through to the program. ⌘V pastes through the textarea.
+    // it falls through to the program. ⌘V pastes through the textarea. On
+    // Windows the same with Ctrl, as its own terminals do: a copy clears the
+    // selection, so the next Ctrl+C interrupts.
     term.attachCustomKeyEventHandler((e) => {
-      if (e.type !== 'keydown' || !e.metaKey || e.key !== 'c' || !term.hasSelection()) return true;
+      if (e.type !== 'keydown' || !commandKey(e) || e.altKey) return true;
+      if (onWindows && e.key.toLowerCase() === 'v') return false;
+      if (e.key !== 'c' || !term.hasSelection()) return true;
       void navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
+      if (onWindows) {
+        e.preventDefault();
+        term.clearSelection();
+      }
       return false;
     });
     const fit = new FitAddon();

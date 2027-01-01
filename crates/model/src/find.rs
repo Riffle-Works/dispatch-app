@@ -5,14 +5,17 @@
 //! the environment, the app's own folder, `PATH`), so it tests without a disk.
 
 use std::ffi::OsStr;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use core_client::CorePaths;
 
 /// The core's program name until phase 11 renames it to `dispatch`.
-pub const CORE_PROGRAM: &str = "dispatch-core";
+pub const CORE_PROGRAM: &str = if cfg!(windows) {
+    "dispatch-core.exe"
+} else {
+    "dispatch-core"
+};
 
 /// What a person can run to install a core, shown when there is none.
 /// Phase 11 replaces it with the install script.
@@ -91,7 +94,14 @@ pub fn installed(candidates: &[PathBuf]) -> Option<PathBuf> {
     candidates.iter().find(|p| is_executable(p)).cloned()
 }
 
+#[cfg(windows)]
 fn is_executable(p: &Path) -> bool {
+    p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+}
+
+#[cfg(unix)]
+fn is_executable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
@@ -101,7 +111,7 @@ fn is_executable(p: &Path) -> bool {
 /// cheapest one that does (`core status` only reports).
 pub fn start(bin: &Path, paths: &CorePaths) -> std::io::Result<()> {
     let home = paths.dir.parent().unwrap_or(Path::new("/"));
-    let out = Command::new(bin)
+    let out = core_client::local::quiet(&mut Command::new(bin))
         .args(["project", "list", "--json"])
         .env("DISPATCH_CORE_HOME", home)
         .env("DISPATCH_SESSION", &paths.session)
@@ -122,7 +132,7 @@ pub fn start(bin: &Path, paths: &CorePaths) -> std::io::Result<()> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

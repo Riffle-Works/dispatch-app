@@ -10,8 +10,23 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// `$XDG_DATA_HOME/dispatch`, else `~/.local/share/dispatch`, on macOS too.
+/// On Windows `%LOCALAPPDATA%\Dispatch`.
 pub fn data_root() -> PathBuf {
+    if cfg!(windows) {
+        return windows_data_root_from(std::env::var_os("LOCALAPPDATA"), std::env::home_dir())
+            .unwrap_or_default();
+    }
     data_root_from(std::env::var_os("XDG_DATA_HOME"), std::env::home_dir()).unwrap_or_default()
+}
+
+/// `data_root` on Windows, from its inputs: `%LOCALAPPDATA%\Dispatch`, else
+/// `<home>\AppData\Local\Dispatch`.
+pub fn windows_data_root_from(local: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+    let base = local
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| home.map(|h| h.join("AppData").join("Local")))?;
+    Some(base.join("Dispatch"))
 }
 
 /// `data_root` from its inputs. The XDG spec says a relative

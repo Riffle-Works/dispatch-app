@@ -67,7 +67,7 @@ export function TeamProjects({ team }: { team: TeamList }) {
       project: row.project,
       team: team.team,
       path,
-      name: freeProjectName(row.name ?? path.split('/').filter(Boolean).pop() ?? 'project', others),
+      name: freeProjectName(row.name ?? path.split(/[\\/]/).filter(Boolean).pop() ?? 'project', others),
     });
   const add = (row: SharedList['projects'][number]) =>
     step(row.project, async () => {

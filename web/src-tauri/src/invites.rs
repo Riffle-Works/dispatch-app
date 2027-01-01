@@ -7,7 +7,9 @@
 
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+#[cfg(any(target_os = "macos", windows))]
+use tauri::{Emitter, Manager};
+use tauri::{AppHandle, RunEvent, State};
 
 const SCHEME: &str = "dispatch-join:";
 
@@ -29,19 +31,31 @@ pub fn invite_of(url: &str) -> Option<String> {
 }
 
 /// Keeps an opened invite link and tells the page (if it is listening).
+#[cfg(any(target_os = "macos", windows))]
+fn opened<'a>(app: &AppHandle, urls: impl Iterator<Item = &'a str>) {
+    for link in urls.filter_map(invite_of) {
+        if let Some(p) = app.try_state::<Pending>() {
+            *p.0.lock().expect("lock") = Some(link.clone());
+        }
+        app.emit("invite://open", &link).ok();
+        if let Some(w) = app.get_webview_window("main") {
+            w.show().ok();
+            w.set_focus().ok();
+        }
+    }
+}
+
+/// Windows hands a link over as an argument, of this launch or of a second
+/// one that gave way to this (`tauri-plugin-single-instance`).
+#[cfg(windows)]
+pub fn on_args(app: &AppHandle, args: &[String]) {
+    opened(app, args.iter().skip(1).map(String::as_str));
+}
+
 pub fn on_event(app: &AppHandle, event: &RunEvent) {
     #[cfg(target_os = "macos")]
     if let RunEvent::Opened { urls } = event {
-        for link in urls.iter().filter_map(|u| invite_of(u.as_str())) {
-            if let Some(p) = app.try_state::<Pending>() {
-                *p.0.lock().expect("lock") = Some(link.clone());
-            }
-            app.emit("invite://open", &link).ok();
-            if let Some(w) = app.get_webview_window("main") {
-                w.show().ok();
-                w.set_focus().ok();
-            }
-        }
+        opened(app, urls.iter().map(|u| u.as_str()));
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (app, event);

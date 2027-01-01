@@ -107,7 +107,7 @@ export function projectOf(cwd: string | null | undefined, projects: Pick<Project
   let best: (typeof projects)[number] | null = null;
   for (const p of projects) {
     if (!p.path) continue;
-    const inside = cwd === p.path || cwd.startsWith(`${p.path.replace(/\/+$/, '')}/`);
+    const inside = cwd === p.path || /^[\\/]/.test(cwd.startsWith(p.path.replace(/[\\/]+$/, '')) ? cwd.slice(p.path.replace(/[\\/]+$/, '').length) : '');
     if (inside && (!best || p.path.length > (best.path?.length ?? 0))) best = p;
   }
   return best;
