@@ -29,6 +29,7 @@ test('a console block that is not plain gives nothing', () => {
     '$ make \\',
     '$ make \\\nrm -rf x',
     '$ make # in C:\\\n> rm -rf x',
+    ...[';', '&', '|', '(', ')', '`'].map((c) => `$ make${c}# C:\\\n> rm -rf x`),
   ])
     assert.equal(runnable('console', s), null, s);
 });

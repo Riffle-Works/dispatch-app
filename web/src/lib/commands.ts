@@ -47,8 +47,9 @@ function typed(source: string): string | null {
     else continue;
     out.push(said);
     open = goesOn(said);
-    // In a comment a backslash continues nothing: what follows is output.
-    if (open && /(?:^|\s)#/.test(said)) return null;
+    // In a comment a backslash continues nothing, and what follows is output:
+    // with any `#`, it is not plain which.
+    if (open && said.includes('#')) return null;
   }
   const command = out.join('\n');
   return open || !whole(command) ? null : command;
