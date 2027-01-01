@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { MessageCode } from './MessageCode';
+
 /** Draws a link itself (an id chip), or returns undefined for a plain link. */
 export type LinkRenderer = (href: string | undefined, children: ReactNode, title?: string) => ReactNode | undefined;
 
@@ -9,8 +11,9 @@ export type LinkRenderer = (href: string | undefined, children: ReactNode, title
 const keepDispatch = (url: string) => (url.startsWith('dispatch:') ? url : defaultUrlTransform(url));
 
 export default function MarkdownRender({ content, link }: { content: string; link?: LinkRenderer }) {
-  const components: Components | undefined = link
+  const components: Components = link
     ? {
+        pre: MessageCode,
         a: ({ href, title, children, node: _node, ...rest }) =>
           link(href, children, title) ?? (
             <a href={href} title={title} {...rest}>
@@ -18,7 +21,7 @@ export default function MarkdownRender({ content, link }: { content: string; lin
             </a>
           ),
       }
-    : undefined;
+    : { pre: MessageCode };
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={link ? keepDispatch : undefined}>
       {content}

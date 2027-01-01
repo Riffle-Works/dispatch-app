@@ -2,7 +2,7 @@
 // toggle opens one in front, the strip switches and closes them, the left edge
 // resizes the dock (one width for every session). Which are open is kept per
 // session (`dock-store.ts`).
-import { GaugeIcon, GlobeIcon, ListTodoIcon, MessagesSquareIcon, SmartphoneIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
+import { GlobeIcon, ListTodoIcon, MessagesSquareIcon, SmartphoneIcon, SquareTerminalIcon, XIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 import { cn } from '@/lib/utils';
@@ -13,7 +13,6 @@ import { IconButton } from '@/ui/ai/icon-button';
 import type { Session } from '../sessions/model';
 import { BrowserPane } from './BrowserPane';
 import { close, type Dock as DockState, type PaneId, toggle } from './panes';
-import { ProgressPane } from './ProgressSections';
 import { SideChatPane } from './SideChatPane';
 import { SimulatorPane } from './SimulatorPane';
 import { TasksPane } from './TasksPane';
@@ -30,11 +29,6 @@ const PANES: Pane[] = [
   { id: 'tasks', title: 'Tasks', icon: ListTodoIcon, body: TasksPane },
   { id: 'simulator', title: 'Simulator', icon: SmartphoneIcon, body: SimulatorPane },
 ];
-const PROGRESS: Pane = { id: 'progress', title: 'Progress', icon: GaugeIcon, body: ProgressPane };
-
-/** Beside a session's own terminal, how its work stands is a pane too; its
- *  page says it itself. */
-const panesOf = (beside: 'page' | 'terminal') => (beside === 'terminal' ? [PROGRESS, ...PANES] : PANES);
 
 type SetDock = (f: (d: DockState) => DockState) => void;
 /** Closing the Browser pane closes its page, an agent's too. */
@@ -48,16 +42,14 @@ export function DockToggles({
   session,
   dock,
   setDock,
-  beside = 'page',
 }: {
   session: string;
   dock: DockState;
   setDock: SetDock;
-  beside?: 'page' | 'terminal';
 }) {
   return (
     <span className="flex items-center gap-0.5">
-      {panesOf(beside).map((p) => (
+      {PANES.map((p) => (
         <Tip key={p.id} label={p.title}>
         <IconButton
           label={dock.active === p.id ? `Hide ${p.title}` : `Show ${p.title}`}
@@ -79,18 +71,15 @@ export function Dock({
   session,
   dock,
   setDock,
-  beside = 'page',
 }: {
   session: Session;
   dock: DockState;
   setDock: SetDock;
-  beside?: 'page' | 'terminal';
 }) {
   const [width, setWidth, reset] = useWidth('session.panes.width', 520, 320, 1100);
-  const open = panesOf(beside).filter((p) => dock.open.includes(p.id));
-  // A pane this page lacks may be the one in front on the other.
-  const front = open.some((p) => p.id === dock.active) ? dock.active : open.at(-1)?.id;
-  if (!front) return null;
+  const open = PANES.filter((p) => dock.open.includes(p.id));
+  const front = dock.active;
+  if (open.length === 0 || !front) return null;
   return (
     <aside
       aria-label="Panes"
@@ -134,11 +123,7 @@ export function Dock({
       {/* Every open pane stays mounted (a terminal keeps its attachment); only the front one shows. */}
       {open.map((p) => (
         <div key={`${session.id}:${p.id}`} className={cn('min-h-0 flex-1', front !== p.id && 'hidden')}>
-          <p.body
-            // Its own terminal is already on screen there; the pane has its shells.
-            session={beside === 'terminal' && p.id === 'terminal' ? { ...session, terminal: null } : session}
-            visible={front === p.id}
-          />
+          <p.body session={session} visible={front === p.id} />
         </div>
       ))}
     </aside>

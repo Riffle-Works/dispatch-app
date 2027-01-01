@@ -9,6 +9,7 @@ import { onWindows } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 import { useFrame } from '@/shell/frame';
 import { NavArrows } from '@/shell/NavArrows';
+import { TerminalToggle } from '@/shell/TerminalToggle';
 import { IconButton } from '@/ui/ai/icon-button';
 
 /** True inside a panel shown within another (Settings shows Customize's
@@ -51,6 +52,7 @@ export function PanelHeader({
         </IconButton>
       )}
       {inset && <NavArrows />}
+      {inset && <TerminalToggle />}
       {title !== undefined && (
         <div data-tauri-drag-region className="min-w-0 truncate pl-1 font-medium">
           {title}
@@ -132,6 +134,8 @@ export function ResizeEdge({
       role="separator"
       aria-orientation="vertical"
       onDoubleClick={onReset}
+      // A drag selects no text, and leaves the keyboard where it was.
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         start.current = { x: e.clientX, w: width };
         document.body.style.cursor = 'col-resize';

@@ -10,7 +10,7 @@ import { Spinner } from '@/ui/spinner';
 import type { Session, Terminal } from '../sessions/model';
 import { claudeId, sideCommand, sideName } from './sidechat';
 
-const XTerm = lazy(() => import('../terminal/XTerm'));
+const TerminalView = lazy(() => import('../terminal/TerminalView'));
 
 export function SideChatPane({ session: s }: { session: Session; visible: boolean }) {
   const all = useList<Terminal>('terminals');
@@ -60,7 +60,7 @@ export function SideChatPane({ session: s }: { session: Session; visible: boolea
   return (
     <div className="h-full min-h-0 px-2 pt-1 pb-1">
       <Suspense fallback={null}>
-        <XTerm key={live.id} terminal={live.id} live={live.state === 'live'} />
+        <TerminalView key={live.id} terminal={live.id} live={live.state === 'live'} />
       </Suspense>
     </div>
   );

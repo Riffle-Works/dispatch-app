@@ -5,6 +5,7 @@ import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 import { idChip } from '@/components/IdText';
+import { MessageCode } from '@/components/MessageCode';
 
 import { linkMentions } from './activity';
 
@@ -14,6 +15,7 @@ export default function CommentMarkdown({ content }: { content: string }) {
       remarkPlugins={[remarkGfm]}
       urlTransform={(url) => (url.startsWith('mention:') || url.startsWith('dispatch:') ? url : defaultUrlTransform(url))}
       components={{
+        pre: MessageCode,
         a: ({ href, children, title, node: _node, ...rest }) =>
           idChip(href, children, title) ??
           (href?.startsWith('mention:') ? (

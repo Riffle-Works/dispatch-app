@@ -1,7 +1,6 @@
 // The session's terminals in the dock: its own (when the core holds it) and
 // the shells opened in its folder (`<session>.shell.<n>`), as tabs. `+` opens
-// another shell; closing a shell's tab kills it. Drawn by the Terminal
-// panel's xterm, attached to the core's PTY.
+// another shell; closing a shell's tab kills it. Drawn as in the terminal panel.
 import { PlusIcon, XIcon } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
@@ -15,7 +14,7 @@ import { Button } from '@/ui/button';
 import { isShellOf, nextShellName, type Session, type Terminal } from '../sessions/model';
 import { Tip } from './tip';
 
-const XTerm = lazy(() => import('../terminal/XTerm'));
+const TerminalView = lazy(() => import('../terminal/TerminalView'));
 
 const label = (s: Session, t: Terminal) =>
   t.id === s.terminal ? 'Agent' : (t.name ?? '').split('.').at(-1) ?? '';
@@ -90,7 +89,7 @@ export function TerminalPane({ session: s }: { session: Session }) {
       {shown ? (
         <div className="min-h-0 flex-1 px-2 pb-1">
           <Suspense fallback={null}>
-            <XTerm key={shown.id} terminal={shown.id} live={shown.state === 'live'} />
+            <TerminalView key={shown.id} terminal={shown.id} live={shown.state === 'live'} />
           </Suspense>
         </div>
       ) : (

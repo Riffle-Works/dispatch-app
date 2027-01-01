@@ -34,6 +34,7 @@ import { NavArrows } from '@/shell/NavArrows';
 import type { PanelFile } from '@/shell/panel-files';
 import { movePin, pin, unpin, usePins } from '@/shell/pins';
 import { mainPanels, panel, type PanelEntry, slotted } from '@/shell/registry';
+import { TerminalToggle } from '@/shell/TerminalToggle';
 import { type Appearance, setAppearance, useAppearance } from '@/shell/theme';
 import { IconButton } from '@/ui/ai/icon-button';
 import { SidebarNav, type SidebarNavItem } from '@/ui/ai/sidebar-nav';
@@ -149,6 +150,7 @@ function Footer() {
           </TooltipContent>
         </Tooltip>
       )}
+      <TerminalToggle />
       <Tooltip>
         <TooltipTrigger
           render={
