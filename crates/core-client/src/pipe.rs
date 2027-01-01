@@ -243,7 +243,13 @@ fn this_user() -> io::Result<Vec<u64>> {
     let mut buf = vec![0u64; (len as usize).div_ceil(8).max(1)];
     // SAFETY: `buf` holds at least `len` bytes, aligned for TOKEN_USER.
     let ok = unsafe {
-        GetTokenInformation(token.0, TokenUser, buf.as_mut_ptr().cast(), len, &raw mut len)
+        GetTokenInformation(
+            token.0,
+            TokenUser,
+            buf.as_mut_ptr().cast(),
+            len,
+            &raw mut len,
+        )
     };
     if ok == 0 {
         return Err(io::Error::last_os_error());

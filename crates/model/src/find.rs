@@ -134,6 +134,8 @@ pub fn start(bin: &Path, paths: &CorePaths) -> std::io::Result<()> {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
     use super::*;
 
     #[test]
