@@ -4,6 +4,7 @@
 // label. Ids the app does not know stay as written, and so does anything in
 // code. Pure, so node --test covers it.
 import { sessionName } from './names.ts';
+import type { Part } from './text-links.ts';
 
 export type IdKind = 'task' | 'run' | 'project' | 'session';
 
@@ -104,55 +105,53 @@ export function codeRanges(md: string): [number, number][] {
   return ranges;
 }
 
-/** Swaps known ids outside code for `swap(known, id)`. A run's id followed by
- *  its own task's id in parentheses (`r-1 (t-1)`) says the task once. */
-function swapIds(text: string, lookup: Lookup, swap: (k: Known, id: string) => string): string {
-  const ranges = codeRanges(text);
-  let out = '';
+/** Text with its known ids as links (`{ text: 'APP-3 · Fix it', href, title: id }`),
+ *  for a renderer to draw as chips. A run's id followed by its own task's id in
+ *  parentheses (`r-1 (t-1)`) says the task once. */
+export function idParts(text: string, lookup: Lookup): Part[] {
+  if (lookup.size === 0) return [text];
+  const out: Part[] = [];
   let from = 0;
-  const free = (a: number, b: number) => {
-    const part = text.slice(a, b);
-    return part.replace(
-      /(?<![\w-])([A-Za-z0-9][\w-]*[A-Za-z0-9])(?:(\s*\()([\w-]+)\))?(?![\w-])/g,
-      (whole, id: string, gap: string | undefined, inner: string | undefined) => {
-        const k = lookup.get(id);
-        if (!k) {
-          if (!gap || inner === undefined) return whole;
-          // The first word was no id; the one in parentheses may be.
-          const ik = lookup.get(inner);
-          return ik ? `${id}${gap}${swap(ik, inner)})` : whole;
-        }
-        if (gap && inner !== undefined) {
-          if (k.kind === 'run' && k.task === inner) return swap(k, id);
-          const ik = lookup.get(inner);
-          return `${swap(k, id)}${gap}${ik ? swap(ik, inner) : inner})`;
-        }
-        return swap(k, id);
-      }
-    );
+  const swap = (k: Known, id: string, start: number, end: number) => {
+    if (start > from) out.push(text.slice(from, start));
+    out.push({ text: k.label, href: k.href, title: id });
+    from = end;
   };
-  for (const [a, b] of ranges) {
-    if (a < from) continue;
-    out += free(from, a) + text.slice(a, b);
-    from = b;
+  for (const m of text.matchAll(/(?<![\w-])([A-Za-z0-9][\w-]*[A-Za-z0-9])(?:(\s*\()([\w-]+)\))?(?![\w-])/g)) {
+    const [whole, id, gap, inner] = m;
+    const at = m.index;
+    const k = lookup.get(id);
+    if (k && k.kind === 'run' && inner !== undefined && k.task === inner) {
+      swap(k, id, at, at + whole.length);
+      continue;
+    }
+    if (k) swap(k, id, at, at + id.length);
+    // The one in parentheses may be an id whether or not the first word was.
+    const ik = inner === undefined ? undefined : lookup.get(inner);
+    if (ik) {
+      const start = at + id.length + gap.length;
+      swap(ik, inner, start, start + inner.length);
+    }
   }
-  return out + free(from, text.length);
+  if (from < text.length) out.push(text.slice(from));
+  return out;
 }
 
-/** Text that reads literally in markdown link text. */
-const escapeMd = (s: string) => s.replace(/[\\`*_[\]<>]/g, (c) => `\\${c}`);
-
-/** Markdown with each known id as a link (`[APP-3 · Fix it](dispatch:run/r-1 "r-1")`),
- *  for a renderer to draw as a chip; the id stays in the link's title. */
-export function linkIds(md: string, lookup: Lookup): string {
-  if (lookup.size === 0) return md;
-  return swapIds(md, lookup, (k, id) => `[${escapeMd(k.label)}](${k.href} "${id}")`);
-}
-
-/** Plain text with each known id as its label. */
+/** Plain text with each known id outside code as its label. */
 export function nameIds(text: string, lookup: Lookup): string {
   if (lookup.size === 0) return text;
-  return swapIds(text, lookup, (k) => k.label);
+  const name = (a: number, b: number) =>
+    idParts(text.slice(a, b), lookup)
+      .map((p) => (typeof p === 'string' ? p : p.text))
+      .join('');
+  let out = '';
+  let from = 0;
+  for (const [a, b] of codeRanges(text)) {
+    if (a < from) continue;
+    out += name(from, a) + text.slice(a, b);
+    from = b;
+  }
+  return out + name(from, text.length);
 }
 
 /** Where a `dispatch:` link goes, or null for any other link. */

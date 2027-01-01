@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { codeRanges, linkIds, lookupOf, nameIds, short, targetOf } from './ids.ts';
+import { codeRanges, idParts, lookupOf, nameIds, short, targetOf } from './ids.ts';
 
 const lookup = lookupOf({
   tasks: [
@@ -56,13 +56,14 @@ test('an unclosed fence protects to the end', () => {
   assert.equal(nameIds(md, lookup), 'dispatch-app\n~~~\np-939854');
 });
 
-test('linked ids are markdown links that keep the id in the title', () => {
-  assert.equal(
-    linkIds('Blocked: r-f421b595.', lookup),
-    'Blocked: [APP-4 · Fix login](dispatch:run/r-f421b595 "r-f421b595").'
-  );
+test('linked ids keep the id in the title', () => {
+  const login = (id) => ({ text: 'APP-4 · Fix login', href: `dispatch:run/${id}`, title: id });
+  assert.deepEqual(idParts('Blocked: r-f421b595.', lookup), ['Blocked: ', login('r-f421b595'), '.']);
+  assert.deepEqual(idParts('r-f421b595 (t-b6fdd082)', lookup), [login('r-f421b595')]);
+  assert.deepEqual(idParts('run (r-f421b595)', lookup), ['run (', login('r-f421b595'), ')']);
+  assert.deepEqual(idParts('no ids', lookup), ['no ids']);
   const odd = lookupOf({ tasks: [{ id: 't-1', project: 'p', key: 'A-1', fields: { title: 'Use [x] *now*' } }], runs: [], projects: [], sessions: [] });
-  assert.equal(linkIds('t-1', odd), '[A-1 · Use \\[x\\] \\*now\\*](dispatch:task/p/t-1 "t-1")');
+  assert.deepEqual(idParts('t-1', odd), [{ text: 'A-1 · Use [x] *now*', href: 'dispatch:task/p/t-1', title: 't-1' }]);
 });
 
 test('a link says where it goes', () => {

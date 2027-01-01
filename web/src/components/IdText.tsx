@@ -4,7 +4,7 @@
 import { memo, type ReactNode, useMemo } from 'react';
 
 import { useList, useProjects, useRuns, useTasks } from '@/core/store';
-import { linkIds, lookupOf, type Lookup, nameIds, targetOf } from '@/lib/ids';
+import { idParts, lookupOf, type Lookup, nameIds, targetOf } from '@/lib/ids';
 import type { Session } from '@/panels/sessions/model';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
@@ -48,8 +48,8 @@ function idChip(href: string | undefined, children: ReactNode, title?: string): 
 /** Markdown from an agent, its known ids as chips. */
 export const IdMarkdown = memo(function IdMarkdown({ content, className }: { content: string; className?: string }) {
   const lookup = useIdLookup();
-  const md = useMemo(() => linkIds(content, lookup), [content, lookup]);
-  return <Markdown content={md} className={className} link={idChip} />;
+  const split = useMemo(() => (text: string) => idParts(text, lookup), [lookup]);
+  return <Markdown content={content} className={className} link={idChip} split={split} />;
 });
 
 /** A plain line from an agent, its known ids read as names. */
