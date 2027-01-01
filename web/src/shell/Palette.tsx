@@ -26,7 +26,7 @@ import { ScriptItem } from '@/panels/scripts/PaletteItem';
 import { type Script, useScriptPins, useScripts } from '@/panels/scripts/run';
 import type { Terminal } from '@/panels/sessions/model';
 import { defaultProject } from '@/panels/terminal/model';
-import { newTerminal } from '@/panels/terminal/open';
+import { newTerminal, toggleTerminals, useTerminalPanel } from '@/panels/terminal/open';
 import { projectInView, show, usePanelArgs, useView } from '@/shell/nav';
 import { NEW_TASK_KEY, openNewTask } from '@/shell/new-task';
 import { pin, unpin, usePins } from '@/shell/pins';
@@ -97,6 +97,7 @@ export default function Palette({
   const here = defaultProject(projects, [current?.project, projectInView()]);
   // The project in view's scripts: pinned ones always, the rest once something is typed.
   const terminals = useList<Terminal>('terminals');
+  const { open: terminalOpen } = useTerminalPanel();
   const scriptPins = useScriptPins();
   const scriptsOf = here?.path ? here : projects.find((p) => p.path);
   const read = useScripts(open ? scriptsOf?.id : null);
@@ -177,6 +178,9 @@ export default function Palette({
               </CommandItem>
             </CommandGroup>
             <CommandGroup heading="Terminal">
+              <CommandItem value="show hide toggle terminal panel" onSelect={() => go(toggleTerminals)}>
+                <SquareTerminalIcon /> {terminalOpen ? 'Hide terminal' : 'Show terminal'}
+              </CommandItem>
               <CommandItem value="new terminal shell" onSelect={() => go(() => void newTerminal(here))}>
                 <SquareTerminalIcon /> New terminal
                 {here && <CommandShortcut className="font-book">{here.name || 'Unnamed project'}</CommandShortcut>}

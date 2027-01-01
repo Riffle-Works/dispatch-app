@@ -1,7 +1,7 @@
 // The session page's dock: which panes are open beside the transcript, which
 // one is in front, kept per session. Pure, so `panes.test.mjs` runs on Node.
 
-export const PANES = ['progress', 'terminal', 'browser', 'simulator', 'sidechat', 'tasks'] as const;
+export const PANES = ['terminal', 'browser', 'simulator', 'sidechat', 'tasks'] as const;
 export type PaneId = (typeof PANES)[number];
 
 export type Dock = { open: PaneId[]; active: PaneId | null };
@@ -12,6 +12,9 @@ export function toggle(d: Dock, p: PaneId): Dock {
   if (d.active === p) return close(d, p);
   return { open: d.open.includes(p) ? d.open : [...d.open, p], active: p };
 }
+
+/** Opens a pane in front, whatever is. */
+export const front = (d: Dock, p: PaneId): Dock => ({ open: d.open.includes(p) ? d.open : [...d.open, p], active: p });
 
 /** Adds a pane, in front only when none is: what an agent opens never covers
  *  what the person is looking at. */

@@ -104,7 +104,7 @@ Everything the core streams is already in a store. Read it, don't fetch it:
 | A core method | `call('task.set', {...})`, typed from the schema (`src/core/methods.gen.ts`); `pnpm gen:types` after the schema changes |
 | React to events (refresh data the snapshot lacks) | `useCoreEvent(['message.', 'run.'], (e) => ...)` |
 | A run's log | `invoke('run_log', {run})`, then `onRunLog((run) => ...)` for new entries |
-| Terminal output | `invoke('terminal_attach', {params: {terminal, cols, rows}})`, then listen to `terminal://output` (base64 `data`) and `terminal://closed`; input and resizing go through `invoke('terminal_call', {attach, method, params})`; `terminal_detach` on unmount. Use xterm.js. |
+| Terminal output | `invoke('terminal_attach', {params: {terminal, cols, rows}})`, then listen to `terminal://output` (base64 `data`) and `terminal://closed`; input and resizing go through `invoke('terminal_call', {attach, method, params})`; `terminal_detach` on unmount. Drawn by `panels/terminal/TerminalView.tsx` (libghostty). |
 | Open another panel, with arguments | `show('board', { project, task })` from `@/shell/nav`; read your own with `usePanelArgs<Args>('<name>')`. This is GPUI's `panel.show {mod, args}` and `args()`. |
 | Settings | `invoke('settings_get')` / `invoke('settings_set', {path, value})` (app-core's rules) |
 | Per-viewer UI state (a collapsed group, a filter) | `localStorage`, keyed `<name>.<thing>`, read in a `useState` initializer, always in `try` |
@@ -124,6 +124,7 @@ Use the kit, never a hand-rolled control. Everything is re-exported from
 
 - **Structure:** `PanelHeader`, `ScrollArea`, `Separator`, `Sheet` (a peek over the panel), `Tabs`, `Empty` (the one empty state: a single muted line).
 - **Rows:** `ListRow` (with `className="h-8 px-2"`), `GroupHeader` (`state` when the group is one of the four in `work-state`), `LabelPill`, `Pill`, `StatusGlyph`, `PriorityGlyph`, `labelColor`.
+- **Columns:** each starts at the same place on every row. In `trailing`, give each thing a `RowCell` with a width and draw it empty where a row has none; for cells of any width, `Columns` and `ColumnsRow`. `scripts/columns.mjs` checks every list.
 - **Controls:** `Button` (`size="xs"` / `"sm"`, `variant="ghost"` for quiet actions), `IconButton` (header actions, with a `Tooltip`), `Select` (its trigger is the pill; `size="sm"` in headers), `ToggleGroup`, `InputGroup` (search fields), `DropdownMenu`, `Checkbox`, `Kbd`.
 - **AI:** `PromptBar` (any composer), `ToolChip`, `ShimmerLabel` (working/thinking), `Markdown` (lazy-loaded).
 
@@ -263,7 +264,7 @@ S is half a day or less, M is 1–2 days, L is 3+ days.
 | Lane | Panels | Size | Notes |
 | --- | --- | --- | --- |
 | 1 | `task`, `run` | M, L | Run logs: `run_log`/`onRunLog`. Diffs: a lazy diff view. |
-| 2 | `sessions`, `terminal` | S, M | The host already streams terminals (`terminal_attach`). Add `@xterm/xterm` inside the folder. |
+| 2 | `sessions`, `terminal` | S, M | The host already streams terminals (`terminal_attach`). Drawn by libghostty (`ghostty-web`). |
 | 3 | `week`, `allocation`, `timeline` | M, M, M | |
 | 4 | `projects`, `graph` | M, L | `graph/layout.js` and `model.js` copy over as is; draw with SVG. |
 | 5 | `threads`, `team`, `docs` | M, M, M | The inbox isn't in the snapshot: call it, then refresh on `message.` events. |

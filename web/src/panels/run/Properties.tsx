@@ -8,6 +8,7 @@ import { OwnFollowups } from '@/components/followups';
 import { RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import type { Run } from '@/core/store';
 import { clientName } from '@/lib/names';
+import { openTerminal } from '@/panels/terminal/open';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 import { Button } from '@/ui/button';
@@ -97,7 +98,7 @@ export function Properties({ run: r, title, terminal }: { run: Run; title: strin
         </p>
       )}
       {terminal && (
-        <Button size="xs" variant="ghost" className="mt-2 self-start" onClick={() => show('terminal', { terminal })}>
+        <Button size="xs" variant="ghost" className="mt-2 self-start" onClick={() => openTerminal(terminal)}>
           <SquareTerminalIcon /> Show the raw terminal
         </Button>
       )}

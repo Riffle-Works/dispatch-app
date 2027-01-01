@@ -24,6 +24,8 @@ tauri = { version = "=2.12.6", features = ["macos-private-api", "unstable"] }
 # The welcome's folder picker and its first notification (Rust side only).
 tauri-plugin-dialog = "=2.8.4"
 tauri-plugin-notification = "=2.8.1"
+# The cookies `Webview::set_cookie` takes.
+cookie = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The setup coach: permissions macOS tracks, and where System Settings' window is.
@@ -47,11 +49,19 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGWindow"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSString", "NSValue"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSHTTPCookie", "NSString", "NSValue"] }
 # A Browser pane's screenshot, for its agent.
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSBitmapImageRep", "NSImage", "NSImageRep"] }
-objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKSnapshotConfiguration", "WKWebView"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKHTTPCookieStore", "WKSnapshotConfiguration", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationSettings"] }
+
+[dev-dependencies]
+tauri = { version = "=2.12.6", features = ["test"] }
+
+# Real webviews need the process's main thread, which the test harness keeps.
+[[test]]
+name = "browser_panes"
+harness = false
 
 [[bin]]
 name = "dispatch-app"

@@ -1,7 +1,8 @@
-// One session the core knows but doesn't hold the terminal of: a Claude Code
-// or Codex session attached over MCP. Its facts, its follow-ups, a box that
+// One session: an agent's in a terminal the core holds, or a Claude Code or
+// Codex session attached over MCP. Its facts, its follow-ups, a box that
 // writes to its agent (`message.send` to its address), and the dock of panes
-// beside it (`Dock.tsx`): its terminals first. Opened with `show('session', { session })`.
+// beside it (`Dock.tsx`): its terminals first. Opened with
+// `show('session', { session })`; `pane` brings one of its panes to the front.
 import { CircleAlertIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -19,7 +20,8 @@ import { useFrame } from '@/shell/frame';
 import { PromptBar } from '@/ui/ai/prompt-bar';
 
 import { Dock, DockToggles } from './Dock';
-import { useDock } from './dock-store';
+import { setDock as setDockOf, useDock } from './dock-store';
+import { front, type PaneId, PANES } from './panes';
 import { Progress } from './ProgressSections';
 import { ago, type Session, waitingOn } from '../sessions/model';
 
@@ -56,6 +58,11 @@ export default function SessionPage() {
   const s = sessions.find((x) => x.id === id);
   const { draft, setDraft, sending, said, send: deliver } = useComposer(id);
   const [dock, setDock] = useDock(id);
+  const args = usePanelArgs<{ session?: string; pane?: PaneId }>('session');
+  useEffect(() => {
+    const { session, pane } = args;
+    if (session && pane && PANES.includes(pane)) setDockOf(session, (d) => front(d, pane));
+  }, [args]);
 
   const linking = useLinking();
 

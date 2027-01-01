@@ -15,6 +15,7 @@ mod asks;
 mod attachments;
 mod browser;
 mod browser_act;
+mod browser_share;
 mod coach;
 mod feed;
 mod files;
@@ -245,6 +246,9 @@ fn main() {
             browser::browser_go,
             browser::browser_close,
             browser::browser_leave,
+            browser_share::browser_share,
+            browser_share::browser_shared,
+            browser_share::browser_unshare,
             feed::snapshot,
             feed::call,
             feed::call_here,

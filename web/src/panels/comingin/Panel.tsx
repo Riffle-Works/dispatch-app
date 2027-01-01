@@ -11,7 +11,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
-import { askedLine, ProjectTag, Refused, SubjectLink, Undoable, useAnswer, useNamer } from '@/components/attention';
+import { askedLine, ProjectTag, Refused, type Subject, SubjectLink, Undoable, useAnswer, useNamer } from '@/components/attention';
 import { StopRun } from '@/components/StopRun';
 import type { WorkState } from '@/components/work-state';
 import { isLive } from '@/views/issue/run-action';
@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { useFrame } from '@/shell/frame';
 import { usePanelArgs } from '@/shell/nav';
+import { Columns, ColumnsRow } from '@/ui/ai/columns';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
@@ -62,7 +63,7 @@ function Ask({ it, live, focus }: { it: Item; live: Run | null; focus: Focus }) 
   return (
     <div
       ref={ref}
-      className={cn('rounded-control flex flex-col gap-1 px-0.5 py-1', focus !== null && 'bg-surface-selected')}
+      className={cn('rounded-control col-span-full flex min-w-0 flex-col gap-1 px-0.5 py-1', focus !== null && 'bg-surface-selected')}
     >
       <AskCard it={it} stop={live && <StopRun run={live.id} />} />
     </div>
@@ -89,17 +90,19 @@ function Waiting({
   const buttons = it.choices.filter((c) => c !== 'dismiss');
   const detail = it.kind === 'gate' || it.kind === 'question' ? askedLine(it, it.kind) : null;
   return (
-    <div
+    <ColumnsRow
       ref={ref}
-      className={cn('rounded-control flex flex-col gap-1 px-2 py-1.5', focus !== null && 'bg-surface-selected')}
+      className={cn('rounded-control gap-y-1 px-2 py-1 text-[13px]', focus !== null && 'bg-surface-selected')}
     >
-      <div className="flex items-center gap-1.5 text-[13px]">
-        <k.icon className={cn('size-3 shrink-0', k.tone)} />
-        <span className="font-book min-w-0 truncate">
-          <SubjectLink subject={subject} /> <span className="text-muted-foreground">{verb}</span>
-          {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
+      <k.icon aria-hidden className={cn('size-3', k.tone)} />
+      <span data-col="title" className="font-book flex h-6 min-w-0 items-center gap-1">
+        <SubjectLink subject={subject} className="min-w-0 truncate" />
+        <span className="text-muted-foreground sr-only shrink-0 @xl:not-sr-only">
+          {verb}
+          {count > 1 && <span className="tabular-nums"> ×{count}</span>}
         </span>
-        <span className="flex-1" />
+      </span>
+      <span data-col="action" className="flex items-center gap-1.5">
         {!done &&
           !held &&
           buttons.map((c) => (
@@ -108,18 +111,22 @@ function Waiting({
             </Button>
           ))}
         {live && !done && !held && <StopRun run={live.id} />}
-        {subject.project && <ProjectTag id={subject.projectId} name={subject.project} className="w-24 shrink" />}
-        <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums">{ago(it.atMs)}</span>
+      </span>
+      <ProjectCell tight subject={subject} />
+      <span data-col="time" className="text-muted-foreground font-book text-right text-[11px] tabular-nums">
+        {ago(it.atMs)}
+      </span>
+      <span data-col="dismiss" className="flex">
         {it.choices.includes('dismiss') && !done && !held && (
           <IconButton label="Dismiss" className="-my-1 size-5" onClick={() => void go('dismiss')}>
             <XIcon />
           </IconButton>
         )}
-      </div>
+      </span>
       {detail && (
         <p
           className={cn(
-            'text-muted-foreground pl-[18px] text-[12px] leading-snug [overflow-wrap:anywhere]',
+            'text-muted-foreground col-[2/-1] text-[12px] leading-snug [overflow-wrap:anywhere]',
             // A gate shows all it asks to run, never a cut-off command.
             it.kind === 'gate' ? 'max-h-32 overflow-auto whitespace-pre-wrap' : 'line-clamp-2',
             it.kind === 'gate' && isCode(it.asked?.tool) ? 'font-mono text-[11px]' : 'font-book'
@@ -130,14 +137,25 @@ function Waiting({
         </p>
       )}
       {held ? (
-        <Undoable onUndo={undo} className="pl-[18px]" />
+        <Undoable onUndo={undo} className="col-[2/-1]" />
       ) : done ? (
-        <div className="text-muted-foreground flex items-center gap-1 pl-[18px] text-[12px]">
+        <div className="text-muted-foreground col-[2/-1] flex items-center gap-1 text-[12px]">
           <CheckIcon className="size-3" /> {answerLabel(it.kind, done)}
         </div>
       ) : null}
-      {!held && !done && <Refused why={refused} className="pl-[18px]" />}
-    </div>
+      {!held && !done && <Refused why={refused} project={it.project} className="col-[2/-1]" />}
+    </ColumnsRow>
+  );
+}
+
+/** A row's project, the same on every row. `tight`: a narrow page keeps only its colour. */
+function ProjectCell({ subject, tight = false, className }: { subject: Subject; tight?: boolean; className?: string }) {
+  return (
+    <span data-col="project" className={cn('flex min-w-0', className)}>
+      {subject.project && (
+        <ProjectTag id={subject.projectId} name={subject.project} className={cn('max-w-28', tight && '*:last:hidden @xl:*:last:block')} />
+      )}
+    </span>
   );
 }
 
@@ -145,8 +163,8 @@ function Waiting({
 function Notice({ l, count, onDismiss }: { l: Line; count: number; onDismiss: () => void }) {
   const subject = useNamer()({ ...(l.refs ?? {}) });
   return (
-    <div className="rounded-control flex items-start gap-2 px-2 py-1.5 text-[13px]">
-      <span className="font-book line-clamp-3 min-w-0 flex-1">
+    <ColumnsRow className="rounded-control items-start px-2 py-1.5 text-[13px]">
+      <span data-col="title" className="font-book line-clamp-3 min-w-0">
         {l.refs ? (
           <>
             <SubjectLink subject={subject} short />{' '}
@@ -157,12 +175,16 @@ function Notice({ l, count, onDismiss }: { l: Line; count: number; onDismiss: ()
         )}
         {count > 1 && <span className="text-muted-foreground tabular-nums"> ×{count}</span>}
       </span>
-      {subject.project && <ProjectTag id={subject.projectId} name={subject.project} className="mt-[2px] max-w-24 shrink" />}
-      <span className="text-muted-foreground font-book shrink-0 text-[11px] tabular-nums">{ago(l.atMs)}</span>
-      <IconButton label="Dismiss" className="-my-0.5 size-5" onClick={onDismiss}>
-        <XIcon />
-      </IconButton>
-    </div>
+      <ProjectCell subject={subject} className="mt-[2px]" />
+      <span data-col="time" className="text-muted-foreground font-book mt-[2px] text-right text-[11px] tabular-nums">
+        {ago(l.atMs)}
+      </span>
+      <span data-col="dismiss" className="flex">
+        <IconButton label="Dismiss" className="-my-0.5 size-5" onClick={onDismiss}>
+          <XIcon />
+        </IconButton>
+      </span>
+    </ColumnsRow>
   );
 }
 
@@ -259,27 +281,29 @@ export default function ComingIn() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader inset={frame.sidebarHidden} title="Coming in" />
-      <div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-3 pb-2">
+      <div className="@container mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-3 pb-2">
         <Section title="Needs you" state="needs" count={items.length}>
           {items.length === 0 ? (
             <Empty>Nothing.</Empty>
           ) : (
-            items.map(({ row, count, all }) => {
-              const run = row.run ? (runs.find((r) => r.id === row.run && isLive(r)) ?? null) : null;
-              const focus = all.some((x) => x.item === args.item) ? args : null;
-              return isAsk(row) ? (
-                <Ask key={row.item} it={row} live={run} focus={focus} />
-              ) : (
-                <Waiting
-                  key={row.item}
-                  it={row}
-                  count={count}
-                  verb={verbOf(row, runs)}
-                  live={run}
-                  focus={focus}
-                />
-              );
-            })
+            <Columns template="auto minmax(0,1fr) repeat(4,auto)">
+              {items.map(({ row, count, all }) => {
+                const run = row.run ? (runs.find((r) => r.id === row.run && isLive(r)) ?? null) : null;
+                const focus = all.some((x) => x.item === args.item) ? args : null;
+                return isAsk(row) ? (
+                  <Ask key={row.item} it={row} live={run} focus={focus} />
+                ) : (
+                  <Waiting
+                    key={row.item}
+                    it={row}
+                    count={count}
+                    verb={verbOf(row, runs)}
+                    live={run}
+                    focus={focus}
+                  />
+                );
+              })}
+            </Columns>
           )}
         </Section>
         {watches.length > 0 && (
@@ -303,11 +327,11 @@ export default function ComingIn() {
           {notices.length === 0 ? (
             <Empty>Nothing new.</Empty>
           ) : (
-            notices
-              .slice(0, 50)
-              .map(({ row, count, all }) => (
+            <Columns template="minmax(0,1fr) repeat(3,auto)">
+              {notices.slice(0, 50).map(({ row, count, all }) => (
                 <Notice key={row.n} l={row} count={count} onDismiss={() => dismiss(all.map((l) => l.n))} />
-              ))
+              ))}
+            </Columns>
           )}
         </Section>
       </div>

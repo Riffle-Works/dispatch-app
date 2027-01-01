@@ -1,19 +1,23 @@
-import { CheckIcon, CopyIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { CheckIcon, CopyIcon, TriangleAlertIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStreamedText } from '../ai/use-streamed-text';
+import { Button } from '../button';
 
 export type CodeBlockLanguage = 'ts' | 'tsx' | 'css' | 'json';
 
 export type CodeBlockProps = {
   code: string;
-  language: CodeBlockLanguage;
+  /** Names the block in its header. One the tokenizer knows is coloured; any other is plain. */
+  language?: string;
   /** File name shown in the header bar, e.g. `churn.ts`. Omitted entirely when absent. */
   filename?: string;
   /** Reveals `code` line by line via `useStreamedText` instead of rendering it whole. */
   streaming?: boolean;
   /** Notified with the full `code` string after a successful copy-to-clipboard. */
   onCopy?: (code: string) => void;
+  /** What else the block offers, before its copy button. */
+  actions?: ReactNode;
 };
 
 type CodeTokenKind = 'comment' | 'string' | 'keyword' | 'number' | 'plain';
@@ -155,6 +159,9 @@ const RULES: Record<CodeBlockLanguage, TokenRule[]> = {
   ],
 };
 
+const isKnown = (language: string | undefined): language is CodeBlockLanguage =>
+  language !== undefined && Object.hasOwn(RULES, language);
+
 const COMPILED_RULES = new Map<CodeBlockLanguage, RegExp>();
 
 // Builds (and caches) a single alternation regex for a language's rules, one named
@@ -227,24 +234,74 @@ const TOKEN_CLASS: Record<CodeTokenKind, string> = {
   plain: '',
 };
 
-// How long the "Copied" check stays swapped in before the button reverts to "Copy".
+// How long "Copied" (or "Couldn't copy") stays swapped in before the button reverts to "Copy".
 const COPIED_RESET_MS = 1500;
 
+// Past these the code is shown uncoloured: on a line full of unclosed quotes or comments
+// the tokenizer's time grows with the square of its length.
+const MAX_COLOURED_LINE = 2_000;
+const MAX_COLOURED_CODE = 50_000;
+
+// Characters that draw nothing or reorder what is drawn, so the code would read as
+// something else than what a copy pastes: controls (but tab and newline), direction
+// marks, zero-width spaces and Unicode tags. Not the zero-width joiners, which emoji
+// and several scripts need.
+const HIDDEN =
+  // eslint-disable-next-line no-control-regex
+  /((?:[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|[\u{e0000}-\u{e007f}])+)/u;
+
+/** `text` with its hidden characters written out (`U+202E`). */
+function withHiddenShown(text: string): ReactNode {
+  const parts = text.split(HIDDEN);
+  if (parts.length === 1) return text;
+  return parts.map((part, index) =>
+    index % 2 === 0 ? (
+      part
+    ) : (
+      <span
+        key={index}
+        title="Hidden characters, copied with the code"
+        className="bg-state-waiting-surface text-state-waiting rounded-[3px] px-0.5"
+      >
+        {Array.from(part, (c) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`).join(' ')}
+      </span>
+    )
+  );
+}
+
+function colouredLine(line: string, language: CodeBlockLanguage): ReactNode {
+  return tokenizeLine(line, language).map((token, index) => (
+    <span key={index} className={TOKEN_CLASS[token.kind]}>
+      {withHiddenShown(token.text)}
+    </span>
+  ));
+}
+
 /** Framed source snippet: mono filename + language label header with a copy button,
- * and a horizontally-scrollable `font-mono` body. `streaming` reveals `code` one
- * completed line at a time (via `useStreamedText`), each line fading in on arrival —
- * skipped entirely under reduced motion. Matches the showcase's "Code Block" primitive. */
+ * and a `font-mono` body whose long lines wrap. The wrapping is CSS alone; what is copied
+ * is `code`, and characters in it that would not show are written out. `streaming` reveals `code` one completed line at a time (via
+ * `useStreamedText`), each line fading in on arrival — skipped entirely under reduced
+ * motion. Matches the showcase's "Code Block" primitive. */
 export function CodeBlock({
   code,
   language,
   filename,
   streaming = false,
   onCopy,
+  actions,
 }: CodeBlockProps) {
-  const shown = useStreamedText(code, { enabled: streaming });
-  const lines = streaming ? revealedLines(code, shown) : code.split('\n');
+  // A bare carriage return pastes as a new line, so it shows as one.
+  const source = useMemo(() => code.replace(/\r\n?/g, '\n'), [code]);
+  const shown = useStreamedText(source, { enabled: streaming });
+  const hidden = useMemo(() => HIDDEN.test(source), [source]);
+  const lines = useMemo(() => {
+    const colour = isKnown(language) && source.length <= MAX_COLOURED_CODE;
+    return (streaming ? revealedLines(source, shown) : source.split('\n')).map((line) =>
+      colour && line.length <= MAX_COLOURED_LINE ? colouredLine(line, language) : withHiddenShown(line)
+    );
+  }, [source, shown, streaming, language]);
 
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<'copied' | 'failed' | null>(null);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     return () => {
@@ -252,13 +309,18 @@ export function CodeBlock({
     };
   }, []);
 
-  function handleCopy() {
-    void navigator.clipboard?.writeText(code).catch(() => undefined);
-    onCopy?.(code);
-    setCopied(true);
+  async function handleCopy() {
+    let ok = true;
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      ok = false;
+    }
+    if (ok) onCopy?.(code);
+    setResult(ok ? 'copied' : 'failed');
     if (resetTimer.current) clearTimeout(resetTimer.current);
     resetTimer.current = setTimeout(() => {
-      setCopied(false);
+      setResult(null);
     }, COPIED_RESET_MS);
   }
 
@@ -266,45 +328,51 @@ export function CodeBlock({
     ? 'opacity-100 transition-opacity duration-300 ease-out-expo starting:opacity-0 motion-reduce:transition-none'
     : undefined;
 
+  const says = result === 'copied' ? 'Copied' : result === 'failed' ? "Couldn't copy" : null;
+
   return (
     <div className="bg-surface-inset rounded-card shadow-hairline w-full overflow-hidden">
-      <div className="border-border flex items-center justify-between gap-2 border-b px-3 py-2">
-        <span className="flex min-w-0 items-baseline gap-2">
+      <div className="border-border flex flex-wrap items-center justify-end gap-x-1 gap-y-1 border-b px-3 py-2">
+        <span className="mr-auto flex min-w-0 items-baseline gap-2">
           {filename !== undefined && (
             <span className="text-foreground truncate font-mono text-[12px] font-medium">
               {filename}
             </span>
           )}
-          <span className="text-muted-foreground shrink-0 text-[11.5px]">
-            {LANGUAGE_LABEL[language]}
+          <span className="text-muted-foreground min-w-0 truncate text-[11.5px]">
+            {isKnown(language) ? LANGUAGE_LABEL[language] : language}
           </span>
-        </span>
-        <button
-          type="button"
-          aria-label={copied ? 'Copied' : 'Copy code'}
-          onClick={handleCopy}
-          className="text-muted-foreground hover:bg-surface-hover-strong hover:text-foreground ease-out-expo flex h-6 shrink-0 items-center gap-1 rounded-[6px] px-1.5 text-[11.5px] font-medium transition-colors duration-100"
-        >
-          {copied ? (
-            <CheckIcon aria-hidden className="text-green size-3" />
-          ) : (
-            <CopyIcon aria-hidden className="size-3" />
+          {hidden && (
+            <span className="text-state-waiting min-w-0 truncate text-[11.5px]">Hidden characters</span>
           )}
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+        </span>
+        {actions}
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label={says ?? 'Copy code'}
+          onClick={() => void handleCopy()}
+        >
+          {result === 'copied' ? (
+            <CheckIcon aria-hidden className="text-green" />
+          ) : result === 'failed' ? (
+            <TriangleAlertIcon aria-hidden className="text-red" />
+          ) : (
+            <CopyIcon aria-hidden />
+          )}
+          {says ?? 'Copy'}
+        </Button>
+        <span role="status" className="sr-only">
+          {says}
+        </span>
       </div>
-      <pre className="overflow-x-auto px-3 py-2.5">
-        <code className="text-foreground block font-mono text-sm whitespace-pre">
+      <pre className="px-3 py-2.5">
+        <code className="text-foreground block font-mono text-[12px] leading-[1.55] [overflow-wrap:anywhere] whitespace-pre-wrap">
           {lines.map((line, index) => (
-            <div key={index} className={lineClassName}>
-              {line === ''
-                ? ' '
-                : tokenizeLine(line, language).map((token, tokenIndex) => (
-                    <span key={tokenIndex} className={TOKEN_CLASS[token.kind]}>
-                      {token.text}
-                    </span>
-                  ))}
-            </div>
+            <span key={index} className={lineClassName}>
+              {line}
+              {index < lines.length - 1 && '\n'}
+            </span>
           ))}
         </code>
       </pre>

@@ -1,5 +1,6 @@
 // The frame: the sidebar on the window's surface, then the view in a panel
-// inset into it, with the `right` column beside views that ask for it. Every
+// inset into it, with the `right` column beside views that ask for it, and the
+// terminal panel at the right of any. Every
 // column resizes by its edge and collapses; widths and states are kept per
 // viewer. Keys: ⌘K go to, ⌘\ sidebar, ⌘[ / ⌘] back and forward, ⌥⌘] the right column, ⌘1… the pinned views, ⌘, Settings, C a new task.
 // On a first launch the welcome (`src/onboarding`) covers it all.
@@ -24,6 +25,8 @@ import { AskAlerts } from '@/shell/AskAlerts';
 import { Boundary } from '@/shell/Boundary';
 import { runBench } from '@/shell/bench';
 import { ResizeEdge, useFlag, useWidth } from '@/shell/layout';
+import { DOCK_MIN, dockWidth } from '@/panels/terminal/model';
+import { showPage, useTerminalPanel } from '@/panels/terminal/open';
 import { savedChoice, type SideChoice, sideShown, tight } from '@/shell/side';
 import { usePanelFiles } from '@/shell/panel-files';
 import { preloadIdle } from '@/shell/preload';
@@ -37,6 +40,7 @@ import { isNewTaskKey, openNewTask, useNewTask } from '@/shell/new-task';
 import { useAskedRepo } from '@/shell/repo-address';
 import { useImportOpen } from '@/shell/import-chats';
 import { useHistoryGestures } from '@/shell/NavArrows';
+import { useRowId } from '@/shell/row-id';
 import { useTaskModal } from '@/shell/task-modal';
 import { startWelcome, useWelcome } from '@/shell/welcome';
 import { isStep } from '@/onboarding/model';
@@ -48,6 +52,8 @@ const NewTask = lazy(() => import('@/shell/NewTask'));
 const RepoAddress = lazy(() => import('@/shell/RepoAddress'));
 const ImportChats = lazy(() => import('@/shell/ImportChats'));
 const TaskModal = lazy(() => import('@/shell/TaskModal'));
+const terminalDock = () => import('@/panels/terminal/Dock');
+const TerminalDock = lazy(terminalDock);
 const Onboarding = lazy(() => import('@/onboarding/Onboarding'));
 
 export { useFrame } from '@/shell/frame';
@@ -69,7 +75,7 @@ function Interactive() {
     void invoke('ready', { what: 'interactive' });
     // Every other panel's chunk, once the first one is on screen and the page is
     // idle, a few at a time: switching is then instant, and launch keeps the CPU.
-    preloadIdle(panels.map((p) => p.preload));
+    preloadIdle([...panels.map((p) => p.preload), terminalDock]);
   }, [core.state, hasLists]);
   return null;
 }
@@ -134,8 +140,8 @@ function useSide(main: number, width: number, count: number) {
 }
 
 /** An element's width, px, as it changes. */
-function useMeasured() {
-  const ref = useRef<HTMLElement>(null);
+function useMeasured<E extends HTMLElement>() {
+  const ref = useRef<E>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -177,7 +183,10 @@ export function Shell() {
   const Right = sidePanel('right');
   const rightFile = Right && files.find((f) => f.name === Right.name);
   // The Overseer opens as the conversation alone until something waits beside it.
-  const [main, mainW] = useMeasured();
+  const [main, mainW] = useMeasured<HTMLDivElement>();
+  const [room, roomW] = useMeasured<HTMLElement>();
+  const terminals = useTerminalPanel();
+  const [termW, setTermW, resetTermW] = useWidth('frame.terminal.width', 520, DOCK_MIN, 1600);
   const waits = useCore((s) => Right?.count?.(s) ?? 0);
   const { shown: rightOn, over: rightOver, set: setRight } = useSide(mainW, rightW, waits);
   // Over the view, it goes with it.
@@ -209,7 +218,7 @@ export function Shell() {
       if (o.board) {
         const [project, mode] = o.board.split(':');
         show('board', { project, mode });
-      } else if (o.view) show(o.view);
+      } else if (o.view) showPage(o.view);
       if (o.bench === 'scroll-list' || o.bench === 'scroll-columns') {
         show('board', {
           project: 'perf',
@@ -225,7 +234,7 @@ export function Shell() {
     const onKey = (e: KeyboardEvent) => {
       if (!commandKey(e) || welcome.open) return;
       // A terminal's program reads Ctrl keys itself; AltGr is Ctrl+Alt to the page.
-      if (onWindows && (e.getModifierState('AltGraph') || (e.target instanceof Element && e.target.closest('.xterm')))) return;
+      if (onWindows && (e.getModifierState('AltGraph') || (e.target instanceof Element && e.target.closest('[data-terminal]')))) return;
       // ⌥ changes e.key (] becomes ‘), so the column goes by the key's place.
       if (e.altKey) {
         if (e.code === 'BracketRight') setRight(!rightOn);
@@ -259,6 +268,7 @@ export function Shell() {
   }, [connected, welcome.open, taskRef]);
   useHistoryGestures();
 
+  useRowId();
   const frame: Frame = useMemo(
     () => ({
       sidebarHidden: hidden,
@@ -303,30 +313,41 @@ export function Shell() {
           </div>
         </Activity>
         <main
-          ref={main}
+          ref={room}
           className={cn(
             'bg-background border-border-panel shadow-panel relative my-1.5 mr-1.5 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px] border-[0.5px]',
             hidden && 'ml-1.5'
           )}
         >
-          <Suspense fallback={null}>
-            {[...visited.current].map((key) => (
-              <Activity key={key} mode={key === current ? 'visible' : 'hidden'}>
-                <section className="min-h-0 min-w-0 flex-1">
-                  <Boundary name={key}>{render(key)}</Boundary>
-                </section>
-              </Activity>
-            ))}
-            {sidesSeen.current && Right && (
-              <Activity mode={sides && rightOn ? 'visible' : 'hidden'}>
-                {rightOver && <div aria-hidden className="absolute inset-0 z-20" onClick={() => setRight(false)} />}
-                <Column width={rightW} setWidth={setRightW} reset={resetRightW} over={rightOver}>
-                  <Boundary name="right">{rightFile ? <FilePanel file={rightFile} /> : <Right.Component />}</Boundary>
-                </Column>
-              </Activity>
-            )}
-            <Interactive />
-          </Suspense>
+          <div ref={main} className="relative flex min-h-0 min-w-0 flex-1">
+            <Suspense fallback={null}>
+              {[...visited.current].map((key) => (
+                <Activity key={key} mode={key === current ? 'visible' : 'hidden'}>
+                  <section className="min-h-0 min-w-0 flex-1">
+                    <Boundary name={key}>{render(key)}</Boundary>
+                  </section>
+                </Activity>
+              ))}
+              {sidesSeen.current && Right && (
+                <Activity mode={sides && rightOn ? 'visible' : 'hidden'}>
+                  {rightOver && <div aria-hidden className="absolute inset-0 z-20" onClick={() => setRight(false)} />}
+                  <Column width={rightW} setWidth={setRightW} reset={resetRightW} over={rightOver}>
+                    <Boundary name="right">{rightFile ? <FilePanel file={rightFile} /> : <Right.Component />}</Boundary>
+                  </Column>
+                </Activity>
+              )}
+              <Interactive />
+            </Suspense>
+          </div>
+          {terminals.open && (
+            <Column width={dockWidth(roomW, termW)} setWidth={setTermW} reset={resetTermW} over={false}>
+              <Boundary name="terminal">
+                <Suspense fallback={null}>
+                  <TerminalDock />
+                </Suspense>
+              </Boundary>
+            </Column>
+          )}
         </main>
       </div>
       {welcome.open && (

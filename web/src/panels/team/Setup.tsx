@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
 } from '@/ui/alert-dialog';
 import { Badge } from '@/ui/badge';
+import { RowCell } from '@/ui/ai/columns';
 import { Button } from '@/ui/button';
 import { Field, FieldLabel } from '@/ui/field';
 import { Input } from '@/ui/input';
@@ -1064,17 +1065,18 @@ export function Members({ team, all, onChange }: { team: TeamList; all: TeamList
         {devices.map((d) => {
           const word = presenceWord(d);
           return (
-            <li key={d.id} className="flex h-8 items-center gap-2 px-2 text-[13px]" data-device={d.id}>
+            <li key={d.id} data-columns-row="device" className="flex h-8 items-center gap-2 px-2 text-[13px]" data-device={d.id}>
               <span className={cn('size-1.5 shrink-0 rounded-full', d.me ? DOT.online : team.unreachable ? DOT.offline : DOT[word])} />
               <span className="min-w-0 truncate font-medium">{deviceName(d)}</span>
               {d.me && <span className="text-muted-foreground font-book text-[12px]">this Mac</span>}
               <span className="flex-1" />
               {!d.me && !team.unreachable && (
-                <span
-                  className={cn('font-book text-[12px]', word === 'online' ? 'text-state-review' : 'text-muted-foreground')}
+                <RowCell
+                  col="status"
+                  className={cn('font-book w-12 text-[12px]', word === 'online' ? 'text-state-review' : 'text-muted-foreground')}
                 >
                   {word}
-                </span>
+                </RowCell>
               )}
               {!d.me && (
                 <Button

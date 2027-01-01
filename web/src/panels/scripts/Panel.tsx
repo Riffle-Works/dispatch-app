@@ -18,6 +18,7 @@ import { useFrame } from '@/shell/frame';
 import { Button } from '@/ui/button';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
@@ -43,12 +44,15 @@ function Row({
   root,
   terminals,
   pin,
+  members,
   confirm,
 }: {
   s: Script;
   root: string;
   terminals: Terminal[];
   pin: Pin;
+  /** Whether any script here is a workspace member's: else there is no column for it. */
+  members: boolean;
   confirm: (s: Script) => void;
 }) {
   const running = runningIn(s, terminals);
@@ -89,8 +93,16 @@ function Row({
       }
       trailing={
         <span className="font-book flex items-center gap-2 text-[12px]">
-          {running && <span className="text-state-landing">running</span>}
-          {member && <span className="text-muted-foreground max-w-40 truncate font-mono text-[11px]">{member}</span>}
+          {running && (
+            <RowCell col="running" className="text-state-landing w-12">
+              running
+            </RowCell>
+          )}
+          {members && (
+            <RowCell col="member" className="text-muted-foreground w-24 font-mono text-[11px] @3xl:w-40" title={member ?? undefined}>
+              {member}
+            </RowCell>
+          )}
           <Tooltip>
             <TooltipTrigger
               render={
@@ -137,6 +149,9 @@ export default function ScriptsPanel() {
     [read, pins]
   );
 
+  const root = read && 'path' in read ? read.path : '';
+  const members = groups?.some((g) => g.items.some((s) => memberOf(root, s.cwd))) ?? false;
+
   // ⌘K's confirm, once per `show`, as soon as the script is read.
   const asked = useRef<object | null>(null);
   useEffect(() => {
@@ -175,7 +190,7 @@ export default function ScriptsPanel() {
       ) : groups === null ? null : groups.length === 0 ? (
         <Empty className="m-auto">No scripts.</Empty>
       ) : (
-        <div aria-label="Scripts" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+        <div aria-label="Scripts" className="@container min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
           {groups.map((g) => (
             <div key={g.id} className="mb-2 flex flex-col">
               <GroupHeader name={g.title} count={g.items.length} />
@@ -183,9 +198,10 @@ export default function ScriptsPanel() {
                 <Row
                   key={scriptId(s)}
                   s={s}
-                  root={read && 'path' in read ? read.path : ''}
+                  root={root}
                   terminals={terminals}
                   pin={pinState(s, pins)}
+                  members={members}
                   confirm={setConfirming}
                 />
               ))}

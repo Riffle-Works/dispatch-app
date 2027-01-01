@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
+import { Columns, ColumnsRow } from '@/ui/ai/columns';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
@@ -165,9 +166,9 @@ export default function Hub() {
             <p className="text-muted-foreground font-book px-2 pb-2 text-[12px]">
               Mods run with the app’s access: read the code in Preview first.
             </p>
-            <div className="divide-border-subtle border-border-subtle divide-y border-t">
+            <Columns template="minmax(0,1fr) auto auto" className="divide-border-subtle border-border-subtle divide-y border-t">
               {list && !shown.length && (
-                <Empty className="py-3">No mods yet.</Empty>
+                <Empty className="col-span-full py-3">No mods yet.</Empty>
               )}
               {shown.map((e) => (
                 <Row
@@ -179,7 +180,7 @@ export default function Hub() {
                   onRemove={() => void remove(e)}
                 />
               ))}
-            </div>
+            </Columns>
           </div>
         )}
       </div>
@@ -201,8 +202,8 @@ function Row({
   onRemove: () => void;
 }) {
   return (
-    <div data-hub-row={e.id} className="group flex min-h-11 items-center gap-4 px-2 py-2">
-      <div className="min-w-0 flex-1">
+    <ColumnsRow data-hub-row={e.id} className="group min-h-11 px-2 py-2">
+      <div className="min-w-0 pr-2">
         <div className="flex items-baseline gap-2">
           <span className="truncate text-[13px] font-medium">{e.name}</span>
           <span className="text-muted-foreground font-book text-[11px]">{e.kind}</span>
@@ -212,25 +213,25 @@ function Row({
           {e.summary} By {e.author}.
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <span data-col="open" className="flex">
+        {e.installed && e.kind === 'panel' && (
+          <Button size="xs" variant="outline" onClick={onOpen}>
+            Open
+          </Button>
+        )}
+      </span>
+      <span data-col="remove" className="flex">
         {e.installed ? (
-          <>
-            {e.kind === 'panel' && (
-              <Button size="xs" variant="outline" onClick={onOpen}>
-                Open
-              </Button>
-            )}
-            <Button size="xs" variant="ghost" disabled={busy} onClick={onRemove}>
-              Remove
-            </Button>
-          </>
+          <Button size="xs" variant="ghost" disabled={busy} onClick={onRemove}>
+            Remove
+          </Button>
         ) : (
           <Button size="xs" variant="outline" disabled={busy} onClick={onPreview}>
             Preview
           </Button>
         )}
-      </div>
-    </div>
+      </span>
+    </ColumnsRow>
   );
 }
 

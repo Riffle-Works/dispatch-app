@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import { call, type Project, type Run, useCore, useList, useProjects, useTaskKeys } from '@/core/store';
 import { cn } from '@/lib/utils';
+import { openTerminal } from '@/panels/terminal/open';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 import { IconButton } from '@/ui/ai/icon-button';
@@ -82,7 +83,7 @@ export function openFollowup(f: Followup, terminalOf: (session: string) => strin
 export function openSource(f: Followup, terminalOf: (session: string) => string | null | undefined) {
   if (f.run) return () => show('run', { run: f.run });
   const terminal = f.session ? terminalOf(f.session) : null;
-  return terminal ? () => show('terminal', { terminal }) : undefined;
+  return terminal ? () => openTerminal(terminal) : undefined;
 }
 
 /** Runs a follow-up action; a failure is said in a toast, never dropped. */
@@ -260,7 +261,7 @@ export const FollowupRow = memo(function FollowupRow({
             )}
           </span>
           {wrap && <ProjectMark named id={project} className="mr-1" />}
-          <span className={cn('text-muted-foreground min-w-6 text-right tabular-nums', !wrap && 'w-8', !wrap && 'group-hover/fu:hidden')}>
+          <span className={cn('text-muted-foreground min-w-8 text-right tabular-nums', !wrap && 'w-8', !wrap && 'group-hover/fu:hidden')}>
             {ago(f.createdMs)}
           </span>
         </span>

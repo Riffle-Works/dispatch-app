@@ -8,7 +8,7 @@ import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from 're
 import { ProjectMark } from '@/components/project-color';
 import { StatusGlyph } from '@/components/task-glyphs';
 import { call, type Project, type Run, type Snapshot, type Task, useCore } from '@/core/store';
-import { type Known, knownAt, linkIds, type Lookup, lookupOf, nameIds, sharedLookup, targetOf, textWith } from '@/lib/ids';
+import { type Known, knownAt, linkIds, type Lookup, lookupOf, nameIds, sharedLookup, splitter, targetOf, textWith } from '@/lib/ids';
 import { type ItemKind, parts } from '@/lib/links';
 import { cn } from '@/lib/utils';
 import type { Session } from '@/panels/sessions/model';
@@ -138,9 +138,14 @@ export function idChip(href: string | undefined, children: ReactNode, title?: st
   return href?.startsWith('dispatch:') ? <LinkChip href={href} words={children} id={title} /> : undefined;
 }
 
+/** `text` with its known ids as links. */
+export const useLinked = (text: string) => useIdText(text, linkIds);
+
 /** Markdown from an agent, its known ids as chips. */
 export const IdMarkdown = memo(function IdMarkdown({ content, className }: { content: string; className?: string }) {
-  return <Markdown content={useIdText(content, linkIds)} className={className} link={idChip} />;
+  const read = useMemo(() => splitter(content), [content]);
+  const split = useCore((s) => read(lookupNow(s)));
+  return <Markdown content={content} className={className} link={idChip} split={split} />;
 });
 
 /** Text as typed, its links and known ids as chips. */

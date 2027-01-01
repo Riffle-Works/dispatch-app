@@ -20,6 +20,7 @@ import { nameOfTask } from '@/lib/names';
 import { PanelHeader } from '@/shell/layout';
 import { usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 import { Button } from '@/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group';
@@ -225,6 +226,14 @@ export default function Docs() {
   );
 }
 
+/** One word of state, the most pressing, so the title keeps its room; the page says the rest. */
+function docNote(doc: Doc): string | null {
+  const flags = docFlags(doc);
+  if (flags.outside) return 'Changed outside';
+  if (flags.uncommitted) return 'Not committed';
+  return doc.status !== 'draft' ? doc.status : null;
+}
+
 const DocRow = memo(function DocRow({
   doc,
   selected,
@@ -234,16 +243,7 @@ const DocRow = memo(function DocRow({
   selected: boolean;
   onOpen: (id: string) => void;
 }) {
-  // One word of state, the most pressing, so the title keeps its room; the
-  // page says the rest.
-  const flags = docFlags(doc);
-  const note = flags.outside
-    ? 'Changed outside'
-    : flags.uncommitted
-      ? 'Not committed'
-      : doc.status !== 'draft'
-        ? doc.status
-        : null;
+  const note = docNote(doc);
   return (
     <ListRow
       role="listitem"
@@ -253,13 +253,14 @@ const DocRow = memo(function DocRow({
       onClick={() => onOpen(doc.id)}
       title={doc.title}
       trailing={
-        note ? (
-          <span
-            className={`font-book text-[11px] whitespace-nowrap ${flags.outside ? 'text-state-waiting' : 'text-muted-foreground'}`}
+        note && (
+          <RowCell
+            col="note"
+            className={`font-book w-[84px] text-[11px] ${docFlags(doc).outside ? 'text-state-waiting' : 'text-muted-foreground'}`}
           >
             {note}
-          </span>
-        ) : undefined
+          </RowCell>
+        )
       }
       date={ago(updated(doc))}
     />

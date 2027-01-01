@@ -5,8 +5,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { call } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
-import { renameTerminal } from '@/panels/terminal/open';
-import { show } from '@/shell/nav';
+import { openTerminal, runInPanel } from '@/panels/terminal/open';
 
 import { pinState, runningIn, setPin } from './model';
 
@@ -44,13 +43,11 @@ export function useScripts(project: string | null | undefined) {
 export async function runScript(s: Script, terminals: Terminal[]) {
   const running = runningIn(s, terminals);
   if (running) {
-    show('terminal', { terminal: running.id });
+    openTerminal(running.id);
     return;
   }
   try {
-    const t = await call('terminal.run', { command: s.command, cwd: s.cwd });
-    renameTerminal(t.id, s.name);
-    show('terminal', { terminal: t.id });
+    await runInPanel({ command: s.command, cwd: s.cwd }, s.name);
   } catch {
     toast.error(`${s.name} did not start`);
   }

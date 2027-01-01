@@ -5,7 +5,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import type { CoreMethods } from '@/core/methods.gen';
 import { call, onCoreEvent, useCoreState, useList } from '@/core/store';
-import { show } from '@/shell/nav';
+import { openTerminal } from '@/panels/terminal/open';
 
 export type Imported = CoreMethods['chat.imported']['result']['chats'][number];
 
@@ -72,7 +72,7 @@ export function useImports(): Imported[] {
 export async function carryOn(chat: string, fork = false) {
   try {
     const r = await call('chat.continue', { chat, fork });
-    if (r.terminal) show('terminal', { terminal: r.terminal });
+    if (r.terminal) openTerminal(r.terminal);
     else
       toast('Open in another app', {
         action: { label: 'Continue a copy', onClick: () => void carryOn(chat, true) },

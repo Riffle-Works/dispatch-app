@@ -16,6 +16,7 @@ import { machineOf } from '@/lib/place';
 import { cn } from '@/lib/utils';
 import { why } from '@/panels/settings/parts';
 import { closeImport, useImportOpen } from '@/shell/import-chats';
+import { openTerminal } from '@/panels/terminal/open';
 import { show } from '@/shell/nav';
 import { ListRow } from '@/ui/ai/list-row';
 import { Button } from '@/ui/button';
@@ -64,7 +65,7 @@ async function fromCloud(cwd: string, name: string) {
     const command = `exec "\${SHELL:-/bin/zsh}" -lc 'exec claude --teleport'`;
     const t = await call('terminal.run', { command, cwd, name: 'cloud' });
     closeImport();
-    show('terminal', { terminal: t.id });
+    openTerminal(t.id);
   } catch (e) {
     toast.error(`${name}: ${why(e)}`);
   }

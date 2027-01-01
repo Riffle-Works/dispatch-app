@@ -1,7 +1,7 @@
 //! Terminals: each attachment runs on a core connection of its own (as the
 //! GPUI terminal did), and what the core streams on it is forwarded to the
 //! webview as `terminal://output` (`{attach, data, repaint}`, data base64, for
-//! xterm.js to write) and `terminal://closed` (`{attach, reason, exitCode}`).
+//! the page's terminal to write) and `terminal://closed` (`{attach, reason, exitCode}`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

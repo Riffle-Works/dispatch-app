@@ -18,6 +18,7 @@ import { useDebounced } from '@/lib/debounce';
 import { isOutOfUsage, outOfUsageWords } from '@/lib/usage';
 import { show } from '@/shell/nav';
 import { closeTaskModal, openTaskModal } from '@/shell/task-modal';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 import { Button } from '@/ui/button';
 import { type IssueActions, type IssueData, IssueView } from '@/views/issue';
@@ -175,7 +176,8 @@ export function TaskDetail({
               <ListRow
                 key={r.id}
                 role="button"
-                className="h-8 px-2"
+                // Its dates are long: `139d ago`.
+                className="h-8 px-2 [--row-date:3.5rem]"
                 onClick={() => show('run', { run: r.id })}
                 leading={
                   out ? <HourglassIcon className="text-state-waiting size-3.5 shrink-0" /> : <RunStateGlyph state={r.state} />
@@ -187,11 +189,12 @@ export function TaskDetail({
                   </>
                 }
                 trailing={
-                  out ? (
-                    <TryAgain target={{ run: r.id }} />
-                  ) : (
-                    <span className="text-muted-foreground font-book text-[12px] tabular-nums">{r.turns} turns</span>
-                  )
+                  <RowCell
+                    col="turns"
+                    className="text-muted-foreground font-book flex w-20 justify-end overflow-visible text-[12px] tabular-nums"
+                  >
+                    {out ? <TryAgain target={{ run: r.id }} /> : `${r.turns} turns`}
+                  </RowCell>
                 }
                 date={<span title={when(r.updatedAtMs)}>{ago(r.updatedAtMs)}</span>}
               />

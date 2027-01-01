@@ -18,6 +18,7 @@ import { PanelHeader, useEmbedded } from '@/shell/layout';
 import { setPanelArgs, show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import type { Terminal } from '@/panels/sessions/model';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 import { PillButton } from '@/ui/ai/pill';
 import { PromptBar } from '@/ui/ai/prompt-bar';
@@ -27,8 +28,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import { type Agent, AGENTS, agentName, OURS, setAgent, startAgent, tilde, useArea } from './area';
 import { ago, Heading, PathLine } from './bits';
 
-// The terminal view is lane 2's (panels/terminal), lazy: xterm is its own chunk.
-const XTerm = lazy(() => import('@/panels/terminal/XTerm'));
+// Lazy: the terminal is its own chunk.
+const TerminalView = lazy(() => import('@/panels/terminal/TerminalView'));
 
 // Things to ask for, by what they change. A chip puts its words in the box.
 const EXAMPLES: [string, string[]][] = [
@@ -138,7 +139,7 @@ export default function Customize() {
           </div>
           <div className="min-h-0 flex-1 px-2 pt-1 pb-1">
             <Suspense fallback={null}>
-              <XTerm key={shown.id} terminal={shown.id} live={live} />
+              <TerminalView key={shown.id} terminal={shown.id} live={live} />
             </Suspense>
           </div>
           <div className="shadow-hairline-top flex shrink-0 flex-col gap-1.5 px-2 pt-2 pb-2">
@@ -185,8 +186,13 @@ export default function Customize() {
                       }
                       title={<span className="font-normal">{t.argv[1] ?? t.name}</span>}
                       trailing={
-                        <span className="text-muted-foreground font-book text-[11px]">
-                          {label(agentOf(t))} · {t.state === 'live' ? 'working' : ago(t.startedAtMs ?? 0)}
+                        <span className="text-muted-foreground font-book flex gap-2 text-[11px]">
+                          <RowCell col="agent" className="w-16">
+                            {label(agentOf(t))}
+                          </RowCell>
+                          <RowCell col="time" className="w-12 text-right tabular-nums">
+                            {t.state === 'live' ? 'working' : ago(t.startedAtMs ?? 0)}
+                          </RowCell>
                         </span>
                       }
                       onClick={() => {

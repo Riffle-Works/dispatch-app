@@ -23,6 +23,7 @@ import { openTarget as go } from '@/shell/task-modal';
 import { useFrame } from '@/shell/frame';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 import { Button } from '@/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group';
@@ -205,6 +206,15 @@ const List = memo(function List({
   onToggle: (key: string) => void;
   followups: Map<string, number>;
 }) {
+  // A column for what some session here has, on every row or on none: so a scroll moves nothing.
+  const [withFollowups, withProgress, withState] = useMemo(() => {
+    const all = rows.flatMap((r) => (r.kind === 'session' ? [r.m.s] : []));
+    return [
+      all.some((s) => (followups.get(s.id) ?? 0) > 0),
+      all.some((s) => s.status?.progress != null),
+      all.some((s) => stateWord(s) !== null),
+    ];
+  }, [rows, followups]);
   const scroller = useRef<HTMLDivElement>(null);
   const v = useVirtualizer({
     count: rows.length,
@@ -261,7 +271,12 @@ const List = memo(function List({
               ) : row.kind === 'chat' ? (
                 <ChatRow c={row.c} />
               ) : (
-                <SessionRow m={row.m} followups={followups.get(row.m.s.id) ?? 0} />
+                <SessionRow
+                  m={row.m}
+                  followups={withFollowups ? (followups.get(row.m.s.id) ?? 0) : null}
+                  withProgress={withProgress}
+                  withState={withState}
+                />
               )}
             </div>
           );
@@ -312,12 +327,26 @@ const ChatRow = memo(function ChatRow({ c }: { c: Imported }) {
   );
 });
 
+/** The state in a word, where its group and its dot do not say it. */
+const stateWord = (s: RowModel['s']) =>
+  !waitingOn(s) && !['working', 'idle', 'ended'].includes(s.state ?? 'idle') ? (s.state ?? null) : null;
+
 // Memoized on its model: the list's identity changes only when an event does.
-const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; followups: number }) {
+const SessionRow = memo(function SessionRow({
+  m,
+  followups,
+  withProgress,
+  withState,
+}: {
+  m: RowModel;
+  /** Null when no session here has any: then there is no column for them. */
+  followups: number | null;
+  withProgress: boolean;
+  withState: boolean;
+}) {
   const { s, title, said } = m;
   const other = theirs(s);
   const tone = stateTone(s.state);
-  const waiting = waitingOn(s);
   const target = openTarget(m);
   const open = target ? () => go(target) : undefined;
   const pct = s.status?.progress != null ? Math.max(0, Math.min(100, s.status.progress)) : null;
@@ -337,38 +366,52 @@ const SessionRow = memo(function SessionRow({ m, followups }: { m: RowModel; fol
       }
       trailing={
         <span className="font-book flex shrink-0 items-center gap-2.5 text-[12px]">
-          {followups > 0 && (
-            <button
-              type="button"
-              data-followups={followups}
-              className="text-muted-foreground hover:text-foreground flex items-center gap-1 tabular-nums"
-              title="Its follow-ups"
-              onClick={(e) => {
-                e.stopPropagation();
-                show('followups', { session: s.id });
-              }}
-            >
-              <ListTodoIcon className="size-3" />
-              {followups}
-            </button>
-          )}
           {other && (
-            <span className="text-muted-foreground max-w-40 truncate">
+            <RowCell col="who" className="text-muted-foreground w-32">
               {s.who ? `by ${s.who}` : `on ${s.machine ?? 'another machine'}`}
-            </span>
+            </RowCell>
           )}
-          {pct !== null && (
-            <span className="bg-surface-active h-1 w-12 overflow-hidden rounded-full" title={`${pct}%`}>
-              <span className={cn('block h-full rounded-full', tone.dot)} style={{ width: `${pct}%` }} />
-            </span>
+          {followups !== null && (
+            <RowCell col="followups" className="flex w-8 items-center">
+              {followups > 0 && (
+                <button
+                  type="button"
+                  data-followups={followups}
+                  className="text-muted-foreground hover:text-foreground flex items-center gap-1 tabular-nums"
+                  title="Its follow-ups"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    show('followups', { session: s.id });
+                  }}
+                >
+                  <ListTodoIcon className="size-3" />
+                  {followups}
+                </button>
+              )}
+            </RowCell>
           )}
-          {!waiting && !['working', 'idle', 'ended'].includes(s.state ?? 'idle') && <span className={tone.ink}>{s.state}</span>}
-          {m.project && (
-            <span className="text-muted-foreground flex w-28 items-center gap-1.5">
-              <ProjectMark id={m.projectId} />
-              <span className="truncate">{m.project}</span>
-            </span>
+          {withProgress && (
+            <RowCell col="progress" className="w-12">
+              {pct !== null && (
+                <span className="bg-surface-active block h-1 overflow-hidden rounded-full" title={`${pct}%`}>
+                  <span className={cn('block h-full rounded-full', tone.dot)} style={{ width: `${pct}%` }} />
+                </span>
+              )}
+            </RowCell>
           )}
+          {withState && (
+            <RowCell col="state" className={cn('w-16', tone.ink)}>
+              {stateWord(s)}
+            </RowCell>
+          )}
+          <RowCell col="project" className="text-muted-foreground flex w-28 items-center gap-1.5" title={m.project ?? undefined}>
+            {m.project && (
+              <>
+                <ProjectMark id={m.projectId} />
+                <span className="truncate">{m.project}</span>
+              </>
+            )}
+          </RowCell>
         </span>
       }
       onClick={open}
