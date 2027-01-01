@@ -136,7 +136,7 @@ function Waiting({
           <CheckIcon className="size-3" /> {answerLabel(it.kind, done)}
         </div>
       ) : null}
-      {!held && !done && <Refused why={refused} className="pl-[18px]" />}
+      {!held && !done && <Refused why={refused} project={it.project} className="pl-[18px]" />}
     </div>
   );
 }
