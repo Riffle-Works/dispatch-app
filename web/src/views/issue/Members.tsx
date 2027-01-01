@@ -202,7 +202,7 @@ export function TaskList({
                 >
                   {/* Containers have no issue key; their id says nothing. */}
                   {!isContainer(t) && (
-                    <span className="text-muted-foreground font-book w-[64px] shrink-0 truncate text-left text-[12px] tabular-nums">{keyOf(t)}</span>
+                    <span className="text-muted-foreground font-book w-(--row-id) shrink-0 truncate text-left text-[12px] tabular-nums">{keyOf(t)}</span>
                   )}
                   <span className="truncate">{titleOf(t)}</span>
                 </Button>
@@ -342,7 +342,7 @@ export function ProjectMilestones({ data, actions }: { data: IssueData; actions:
       trailing={(t) => (
         <DatePicker
           variant="chip"
-          className="h-6 border-transparent"
+          className="h-6 w-28 justify-start border-transparent"
           value={typeof t.fields.dueDate === 'string' ? t.fields.dueDate : null}
           onChange={(dueDate) => void run('Date not changed', actions.setOther(t, { dueDate }))}
         />

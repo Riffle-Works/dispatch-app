@@ -82,6 +82,12 @@ function useStable<T>(value: T, same: (a: T, b: T) => boolean): T {
   return kept.current;
 }
 
+/** The properties set on any of these tasks: the list draws no column for one that is not. */
+function filled(tasks: readonly Issue[]): string[] {
+  const set = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null && v !== '');
+  return ['labels', 'milestone', 'estimate', 'dueDate'].filter((p) => tasks.some((t) => set(t.fields[p])));
+}
+
 export function IssuesView({
   project: projectProp,
   display: initial,
@@ -150,6 +156,7 @@ export function IssuesView({
   }, [answer, list, group]);
   const statuses = useStable(statusList, sameList);
   const progress = useStable(useMemo(() => childProgress(answer?.tasks ?? []), [answer]), sameProgress);
+  const columns = useStable(useMemo(() => filled(answer?.tasks ?? []), [answer]), sameList);
   const people = usePeopleOptions();
   const labels = useLabelOptions();
   const milestones = useMilestoneOptions(project ?? undefined);
@@ -200,6 +207,7 @@ export function IssuesView({
       labels,
       milestones,
       progress,
+      columns,
       edit: (index, change) => {
         const t = live.current.answer?.tasks[index];
         if (!t) return;
@@ -260,6 +268,7 @@ export function IssuesView({
       labels,
       milestones,
       progress,
+      columns,
       patch,
       optimistic,
       write,

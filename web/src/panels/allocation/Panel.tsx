@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
+import { RowCell } from '@/ui/ai/columns';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { ListRow } from '@/ui/ai/list-row';
 import { Button } from '@/ui/button';
@@ -156,7 +157,7 @@ export default function Allocation() {
       {notReady !== null ? (
         <Empty className="m-auto">{notReady}</Empty>
       ) : p === null ? null : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+        <div className="@container min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
           <Heading title="Preview" aside="if applied now" />
           {p.projects.length === 0 && <Empty>No active projects.</Empty>}
           {p.projects.map((x) => (
@@ -212,7 +213,7 @@ const ProjectPreview = memo(function ProjectPreview({ p, project }: { p: PlanPro
                 {reason}
               </span>
             )}
-            {p.skipped.length > 0 && <span className="text-muted-foreground">{p.skipped.length} skipped</span>}
+            {p.skipped.length > 0 && <span className="text-muted-foreground shrink-0">{p.skipped.length} skipped</span>}
             <span className="w-24 text-right" style={{ color: p.outcome === 'allocate' ? color : undefined }}>
               {words}
             </span>
@@ -239,20 +240,22 @@ const ActionRow = memo(function ActionRow({ a, project }: { a: Action; project: 
       onClick={() => openTask(project, a.task)}
       trailing={
         <span className="font-book flex items-center gap-3 text-[12px]">
-          <span className="text-muted-foreground flex w-44 items-center gap-1">
+          <RowCell col="move" className="text-muted-foreground hidden w-44 items-center gap-1 @3xl:flex">
             {statusLabel(a.fromStatus)}
             <ArrowRightIcon className="size-3" />
             <StatusGlyph status={to} className="size-3" />
             <span className="text-(--text-secondary)">{statusLabel(to)}</span>
-          </span>
-          <span className="w-24 truncate text-(--text-secondary)">{name(a.assignee)}</span>
-          <span className={cn('w-12 text-right tabular-nums', a.estimate == null ? 'text-(--text-ghost)' : 'text-muted-foreground')}>
+          </RowCell>
+          <RowCell col="assignee" className="w-24 text-(--text-secondary)">
+            {name(a.assignee)}
+          </RowCell>
+          <RowCell col="estimate" className={cn('w-12 text-right tabular-nums', a.estimate == null ? 'text-(--text-ghost)' : 'text-muted-foreground')}>
             {a.estimate == null ? '–' : pts(a.estimate)}
-          </span>
-          <span className="flex w-24 items-center gap-1" style={{ color: a.overCapacity ? 'var(--red)' : 'var(--text-ghost)' }}>
-            {a.overCapacity && <TriangleAlertIcon className="size-3" />}
-            {a.overCapacity ? 'over capacity' : 'within'}
-          </span>
+          </RowCell>
+          <RowCell col="capacity" className="flex w-3 items-center gap-1 @3xl:w-24" title={a.overCapacity ? 'over capacity' : undefined} style={{ color: a.overCapacity ? 'var(--red)' : 'var(--text-ghost)' }}>
+            {a.overCapacity && <TriangleAlertIcon className="size-3 shrink-0" />}
+            <span className="hidden @3xl:block">{a.overCapacity ? 'over capacity' : 'within'}</span>
+          </RowCell>
         </span>
       }
     />
@@ -308,14 +311,21 @@ const RunBlock = memo(function RunBlock({ r, project }: { r: RunRecord; project:
         <ListRow
           key={i.task}
           role="listitem"
+          data-columns-row="run"
           className="h-7 px-2 pl-6"
           id={keyCell(keys, i.task)}
           title={<span className="font-normal">{i.title}</span>}
           onClick={() => openTask(project, i.task)}
           trailing={
             <span className="font-book flex items-center gap-2 text-[12px]">
-              <span className="text-muted-foreground">→ {name(i.assignee)}</span>
-              {i.outcome === 'failed' && <span className="text-(--red)">{i.note ?? 'failed'}</span>}
+              <RowCell col="assignee" className="text-muted-foreground w-28">
+                → {name(i.assignee)}
+              </RowCell>
+              {r.failed > 0 && (
+                <RowCell col="outcome" className="w-24 text-(--red)" title={i.note ?? undefined}>
+                  {i.outcome === 'failed' && (i.note ?? 'failed')}
+                </RowCell>
+              )}
             </span>
           }
         />

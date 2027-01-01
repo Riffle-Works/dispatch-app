@@ -35,6 +35,7 @@ import { NoProjects } from '@/shell/add-project';
 import { setProjectInView, show, usePanelArgs } from '@/shell/nav';
 import { NewTaskButton, NewTaskIcon } from '@/shell/NewTaskButton';
 import { useFrame } from '@/shell/frame';
+import { RowCell } from '@/ui/ai/columns';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
@@ -327,10 +328,14 @@ const TaskRow = memo(function TaskRow({ task, ...opens }: { task: Task } & Opens
       {...row}
       select={<RowBox select={opens.select} id={uid(task)} />}
       leading={<PriorityGlyph priority={priority(task)} />}
-      id={task.key ? <span className="text-[12px]" title={task.id}>{task.key}</span> : undefined}
+      id={<span className="text-[12px]" title={task.id}>{task.key}</span>}
       status={<StatusGlyph status={status(task)} />}
       title={title(task)}
-      trailing={<Labels t={task} />}
+      trailing={
+        <RowCell col="labels" className="w-32 @3xl:w-56">
+          <Labels t={task} />
+        </RowCell>
+      }
     />
   );
 });
@@ -397,7 +402,7 @@ const ListLayout = memo(function ListLayout({
     <div
       ref={scroller}
       data-bench-scroll
-      className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2 [contain:strict]"
+      className="@container min-h-0 flex-1 overflow-y-auto px-1.5 pb-2 [contain:strict]"
       role="list"
     >
       <div style={{ height: v.getTotalSize(), position: 'relative' }}>

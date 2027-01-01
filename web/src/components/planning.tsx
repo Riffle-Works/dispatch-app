@@ -73,10 +73,10 @@ export function Meter({ completed, scope, className }: { completed: number; scop
   );
 }
 
-/** A row's key cell: the task's key, its id only in the hover; nothing without a key. */
+/** A row's key cell: the task's key, its id only in the hover; empty without a key, so titles stay in line. */
 export const keyCell = (keys: ReadonlyMap<string, string>, id: string) => {
   const k = keys.get(id);
-  return k === undefined ? undefined : (
+  return k === undefined ? '' : (
     <span className="text-[12px]" title={id}>
       {k}
     </span>

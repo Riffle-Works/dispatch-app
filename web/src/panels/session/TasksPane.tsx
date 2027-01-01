@@ -12,6 +12,7 @@ import { call } from '@/core/store';
 import type { CoreMethods } from '@/core/methods.gen';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Spinner } from '@/ui/spinner';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 
 import type { Session } from '../sessions/model';
@@ -98,20 +99,22 @@ export function TasksPane({ session: s, visible }: { session: Session; visible: 
                 trailing={
                   <span className="font-book flex shrink-0 items-center gap-2 text-[12px]">
                     <span className="text-muted-foreground w-8 text-right tabular-nums">{age(t)}</span>
-                    {t.state === 'running' && t.kind === 'shell' && (
-                      <Tip label="Stop">
-                        <IconButton
-                          label="Stop"
-                          className="size-6"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void stop(t);
-                          }}
-                        >
-                          <SquareIcon />
-                        </IconButton>
-                      </Tip>
-                    )}
+                    <RowCell col="stop" className="flex size-6">
+                      {t.state === 'running' && t.kind === 'shell' && (
+                        <Tip label="Stop">
+                          <IconButton
+                            label="Stop"
+                            className="size-6"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void stop(t);
+                            }}
+                          >
+                            <SquareIcon />
+                          </IconButton>
+                        </Tip>
+                      )}
+                    </RowCell>
                   </span>
                 }
                 onClick={() => setOpen((o) => (o === t.id ? null : t.id))}

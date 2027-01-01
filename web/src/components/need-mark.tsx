@@ -53,9 +53,9 @@ export function NeedMark({
       <span aria-hidden className="contents">
         <k.icon className={cn('size-3.5 shrink-0', k.tone)} />
         <span className={cn('shrink-0 font-medium', k.tone)}>{n.label}</span>
-        {detail && n.detail && <span className="text-muted-foreground font-book min-w-0 truncate">{n.detail}</span>}
+        {detail && n.detail && <span data-slot="need-more" className="text-muted-foreground font-book min-w-0 truncate">{n.detail}</span>}
         {n.more > 0 && <span className="text-muted-foreground font-book shrink-0 tabular-nums">+{n.more}</span>}
-        {waited && <span className="text-muted-foreground font-book shrink-0 tabular-nums">{waited}</span>}
+        {waited && <span data-slot="need-more" className="text-muted-foreground font-book shrink-0 tabular-nums">{waited}</span>}
       </span>
     </span>
   );
@@ -64,7 +64,7 @@ export function NeedMark({
 /** A teammate's agent waits on them, not on you. */
 export function TheirMark({ who }: { who: string }) {
   return (
-    <span className="text-muted-foreground font-book flex min-w-0 shrink-0 items-center gap-1.5 text-[12px]">
+    <span className="text-muted-foreground font-book flex min-w-0 items-center gap-1.5 text-[12px]">
       <HourglassIcon aria-hidden className="size-3 shrink-0" />
       <span className="max-w-40 truncate">Waiting on {who}</span>
     </span>

@@ -108,7 +108,7 @@ function PullSection({ session, now, onChange }: { session: string; now: PullNow
       <ListRow
         role="button"
         data-pull={p.number}
-        className="h-8 px-2"
+        className="h-8 px-2 [--row-id:auto]"
         leading={<GitPullRequestIcon />}
         id={`#${p.number}`}
         title={p.title}

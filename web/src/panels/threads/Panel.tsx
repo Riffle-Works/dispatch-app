@@ -30,6 +30,7 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 import { PromptBar } from '@/ui/ai/prompt-bar';
 import { Button } from '@/ui/button';
@@ -213,17 +214,20 @@ const ThreadRow = memo(function ThreadRow({
     <ListRow
       role="listitem"
       data-thread={th.id}
-      className="h-8 px-2"
+      // The id's column holds who wrote.
+      className="h-8 px-2 [--row-id:4.5rem]"
       selected={selected}
       onClick={() => onOpen(th.id)}
-      id={m.who ? <span className="text-[12px]">{sender(m)}</span> : undefined}
+      id={m.who ? <span className="text-[12px]" title={sender(m)}>{sender(m)}</span> : ''}
       title={<span className={cn(!th.unread && 'font-book text-(--text-secondary)')}>{body}</span>}
       trailing={
-        th.unread > 0 ? (
-          <span className="bg-primary text-primary-foreground flex h-4 min-w-4 items-center justify-center rounded-[4px] px-1 text-[11px] tabular-nums">
-            {th.unread}
-          </span>
-        ) : undefined
+        th.unread > 0 && (
+          <RowCell col="unread" className="flex w-5 justify-center">
+            <span className="bg-primary text-primary-foreground flex h-4 min-w-4 items-center justify-center rounded-[4px] px-1 text-[11px] tabular-nums">
+              {th.unread > 99 ? '99' : th.unread}
+            </span>
+          </RowCell>
+        )
       }
       date={ago(m.createdAtMs)}
     />

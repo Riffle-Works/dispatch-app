@@ -40,6 +40,7 @@ import { isNewTaskKey, openNewTask, useNewTask } from '@/shell/new-task';
 import { useAskedRepo } from '@/shell/repo-address';
 import { useImportOpen } from '@/shell/import-chats';
 import { useHistoryGestures } from '@/shell/NavArrows';
+import { useRowId } from '@/shell/row-id';
 import { useTaskModal } from '@/shell/task-modal';
 import { startWelcome, useWelcome } from '@/shell/welcome';
 import { isStep } from '@/onboarding/model';
@@ -267,6 +268,7 @@ export function Shell() {
   }, [connected, welcome.open, taskRef]);
   useHistoryGestures();
 
+  useRowId();
   const frame: Frame = useMemo(
     () => ({
       sidebarHidden: hidden,

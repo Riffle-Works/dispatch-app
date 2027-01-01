@@ -304,7 +304,7 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
 /** Which project a row is in: its colour and name. */
 export function ProjectTag({ id, name, className }: { id?: string | null; name: string; className?: string }) {
   return (
-    <span className={cn('text-muted-foreground font-book inline-flex min-w-0 items-center gap-1 text-[11px]', className)}>
+    <span title={name} className={cn('text-muted-foreground font-book inline-flex min-w-0 items-center gap-1 text-[11px]', className)}>
       <ProjectMark id={id} className="size-1.5 rounded-[2px]" />
       <span className="truncate">{name}</span>
     </span>

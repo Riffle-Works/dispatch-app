@@ -107,7 +107,7 @@ function TaskRow({
   const body = (
     <>
       {task === undefined ? <span className="size-3.5 shrink-0" /> : <StatusGlyph status={task.status} className="size-3.5" />}
-      {task?.key && <span className="text-muted-foreground shrink-0 font-mono text-[10.5px]">{task.key}</span>}
+      <span className="text-muted-foreground w-(--row-id) shrink-0 truncate font-mono text-[10.5px]">{task?.key}</span>
       <span className={cn('min-w-0 flex-1 truncate', task === undefined && 'text-muted-foreground italic')}>
         {task?.title ?? 'Not on this chart'}
       </span>

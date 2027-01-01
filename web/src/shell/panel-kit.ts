@@ -35,6 +35,7 @@ export { Skeleton } from '@/ui/skeleton';
 export { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
 export { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 export { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
+export { Columns, ColumnsRow, RowCell } from '@/ui/ai/columns';
 export { GroupHeader } from '@/ui/ai/group-header';
 export { IconButton } from '@/ui/ai/icon-button';
 export { ListRow } from '@/ui/ai/list-row';

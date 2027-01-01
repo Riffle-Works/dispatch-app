@@ -2,7 +2,7 @@
 // picker; right-click is U0's property menu. Rows drag (HTML5 drag and drop:
 // the window has `dragDropEnabled: false`) and take drops above or below.
 import { ArrowUpRightIcon, ChevronRightIcon, CopyIcon, ExternalLinkIcon, PlayIcon, ShieldAlertIcon } from 'lucide-react';
-import { createContext, memo, useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { createContext, Fragment, memo, useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { useCore, useProjects, useRuns } from '@/core/store';
 import { heldLabel } from '@/lib/machine';
@@ -11,6 +11,7 @@ import { issuesLabel } from '@/lib/security';
 import { opening } from '@/lib/fenced';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
+import { RowCell } from '@/ui/ai/columns';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Button } from '@/ui/button';
 import { Checkbox } from '@/ui/checkbox';
@@ -61,6 +62,8 @@ export interface IssueCtx {
   milestones: PropertyOption[];
   /** Sub-issue progress counted from the answer, for parents the core sends none for. */
   progress: Map<string, { total: number; done: number }>;
+  /** The properties some task here has set, each a column of the list. */
+  columns: string[];
   edit: (index: number, change: Change) => void;
   open: (t: Issue) => void;
   /** Opens its live run, else starts one (`d` on a focused row), with extra context. */
@@ -208,7 +211,8 @@ function IssueMenu({ row, children }: { row: Row<Issue>; children: React.ReactEl
 
 // ---------------------------------------------------------------- cells
 
-/** The cells right of the title: shown only when set and turned on. */
+/** The cells right of the title, when turned on. A card shows those set; the
+ *  list keeps a column for each that any task has, so they line up. */
 function Trailing({ row, board }: { row: Row<Issue>; board?: boolean }) {
   const ctx = useIssues();
   const projects = useProjects();
@@ -222,21 +226,32 @@ function Trailing({ row, board }: { row: Row<Issue>; board?: boolean }) {
   const chip = 'h-5 px-1.5 text-[11px]';
   const bare = 'h-5 border-0 bg-transparent px-0 text-[12px] font-book text-muted-foreground tabular-nums';
   const cells: ReactNode[] = [];
-  if (on('labels') && labels.length)
-    cells.push(<LabelPicker key="l" variant="chip" dots className={bare} values={labels} labels={ctx.labels} onChange={(l) => set({ fields: { labels: l } })} />);
-  if (on('milestone') && milestone)
-    cells.push(
-      <MilestonePicker key="m" variant="chip" className={chip} value={milestone} milestones={ctx.milestones} onChange={(m) => set({ fields: { milestone: m } })} />
+  const add = (col: string, width: string, cell: ReactNode) => {
+    if (board) cell && cells.push(<Fragment key={col}>{cell}</Fragment>);
+    else if (cell || ctx.columns.includes(col))
+      cells.push(
+        <RowCell key={col} col={col} className={cn('flex items-center', width)}>
+          {cell}
+        </RowCell>
+      );
+  };
+  if (on('labels'))
+    add('labels', 'hidden w-28 @2xl:flex', labels.length > 0 && <LabelPicker variant="chip" dots className={bare} values={labels} labels={ctx.labels} onChange={(l) => set({ fields: { labels: l } })} />);
+  if (on('milestone'))
+    add(
+      'milestone',
+      'w-24 @3xl:w-36',
+      milestone && <MilestonePicker variant="chip" className={cn(chip, 'max-w-full')} value={milestone} milestones={ctx.milestones} onChange={(m) => set({ fields: { milestone: m } })} />
     );
-  if (on('estimate') && estimate != null)
-    cells.push(<EstimatePicker key="e" variant="chip" bare className={cn(bare, !board && 'w-5 justify-end')} value={estimate} onChange={(e) => set({ fields: { estimate: e } })} />);
-  if (on('dueDate') && due)
-    cells.push(<DatePicker key="d" variant="chip" className={chip} value={due} onChange={(d) => set({ fields: { dueDate: d } })} />);
+  if (on('estimate'))
+    add('estimate', 'hidden w-5 justify-end @2xl:flex', estimate != null && <EstimatePicker variant="chip" bare className={cn(bare, !board && 'w-5 justify-end')} value={estimate} onChange={(e) => set({ fields: { estimate: e } })} />);
+  if (on('dueDate'))
+    add('dueDate', 'w-[94px] @2xl:w-[120px]', due && <DatePicker variant="chip" className={cn(chip, 'max-w-full')} value={due} onChange={(d) => set({ fields: { dueDate: d } })} />);
   if (on('project') && !board)
     cells.push(
-      <span key="p" className="text-muted-foreground max-w-28 truncate text-[12px]">
-        {projects.find((p) => p.id === t.project)?.name ?? ''}
-      </span>
+      <RowCell key="p" col="project" className="text-muted-foreground w-20 text-[12px] @3xl:w-28">
+        {projects.find((p) => p.id === t.project)?.name}
+      </RowCell>
     );
   if (on('created'))
     cells.push(
@@ -453,7 +468,7 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
         <SelectBox t={t} selected={selected} />
         {on('priority') && <PriorityPicker variant="icon" value={text(t.fields.priority)} onChange={(priority) => set({ priority })} />}
         {on('id') && (
-          <span className="text-muted-foreground w-16 shrink-0 truncate text-[12px] tabular-nums" title={t.id}>
+          <span className="text-muted-foreground w-(--row-id) shrink-0 truncate text-[12px] tabular-nums" title={t.id}>
             {t.key ?? ''}
           </span>
         )}
@@ -474,16 +489,22 @@ export const IssueRow = memo(function IssueRow({ row, place }: { row: Row<Issue>
           </button>
         )}
         <span className="min-w-4 flex-1" />
-        <span className="flex shrink-0 items-center gap-3">
-          <Shield findings={row.findings} />
-          {row.need ? (
-            // Narrow, the title keeps its room and the mark its kind.
-            <Waits need={row.need} className="max-w-44 @xl:max-w-64 @3xl:max-w-96" />
-          ) : (
-            row.run && <Working run={row.run} />
-          )}
-          {!row.need && row.theirs && <TheirMark who={row.theirs} />}
+        <span className="flex shrink-0 items-center gap-2 @2xl:gap-3">
+          {/* Before the columns, so what only some rows have moves none of them. */}
           <RowAction t={t} run={row.run?.id ?? row.need?.run ?? null} />
+          <Shield findings={row.findings} />
+          {/* Narrow, the title keeps its room and the mark its kind. */}
+          {(row.need || row.run || row.theirs || row.findings) && (
+            <RowCell col="mark" className="w-[110px] @2xl:w-[136px] @3xl:w-56">
+              {row.need ? (
+                <Waits need={row.need} className="@max-2xl:**:data-[slot=need-more]:hidden" />
+              ) : row.run ? (
+                <Working run={row.run} />
+              ) : (
+                row.theirs && <TheirMark who={row.theirs} />
+              )}
+            </RowCell>
+          )}
           <Trailing row={row} />
           {on('assignee') && (
             <AssigneePicker variant="icon" value={text(t.fields.assignee) || null} people={ctx.people} onChange={(assignee) => set({ assignee })} />

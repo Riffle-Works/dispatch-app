@@ -18,6 +18,7 @@ import { PanelHeader, useEmbedded } from '@/shell/layout';
 import { setPanelArgs, show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import type { Terminal } from '@/panels/sessions/model';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 import { PillButton } from '@/ui/ai/pill';
 import { PromptBar } from '@/ui/ai/prompt-bar';
@@ -185,8 +186,13 @@ export default function Customize() {
                       }
                       title={<span className="font-normal">{t.argv[1] ?? t.name}</span>}
                       trailing={
-                        <span className="text-muted-foreground font-book text-[11px]">
-                          {label(agentOf(t))} · {t.state === 'live' ? 'working' : ago(t.startedAtMs ?? 0)}
+                        <span className="text-muted-foreground font-book flex gap-2 text-[11px]">
+                          <RowCell col="agent" className="w-16">
+                            {label(agentOf(t))}
+                          </RowCell>
+                          <RowCell col="time" className="w-12 text-right tabular-nums">
+                            {t.state === 'live' ? 'working' : ago(t.startedAtMs ?? 0)}
+                          </RowCell>
                         </span>
                       }
                       onClick={() => {

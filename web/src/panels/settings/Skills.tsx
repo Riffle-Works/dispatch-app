@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import { call, type Project } from '@/core/store';
+import { RowCell } from '@/ui/ai/columns';
 import { Badge } from '@/ui/badge';
 import { Empty, EmptyDescription } from '@/ui/empty';
 import { NativeSelect, NativeSelectOption } from '@/ui/native-select';
@@ -67,8 +68,12 @@ export function Skills({ projects, live }: { projects: Project[]; live: boolean 
                   label={s.name}
                   about={about && <span className="block truncate" title={about}>{about}</span>}
                 >
-                  {s.runs && <Badge variant="secondary">Runs</Badge>}
-                  {s.overseer && <Badge variant="secondary">Overseer</Badge>}
+                  <RowCell col="runs" className="w-12">
+                    {s.runs && <Badge variant="secondary">Runs</Badge>}
+                  </RowCell>
+                  <RowCell col="overseer" className="w-20">
+                    {s.overseer && <Badge variant="secondary">Overseer</Badge>}
+                  </RowCell>
                 </Row>
               );
             })}

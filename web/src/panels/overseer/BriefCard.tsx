@@ -8,6 +8,7 @@ import { SubjectLink, useNamer } from '@/components/attention';
 import { useOverseer } from '@/core/store';
 import { cn } from '@/lib/utils';
 import { show } from '@/shell/nav';
+import { Columns, ColumnsRow } from '@/ui/ai/columns';
 import { IconButton } from '@/ui/ai/icon-button';
 
 import { type Brief, type BriefEntry, briefTitle, settled, severalProjects, unlisted } from './brief';
@@ -24,16 +25,17 @@ function BriefRow({ e, done, project }: { e: BriefEntry; done: boolean; project:
   // What names no task keeps the words the core gave it.
   const subject = e.task ? named : { ...named, name: e.title };
   return (
-    <li className={cn('flex min-w-0 items-baseline gap-2 text-[13px]', done && 'text-muted-foreground')}>
-      <span className="min-w-0 shrink truncate">
-        <SubjectLink subject={subject} className={cn('truncate', done && 'text-muted-foreground font-book')} />
+    <ColumnsRow role="listitem" name="brief" className={cn('items-baseline text-[13px]', done && 'text-muted-foreground')}>
+      <span className="flex min-w-0">
+        <SubjectLink subject={subject} className={cn('min-w-0 truncate', done && 'text-muted-foreground font-book')} />
       </span>
-      {project && e.projectName && (
-        <span className="text-muted-foreground font-book shrink-0 text-[12px]">{e.projectName}</span>
-      )}
+      <span data-col="project" className="text-muted-foreground font-book truncate text-[12px]">
+        {project && e.projectName}
+      </span>
       <span
+        data-col="say"
         title={e.say}
-        className="text-muted-foreground font-book ml-auto max-w-[55%] shrink-0 truncate text-[12px] tabular-nums"
+        className="text-muted-foreground font-book truncate text-[12px] tabular-nums"
       >
         {done ? (
           <span className="inline-flex items-center gap-1">
@@ -44,7 +46,7 @@ function BriefRow({ e, done, project }: { e: BriefEntry; done: boolean; project:
           e.say
         )}
       </span>
-    </li>
+    </ColumnsRow>
   );
 }
 
@@ -81,7 +83,8 @@ export const BriefCard = memo(function BriefCard({ brief }: { brief: Brief }) {
         return (
           <div key={s.part} className="flex flex-col gap-1">
             <h3 className="text-muted-foreground text-[11px] font-medium">{s.title}</h3>
-            <ul className="flex flex-col gap-1">
+            {/* Shares of the card, not of a section's words, so the sections line up too. */}
+            <Columns role="list" template={`minmax(0,3fr) ${several ? '6rem' : '0'} minmax(0,2fr)`} className="gap-y-1">
               {s.entries.map((e, i) => (
                 <BriefRow
                   key={e.item ?? e.run ?? `${e.project}/${e.task}/${i}`}
@@ -90,7 +93,7 @@ export const BriefCard = memo(function BriefCard({ brief }: { brief: Brief }) {
                   project={several}
                 />
               ))}
-            </ul>
+            </Columns>
             {more > 0 &&
               (s.part === 'done' ? (
                 <span className="text-muted-foreground font-book text-[12px]">and {more} more</span>

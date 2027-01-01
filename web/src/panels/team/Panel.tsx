@@ -38,6 +38,7 @@ import { useInvite } from '@/shell/invite';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { panels } from '@/shell/registry';
+import { RowCell } from '@/ui/ai/columns';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { Button } from '@/ui/button';
 import { InputGroup, InputGroupInput } from '@/ui/input-group';
@@ -547,7 +548,7 @@ const SessionRow = memo(function SessionRow({
   const waiting = p.mail.some((m) => m.from === s.address);
   return (
     <div data-session={s.id} className="hover:bg-surface-hover rounded-control flex flex-col gap-0.5 px-2 py-1.5">
-      <div className="flex h-5 items-center gap-2 text-[13px]">
+      <div data-columns-row="session" className="flex h-5 items-center gap-2 text-[13px]">
         <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
         <span className="flex shrink-0 items-center gap-0.5">
           {s.run && has('run') && (
@@ -556,23 +557,38 @@ const SessionRow = memo(function SessionRow({
             </Button>
           )}
           {task && (
-            <Button size="xs" variant="ghost" onClick={() => openTask(task)}>
+            <Button data-col="open" size="xs" variant="ghost" onClick={() => openTask(task)}>
               Open task
             </Button>
           )}
-          {!ended && s.address && (
-            <Button size="xs" variant="ghost" data-on={open === 'message' || undefined} onClick={() => toggle('message')}>
+          {/* Not offered, each of these two keeps its place. */}
+          {(!ended && s.address) || task ? (
+            <Button
+              data-col="message"
+              size="xs"
+              variant="ghost"
+              className={cn((ended || !s.address) && 'invisible')}
+              data-on={open === 'message' || undefined}
+              onClick={() => toggle('message')}
+            >
               Message
             </Button>
-          )}
-          {task && (
-            <Button size="xs" variant="ghost" data-on={open === 'note' || undefined} onClick={() => toggle('note')}>
+          ) : null}
+          {(task || s.run || (!ended && s.address)) && (
+            <Button
+              data-col="note"
+              size="xs"
+              variant="ghost"
+              className={cn(!task && 'invisible')}
+              data-on={open === 'note' || undefined}
+              onClick={() => toggle('note')}
+            >
               Note on task
             </Button>
           )}
         </span>
       </div>
-      <div className="text-muted-foreground font-book flex items-center gap-2.5 text-[12px]">
+      <div data-columns-row="about" className="text-muted-foreground font-book flex items-center gap-2.5 text-[12px]">
         <span className={cn(STATE[s.state ?? ''] ?? '')}>{s.state ?? 'no status'}</span>
         {waiting ? (
           <span className="text-state-waiting">waiting on you</span>
@@ -580,10 +596,12 @@ const SessionRow = memo(function SessionRow({
           s.state === 'blocked' && <span className="min-w-0 truncate">waiting on {waitingOn(s)}</span>
         )}
         <span className="flex-1" />
-        {s.client && <span className="shrink-0 font-mono text-[11px]">{s.client}</span>}
-        <span className="shrink-0 tabular-nums">
+        <RowCell col="client" className="w-20 font-mono text-[11px]">
+          {s.client}
+        </RowCell>
+        <RowCell col="time" className="w-20 text-right tabular-nums">
           {ended ? `ran ${lasted(s.startedAtMs, s.endedAtMs)}` : lasted(s.startedAtMs)}
-        </span>
+        </RowCell>
       </div>
       {latest && <p className="font-book truncate text-[12px] text-(--text-secondary)">{latest}</p>}
       {open && (
