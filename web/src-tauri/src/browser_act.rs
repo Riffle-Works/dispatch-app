@@ -56,6 +56,13 @@ pub struct Page {
 #[derive(Default)]
 pub struct Turns(Mutex<HashMap<String, Arc<Mutex<()>>>>);
 
+/// Pane `id`'s turn: locked while its agent acts.
+pub fn turn(app: &AppHandle, id: &str) -> Arc<Mutex<()>> {
+    let turns = app.state::<Turns>();
+    let mut all = turns.0.lock().unwrap_or_else(PoisonError::into_inner);
+    all.entry(id.to_owned()).or_default().clone()
+}
+
 /// The pane of a session's page (`webviewId` in `panels/session/browser.ts`).
 pub fn pane_id(session: &str) -> String {
     let keep = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
@@ -79,11 +86,7 @@ pub fn serve(app: &AppHandle, client: Arc<Client>, asked: &Value) {
         };
         let session = taken["session"].as_str().unwrap_or_default();
         let id = agent_pane(session);
-        let turn = {
-            let turns = app.state::<Turns>();
-            let mut all = turns.0.lock().unwrap_or_else(PoisonError::into_inner);
-            all.entry(id.clone()).or_default().clone()
-        };
+        let turn = turn(&app, &id);
         let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
         let done = serde_json::from_value::<Act>(taken["act"].clone())
             .map_err(|e| e.to_string())

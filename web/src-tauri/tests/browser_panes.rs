@@ -125,11 +125,11 @@ fn a_sign_in_is_shared_with_one_session_for_one_site(app: &AppHandle) {
 
     let a = agent("one");
     assert_eq!(sees(app, &a, &site).unwrap(), SIGNED_OUT);
-    assert_eq!(browser_share::share(app, &a, |_| false), Ok(false));
+    assert_eq!(browser_share::share(app, &a, |_| Ok(false)), Ok(None));
     std::thread::sleep(std::time::Duration::from_millis(300));
     assert_eq!(sees(app, &a, &site).unwrap(), SIGNED_OUT, "the person said no");
 
-    assert_eq!(browser_share::share(app, &a, |_| true), Ok(true));
+    browser_share::share(app, &a, |_| Ok(true)).unwrap().unwrap();
     comes_to_say(app, &a, SIGNED_IN);
     assert_eq!(sees(app, &agent("two"), &site).unwrap(), SIGNED_OUT, "another session");
     assert_eq!(sees(app, &a, &other).unwrap(), SIGNED_OUT, "another site");
@@ -141,16 +141,33 @@ fn a_sign_in_is_shared_with_one_session_for_one_site(app: &AppHandle) {
     }
     assert_eq!(sees(app, &a, &site).unwrap(), SIGNED_IN, "still shared");
 
+    // A second site keeps the first.
+    sees(app, &a, &other).unwrap();
+    browser_share::share(app, &a, |_| Ok(true)).unwrap().unwrap();
+    comes_to_say(app, &a, SIGNED_IN);
+    assert_eq!(sees(app, &a, &site).unwrap(), SIGNED_IN, "both");
+
+    browser_share::unshare(app, &a).unwrap();
+    comes_to_say(app, &a, SIGNED_OUT);
+
+    // The agent goes next door while the person reads the question.
+    browser_share::share(app, &a, |_| {
+        act(app, &a, json!({ "action": "open", "url": port_next })).unwrap();
+        Ok(true)
+    })
+    .unwrap();
+    comes_to_say(app, &a, SIGNED_IN);
+    assert_eq!(act(app, &a, json!({ "action": "read" })).unwrap().url, format!("{site}/"), "the page agreed to");
     browser_share::unshare(app, &a).unwrap();
     comes_to_say(app, &a, SIGNED_OUT);
 
     // Closing the page ends it, too.
-    assert_eq!(browser_share::share(app, &a, |_| true), Ok(true));
+    browser_share::share(app, &a, |_| Ok(true)).unwrap().unwrap();
     comes_to_say(app, &a, SIGNED_IN);
     block_on(browser::browser_close(app.clone(), a.clone())).unwrap();
     assert_eq!(sees(app, &a, &site).unwrap(), SIGNED_OUT, "after its page closed");
     let mine = browser_act::pane_id("a");
-    assert!(browser_share::share(app, &mine, |_| true).is_err(), "a person's pane");
+    assert!(browser_share::share(app, &mine, |_| Ok(true)).is_err(), "a person's pane");
 }
 
 fn main() {
@@ -162,6 +179,7 @@ fn main() {
     tauri::Builder::default()
         .setup(move |app| {
             app.manage(browser::Panes::default());
+            app.manage(browser_act::Turns::default());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External("about:blank".parse().unwrap()))
                 .visible(false)
                 .build()?;

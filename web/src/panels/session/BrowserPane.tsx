@@ -219,8 +219,9 @@ function BrowserView({ session, side, visible, sides }: { session: string; side:
   const share = async () => {
     setErr(null);
     try {
-      if (isShared) await adopt(await invoke<string>('browser_unshare', { id }));
-      else await invoke('browser_share', { id });
+      // Either way the page is a new one; null when they said no.
+      const url = await invoke<string | null>(isShared ? 'browser_unshare' : 'browser_share', { id });
+      if (url) await adopt(url);
     } catch (e) {
       setErr(String(e));
     }

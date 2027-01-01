@@ -6,7 +6,7 @@
 //! The question is macOS's own dialog, asked from here: a panel file an agent
 //! wrote runs in the app's page, and could press any button drawn there.
 
-use std::sync::mpsc;
+use std::sync::{PoisonError, mpsc};
 use std::time::Duration;
 
 use cookie::{Cookie, SameSite};
@@ -14,19 +14,25 @@ use tauri::{AppHandle, Manager, Url, Webview};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 use crate::browser::{AGENT, Panes, open_hidden, view};
+use crate::browser_act::turn;
 
 /// A site the person shared: one scheme, host and port.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Site {
     origin: String,
     host: String,
+    /// It is a name at the usual port. Cookies ignore ports, so one of another
+    /// port, or of this Mac, would bring its neighbours' sign-ins with it.
+    alone: bool,
 }
 
 impl Site {
     fn of(url: &Url) -> Result<Site, String> {
         match url.host_str() {
             Some(host) if matches!(url.scheme(), "http" | "https") => {
-                Ok(Site { origin: url.origin().ascii_serialization(), host: host.to_owned() })
+                let name = url.domain().is_some_and(|d| family(d).rsplit('.').next() != Some("localhost"));
+                let alone = name && url.port().is_none();
+                Ok(Site { origin: url.origin().ascii_serialization(), host: host.to_owned(), alone })
             }
             _ => Err("no page is open".into()),
         }
@@ -53,6 +59,7 @@ fn family(host: &str) -> &str {
 
 /// A cookie, with its domain as WebKit has it: a leading dot takes in the
 /// subdomains. `Cookie::domain` hides the dot.
+#[derive(Clone)]
 struct Held {
     domain: String,
     cookie: Cookie<'static>,
@@ -60,15 +67,16 @@ struct Held {
 
 /// The cookies `site` would be sent, made its own: that host alone, and over
 /// https alone when it is an https site.
-fn lend(mut held: Vec<Held>, site: &Site) -> Vec<Cookie<'static>> {
+fn lend(held: &[Held], site: &Site) -> Vec<Cookie<'static>> {
     let https = site.origin.starts_with("https:");
-    held.retain(|h| {
+    let sent = |h: &&Held| {
         let sent = match h.domain.strip_prefix('.') {
             Some(over) => site.host == over || site.host.ends_with(&h.domain),
             None => site.host == h.domain,
         };
         sent && (https || !h.cookie.secure().unwrap_or(false))
-    });
+    };
+    let mut held: Vec<Held> = held.iter().filter(sent).cloned().collect();
     // The closest domain's wins where two have one name.
     held.sort_by_key(|h| h.domain.len());
     held.into_iter()
@@ -131,48 +139,75 @@ fn jar(_: &Webview) -> Result<Vec<Held>, String> {
 }
 
 /// Lends the agent of pane `id` the person's sign-in to the site it has open,
-/// if `agreed` says they agreed to that site.
-pub fn share(app: &AppHandle, id: &str, agreed: impl FnOnce(&Site) -> bool) -> Result<bool, String> {
-    if !id.starts_with(AGENT) {
-        return Err("only an agent's page is shared with".into());
-    }
-    let site = Site::of(&view(app, id)?.url().map_err(|e| e.to_string())?)?;
-    // The app's own webview keeps its cookies where the person's panes do.
-    let yours = app.get_webview("main").ok_or("no main window")?;
-    if lend(jar(&yours)?, &site).is_empty() {
+/// if `agreed` says they agreed to that site. Answers the page's address, or
+/// nothing when they did not.
+pub fn share(
+    app: &AppHandle,
+    id: &str,
+    agreed: impl FnOnce(&Site) -> Result<bool, String>,
+) -> Result<Option<String>, String> {
+    let url = agents_page(app, id)?;
+    let site = Site::of(&url)?;
+    if lend(&yours(app)?, &site).is_empty() {
         return Err(format!("You are not signed in to {} on your side.", site.host));
     }
-    if !agreed(&site) {
-        return Ok(false);
+    if !agreed(&site)? {
+        return Ok(None);
     }
-    let agents = view(app, id)?;
-    let cookies = lend(jar(&yours)?, &site);
-    // Before the cookies go in: from here on its neighbours are closed.
-    Panes::with(app, id, |p| {
-        p.shares.retain(|s| *s != site);
-        p.shares.push(site.clone());
-    });
-    for c in cookies {
-        agents.set_cookie(c).map_err(|e| e.to_string())?;
-    }
-    if agents.url().is_ok_and(|u| Site::of(&u).as_ref() == Ok(&site)) {
-        agents.reload().map_err(|e| e.to_string())?;
-    }
-    Ok(true)
+    reopen(app, id, url, |shares| {
+        shares.retain(|s| *s != site);
+        shares.push(site);
+    })
+    .map(Some)
 }
 
-/// Takes back all that was shared with pane `id`: its page opens again in a
-/// new store, signed out of everything. Answers the page's address.
+/// Takes back all that was shared with pane `id`. Answers the page's address.
 pub fn unshare(app: &AppHandle, id: &str) -> Result<String, String> {
+    let url = agents_page(app, id)?;
+    reopen(app, id, url, Vec::clear)
+}
+
+fn agents_page(app: &AppHandle, id: &str) -> Result<Url, String> {
     if !id.starts_with(AGENT) {
         return Err("only an agent's page is shared with".into());
     }
-    let v = view(app, id)?;
-    let url = v.url().map_err(|e| e.to_string())?;
-    v.close().map_err(|e| e.to_string())?;
-    Panes::with(app, id, |p| p.shares.clear());
+    view(app, id)?.url().map_err(|e| e.to_string())
+}
+
+/// The cookies of the app's own store, where the person's panes keep theirs.
+fn yours(app: &AppHandle) -> Result<Vec<Held>, String> {
+    jar(&app.get_webview("main").ok_or("no main window")?)
+}
+
+/// Opens an agent's page again at `url` with what is shared changed, in a new
+/// store with only the shared sign-ins in it. A new page, since the agent may
+/// have gone next door while the person read the question.
+fn reopen(app: &AppHandle, id: &str, url: Url, change: impl FnOnce(&mut Vec<Site>)) -> Result<String, String> {
+    let turn = turn(app, id);
+    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    let held = yours(app)?;
+    view(app, id)?.close().map_err(|e| e.to_string())?;
+    let shares = Panes::with(app, id, |p| {
+        change(&mut p.shares);
+        p.shares.clone()
+    });
     open_hidden(app, id, url.clone())?;
+    let agents = view(app, id)?;
+    for c in shares.iter().flat_map(|s| lend(&held, s)) {
+        agents.set_cookie(c).map_err(|e| e.to_string())?;
+    }
+    if !shares.is_empty() {
+        agents.navigate(url.clone()).map_err(|e| e.to_string())?;
+    }
     Ok(url.into())
+}
+
+/// Whether the person agrees, where a yes would mean this site alone.
+fn consent(site: &Site, ask: impl FnOnce() -> bool) -> Result<bool, String> {
+    if !site.alone {
+        return Err("A local site, or one with a port, can’t be shared. Sign in here instead.".into());
+    }
+    Ok(ask())
 }
 
 fn ask(app: &AppHandle, id: &str, site: &Site) -> bool {
@@ -190,10 +225,11 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// Asks the person to share the site pane `id` has open; whether they did.
+/// Asks the person to share the site pane `id` has open. Its page is a new one
+/// then, and this its address.
 #[tauri::command]
-pub async fn browser_share(app: AppHandle, id: String) -> Result<bool, String> {
-    blocking(move || share(&app, &id, |site| ask(&app, &id, site))).await
+pub async fn browser_share(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    blocking(move || share(&app, &id, |site| consent(site, || ask(&app, &id, site)))).await
 }
 
 #[tauri::command]
@@ -222,7 +258,7 @@ mod tests {
     }
 
     fn lent(all: Vec<Held>, url: &str) -> Vec<String> {
-        lend(all, &site(url)).iter().map(|c| c.name().to_owned()).collect()
+        lend(&all, &site(url)).iter().map(|c| c.name().to_owned()).collect()
     }
 
     #[test]
@@ -244,7 +280,7 @@ mod tests {
 
     #[test]
     fn a_lent_cookie_is_that_hosts_alone_and_stays_on_https() {
-        let c = lend(vec![held(".example.com", "s", false)], &site("https://app.example.com")).remove(0);
+        let c = lend(&[held(".example.com", "s", false)], &site("https://app.example.com")).remove(0);
         assert_eq!(c.domain(), Some("app.example.com"));
         assert_eq!(c.secure(), Some(true));
         assert_eq!(lent(vec![held("example.com", "s", true)], "http://example.com"), [""; 0]);
@@ -253,7 +289,16 @@ mod tests {
     #[test]
     fn the_closest_domains_cookie_wins() {
         let all = vec![held("app.example.com", "s", false), held(".example.com", "s", false)];
-        assert_eq!(lend(all, &site("https://app.example.com")).last().unwrap().value(), "app.example.com");
+        assert_eq!(lend(&all, &site("https://app.example.com")).last().unwrap().value(), "app.example.com");
+    }
+
+    #[test]
+    fn a_host_whose_ports_share_sign_ins_is_never_asked_about() {
+        for no in ["http://localhost:3000", "http://localhost", "http://a.localhost", "http://localhost./", "http://127.0.0.1", "https://example.com:8443"] {
+            assert!(consent(&site(no), || panic!("asked about {no}")).is_err(), "{no}");
+        }
+        assert_eq!(consent(&site("https://example.com"), || true), Ok(true));
+        assert_eq!(consent(&site("https://example.com:443"), || false), Ok(false));
     }
 
     #[test]
