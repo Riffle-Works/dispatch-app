@@ -8,8 +8,8 @@ import {
   emojiOf,
   foldHistory,
   insertMention,
-  linkMentions,
   mentionAt,
+  mentionParts,
   mergeActivity,
   phrase,
   same,
@@ -167,11 +167,11 @@ test('insertMention replaces the query and moves the caret', () => {
   assert.deepEqual(insertMention('@a and', 0, 2, 'ada'), { text: '@ada and', caret: 5 });
 });
 
-test('linkMentions links handles outside code only', () => {
-  assert.equal(linkMentions('ping @ada.'), 'ping [@ada](mention:ada).');
-  assert.equal(linkMentions('`@ada` and @grace'), '`@ada` and [@grace](mention:grace)');
-  assert.equal(linkMentions('a@b.com'), 'a@b.com');
-  assert.equal(linkMentions('```\n@x\n```'), '```\n@x\n```');
+test('mentionParts links handles, and leaves addresses alone', () => {
+  const ada = { text: '@ada', href: 'mention:ada' };
+  assert.deepEqual(mentionParts('ping @ada.'), ['ping ', ada, '.']);
+  assert.deepEqual(mentionParts('@ada (@ada)'), [ada, ' (', ada, ')']);
+  assert.deepEqual(mentionParts('a@b.com'), ['a@b.com']);
 });
 
 test('phrase treats the core\'s "none" as unset', () => {

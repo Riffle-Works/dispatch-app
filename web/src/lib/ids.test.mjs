@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { codeRanges, linkIds, lookupOf, nameIds, sharedLookup, short, targetOf, textWith } from './ids.ts';
+import { codeRanges, idParts, lookupOf, nameIds, sharedLookup, short, splitter, targetOf, textWith } from './ids.ts';
+import { remarkTextLinks } from './text-links.ts';
 
 const lookup = lookupOf({
   tasks: [
@@ -56,13 +57,14 @@ test('an unclosed fence protects to the end', () => {
   assert.equal(nameIds(md, lookup), 'dispatch-app\n~~~\np-939854');
 });
 
-test('linked ids are markdown links that keep the id in the title', () => {
-  assert.equal(
-    linkIds('Blocked: r-f421b595.', lookup),
-    'Blocked: [APP-4 · Fix login](dispatch:run/r-f421b595 "r-f421b595").'
-  );
+test('linked ids keep the id in the title', () => {
+  const login = (id) => ({ text: 'APP-4 · Fix login', href: `dispatch:run/${id}`, title: id });
+  assert.deepEqual(idParts('Blocked: r-f421b595.', lookup), ['Blocked: ', login('r-f421b595'), '.']);
+  assert.deepEqual(idParts('r-f421b595 (t-b6fdd082)', lookup), [login('r-f421b595')]);
+  assert.deepEqual(idParts('run (r-f421b595)', lookup), ['run (', login('r-f421b595'), ')']);
+  assert.deepEqual(idParts('no ids', lookup), ['no ids']);
   const odd = lookupOf({ tasks: [{ id: 't-1', project: 'p', key: 'A-1', fields: { title: 'Use [x] *now*' } }], runs: [], projects: [], sessions: [] });
-  assert.equal(linkIds('t-1', odd), '[A-1 · Use \\[x\\] \\*now\\*](dispatch:task/p/t-1 "t-1")');
+  assert.deepEqual(idParts('t-1', odd), [{ text: 'A-1 · Use [x] *now*', href: 'dispatch:task/p/t-1', title: 't-1' }]);
 });
 
 test('a link says where it goes', () => {
@@ -148,4 +150,36 @@ test('a text is swapped once per lookup', () => {
   const text = textWith('t-1', (t, l) => (n++, nameIds(t, l)));
   for (let i = 0; i < 3; i++) text(get(fresh(lists)));
   assert.equal(n, 1);
+});
+
+test('a key two projects share is told apart by the words after it, across marks', () => {
+  const two = lookupOf({
+    tasks: [
+      { id: 't-1', project: 'p-1', key: 'DIS-7', fields: { title: 'Fix login' } },
+      { id: 't-2', project: 'p-2', key: 'DIS-7', fields: { title: 'Add search' } },
+    ],
+    runs: [],
+    projects: [],
+    sessions: [],
+  });
+  const text = (value) => ({ type: 'text', value });
+  const drawn = (...rest) => {
+    const tree = { type: 'paragraph', children: [{ type: 'strong', children: [text('DIS-7')] }, ...rest] };
+    remarkTextLinks((t, after) => idParts(t, two, after))(tree);
+    return tree.children[0].children[0];
+  };
+  assert.equal(drawn(text(' · Fix login')).url, 'dispatch:task/p-1/t-1');
+  assert.equal(drawn(text(' '), { type: 'emphasis', children: [text('Add search')] }).url, 'dispatch:task/p-2/t-2');
+  assert.deepEqual(drawn(text(' is done')), text('DIS-7'));
+});
+
+test('a message keeps its split until what its own ids say changes', () => {
+  const get = sharedLookup();
+  const read = splitter('See t-1.');
+  const first = read(get(lists));
+  const [login, search] = lists.tasks;
+  assert.equal(read(get({ ...lists, tasks: [login, { ...search, fields: { title: 'Elsewhere' } }] })), first);
+  const renamed = read(get({ ...lists, tasks: [{ ...login, fields: { title: 'Sign in' } }, search] }));
+  assert.notEqual(renamed, first);
+  assert.equal(renamed('t-1', () => '')[0].text, 'APP-1 · Sign in');
 });

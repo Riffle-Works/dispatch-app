@@ -271,18 +271,13 @@ export function insertMention(text: string, start: number, caret: number, handle
   return { text: next, caret: start + ins.length };
 }
 
-/**
- * `@handle`s outside code, as Markdown links to `mention:handle`, so the
- * renderer can show them as chips. Code spans, fences and links to things in
- * Dispatch are left alone.
- */
-export function linkMentions(md: string): string {
-  return md
-    .split(/(```[\s\S]*?```|`[^`\n]*`|\[(?:\\.|[^[\]\\\n])*\]\(dispatch:[^\s)]*\))/g)
-    .map((part, i) =>
-      i % 2 === 1 ? part : part.replace(/(^|[\s(])@([A-Za-z][\w.-]*[\w])/g, (_, pre, h) => `${pre}[@${h}](mention:${h})`)
-    )
-    .join('');
+/** Text with its `@handle`s as links to `mention:handle`, for the renderer to show as chips. */
+export function mentionParts(text: string): (string | { text: string; href: string })[] {
+  // Odd pieces are the handles: the pattern has one capture.
+  return text
+    .split(/(?<=^|[\s(])@([A-Za-z][\w.-]*[\w])/g)
+    .map((p, i) => (i % 2 === 1 ? { text: `@${p}`, href: `mention:${p}` } : p))
+    .filter((p) => p !== '');
 }
 
 /** Short codes a teammate's client may have sent, as the emoji they mean. */

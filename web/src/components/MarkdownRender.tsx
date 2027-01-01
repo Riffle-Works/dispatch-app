@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { type Split, remarkTextLinks } from '@/lib/text-links';
+
 import { MessageCode } from './MessageCode';
 
 /** Draws a link itself (an id chip), or returns undefined for a plain link. */
@@ -10,7 +12,15 @@ export type LinkRenderer = (href: string | undefined, children: ReactNode, title
 // `dispatch:` links name things in the app; every other link is sanitized as usual.
 const keepDispatch = (url: string) => (url.startsWith('dispatch:') ? url : defaultUrlTransform(url));
 
-export default function MarkdownRender({ content, link }: { content: string; link?: LinkRenderer }) {
+export default function MarkdownRender({
+  content,
+  link,
+  split,
+}: {
+  content: string;
+  link?: LinkRenderer;
+  split?: Split;
+}) {
   const components: Components = link
     ? {
         pre: MessageCode,
@@ -23,7 +33,11 @@ export default function MarkdownRender({ content, link }: { content: string; lin
       }
     : { pre: MessageCode };
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={link ? keepDispatch : undefined}>
+    <ReactMarkdown
+      remarkPlugins={split ? [remarkGfm, [remarkTextLinks, split]] : [remarkGfm]}
+      components={components}
+      urlTransform={link ? keepDispatch : undefined}
+    >
       {content}
     </ReactMarkdown>
   );

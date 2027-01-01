@@ -6,6 +6,7 @@
 // node --test covers it.
 import { type ItemKind, itemKind, linkTo, plainLinks } from './links.ts';
 import { sessionName } from './names.ts';
+import type { Part } from './text-links.ts';
 
 export type IdKind = 'task' | 'run' | 'project' | 'session';
 
@@ -194,41 +195,55 @@ export function codeRanges(md: string): [number, number][] {
 /** Which one a key means. Two projects can share a prefix: then it is the one
  *  whose title `after` goes on with (`APP-4 Fix login`), and else none, since
  *  a link must never open the wrong one. */
-function meant(k: Known | undefined, after: string): Known | undefined {
+function meant(k: Known | undefined, after: () => string): Known | undefined {
   if (!k?.also) return k;
-  const next = after.replace(/^[\s:·"“'()[\]*_-]+/, '').toLowerCase();
+  const next = after().replace(/^[\s:·"“'()[\]*_-]+/, '').toLowerCase();
   const fits = [k, ...k.also].filter((x) => x.title && next.startsWith(x.title.slice(0, 24).toLowerCase()));
   return fits.length === 1 ? { ...fits[0], also: undefined } : undefined;
 }
 
-/** Swaps known ids outside code for `swap(known, id)`. A run's id followed by
- *  its own task's id in parentheses (`r-1 (t-1)`) says the task once. */
-function swapIds(text: string, lookup: Lookup, swap: (k: Known, id: string) => string): string {
-  const ranges = codeRanges(text);
+/** Text with its known ids as links (`{ text: 'APP-3 · Fix it', href, title: id }`),
+ *  for a renderer to draw as chips. A run's id followed by its own task's id in
+ *  parentheses (`r-1 (t-1)`) says the task once. `after` is what the message
+ *  goes on with once `text` ends. */
+export function idParts(text: string, lookup: Lookup, after: () => string = () => ''): Part[] {
+  if (lookup.size === 0) return [text];
+  const out: Part[] = [];
+  let from = 0;
+  const swap = (k: Known, id: string, start: number, end: number) => {
+    if (start > from) out.push(text.slice(from, start));
+    out.push({ text: k.label, href: k.href, title: id });
+    from = end;
+  };
+  for (const m of text.matchAll(/(?<![\w-])([A-Za-z0-9][\w-]*[A-Za-z0-9])(?:(\s*\()([\w-]+)\))?(?![\w-])/g)) {
+    const [whole, id, gap, inner] = m;
+    const at = m.index;
+    const k = meant(lookup.get(id), () => text.slice(at + id.length) + after());
+    if (k && k.kind === 'run' && inner !== undefined && k.task === inner) {
+      swap(k, id, at, at + whole.length);
+      continue;
+    }
+    if (k) swap(k, id, at, at + id.length);
+    // The one in parentheses may be an id whether or not the first word was.
+    const ik = inner === undefined ? undefined : meant(lookup.get(inner), () => '');
+    if (ik) {
+      const start = at + id.length + gap.length;
+      swap(ik, inner, start, start + inner.length);
+    }
+  }
+  if (from < text.length) out.push(text.slice(from));
+  return out;
+}
+
+/** Swaps the known ids outside code in `text`, each for `swap(its link)`. */
+function swapIds(text: string, lookup: Lookup, swap: (link: Exclude<Part, string>) => string): string {
+  const free = (a: number, b: number) =>
+    idParts(text.slice(a, b), lookup)
+      .map((p) => (typeof p === 'string' ? p : swap(p)))
+      .join('');
   let out = '';
   let from = 0;
-  const free = (a: number, b: number) => {
-    const part = text.slice(a, b);
-    return part.replace(
-      /(?<![\w-])([A-Za-z0-9][\w-]*[A-Za-z0-9])(?:(\s*\()([\w-]+)\))?(?![\w-])/g,
-      (whole, id: string, gap: string | undefined, inner: string | undefined, at: number) => {
-        const k = meant(lookup.get(id), part.slice(at + id.length));
-        if (!k) {
-          if (!gap || inner === undefined) return whole;
-          // The first word was no id; the one in parentheses may be.
-          const ik = meant(lookup.get(inner), '');
-          return ik ? `${id}${gap}${swap(ik, inner)})` : whole;
-        }
-        if (gap && inner !== undefined) {
-          if (k.kind === 'run' && k.task === inner) return swap(k, id);
-          const ik = meant(lookup.get(inner), '');
-          return `${swap(k, id)}${gap}${ik ? swap(ik, inner) : inner})`;
-        }
-        return swap(k, id);
-      }
-    );
-  };
-  for (const [a, b] of ranges) {
+  for (const [a, b] of codeRanges(text)) {
     if (a < from) continue;
     out += free(from, a) + text.slice(a, b);
     from = b;
@@ -236,11 +251,27 @@ function swapIds(text: string, lookup: Lookup, swap: (k: Known, id: string) => s
   return out + free(from, text.length);
 }
 
-/** Markdown with each known id as a link (`[APP-3 · Fix it](dispatch:run/r-1 "r-1")`),
- *  for a renderer to draw as a chip; the id stays in the link's title. */
+/** Text with each known id as a link (`[APP-3 · Fix it](dispatch:run/r-1 "r-1")`);
+ *  the id stays in the link's title. */
 export function linkIds(md: string, lookup: Lookup): string {
   if (lookup.size === 0) return md;
-  return swapIds(md, lookup, (k, id) => linkTo(k.label, k.href).replace(/\)$/, ` "${id}")`));
+  return swapIds(md, lookup, (l) => linkTo(l.text, l.href).replace(/\)$/, ` "${l.title}")`));
+}
+
+/** `idParts` for one message: the same function until what its ids say
+ *  changes, so a message is not drawn again for another's. */
+export function splitter(text: string): (lookup: Lookup) => (part: string, after: () => string) => Part[] {
+  const read = textWith(text, linkIds);
+  let said: string | undefined;
+  let split: (part: string, after: () => string) => Part[] = (part) => [part];
+  return (lookup) => {
+    const now = read(lookup);
+    if (now !== said) {
+      said = now;
+      split = (part, after) => idParts(part, lookup, after);
+    }
+    return split;
+  };
 }
 
 /** What a `dispatch:` link goes to now, by its id: a teammate's board has
@@ -259,7 +290,7 @@ export function knownAt(href: string, lookup: Lookup): Known | undefined {
 /** Plain text with each link and known id as its label. */
 export function nameIds(text: string, lookup: Lookup): string {
   const said = plainLinks(text, (l) => knownAt(l.href, lookup)?.label);
-  return lookup.size === 0 ? said : swapIds(said, lookup, (k) => k.label);
+  return lookup.size === 0 ? said : swapIds(said, lookup, (l) => l.text);
 }
 
 /** Where a `dispatch:` link goes, or null for any other link. */
