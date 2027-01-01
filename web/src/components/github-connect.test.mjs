@@ -2,7 +2,7 @@
 // Connect GitHub as the person meets it: the real cards in a DOM, over a core
 // that answers as dispatch-core does.
 import assert from 'node:assert/strict';
-import { after, before, beforeEach, test } from 'node:test';
+import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { Window } from 'happy-dom';
@@ -19,6 +19,7 @@ let vite, react, createRoot, WaitingCard, Github;
 /** The core: its connections, what each connect was sent, and how it answers. */
 let core;
 let nth = 0;
+let root = null;
 
 const answers = {
   'overseer.answer': () => {
@@ -71,12 +72,19 @@ beforeEach(() => {
   core = { linked: new Map(), sent: [], refuse: () => null, statusFails: null };
 });
 
+// A failed test's page too: Settings reads on a timer, which would keep node running.
+afterEach(async () => {
+  await react.act(async () => root?.unmount());
+  root = null;
+});
+
 const settle = () => react.act(async () => void (await new Promise((r) => setTimeout(r, 5))));
 
+// Asserts compare booleans, never elements: a failed one would carry the whole DOM.
 async function draw(element) {
   const host = window.document.createElement('div');
   window.document.body.replaceChildren(host);
-  const root = createRoot(host);
+  root = createRoot(host);
   await react.act(async () => root.render(element));
   await settle();
   const button = (name) => [...host.querySelectorAll('button')].find((b) => b.textContent === name);
@@ -101,7 +109,6 @@ async function draw(element) {
       );
       await settle();
     },
-    done: () => react.act(async () => root.unmount()),
   };
 }
 
@@ -121,8 +128,7 @@ test('the message has a button and who can read what is synced, and no command',
   assert.ok(v.button('Connect GitHub'));
   assert.match(v.text(), /Everyone who can see the repository can read synced tasks/);
   assert.doesNotMatch(v.text(), /dispatch-core|terminal/);
-  assert.equal(v.host.querySelector('form'), null, 'nothing is asked before the core asks');
-  await v.done();
+  assert.ok(!v.host.querySelector('form'), 'nothing is asked before the core asks');
 });
 
 test('one click connects, and the message goes away', async () => {
@@ -130,7 +136,6 @@ test('one click connects, and the message goes away', async () => {
   await v.press('Connect GitHub');
   assert.deepEqual(core.sent, [{ project: v.project, provider: 'github' }]);
   assert.doesNotMatch(v.text(), /GitHub/);
-  await v.done();
 });
 
 test('refused, it says why and asks for the repository and a masked token', async () => {
@@ -142,13 +147,12 @@ test('refused, it says why and asks for the repository and a masked token', asyn
   assert.equal(v.field('Repository').value, 'acme/storefront');
   const token = v.field('GitHub token');
   assert.equal(token.type, 'password');
-  assert.equal(window.document.activeElement, token, 'the field left to fill has the keyboard');
+  assert.ok(window.document.activeElement === token, 'the field left to fill has the keyboard');
 
   await v.type(token, TOKEN);
   await v.submit();
   assert.deepEqual(core.sent.at(-1), { project: v.project, provider: 'github', repo: 'acme/storefront', token: TOKEN });
   assert.doesNotMatch(v.text(), /GitHub/);
-  await v.done();
 });
 
 test('the form, sent with no token, asks the core again: gh may be signed in by now', async () => {
@@ -159,7 +163,6 @@ test('the form, sent with no token, asks the core again: gh may be signed in by 
   await v.submit();
   assert.equal('token' in core.sent.at(-1), false);
   assert.doesNotMatch(v.text(), /GitHub/);
-  await v.done();
 });
 
 test('Cancel closes the form and forgets the token', async () => {
@@ -168,10 +171,9 @@ test('Cancel closes the form and forgets the token', async () => {
   await v.press('Connect GitHub');
   await v.type(v.field('GitHub token'), TOKEN);
   await v.press('Cancel');
-  assert.equal(v.host.querySelector('form'), null);
+  assert.ok(!v.host.querySelector('form'));
   await v.press('Connect GitHub');
   assert.equal(v.field('GitHub token').value, '');
-  await v.done();
 });
 
 test('connected elsewhere, the message goes when the window is back in front', async () => {
@@ -181,7 +183,6 @@ test('connected elsewhere, the message goes when the window is back in front', a
   await settle();
   assert.doesNotMatch(v.text(), /GitHub/);
   assert.deepEqual(core.sent, []);
-  await v.done();
 });
 
 test('a merge refused again after a connection says so again', async () => {
@@ -189,7 +190,6 @@ test('a merge refused again after a connection says so again', async () => {
   await v.press('Connect GitHub');
   await v.merge();
   assert.match(v.text(), /isn’t connected to GitHub/);
-  await v.done();
 });
 
 const settings = async () => {
@@ -205,25 +205,22 @@ test('Settings: connects, and a token typed before does not come back after Disc
   await v.type(v.field('GitHub token'), TOKEN);
   await v.submit();
   assert.match(v.text(), /acme\/storefront/);
-  assert.equal(v.button('Connect GitHub'), undefined);
+  assert.ok(!v.button('Connect GitHub'));
   await v.press('Disconnect');
   await v.press('Connect GitHub');
   assert.equal(v.field('GitHub token').value, '');
-  await v.done();
 });
 
 test('Settings: no second Connect while a connection is read back, and a failed read is said', async () => {
   const v = await settings();
   core.refuse = () => void (core.statusFails = 'the core is busy');
   await v.press('Connect GitHub');
-  assert.equal(v.button('Connect GitHub'), undefined);
+  assert.ok(!v.button('Connect GitHub'));
   assert.match(v.text(), /the core is busy/);
-  await v.done();
 });
 
 test('Settings: a connection whose last pass failed says why', async () => {
   core.linked.set(`p-${nth + 1}`, { last: { errors: ['GitHub refused the token'] } });
   const v = await settings();
   assert.match(v.text(), /GitHub refused the token/);
-  await v.done();
 });
