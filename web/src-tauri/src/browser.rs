@@ -3,8 +3,10 @@
 //! cannot call Dispatch: app commands answer only webview `main`
 //! (`only_main`), the capabilities name webview `main` alone, and a page may
 //! only navigate to http(s). Each load is forwarded as `browser://page`
-//! (`{id, url, loading}`) for the address bar. A session's agent uses the same
-//! webview through `browser_act.rs`.
+//! (`{id, url, loading}`) for the address bar. A session's agent has a pane of
+//! its own, `agent:<id>` (`browser_act.rs`), with its own cookies and storage:
+//! it starts signed out, and the person's sign-ins reach it only through
+//! `browser_share.rs`.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -15,6 +17,11 @@ use tauri::webview::{PageLoadEvent, WebviewBuilder};
 use tauri::ipc::Invoke;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Runtime, Url, Webview, WebviewUrl};
 
+use crate::browser_share::Site;
+
+/// Begins the id of an agent's pane. No person's has a `:`.
+pub const AGENT: &str = "agent:";
+
 /// The pane's rectangle in the main webview, in CSS pixels.
 #[derive(Debug, Deserialize)]
 pub struct Rect {
@@ -24,11 +31,13 @@ pub struct Rect {
     h: f64,
 }
 
-/// The webview's label for pane `id`, which must be `[A-Za-z0-9_-]`.
+/// The webview's label for pane `id`, which must be `[A-Za-z0-9_-]`, after
+/// `agent:` for an agent's.
 fn label(id: &str) -> Result<String, String> {
-    let ok = !id.is_empty()
-        && id.len() <= 128
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    let name = id.strip_prefix(AGENT).unwrap_or(id);
+    let ok = !name.is_empty()
+        && name.len() <= 128
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
     if ok { Ok(format!("browser-{id}")) } else { Err(format!("bad browser id `{id}`")) }
 }
 
@@ -74,13 +83,17 @@ pub struct Loads {
 }
 
 /// What is known of a pane beside its webview.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Default)]
 pub struct Pane {
     pub loads: Loads,
     /// Its session's agent has a page open: leaving the pane hides it.
     pub driven: bool,
     /// It is in front, where the person sees it.
     pub shown: bool,
+    /// The sites whose sign-in the person shared with this agent.
+    pub shares: Vec<Site>,
+    /// Where it was last kept from going, next to a shared site.
+    pub refused: Option<String>,
 }
 
 /// Every pane, by id.
@@ -127,9 +140,22 @@ fn add(app: &AppHandle, id: &str, url: Url, rect: &Rect) -> Result<Webview, Stri
     let name = label(id)?;
     let window = app.get_window("main").ok_or("no main window")?;
     let (events, id) = (app.clone(), id.to_owned());
+    let (gate, gated) = (app.clone(), id.clone());
     let builder = WebviewBuilder::new(&name, WebviewUrl::External(url))
         .initialization_script(include_str!("browser_console.js"))
-        .on_navigation(|u| matches!(u.scheme(), "http" | "https"))
+        // An agent's sign-ins are its own, and go with its page.
+        .incognito(id.starts_with(AGENT))
+        // Asked of each redirect, too.
+        .on_navigation(move |u| {
+            matches!(u.scheme(), "http" | "https")
+                && Panes::with(&gate, &gated, |p| {
+                    let ok = p.shares.iter().all(|s| s.lets(u));
+                    if !ok {
+                        p.refused = Some(u.to_string());
+                    }
+                    ok
+                })
+        })
         .on_page_load(move |_, load| {
         let loading = matches!(load.event(), PageLoadEvent::Started);
         Panes::with(&events, &id, |p| *(if loading { &mut p.loads.started } else { &mut p.loads.finished }) += 1);
@@ -235,7 +261,8 @@ mod tests {
     #[test]
     fn ids_and_pages_are_checked() {
         assert_eq!(label("claude-code-33de0f").unwrap(), "browser-claude-code-33de0f");
-        for bad in ["", "a/b", "x y", "../main"] {
+        assert_eq!(label("agent:a").unwrap(), "browser-agent:a");
+        for bad in ["", "a/b", "x y", "../main", "a:b", "agent:", "agent:agent:a"] {
             assert!(label(bad).is_err(), "{bad}");
         }
         assert!(page("https://example.com").is_ok());

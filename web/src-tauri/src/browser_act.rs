@@ -1,4 +1,4 @@
-//! An agent's hand on its session's Browser pane: open, read, click, type,
+//! An agent's hand on its own page in its session's Browser pane: open, read, click, type,
 //! scroll, screenshot and console. The core says an agent asked for something
 //! (`browser.asked`, only an id); this takes it, does it in the webview the
 //! person sees, and answers. All of it is here and none in the app's page,
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, Webview};
 
-use crate::browser::{Loads, Panes, open_hidden, page, view};
+use crate::browser::{AGENT, Loads, Panes, open_hidden, page, view};
 
 const SCRIPT: &str = include_str!("browser_page.js");
 /// How long a page has to start loading, and then to finish.
@@ -44,10 +44,10 @@ pub struct Act {
 /// The core's `Page` (`browser.answer`).
 #[derive(Debug, Serialize)]
 pub struct Page {
-    url: String,
+    pub url: String,
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    text: Option<String>,
+    pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     png: Option<String>,
 }
@@ -56,10 +56,22 @@ pub struct Page {
 #[derive(Default)]
 pub struct Turns(Mutex<HashMap<String, Arc<Mutex<()>>>>);
 
+/// Pane `id`'s turn: locked while its agent acts.
+pub fn turn(app: &AppHandle, id: &str) -> Arc<Mutex<()>> {
+    let turns = app.state::<Turns>();
+    let mut all = turns.0.lock().unwrap_or_else(PoisonError::into_inner);
+    all.entry(id.to_owned()).or_default().clone()
+}
+
 /// The pane of a session's page (`webviewId` in `panels/session/browser.ts`).
 pub fn pane_id(session: &str) -> String {
     let keep = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
     session.chars().map(|c| if keep(c) { c } else { '_' }).collect()
+}
+
+/// The pane of a session's agent (`agentWebviewId` there), never the person's.
+pub fn agent_pane(session: &str) -> String {
+    format!("{AGENT}{}", pane_id(session))
 }
 
 /// Serves a `browser.asked`, on its own thread.
@@ -73,34 +85,33 @@ pub fn serve(app: &AppHandle, client: Arc<Client>, asked: &Value) {
             return;
         };
         let session = taken["session"].as_str().unwrap_or_default();
-        let id = pane_id(session);
-        let turn = {
-            let turns = app.state::<Turns>();
-            let mut all = turns.0.lock().unwrap_or_else(PoisonError::into_inner);
-            all.entry(id.clone()).or_default().clone()
-        };
+        let id = agent_pane(session);
+        let turn = turn(&app, &id);
         let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
         let done = serde_json::from_value::<Act>(taken["act"].clone())
             .map_err(|e| e.to_string())
-            .and_then(|act| run(&app, &id, &act));
-        let answer = match done {
-            Ok(page) => {
-                // The first time, the pane joins the person's dock.
-                if !Panes::with(&app, &id, |p| std::mem::replace(&mut p.driven, true)) {
+            .and_then(|act| {
+                // Before its first page opens, the pane joins the person's dock.
+                if act.action == "open" && !Panes::with(&app, &id, |p| std::mem::replace(&mut p.driven, true)) {
                     app.emit("browser://driven", json!({ "session": session })).ok();
                 }
-                json!({ "ask": ask, "page": page })
-            }
+                run(&app, &id, &act)
+            });
+        let answer = match done {
+            Ok(page) => json!({ "ask": ask, "page": page }),
             Err(e) => json!({ "ask": ask, "error": e }),
         };
         client.call("browser.answer", &answer).ok();
     });
 }
 
-fn run(app: &AppHandle, id: &str, act: &Act) -> Result<Page, String> {
+pub fn run(app: &AppHandle, id: &str, act: &Act) -> Result<Page, String> {
     if act.action == "open" {
         let url = page(act.url.as_deref().unwrap_or_default())?;
-        let before = Panes::loads(app, id);
+        let before = Panes::with(app, id, |p| {
+            p.refused = None;
+            p.loads
+        });
         match view(app, id) {
             Ok(v) => v.navigate(url.clone()).map_err(|e| e.to_string())?,
             Err(_) => open_hidden(app, id, url.clone())?,
@@ -149,6 +160,9 @@ fn arrive(app: &AppHandle, id: &str, v: &Webview, before: Loads, url: &str) -> R
         // An anchor in the page that is open loads nothing.
         if url.contains('#') && since.elapsed() > SETTLE && about(v, None).is_ok_and(|p| p.url == url) {
             return Ok(());
+        }
+        if let Some(url) = Panes::with(app, id, |p| p.refused.take()) {
+            return Err(format!("{url} stays closed while your person shares a sign-in next to it"));
         }
         if since.elapsed() > START {
             return Err(NOT_LOADED.into());
@@ -296,6 +310,7 @@ mod tests {
     fn a_sessions_pane_is_the_one_its_page_opens() {
         assert_eq!(pane_id("claude-code-33de0f"), "claude-code-33de0f");
         assert_eq!(pane_id("agent:me/a b"), "agent_me_a_b");
+        assert_eq!(super::agent_pane("a/b"), "agent:a_b");
     }
 
     #[test]

@@ -65,7 +65,7 @@ fn browsers(app: &AppHandle, feed: &FeedHandle, kind: &str, params: &Value) {
         }
         "session.changed" if params["session"]["state"] == "ended" => {
             if let Some(id) = params["session"]["id"].as_str() {
-                browser::over(app, &browser_act::pane_id(id));
+                browser::over(app, &browser_act::agent_pane(id));
             }
         }
         _ => {}

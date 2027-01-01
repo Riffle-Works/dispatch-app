@@ -835,6 +835,7 @@ dependencies = [
  "app-core",
  "base64 0.22.1",
  "block2",
+ "cookie",
  "core-client",
  "libc",
  "model",
