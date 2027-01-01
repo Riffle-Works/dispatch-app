@@ -71,7 +71,8 @@ function SelectBox({
 export type ListRowProps = {
   /** Priority glyph, 14px. */
   leading?: ReactNode;
-  /** The issue id (`AI-32`): 13px/450 muted with Linear's -0.26px tracking. */
+  /** The issue id (`AI-32`): 13px/450 muted with Linear's -0.26px tracking. A column as wide as
+   * `--row-id` (the longest key); pass `''` for a row without one, so its title stays in line. */
   id?: ReactNode;
   /** Status glyph, 14px. */
   status?: ReactNode;
@@ -79,9 +80,10 @@ export type ListRowProps = {
   title: ReactNode;
   /** ` › Parent` context after the title. */
   crumb?: ReactNode;
-  /** Right-aligned pills, chips and the assignee avatar. */
+  /** Right-aligned pills, chips and the assignee avatar. More than one thing, or one only some
+   * rows have: a `RowCell` each, so they line up down the list. */
   trailing?: ReactNode;
-  /** 12px/450 muted, the far right. */
+  /** 12px/450 muted, the far right, at least `--row-date` wide. */
   date?: ReactNode;
   /** `1` nests the row 24px under its parent with a hairline tree connector. */
   indent?: 0 | 1;
@@ -217,7 +219,7 @@ export function ListRow({
           role={cellRole}
           data-slot="list-row-id"
           className={cn(
-            'font-book text-muted-foreground shrink-0 tracking-(--id-tracking) tabular-nums',
+            'font-book text-muted-foreground w-(--row-id) shrink-0 truncate tracking-(--id-tracking) tabular-nums',
             indent === 1 && 'text-muted-foreground/70'
           )}
         >
@@ -261,7 +263,7 @@ export function ListRow({
         <span
           role={cellRole}
           data-slot="list-row-date"
-          className="font-book text-muted-foreground shrink-0 text-[12px] tabular-nums"
+          className="font-book text-muted-foreground min-w-(--row-date) shrink-0 text-right text-[12px] tabular-nums"
         >
           {date}
         </span>

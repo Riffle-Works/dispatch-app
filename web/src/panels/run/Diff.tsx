@@ -7,6 +7,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 
 import { lineAt } from '@/lib/security';
 import { cn } from '@/lib/utils';
+import { RowCell } from '@/ui/ai/columns';
 
 import type { DiffFile, DiffRead } from './data';
 
@@ -104,6 +105,7 @@ export default function Diff({ diff, focus }: { diff: DiffRead | null; focus?: F
             <button
               type="button"
               aria-expanded={open}
+              data-columns-row="file"
               data-path={f.path}
               onClick={() =>
                 setFlipped((s) => {
@@ -123,8 +125,8 @@ export default function Diff({ diff, focus }: { diff: DiffRead | null; focus?: F
                   {f.oldPath ? `${f.status} from ${f.oldPath}` : f.status}
                 </span>
               )}
-              <span className="font-book shrink-0 text-[11px] text-(--green) tabular-nums">+{f.additions}</span>
-              <span className="font-book shrink-0 text-[11px] text-(--red) tabular-nums">−{f.deletions}</span>
+              <RowCell col="added" className="font-book w-9 text-right text-[11px] text-(--green) tabular-nums">+{f.additions}</RowCell>
+              <RowCell col="removed" className="font-book w-9 text-right text-[11px] text-(--red) tabular-nums">−{f.deletions}</RowCell>
             </button>
             {open && <Hunks file={f} mark={f === focused && focus ? lineAt(f.hunks, focus.line) : null} />}
           </div>

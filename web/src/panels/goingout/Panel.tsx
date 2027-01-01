@@ -19,6 +19,7 @@ import { PanelHeader } from '@/shell/layout';
 import { show } from '@/shell/nav';
 import { openTaskModal } from '@/shell/task-modal';
 import { useFrame } from '@/shell/frame';
+import { RowCell } from '@/ui/ai/columns';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { IconButton } from '@/ui/ai/icon-button';
 import { ListRow } from '@/ui/ai/list-row';
@@ -52,16 +53,24 @@ function RunRow({ r, title, state }: { r: Run; title: string; state: WorkState }
       leading={<ProjectMark named id={r.project} />}
       title={title}
       trailing={
-        <span className="flex items-center gap-1.5">
-          {says && (
-            <span className="font-book text-muted-foreground text-[11px]">{says}</span>
-          )}
-          {state === 'working' && (
-            <span className="opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 focus-within:opacity-100">
-              <StopRun run={r.id} className="h-5" />
+        // One column for both: what the run is doing, and Stop over it on hover.
+        (says || state === 'working') && (
+          <RowCell col="state" className="grid w-20 items-center overflow-visible *:[grid-area:1/1]">
+            <span
+              className={cn(
+                'font-book text-muted-foreground truncate text-[11px]',
+                state === 'working' && 'group-focus-within/row:opacity-0 group-hover/row:opacity-0'
+              )}
+            >
+              {says}
             </span>
-          )}
-        </span>
+            {state === 'working' && (
+              <span className="flex justify-end opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 focus-within:opacity-100">
+                <StopRun run={r.id} className="h-5" />
+              </span>
+            )}
+          </RowCell>
+        )
       }
     />
   );

@@ -124,6 +124,7 @@ Use the kit, never a hand-rolled control. Everything is re-exported from
 
 - **Structure:** `PanelHeader`, `ScrollArea`, `Separator`, `Sheet` (a peek over the panel), `Tabs`, `Empty` (the one empty state: a single muted line).
 - **Rows:** `ListRow` (with `className="h-8 px-2"`), `GroupHeader` (`state` when the group is one of the four in `work-state`), `LabelPill`, `Pill`, `StatusGlyph`, `PriorityGlyph`, `labelColor`.
+- **Columns:** each starts at the same place on every row. In `trailing`, give each thing a `RowCell` with a width and draw it empty where a row has none; for cells of any width, `Columns` and `ColumnsRow`. `scripts/columns.mjs` checks every list.
 - **Controls:** `Button` (`size="xs"` / `"sm"`, `variant="ghost"` for quiet actions), `IconButton` (header actions, with a `Tooltip`), `Select` (its trigger is the pill; `size="sm"` in headers), `ToggleGroup`, `InputGroup` (search fields), `DropdownMenu`, `Checkbox`, `Kbd`.
 - **AI:** `PromptBar` (any composer), `ToolChip`, `ShimmerLabel` (working/thinking), `Markdown` (lazy-loaded).
 

@@ -260,7 +260,7 @@ export const FollowupRow = memo(function FollowupRow({
             )}
           </span>
           {wrap && <ProjectMark named id={project} className="mr-1" />}
-          <span className={cn('text-muted-foreground min-w-6 text-right tabular-nums', !wrap && 'w-8', !wrap && 'group-hover/fu:hidden')}>
+          <span className={cn('text-muted-foreground min-w-8 text-right tabular-nums', !wrap && 'w-8', !wrap && 'group-hover/fu:hidden')}>
             {ago(f.createdMs)}
           </span>
         </span>

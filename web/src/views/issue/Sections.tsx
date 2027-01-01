@@ -40,7 +40,7 @@ function IssueRow({
         onClick={onOpen}
         className="text-foreground hover:text-foreground h-7 min-w-0 flex-1 justify-start gap-2 px-0 text-[13px] font-normal"
       >
-        <span className="text-muted-foreground font-book w-[64px] shrink-0 truncate text-left text-[12px] tabular-nums">
+        <span className="text-muted-foreground font-book w-(--row-id) shrink-0 truncate text-left text-[12px] tabular-nums">
           {keyOf(task)}
         </span>
         <span className="truncate">{titleOf(task)}</span>

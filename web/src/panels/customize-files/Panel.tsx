@@ -13,6 +13,7 @@ import { PanelHeader } from '@/shell/layout';
 import { show } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
 import { panel as shippedPanel } from '@/shell/registry';
+import { RowCell } from '@/ui/ai/columns';
 import { ListRow } from '@/ui/ai/list-row';
 import { Pill } from '@/ui/ai/pill';
 import { Button } from '@/ui/button';
@@ -160,13 +161,15 @@ function PanelRow({ p, open, onToggle }: { p: PanelInfo; open: boolean; onToggle
                 </Button>
               )}
             </div>
-            {p.path ? (
-              <Pill className={cn('h-5 text-[11px]', p.state === 'failed' && 'text-state-failed')}>
-                {p.state === 'failed' ? 'not loading' : p.shipped ? 'yours, over shipped' : 'yours'}
-              </Pill>
-            ) : (
-              <span className="text-muted-foreground font-book text-[11px]">shipped</span>
-            )}
+            <RowCell col="state" className="flex w-32 items-center">
+              {p.path ? (
+                <Pill className={cn('h-5 text-[11px]', p.state === 'failed' && 'text-state-failed')}>
+                  {p.state === 'failed' ? 'not loading' : p.shipped ? 'yours, over shipped' : 'yours'}
+                </Pill>
+              ) : (
+                <span className="text-muted-foreground font-book text-[11px]">shipped</span>
+              )}
+            </RowCell>
           </div>
         }
       />

@@ -10,6 +10,7 @@ import { type Connection, decided, endable, type Mode, MODES, modeTitle, whoAsks
 import { ago, refusal, useCoreRead } from '@/components/mail';
 import { call } from '@/core/store';
 import { show } from '@/shell/nav';
+import { Columns, ColumnsRow } from '@/ui/ai/columns';
 import { Button } from '@/ui/button';
 import { Field, FieldLabel } from '@/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/ui/radio-group';
@@ -149,11 +150,11 @@ function Lately({ team }: { team: string }) {
   return (
     <div className="flex flex-col pt-1">
       <h4 className="text-muted-foreground flex h-7 items-center text-[11px] font-medium">Lately</h4>
-      <ul className="flex flex-col">
+      <Columns role="list" template="minmax(0,1fr) repeat(3,auto)">
         {rows.slice(0, all ? MOST : FEW).map((c) => (
           <Row key={c.id} c={c} onEnded={refresh} />
         ))}
-      </ul>
+      </Columns>
       {!all && rows.length > FEW && (
         <Button size="xs" variant="ghost" className="self-start" onClick={() => setAll(true)}>
           Show {rows.length - FEW} more
@@ -179,26 +180,29 @@ function Row({ c, onEnded }: { c: Connection; onEnded: () => void }) {
     setBusy(false);
   };
   return (
-    <li className="font-book flex flex-col gap-0.5 py-1.5 text-[12px]" data-connection={c.state}>
-      <div className="flex items-center gap-2">
+    <ColumnsRow role="listitem" name="connection" className="font-book gap-y-0.5 py-1.5 text-[12px]" data-connection={c.state}>
         <span className="min-w-0 truncate text-[13px]">
           <span className="font-medium">{whoAsks(c)}</span>
           <span className="text-muted-foreground"> to {mine.name}</span>
         </span>
-        <span className="flex-1" />
-        <span className="text-muted-foreground shrink-0">{decided(c)}</span>
-        <span className="text-muted-foreground shrink-0 tabular-nums">{ago(c.lastMs)}</span>
+        <span data-col="decided" className="text-muted-foreground">
+          {decided(c)}
+        </span>
+        <span data-col="time" className="text-muted-foreground text-right tabular-nums">
+          {ago(c.lastMs)}
+        </span>
+        <span data-col="end" className="flex">
         {endable(c, Date.now()) && (
           <Button size="xs" variant="ghost" className="-my-1" disabled={busy} onClick={() => void end()}>
             End
           </Button>
         )}
-      </div>
-      <p className="text-muted-foreground line-clamp-2 [overflow-wrap:anywhere]">
+        </span>
+      <p className="text-muted-foreground col-span-full line-clamp-2 [overflow-wrap:anywhere]">
         “{c.said}”{c.count > 1 && ` · ${c.count} messages`}
       </p>
-      {c.by === 'overseer' && c.why && <p className="text-muted-foreground [overflow-wrap:anywhere]">Overseer: {c.why}</p>}
-      {failed && <p className="text-state-failed">Not ended: {failed}</p>}
-    </li>
+      {c.by === 'overseer' && c.why && <p className="text-muted-foreground col-span-full [overflow-wrap:anywhere]">Overseer: {c.why}</p>}
+      {failed && <p className="text-state-failed col-span-full">Not ended: {failed}</p>}
+    </ColumnsRow>
   );
 }

@@ -19,7 +19,7 @@ How to port a panel: [`PORTING.md`](PORTING.md). Why the switch:
 | `src/shell/` | The frame: sidebar, side columns, panel registry, ⌘K palette, theme, panel files, benches. |
 | `src/panels/<name>/` | One folder per panel: `meta.ts` + `Panel.tsx`. Found automatically. |
 | `src/ui/` | The shadcn kit and `ui/ai` components (from the old desktop app). |
-| `scripts/` | `seed.py` (scratch core data), `shot.sh` (screenshots), `measure.py` (start, idle CPU, memory), `update-test.sh` (1.0.x updating into a new build). |
+| `scripts/` | `seed.py` (scratch core data), `shot.sh` (screenshots), `measure.py` (start, idle CPU, memory), `columns.mjs` (do every list's columns line up), `update-test.sh` (1.0.x updating into a new build). |
 
 ## Run it
 

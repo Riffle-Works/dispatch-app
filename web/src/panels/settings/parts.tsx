@@ -43,7 +43,7 @@ export function Row({
   className?: string;
 }) {
   return (
-    <div className={cn('flex min-h-11 items-center gap-4 px-2 py-2', className)}>
+    <div data-columns-row="setting" className={cn('flex min-h-11 items-center gap-4 px-2 py-2', className)}>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] font-medium">{label}</div>
         {about && (

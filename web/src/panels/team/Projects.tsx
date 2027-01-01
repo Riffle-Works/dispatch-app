@@ -21,6 +21,7 @@ import {
   AlertDialogTitle,
 } from '@/ui/alert-dialog';
 import { show } from '@/shell/nav';
+import { Columns, ColumnsRow } from '@/ui/ai/columns';
 import { Button } from '@/ui/button';
 
 import { freeProjectName, type LocalProject, projectRows, type SharedList, sharedWord, type TeamList, teamTitle } from './model';
@@ -89,25 +90,26 @@ export function TeamProjects({ team }: { team: TeamList }) {
           <CloudOffIcon className="size-3 shrink-0" /> Can’t reach the team’s server. Changes are sent when it’s back.
         </p>
       )}
-      <ul className="flex flex-col">
+      <Columns role="list" template="minmax(0,1fr) auto auto">
         {rows.map((r) => (
-          <li key={r.key} className="flex h-8 items-center gap-2 px-2 text-[13px]" data-project={r.name}>
-            <span className="min-w-0 truncate font-medium">{r.name}</span>
-            {r.kind === 'theirs' && r.shared.by && (
-              <span className="text-muted-foreground font-book min-w-0 truncate text-[12px]">from {r.shared.by}</span>
-            )}
-            <span className="flex-1" />
-            {r.kind === 'shared' && (
-              <span className="text-muted-foreground font-book text-[12px]">{sharedWord(r.shared.waiting)}</span>
-            )}
-            {r.kind === 'theirs' && (
-              <Button size="xs" disabled={busy !== null} onClick={() => void add(r.shared)}>
-                {busy === r.shared.project ? 'Adding…' : 'Add'}
-              </Button>
-            )}
-            {r.kind === 'mine' && (
-              <>
-                <span className="text-muted-foreground font-book text-[12px]">Only on {machineOf(core) ?? 'this Mac'}</span>
+          <ColumnsRow role="listitem" name="project" key={r.key} className="h-8 px-2 text-[13px]" data-project={r.name}>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0 truncate font-medium">{r.name}</span>
+              {r.kind === 'theirs' && r.shared.by && (
+                <span className="text-muted-foreground font-book min-w-0 truncate text-[12px]">from {r.shared.by}</span>
+              )}
+            </span>
+            <span data-col="status" className="text-muted-foreground font-book truncate text-[12px]">
+              {r.kind === 'shared' && sharedWord(r.shared.waiting)}
+              {r.kind === 'mine' && `Only on ${machineOf(core) ?? 'this Mac'}`}
+            </span>
+            <span data-col="action" className="flex">
+              {r.kind === 'theirs' && (
+                <Button size="xs" disabled={busy !== null} onClick={() => void add(r.shared)}>
+                  {busy === r.shared.project ? 'Adding…' : 'Add'}
+                </Button>
+              )}
+              {r.kind === 'mine' && (
                 <Button
                   size="xs"
                   variant="outline"
@@ -116,11 +118,11 @@ export function TeamProjects({ team }: { team: TeamList }) {
                 >
                   {busy === r.project.id ? 'Sharing…' : 'Share'}
                 </Button>
-              </>
-            )}
-          </li>
+              )}
+            </span>
+          </ColumnsRow>
         ))}
-      </ul>
+      </Columns>
       {failed && <Failed text={failed} />}
       <ConfirmShare
         project={sharing}

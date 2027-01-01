@@ -22,6 +22,9 @@
 :root {
   /* 8px so `rounded-sm/md/lg/xl` land on 4/6/8/12. */
   --radius: 8px;
+  /* A list row's id and date columns (`ListRow`); `shell/row-id.ts` fits the id to the keys. */
+  --row-id: 4rem;
+  --row-date: 2rem;
 
   --background: var(--surface-page);
   --foreground: var(--text-primary);

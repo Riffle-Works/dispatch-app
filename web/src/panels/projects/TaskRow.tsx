@@ -24,12 +24,13 @@ export const TaskRow = memo(function TaskRow({
   return (
     <ListRow
       role="listitem"
+      data-columns-row="task"
       indent={depth === 0 ? 0 : 1}
       className={cn('h-8 px-2', depth === 2 && 'ml-12')}
       selected={on}
       select={<RowBox select={select} id={id} />}
       leading={<PriorityGlyph priority={String(task.fields.priority ?? 'none')} />}
-      id={task.key ? <span className="text-[12px]">{task.key}</span> : undefined}
+      id={<span className="text-[12px]">{task.key}</span>}
       status={<StatusGlyph status={String(task.fields.status ?? 'backlog')} />}
       title={taskName(task)}
       onMouseDown={noShiftSelect}

@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 import { PanelHeader } from '@/shell/layout';
 import { show, usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
+import { RowCell } from '@/ui/ai/columns';
 import { GroupHeader } from '@/ui/ai/group-header';
 import { ListRow } from '@/ui/ai/list-row';
 import { Pill } from '@/ui/ai/pill';
@@ -151,6 +152,9 @@ export default function WeekPanel() {
       ),
     [groups, folded, id]
   );
+  const weekRows = w?.sections.flatMap((s) => s.rows) ?? [];
+  const news = weekRows.some((r) => r.new);
+  const dues = weekRows.some((r) => r.due);
   const select = useRowSelect(w ? listed : NO_TASKS, order);
 
   const notReady =
@@ -205,6 +209,8 @@ export default function WeekPanel() {
                       projectTitle={s.project ? titleOf(s.project) : undefined}
                       byId={byId}
                       select={select}
+                      news={news}
+                      dues={dues}
                       collapsed={folded.has(sectionKey(s))}
                       onFold={fold}
                     />
@@ -245,6 +251,8 @@ const Milestone = memo(function Milestone({
   projectTitle,
   byId,
   select,
+  news,
+  dues,
   collapsed,
   onFold,
 }: {
@@ -253,6 +261,9 @@ const Milestone = memo(function Milestone({
   projectTitle?: string;
   byId: ReadonlyMap<string, Task>;
   select: RowSelect;
+  /** Whether any task of the week is new, or due: each then has a column. */
+  news: boolean;
+  dues: boolean;
   collapsed: boolean;
   onFold: (key: string) => void;
 }) {
@@ -298,17 +309,20 @@ const Milestone = memo(function Milestone({
             {/* The project and the bar give way first, so a narrow window keeps the name. */}
             {projectTitle && <span className="text-muted-foreground hidden max-w-40 truncate @4xl:block">{projectTitle}</span>}
             {s.milestone && (
-              <span className="text-muted-foreground tabular-nums">{s.due ? day(s.due) : 'No target date'}</span>
+              <RowCell col="due" className="text-muted-foreground w-24 tabular-nums">
+                {s.due ? day(s.due) : 'No target date'}
+              </RowCell>
             )}
-            {s.due && (
-              <span
+            {s.milestone && (
+              <RowCell
+                col="left"
                 className={cn(
                   'w-[72px] tabular-nums',
                   (s.daysLeft ?? 0) < 0 ? 'text-(--red)' : s.status === 'at_risk' ? 'text-(--amber)' : 'text-muted-foreground'
                 )}
               >
-                {left(s.daysLeft)}
-              </span>
+                {s.due && left(s.daysLeft)}
+              </RowCell>
             )}
             {s.milestone && <Meter completed={p.completed} scope={p.scope} className="hidden @2xl:flex" />}
             <GroupBox select={select} ids={tasks.map(uid)} label="Select these tasks" />
@@ -334,6 +348,8 @@ const Milestone = memo(function Milestone({
               need={(task && forTask(needs, task)) ?? null}
               canDispatch={action.kind === 'dispatch'}
               select={select}
+              news={news}
+              dues={dues}
             />
           );
         })}
@@ -373,6 +389,8 @@ const TaskRow = memo(function TaskRow({
   need,
   canDispatch,
   select,
+  news,
+  dues,
 }: {
   r: Row;
   project: string;
@@ -383,6 +401,8 @@ const TaskRow = memo(function TaskRow({
   need: Need | null;
   canDispatch: boolean;
   select: RowSelect;
+  news: boolean;
+  dues: boolean;
 }) {
   const keys = useTaskKeys();
   const id = `${project}/${r.id}`;
@@ -410,17 +430,31 @@ const TaskRow = memo(function TaskRow({
       }}
       trailing={
         <span className="font-book flex items-center gap-2 text-[12px]">
-          {need ? <NeedMark need={need} detail={false} /> : run !== null && <LiveDot className="size-1.5" />}
-          {r.new && <Pill className="h-5 px-1.5 text-[11px] text-(--accent)">new</Pill>}
-          {r.due && <span className="text-muted-foreground tabular-nums">due {day(r.due)}</span>}
-          <span
+          {/* Narrow, the mark keeps only its icon. */}
+          {(need || run !== null) && (
+            <RowCell col="mark" className="flex w-3.5 items-center @2xl:w-28">
+              {need ? <NeedMark need={need} detail={false} /> : <LiveDot className="mx-1 size-1.5" />}
+            </RowCell>
+          )}
+          {news && (
+            <RowCell col="new" className="flex w-9">
+              {r.new && <Pill className="h-5 px-1.5 text-[11px] text-(--accent)">new</Pill>}
+            </RowCell>
+          )}
+          {dues && (
+            <RowCell col="due" className="text-muted-foreground w-[70px] tabular-nums">
+              {r.due && `due ${day(r.due)}`}
+            </RowCell>
+          )}
+          <RowCell
+            col="estimate"
             className={cn(
-              'w-12 text-right tabular-nums',
+              'hidden w-12 text-right tabular-nums @2xl:block',
               r.estimate == null ? 'text-(--text-ghost)' : 'text-muted-foreground'
             )}
           >
             {r.estimate == null ? '–' : pts(r.estimate)}
-          </span>
+          </RowCell>
           {task && (run !== null || canDispatch) ? <RowAction task={task} run={run} /> : <span className="w-28" />}
         </span>
       }
