@@ -4,7 +4,7 @@
 // per report line, answered in place) and Coming in (one dense row per item).
 // Ids show only in a hover.
 import { CheckIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { call, type Item, type Line, useList, useProjects, useRuns, useTasks } from '@/core/store';
 import {
@@ -19,6 +19,7 @@ import {
   taskName,
 } from '@/lib/names';
 import { labelColor } from '@/components/colors';
+import { returnToMessageBox } from '@/components/message-box';
 import { cn } from '@/lib/utils';
 import { openTarget, type Session, type Target } from '@/panels/sessions/model';
 import { openTarget as go } from '@/shell/task-modal';
@@ -156,6 +157,7 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
   const subject = namer({ ...refs, names: live?.names });
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const card = useRef<HTMLDivElement>(null);
   const kind = refs.kind;
 
   if (!live || chosen) {
@@ -171,6 +173,7 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
   }
 
   const go = (c: string) => {
+    returnToMessageBox(card.current);
     setBusy(c);
     answer(live.item, c)
       .then(() => setChosen(c))
@@ -181,6 +184,7 @@ export function AttentionCard({ refs, live, at }: { refs: Refs; live: Item | nul
   const what = askedLine(live, kind);
   return (
     <div
+      ref={card}
       data-slot="attention-card"
       className="bg-surface-quaternary rounded-card shadow-card flex flex-col gap-2 self-stretch p-2.5"
     >

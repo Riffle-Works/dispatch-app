@@ -6,11 +6,12 @@
 // its log, and a box that writes to their agent (`message.send`).
 // Opened with `show('run', { run, terminal? })`.
 import { CircleAlertIcon, MessageCircleQuestionIcon, PlaneLandingIcon, ShieldCheckIcon } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AskCard } from '@/components/AskCard';
 import { isAsk } from '@/components/asks';
 import { Empty } from '@/components/Empty';
+import { returnToMessageBox } from '@/components/message-box';
 import { RUN_ENDED, RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import { StopRun } from '@/components/StopRun';
 import { TryAgain } from '@/components/usage';
@@ -73,10 +74,11 @@ function useTarget(): Args {
 
 function Waiting({ it, onReply }: { it: Item; onReply: (it: Item) => void }) {
   const [busy, setBusy] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
   const Icon =
     it.kind === 'question' ? MessageCircleQuestionIcon : it.kind === 'review' ? PlaneLandingIcon : it.kind === 'failed' ? CircleAlertIcon : ShieldCheckIcon;
   return (
-    <div className="flex flex-col gap-1.5 py-1.5">
+    <div ref={card} className="flex flex-col gap-1.5 py-1.5">
       <div
         className={`flex items-center gap-1.5 text-[11px] font-medium ${it.kind === 'review' ? 'text-state-ready' : it.kind === 'failed' ? 'text-state-failed' : 'text-state-waiting'}`}
       >
@@ -94,6 +96,7 @@ function Waiting({ it, onReply }: { it: Item; onReply: (it: Item) => void }) {
             onClick={() => {
               if (c === 'reply') return onReply(it);
               setBusy(true);
+              returnToMessageBox(card.current);
               call('overseer.answer', { item: it.item, choice: c }).catch(() => setBusy(false));
             }}
           >

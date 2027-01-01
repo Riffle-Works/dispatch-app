@@ -216,7 +216,8 @@ export function PromptBar({
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      if (canSubmit) onSubmit();
+      // A held Enter began elsewhere, such as on the button that gave focus here.
+      if (canSubmit && !event.repeat) onSubmit();
     }
   }
 
@@ -293,6 +294,7 @@ export function PromptBar({
 
       <textarea
         ref={textareaRef}
+        data-slot="prompt-input"
         rows={MIN_ROWS}
         value={value}
         onChange={(event) => onChange(event.target.value)}
