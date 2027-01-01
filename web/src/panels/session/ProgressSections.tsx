@@ -1,8 +1,7 @@
 // How a session's work stands: the task list its agent keeps
 // (`session.setPlan`), the pull request of the branch it is on with its
 // checks, and the files it handed you (`session.shareFile`). A section with
-// nothing to show is not there. On the session page, and in the dock beside
-// a session's terminal.
+// nothing to show is not there. On the session page.
 import { invoke } from '@tauri-apps/api/core';
 import {
   CheckIcon,
@@ -234,15 +233,6 @@ export function Progress({ session: s, visible = true, empty }: { session: Sessi
       {steps.length > 0 && <Steps steps={steps} />}
       {pull?.pull && <PullSection session={session} now={pull} onChange={readPull} />}
       {files.length > 0 && <FilesSection files={files} />}
-    </div>
-  );
-}
-
-/** The same, as a pane beside a session's terminal. */
-export function ProgressPane({ session, visible }: { session: Session; visible: boolean }) {
-  return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto px-1.5 pb-2">
-      <Progress session={session} visible={visible} empty="Nothing yet." />
     </div>
   );
 }

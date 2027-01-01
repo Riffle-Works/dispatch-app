@@ -5,9 +5,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-import { inTauri, onCoreEvent } from '@/core/store';
+import { inTauri } from '@/core/store';
 import { webviewId } from '@/panels/session/browser';
-import { presentOnce, presentPane } from '@/panels/session/dock-store';
+import { presentPane } from '@/panels/session/dock-store';
 
 /** Closes a session's page, whoever opened it. */
 export function closeBrowser(session: string) {
@@ -17,8 +17,4 @@ export function closeBrowser(session: string) {
 export function startAgentPanes() {
   if (!inTauri) return;
   void listen<{ session: string }>('browser://driven', (e) => presentPane(e.payload.session, 'browser'));
-  // What an agent tells you of its work is beside its terminal, too.
-  onCoreEvent(['session.planChanged', 'session.fileShared'], (e) => {
-    presentOnce(e.params.session as string, 'progress');
-  });
 }

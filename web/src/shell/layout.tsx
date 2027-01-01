@@ -8,6 +8,7 @@ import { PanelLeftIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useFrame } from '@/shell/frame';
 import { NavArrows } from '@/shell/NavArrows';
+import { TerminalToggle } from '@/shell/TerminalToggle';
 import { IconButton } from '@/ui/ai/icon-button';
 
 /** True inside a panel shown within another (Settings shows Customize's
@@ -50,6 +51,7 @@ export function PanelHeader({
         </IconButton>
       )}
       {inset && <NavArrows />}
+      {inset && <TerminalToggle />}
       {title !== undefined && (
         <div data-tauri-drag-region className="min-w-0 truncate pl-1 font-medium">
           {title}

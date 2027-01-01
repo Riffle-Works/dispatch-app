@@ -16,7 +16,7 @@ import * as jsxRuntime from 'react/jsx-runtime';
 import { Component, type ComponentType, type ReactNode, useEffect, useState } from 'react';
 
 import * as store from '@/core/store';
-import { show } from '@/shell/nav';
+import { showPage } from '@/panels/terminal/open';
 import * as kit from '@/shell/panel-kit';
 
 const MODULES: Record<string, unknown> = {
@@ -32,7 +32,7 @@ const MODULES: Record<string, unknown> = {
     useOverseer: store.useOverseer,
     useCoreState: store.useCoreState,
     useCoreEvent: store.useCoreEvent,
-    show,
+    show: showPage,
   },
   '@dispatch/ui': kit,
 };

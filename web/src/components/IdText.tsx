@@ -138,6 +138,9 @@ export function idChip(href: string | undefined, children: ReactNode, title?: st
   return href?.startsWith('dispatch:') ? <LinkChip href={href} words={children} id={title} /> : undefined;
 }
 
+/** `text` with its known ids as links. */
+export const useLinked = (text: string) => useIdText(text, linkIds);
+
 /** Markdown from an agent, its known ids as chips. */
 export const IdMarkdown = memo(function IdMarkdown({ content, className }: { content: string; className?: string }) {
   return <Markdown content={useIdText(content, linkIds)} className={className} link={idChip} />;

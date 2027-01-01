@@ -1,5 +1,5 @@
 import { CheckIcon, CopyIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { useStreamedText } from '../ai/use-streamed-text';
 import { Button } from '../button';
@@ -16,6 +16,8 @@ export type CodeBlockProps = {
   streaming?: boolean;
   /** Notified with the full `code` string after a successful copy-to-clipboard. */
   onCopy?: (code: string) => void;
+  /** What else the block offers, before its copy button. */
+  actions?: ReactNode;
 };
 
 type CodeTokenKind = 'comment' | 'string' | 'keyword' | 'number' | 'plain';
@@ -246,6 +248,7 @@ export function CodeBlock({
   filename,
   streaming = false,
   onCopy,
+  actions,
 }: CodeBlockProps) {
   const shown = useStreamedText(code, { enabled: streaming });
   const lines = streaming ? revealedLines(code, shown) : code.split('\n');
@@ -278,8 +281,8 @@ export function CodeBlock({
 
   return (
     <div className="bg-surface-inset rounded-card shadow-hairline w-full overflow-hidden">
-      <div className="border-border flex items-center justify-between gap-2 border-b px-3 py-2">
-        <span className="flex min-w-0 items-baseline gap-2">
+      <div className="border-border flex flex-wrap items-center justify-end gap-x-1 gap-y-1 border-b px-3 py-2">
+        <span className="mr-auto flex min-w-0 items-baseline gap-2">
           {filename !== undefined && (
             <span className="text-foreground truncate font-mono text-[12px] font-medium">
               {filename}
@@ -289,6 +292,7 @@ export function CodeBlock({
             {isKnown(language) ? LANGUAGE_LABEL[language] : language}
           </span>
         </span>
+        {actions}
         <Button
           variant="ghost"
           size="xs"

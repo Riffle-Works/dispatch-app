@@ -12,7 +12,7 @@ declare module 'dispatch' {
     useCoreState,
     useCoreEvent,
   } from '@/core/store';
-  export { show } from '@/shell/nav';
+  export { showPage as show } from '@/panels/terminal/open';
 }
 declare module '@dispatch/ui' {
   export * from '@/shell/panel-kit';

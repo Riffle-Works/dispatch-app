@@ -25,6 +25,7 @@ import { AskCard } from '@/components/AskCard';
 import { askView, isAsk } from '@/components/asks';
 import { answer, AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
 import { StopButton } from '@/components/StopRun';
+import { RunContext, type RunFrom } from '@/components/run-context';
 import { IdMarkdown, LinkedText, useNamed } from '@/components/IdText';
 import { useLinking } from '@/components/links';
 import { ProjectMark } from '@/components/project-color';
@@ -33,6 +34,7 @@ import { keepSame } from '@/lib/same';
 import { clearOffer, notNow, useOffer } from '@/onboarding/offer';
 import { cn } from '@/lib/utils';
 import { clientName, legacyLive, SESSION_STATE } from '@/lib/names';
+import { runInPanel } from '@/panels/terminal/open';
 import { show, usePanelArgs } from '@/shell/nav';
 import { Alert, AlertDescription, AlertTitle } from '@/ui/alert';
 import { PanelHeader } from '@/shell/layout';
@@ -110,6 +112,8 @@ export function entries(
   };
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
+    // How a command went is on the block it was run from.
+    if (l.role === 'command') continue;
     if (hidden.has(l.n) || (l.role !== 'user' && askNote(l.text))) continue;
     const key = `l-${l.n}`;
     const x = exchangeOf(l, main);
@@ -407,6 +411,9 @@ const Row = memo(function Row({
   e,
   live,
   speaks = false,
+  talk,
+  over = false,
+  scope = null,
   onOpen,
 }: {
   e: Entry;
@@ -414,8 +421,21 @@ const Row = memo(function Row({
   live?: Item | null;
   /** The Overseer's first words since you spoke: its mark goes beside them. */
   speaks?: boolean;
+  /** The conversation, whose commands can be run; left out while the words are still being written. */
+  talk?: string;
+  /** Whether it ended: then nobody hears how a command went. */
+  over?: boolean;
+  scope?: string | null;
   onOpen?: (conversation: string) => void;
 }) {
+  const text = e.kind === 'says' ? e.text : null;
+  const from = useMemo<RunFrom | null>(
+    () =>
+      talk !== undefined && text !== null
+        ? { message: `${talk}/${e.key}`, conversation: over ? null : talk, scope, text }
+        : null,
+    [talk, over, scope, text, e.key]
+  );
   switch (e.kind) {
     case 'ask':
       return <Ask x={e.x} onOpen={onOpen} />;
@@ -460,7 +480,9 @@ const Row = memo(function Row({
               <SparklesIcon className="size-3" />
             </span>
           )}
-          <IdMarkdown content={e.text} />
+          <RunContext value={from}>
+            <IdMarkdown content={e.text} />
+          </RunContext>
           {e.writing && <StreamingCaret />}
         </div>
       );
@@ -517,11 +539,10 @@ function SignIn({ agent, conversation }: { agent: string; conversation: string }
   const signIn = async () => {
     setError(null);
     try {
-      const t = await call('terminal.run', {
+      await runInPanel({
         argv: SIGN_IN[agent] ?? [agent, 'login'],
         name: `${agent}-sign-in-${Date.now().toString(36)}`,
-      } as never);
-      show('terminal', { terminal: (t as { id: string }).id });
+      });
     } catch (e) {
       setError(String(e));
     }
@@ -874,7 +895,16 @@ export default function Overseer() {
                     />
                   </Fragment>
                 ) : (
-                  <Row key={e.key} e={e} live={live.get(e.key)} speaks={speaks.has(e.key)} onOpen={openConversation} />
+                  <Row
+                    key={e.key}
+                    e={e}
+                    live={live.get(e.key)}
+                    speaks={speaks.has(e.key)}
+                    talk={c?.id}
+                    over={ended}
+                    scope={shown.scope}
+                    onOpen={openConversation}
+                  />
                 )
               )}
               {sending && <ShimmerLabel className="self-end text-[12px]">Sending…</ShimmerLabel>}

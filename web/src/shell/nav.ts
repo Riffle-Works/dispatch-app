@@ -20,18 +20,23 @@ export const initialView = (): string => 'issues';
 let nav: Nav = { view: initialView(), args: {}, task: null, seq: 0 };
 let history = H.start({ view: nav.view, args: undefined, task: null });
 // The project last opened in any panel: the one "in view" once the person
-// moves to a panel without one (the Terminal's New terminal starts there).
+// moves to a panel without one (a new terminal starts there).
 let project: string | null = null;
 const note = (args?: Record<string, unknown>) => {
   if (typeof args?.project === 'string') project = args.project;
 };
 /** The project last shown, if any. */
 export const projectInView = () => project;
-/** A page's own project picker changed it (or the page came back on screen). */
-export const setProjectInView = (id: string | null | undefined) => note({ project: id });
 const subs = new Set<() => void>();
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 const emit = () => subs.forEach((f) => f());
+/** A page's own project picker changed it (or the page came back on screen). */
+export const setProjectInView = (id: string | null | undefined) => {
+  const was = project;
+  note({ project: id });
+  if (project !== was) emit();
+};
+export const useProjectInView = () => useSyncExternalStore(subscribe, projectInView);
 
 /** Moves the window to a place: its panel, the arguments, the task over it. */
 function put(view: string, args: Record<string, unknown> | undefined, task: TaskRef | null) {
