@@ -2,9 +2,10 @@
 // what happened in a line, and its answers as buttons. Shared by the run page
 // and the task detail.
 import { LinkedText } from '@/components/IdText';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 
 import { Refused, Undoable, useAnswer } from '@/components/attention';
+import { returnToMessageBox } from '@/components/message-box';
 import type { Item } from '@/core/store';
 import { answerLabel, KIND_LABEL, plainTodo } from '@/lib/names';
 import { cn } from '@/lib/utils';
@@ -28,9 +29,10 @@ export function WaitingCard({
   className?: string;
 }) {
   const { busy, done, held, refused, go, undo } = useAnswer(it);
+  const card = useRef<HTMLDivElement>(null);
   const k = iconOf(it.kind);
   return (
-    <div role="group" aria-label={KIND_LABEL[it.kind] ?? 'Needs you'} className={cn('flex flex-col gap-1.5 py-1.5', className)}>
+    <div ref={card} role="group" aria-label={KIND_LABEL[it.kind] ?? 'Needs you'} className={cn('flex flex-col gap-1.5 py-1.5', className)}>
       <div className={cn('flex items-center gap-1.5 text-[11px] font-medium', k.tone)}>
         <k.icon aria-hidden className="size-3" />
         {KIND_LABEL[it.kind] ?? 'Needs you'}
@@ -50,7 +52,11 @@ export function WaitingCard({
                 variant={i === 0 ? 'default' : 'ghost'}
                 // Answered, it waits for the core to take it off the list.
                 disabled={busy !== null || done !== null}
-                onClick={() => (c === 'reply' ? onReply?.(it) : void go(c))}
+                onClick={() => {
+                  if (c === 'reply') return onReply?.(it);
+                  returnToMessageBox(card.current);
+                  void go(c);
+                }}
               >
                 {answerLabel(it.kind, c)}
               </Button>

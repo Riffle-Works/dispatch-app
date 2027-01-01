@@ -954,7 +954,7 @@ export default function Overseer() {
                 ))}
                 {asks.more > 0 && (
                   <Button size="xs" variant="ghost" className="self-start" onClick={() => show('comingin', {})}>
-                    {asks.more} more in Needs you
+                    {asks.more} more in Coming in
                   </Button>
                 )}
               </section>

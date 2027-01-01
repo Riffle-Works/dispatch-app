@@ -56,10 +56,10 @@ function host({ lines, stored, view, chat }) {
         machine: null,
       },
     },
-    settings_get: {},
+    settings_get: { settings: {}, error: null, file: '' },
     launch_options: { view },
     onboarding_state: { done: true },
-    panel_files: [],
+    panel_files: { dir: '', files: [] },
   };
   window.calls = [];
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };

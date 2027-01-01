@@ -302,18 +302,17 @@ on("a run's page returns to the run's box", async () => {
   await page.close();
 });
 
-on("an ask in Going out returns to the Overseer's box beside it", async () => {
-  const other = [gate('g1'), gate('g2')]; // what the Overseer pins; the run's ask is third
+on("an ask in the chat returns to the chat's box, not a hidden run page's", async () => {
   const page = await open({
     view: 'run',
-    items: [...other, gate('g3', { run: run.id })],
-    local: { 'frame.right.hidden': '0', 'run.last': '{"run":"r-1"}' },
+    items: [gate('g1')],
+    local: { 'run.last': '{"run":"r-1"}' },
   });
   // The run's page stays mounted, hidden, with a box of its own.
   await page.getByRole('button', { name: 'Overseer', exact: true }).first().click();
   await box(page).fill('Ship it');
-  await press(page, 'g3').click();
-  await settled(page, 'g3');
+  await press(page, 'g1').click();
+  await settled(page, 'g1');
   await type(page, '!');
   assert.equal(await box(page).inputValue(), 'Ship it!');
   await page.close();
@@ -351,7 +350,7 @@ on("the chat's own cards return to the box too", async () => {
 on('Needs you has no box: answering there leaves the hidden chat alone', async () => {
   const page = await open({ view: 'overseer', items: [gate('g1')] });
   await box(page).fill('Ship it');
-  await page.getByRole('button', { name: 'All', exact: true }).first().click();
+  await page.getByRole('button', { name: /^Coming in/ }).first().click();
   await box(page).waitFor({ state: 'hidden' });
   await press(page, 'g1').click();
   await page.waitForTimeout(200);
