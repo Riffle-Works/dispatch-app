@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { OwnFollowups } from '@/components/followups';
 import { RUN_LIVE, RunStateGlyph, runStateLabel } from '@/components/run-glyphs';
 import type { Run } from '@/core/store';
+import { leftOf, notDoneLabel } from '@/lib/completion';
 import { clientName } from '@/lib/names';
 import { openTerminal } from '@/panels/terminal/open';
 import { show } from '@/shell/nav';
@@ -33,6 +34,7 @@ const num = (s: string) => <span className="font-book tabular-nums">{s}</span>;
 
 export function Properties({ run: r, title, terminal }: { run: Run; title: string; terminal?: string }) {
   const live = RUN_LIVE.has(r.state);
+  const left = leftOf(r);
   return (
     <aside
       aria-label="Properties"
@@ -40,7 +42,7 @@ export function Properties({ run: r, title, terminal }: { run: Run; title: strin
     >
       <Prop label="State">
         <RunStateGlyph state={r.state} />
-        {runStateLabel(r.state)}
+        {notDoneLabel(r) ?? runStateLabel(r.state)}
       </Prop>
       <Prop label="Task">
         <button
@@ -92,10 +94,16 @@ export function Properties({ run: r, title, terminal }: { run: Run; title: strin
         </>
       )}
       {/* Why it stopped; a landing note is already in the log. */}
-      {r.reason && ['failed', 'stopped', 'checks-failed'].includes(r.state) && (
+      {r.reason && (['failed', 'stopped', 'checks-failed'].includes(r.state) || notDoneLabel(r)) && (
         <p className="text-muted-foreground font-book mt-3 px-1.5 text-[12px] leading-snug [overflow-wrap:anywhere]">
           {r.reason}
         </p>
+      )}
+      {left && (
+        <div className="mt-3 px-1.5 text-[12px] leading-snug">
+          <div className="text-muted-foreground text-[11px] font-medium">Left to do, its agent says</div>
+          <p className="font-book mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{left}</p>
+        </div>
       )}
       {terminal && (
         <Button size="xs" variant="ghost" className="mt-2 self-start" onClick={() => openTerminal(terminal)}>

@@ -2,6 +2,7 @@
 // modal (`shell/TaskModal.tsx`): the issue view (every field edits in place)
 // with what it waits on you for above its title, answered there, and the
 // task's runs and the mail about it above its activity.
+import { notDoneLabel } from '@/lib/completion';
 import { ArrowUpRightIcon, HourglassIcon, MailIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
@@ -184,7 +185,7 @@ export function TaskDetail({
                 }
                 title={
                   <>
-                    {out ? outOfUsageWords(r.failure) : runStateLabel(r.state)}
+                    {out ? outOfUsageWords(r.failure) : (notDoneLabel(r) ?? runStateLabel(r.state))}
                     <span className="text-muted-foreground font-book ml-1.5">{r.agent}</span>
                   </>
                 }

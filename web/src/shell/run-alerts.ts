@@ -15,6 +15,7 @@ const TITLES: Record<string, [RunNews['kind'], string]> = {
   pr: ['ready', 'Pull request open'],
   failed: ['failed', 'Run failed'],
   'checks-failed': ['failed', 'Checks failed'],
+  unfinished: ['failed', 'Run not finished'],
   interrupted: ['failed', 'Run interrupted'],
 };
 

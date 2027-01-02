@@ -48,6 +48,7 @@ const ORDER = [
   'usage-limit',
   'interrupted',
   'checks-failed',
+  'unfinished',
   'failed',
   'milestone-task',
   'security',
@@ -61,7 +62,7 @@ const rank = (kind: string) => {
 };
 
 /** What a run leaves behind: while an agent is at work on it again, nobody waits. */
-const LEFT_BY_A_RUN: ReadonlySet<string> = new Set(['pr', 'security', 'review', 'checks-failed']);
+const LEFT_BY_A_RUN: ReadonlySet<string> = new Set(['pr', 'security', 'review', 'checks-failed', 'unfinished']);
 const AT_WORK: ReadonlySet<string> = new Set(['starting', 'working', 'fixing', 'checking', 'browsing', 'reviewing']);
 
 /** Whether an item has something for the person to decide. News that can only
@@ -95,7 +96,7 @@ function detailOf(it: NeedItem, run?: NeedRun | null): string | null {
 
 /** Why a run stopped, for its answers' card; null for what needs no why. */
 export const whyOf = (it: Pick<NeedItem, 'kind'>, run?: NeedRun | null): string | null =>
-  it.kind === 'failed' || it.kind === 'checks-failed' ? (run?.reason?.trim() || null) : null;
+  it.kind === 'failed' || it.kind === 'checks-failed' || it.kind === 'unfinished' ? (run?.reason?.trim() || null) : null;
 
 /** The items that wait on the person about one task, most pressing first, then longest waiting. */
 export function needsOf<T extends NeedItem>(
