@@ -237,6 +237,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.collisions` |  | Open tasks that declare paths a claim already writes. |
 | `overseer.commandOutput` | `terminal`: string | What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands. |
 | `overseer.commands` | `conversation?`: string | The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's. |
+| `overseer.compacted` | `part?`: integer | What an Overseer's agent is told again once its context was compacted: its instructions, and where things stand. |
 | `overseer.continue` | `conversation?`: string | Take up an ended conversation again: the next thing said resumes its agent's session where it left off. |
 | `overseer.conversation` | `conversation?`: string | A conversation with the Overseer, line by line. |
 | `overseer.conversations` | `project?`: string | Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it. |
@@ -254,6 +255,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.grant` | `kind`: string, `minutes`: integer, `conversation?`: string | Let the Overseer take one kind of action without asking, for a while. |
 | `overseer.grants` |  | The grants in force. |
 | `overseer.hello` |  | What a turn's host starts: the agent, what to say, and what is left of the cap. |
+| `overseer.history` | `text?`: string, `from?`: integer, `skip?`: integer, `limit?`: integer | Search and read this conversation's own earlier messages, every one whole, however long ago. Look here before you say you do not remember something, and never guess it. |
 | `overseer.lead` | `project`: string, `core?`: string, `previous?`: string | Name the core whose Overseer acts for everyone on a project. |
 | `overseer.leads` |  | Who leads each project, and whom a server last named for its team. |
 | `overseer.messageRun` | `project`: string, `run`: string, `body`: string, `why?`: string | Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer. |
@@ -261,7 +263,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.next` | `timeoutMs?`: integer | Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop. |
 | `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object, `project?`: string, `scope?`: any | Open a conversation with this machine's Overseer. |
 | `overseer.projects` |  | This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. |
-| `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer, `typing?`: string | Report what the Overseer's agent said and spent. |
+| `overseer.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `tokens?`: integer, `contextWindow?`: integer, `compacted?`: boolean, `compactFailed?`: string, `unheard?`: boolean, `typing?`: string | Report what the Overseer's agent said and spent. |
 | `overseer.reports` |  | What the Overseer has reported about this machine's sessions, the latest 100. |
 | `overseer.requestTask` | `project`: string, `title`: string, `body`: string, `why?`: string, `parent?`: string, `priority?`: string, `labels?`: array, `blockedBy?`: array | Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why. |
 | `overseer.requests` | `state?`: string | The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data. |
