@@ -21,8 +21,9 @@ export function notDoneLabel(r: RunLike): string | null {
   return null;
 }
 
-const OVER: ReadonlySet<string> = new Set(['landed', 'merged', 'closed', 'failed', 'stopped', 'canceled', 'dropped']);
+/** Run states nothing comes after. */
+export const RUN_OVER: ReadonlySet<string> = new Set(['landed', 'merged', 'closed', 'failed', 'stopped', 'canceled', 'dropped']);
 
 /** What its agent says is left, while the run can still go on. */
 export const leftOf = (r: RunLike): string | null =>
-  OVER.has(r.state) || r.completion?.stated?.done !== false ? null : (r.completion.stated.left?.trim() || null);
+  RUN_OVER.has(r.state) || r.completion?.stated?.done !== false ? null : (r.completion.stated.left?.trim() || null);
