@@ -1,7 +1,7 @@
 // Follow-ups: the todo items your sessions and runs left you, so they stop
 // getting lost in chat. Grouped by the session that produced them, each
-// group showing that session's live state; a row finishes, snoozes, becomes
-// a task or opens its session in one click. Agents file them with the
+// group showing that session's live state; a tap opens a row in place, and it
+// finishes, snoozes, becomes a task or opens its session in one click. Agents file them with the
 // `followup_add` tool, and the core captures the "Follow-ups" / "Next steps"
 // list from every final message.
 import { XIcon } from 'lucide-react';
@@ -136,6 +136,7 @@ export default function Followups() {
         </Empty>
       ) : (
         <VirtualList
+          measured
           tabStops
           className="px-1.5 pb-2"
           items={rows}

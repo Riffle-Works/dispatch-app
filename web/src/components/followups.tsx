@@ -23,6 +23,7 @@ import {
 } from '@/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 
+import { IdMarkdown } from './IdText';
 import { ProjectMark } from './project-color';
 import { ago, failure, type Followup, stateNow, tomorrowMorning } from './followups-model';
 
@@ -143,8 +144,11 @@ function Promote({ f, projects }: { f: Followup; projects: Project[] }) {
   );
 }
 
-/** One follow-up: a check to finish it, its title, and done, snooze, make a task and open its
- * source on hover. */
+/** The follow-ups opened in place. Here and not in a row, which a list drops once off screen. */
+const expanded = new Set<string>();
+
+/** One follow-up: a check to finish it and its title; a tap opens it in place, with its details
+ * and actions. Done, snooze, make a task and open its source show on hover too. */
 export const FollowupRow = memo(function FollowupRow({
   f,
   open,
@@ -167,7 +171,13 @@ export const FollowupRow = memo(function FollowupRow({
   const projects = useProjects();
   const keys = useTaskKeys();
   const [leaving, setLeaving] = useState(false);
+  const [opened, setOpened] = useState(() => expanded.has(f.id));
   const snoozed = stateNow(f) === 'snoozed';
+  const toggle = () => {
+    if (opened) expanded.delete(f.id);
+    else expanded.add(f.id);
+    setOpened(!opened);
+  };
   const done = () => {
     setLeaving(true);
     act(
@@ -178,14 +188,39 @@ export const FollowupRow = memo(function FollowupRow({
       })
     );
   };
-  return (
+  const actions = (
+    <>
+      <Action label="Done" onClick={done}>
+        <CheckIcon />
+      </Action>
+      {snoozed ? (
+        <Action label="Wake" onClick={() => act("Couldn't wake the follow-up", call('followup.set', { id: f.id, state: 'open' }))}>
+          <ClockIcon />
+        </Action>
+      ) : (
+        <Action
+          label="Snooze until tomorrow"
+          onClick={() =>
+            act("Couldn't snooze the follow-up", call('followup.set', { id: f.id, state: 'snoozed', snoozedUntilMs: tomorrowMorning() }))
+          }
+        >
+          <ClockIcon />
+        </Action>
+      )}
+      {!f.task && projects.length > 0 && <Promote f={f} projects={projects} />}
+      {open && (
+        <Action label={f.task && wrap ? 'Open its task' : 'Open its session'} onClick={open}>
+          <ArrowUpRightIcon />
+        </Action>
+      )}
+    </>
+  );
+  const row = (
     <ListRow
-      role="listitem"
-      data-followup={f.id}
-      aria-posinset={at}
-      aria-setsize={of}
+      role="button"
+      aria-expanded={opened}
       indent={indent}
-      className={cn('group/fu px-2', wrap ? 'h-auto min-h-8 items-start py-1.5 leading-5' : 'h-8', leaving && 'opacity-50')}
+      className={cn('group/fu px-2', wrap || opened ? 'h-auto min-h-8 items-start py-1.5 leading-5' : 'h-8', leaving && 'opacity-50')}
       leading={
         <button
           type="button"
@@ -196,15 +231,24 @@ export const FollowupRow = memo(function FollowupRow({
           }}
           className={cn(
             'hover:bg-surface-control flex size-3.5 shrink-0 items-center justify-center rounded-full border-[1px]',
-            wrap ? 'border-primary mt-[6px]' : 'border-border-chip'
+            wrap ? 'border-primary' : 'border-border-chip',
+            (wrap || opened) && 'mt-[6px]'
           )}
         >
           {leaving && <CheckIcon className="size-2.5" />}
         </button>
       }
       title={
-        <span className="flex min-w-0 items-baseline gap-2" title={f.body ?? f.title}>
-          <span className={wrap ? 'line-clamp-3 font-book [overflow-wrap:anywhere] whitespace-normal' : 'truncate'}>{f.title}</span>
+        <span className="flex min-w-0 items-baseline gap-2" title={opened ? undefined : f.title}>
+          <span
+            className={cn(
+              wrap || opened ? '[overflow-wrap:anywhere] whitespace-normal' : 'truncate',
+              wrap && 'font-book',
+              wrap && !opened && 'line-clamp-3'
+            )}
+          >
+            {f.title}
+          </span>
           {!wrap && f.task && keys.has(f.task) && (
             <button
               type="button"
@@ -228,46 +272,37 @@ export const FollowupRow = memo(function FollowupRow({
               until {new Date(f.snoozedUntilMs ?? 0).toLocaleDateString(undefined, { weekday: 'short' })}
             </span>
           )}
-          <span
-            className={cn(
-              'items-center gap-0.5',
-              wrap
-                ? 'bg-surface-popover shadow-card rounded-control absolute top-1 right-1 flex opacity-0 group-focus-within/fu:opacity-100 group-hover/fu:opacity-100 has-data-popup-open:opacity-100'
-                : 'hidden group-hover/fu:flex'
-            )}
-          >
-            <Action label="Done" onClick={done}>
-              <CheckIcon />
-            </Action>
-            {snoozed ? (
-              <Action label="Wake" onClick={() => act("Couldn't wake the follow-up", call('followup.set', { id: f.id, state: 'open' }))}>
-                <ClockIcon />
-              </Action>
-            ) : (
-              <Action
-                label="Snooze until tomorrow"
-                onClick={() =>
-                  act("Couldn't snooze the follow-up", call('followup.set', { id: f.id, state: 'snoozed', snoozedUntilMs: tomorrowMorning() }))
-                }
-              >
-                <ClockIcon />
-              </Action>
-            )}
-            {!f.task && projects.length > 0 && <Promote f={f} projects={projects} />}
-            {open && (
-              <Action label="Open its session" onClick={open}>
-                <ArrowUpRightIcon />
-              </Action>
-            )}
-          </span>
+          {!opened && (
+            <span
+              className={cn(
+                'items-center gap-0.5',
+                wrap
+                  ? 'bg-surface-popover shadow-card rounded-control absolute top-1 right-1 flex opacity-0 group-focus-within/fu:opacity-100 group-hover/fu:opacity-100 has-data-popup-open:opacity-100'
+                  : 'hidden group-hover/fu:flex'
+              )}
+            >
+              {actions}
+            </span>
+          )}
           {wrap && <ProjectMark named id={project} className="mr-1" />}
-          <span className={cn('text-muted-foreground min-w-8 text-right tabular-nums', !wrap && 'w-8', !wrap && 'group-hover/fu:hidden')}>
+          <span className={cn('text-muted-foreground min-w-8 text-right tabular-nums', !wrap && 'w-8', !wrap && !opened && 'group-hover/fu:hidden')}>
             {ago(f.createdMs)}
           </span>
         </span>
       }
-      onClick={open}
+      onClick={toggle}
     />
+  );
+  return (
+    <div role="listitem" data-followup={f.id} aria-posinset={at} aria-setsize={of}>
+      {row}
+      {opened && (
+        <div className={cn('pr-2 pb-2 pl-[30px]', leaving && 'opacity-50')}>
+          {f.body && <IdMarkdown content={f.body} className="text-muted-foreground text-[13px] select-text" />}
+          <div className="text-muted-foreground mt-1 -ml-1 flex items-center gap-0.5">{actions}</div>
+        </div>
+      )}
+    </div>
   );
 });
 
