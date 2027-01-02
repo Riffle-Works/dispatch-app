@@ -5,6 +5,7 @@
 // column on the right. A teammate's run (their core runs it) is read-only:
 // its log, and a box that writes to their agent (`message.send`).
 // Opened with `show('run', { run, terminal? })`.
+import { notDoneLabel } from '@/lib/completion';
 import { CircleAlertIcon } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
@@ -188,7 +189,7 @@ export default function RunPage() {
         {found && (
           <span className="font-book flex shrink-0 items-center gap-1.5 pr-1 text-[12px]">
             <RunStateGlyph state={state} />
-            {theirs ? `${theirs.who ?? 'A teammate'}'s run` : r && isOutOfUsage(r) ? 'Out of usage' : runStateLabel(state)}
+            {theirs ? `${theirs.who ?? 'A teammate'}'s run` : r && isOutOfUsage(r) ? 'Out of usage' : ((r && notDoneLabel(r)) ?? runStateLabel(state))}
           </span>
         )}
       </PanelHeader>

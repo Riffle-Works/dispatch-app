@@ -13,6 +13,7 @@ import { VirtualList } from '@/components/VirtualList';
 import { WORK, type WorkState, workState } from '@/components/work-state';
 import { type Run, useList, useOverseer, useRuns, useTasks } from '@/core/store';
 import { isOutOfUsage } from '@/lib/usage';
+import { notDoneLabel } from '@/lib/completion';
 import { cn } from '@/lib/utils';
 import type { Session } from '@/panels/sessions/model';
 import { PanelHeader } from '@/shell/layout';
@@ -44,7 +45,7 @@ const STATE_WORDS: Record<string, string> = {
 
 /** A run's row, by its project's colour: its section says its state. Opens its task. */
 function RunRow({ r, title, state }: { r: Run; title: string; state: WorkState }) {
-  const says = isOutOfUsage(r) ? 'out of usage' : (STATE_WORDS[r.state] ?? r.state);
+  const says = isOutOfUsage(r) ? 'out of usage' : (notDoneLabel(r)?.toLowerCase() ?? STATE_WORDS[r.state] ?? r.state);
   return (
     <ListRow
       role="button"
@@ -55,7 +56,7 @@ function RunRow({ r, title, state }: { r: Run; title: string; state: WorkState }
       trailing={
         // One column for both: what the run is doing, and Stop over it on hover.
         (says || state === 'working') && (
-          <RowCell col="state" className="grid w-20 items-center overflow-visible *:[grid-area:1/1]">
+          <RowCell col="state" className="grid w-24 items-center overflow-visible *:[grid-area:1/1]">
             <span
               className={cn(
                 'font-book text-muted-foreground truncate text-[11px]',

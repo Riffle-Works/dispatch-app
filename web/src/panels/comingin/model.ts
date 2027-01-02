@@ -28,6 +28,7 @@ export const ICON: Record<string, { icon: typeof BellIcon; tone: string }> = {
   interrupted: { icon: CircleAlertIcon, tone: 'text-state-failed' },
   'usage-limit': { icon: HourglassIcon, tone: 'text-state-waiting' },
   'checks-failed': { icon: CircleAlertIcon, tone: 'text-state-failed' },
+  unfinished: { icon: CircleAlertIcon, tone: 'text-state-waiting' },
   'milestone-task': { icon: ShieldCheckIcon, tone: 'text-state-waiting' },
   security: { icon: ShieldAlertIcon, tone: 'text-state-failed' },
   connection: { icon: UsersIcon, tone: 'text-state-waiting' },
