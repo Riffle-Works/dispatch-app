@@ -2080,6 +2080,7 @@ export interface CoreMethods {
         } | null;
         parent?: string | null;
         outlive: boolean;
+        conversation?: string | null;
       }>;
       sessions: Array<{
         id: string;
@@ -2190,6 +2191,30 @@ export interface CoreMethods {
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
         reported?: boolean;
+        completion?: {
+          stated?: {
+            done: boolean;
+            left?: string | null;
+            head: string;
+            session: string;
+            atMs: number;
+          } | null;
+          waiting?: Array<{
+            id: string;
+            kind: "slot" | "background";
+            command?: string;
+            state: "running" | "queued";
+            sinceMs: number;
+          }>;
+          hold?: {
+            kind: "unfinished" | "unconfirmed";
+            why: string;
+          } | null;
+          resumed?: number;
+          asked?: boolean;
+          waits?: number;
+          told?: Array<string>;
+        } | null;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -2270,6 +2295,19 @@ export interface CoreMethods {
           error?: string | null;
           atMs: number;
         } | null;
+        findings?: Array<{
+          severity: string;
+          title: string;
+          detail: string;
+          file?: string | null;
+          line?: number | null;
+          recommendation?: string | null;
+          files?: Array<string>;
+          raisedBy: string;
+          source?: string | null;
+          quote?: string | null;
+        }>;
+        gatedHeads?: Array<string>;
         usage: {
           work: {
             costUsd: number;
@@ -2510,7 +2548,7 @@ export interface CoreMethods {
       text: string;
     };
   };
-  /** File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name. */
+  /** File a follow-up: something your person must do themselves, such as a decision, an approval or a key only they have. Write it so it makes sense on its own, with no "the test above". An agent's own remaining steps never go here. It is tied to the session (and run) that filed it. */
   "followup.add": {
     params: {
       title: string;
@@ -2537,7 +2575,7 @@ export interface CoreMethods {
       updatedMs: number;
     };
   };
-  /** File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session. */
+  /** File what a session's final message asks of its person: the list under a heading like "For you" or "You need to". Each is filed once per session. */
   "followup.capture": {
     params: {
       text: string;
@@ -2692,7 +2730,7 @@ export interface CoreMethods {
   /** Ask a person to decide something you cannot go on without. */
   "gate.ask": {
     params: {
-      type: "tool-approval" | "scope" | "wake" | "agent-registration" | "overseer-action" | "cloud-setup";
+      type: "tool-approval" | "scope" | "wake" | "agent-registration" | "overseer-action" | "cloud-setup" | "file-read";
       body: string;
       data: {
         [k: string]: unknown;
@@ -3926,6 +3964,16 @@ export interface CoreMethods {
       notice: string;
     };
   };
+  /** For the machine that set this one up: the time zone its person is in. */
+  "link.clock": {
+    params: {
+      zone?: string | null;
+      offsetSeconds: number;
+    };
+    result: {
+      changed: boolean;
+    };
+  };
   /** For a core moving a project here: hold one of its attached files, or say whether it is held. */
   "link.file": {
     params: {
@@ -4269,7 +4317,7 @@ export interface CoreMethods {
   /** Read one memory entry by `#handle` or id. */
   "memory.get": {
     params: {
-      project: string;
+      project?: string | null;
       entry: string;
     };
     result: {
@@ -4317,7 +4365,7 @@ export interface CoreMethods {
   /** List memory entries, active ones unless --all. */
   "memory.list": {
     params: {
-      project: string;
+      project?: string | null;
       scope?: "team" | "personal" | null;
       all?: boolean;
     };
@@ -4403,7 +4451,7 @@ export interface CoreMethods {
   /** Save a lesson. */
   "memory.save": {
     params: {
-      project: string;
+      project?: string | null;
       scope?: "team" | "personal" | null;
       kind: "preference" | "convention" | "constraint" | "hazard" | "decision" | "fact" | "reference";
       title: string;
@@ -4452,7 +4500,7 @@ export interface CoreMethods {
   /** Find memory by words; every word must appear. */
   "memory.search": {
     params: {
-      project: string;
+      project?: string | null;
       query: string;
       scope?: "team" | "personal" | null;
       kind?: "preference" | "convention" | "constraint" | "hazard" | "decision" | "fact" | "reference" | null;
@@ -5119,6 +5167,7 @@ export interface CoreMethods {
       } | null;
       security?: boolean | null;
       on?: string | null;
+      from?: string | null;
       milestone?: string | null;
       policy?: {
         kind: "approach" | "split" | "send-back" | "merge" | "release" | "permission" | "ui-call" | "keys" | "outside" | "irreversible" | "direction" | "stuck";
@@ -5137,6 +5186,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -5155,6 +5205,7 @@ export interface CoreMethods {
         summary: string;
         state: string;
         gate?: string | null;
+        reason?: string | null;
         outcome?: string | null;
         done: boolean;
         queued: boolean;
@@ -5177,6 +5228,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -5320,6 +5372,7 @@ export interface CoreMethods {
         key?: string | null;
         title: string;
         why: string;
+        claimedBy?: string | null;
       }>;
       items: Array<{
         item: string;
@@ -5390,6 +5443,7 @@ export interface CoreMethods {
     result: {
       on: boolean;
       at: string;
+      zone?: string | null;
       nextAtMs?: number | null;
       latest?: {
         day: string;
@@ -5456,6 +5510,7 @@ export interface CoreMethods {
     result: {
       on: boolean;
       at: string;
+      zone?: string | null;
       nextAtMs?: number | null;
       latest?: {
         day: string;
@@ -5654,6 +5709,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -5673,6 +5729,42 @@ export interface CoreMethods {
         key?: string | null;
         title: string;
         why: string;
+        claimedBy?: string | null;
+      }>;
+    };
+  };
+  /** What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands. */
+  "overseer.commandOutput": {
+    params: {
+      terminal: string;
+    };
+    result: {
+      command: {
+        terminal: string;
+        command: string;
+        cwd: string;
+        state: "running" | "exited" | "closed" | "lost" | "failed";
+        exitCode?: number | null;
+        startedAtMs: number;
+        endedAtMs?: number | null;
+      };
+      output: string;
+    };
+  };
+  /** The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's. */
+  "overseer.commands": {
+    params: {
+      conversation?: string | null;
+    };
+    result: {
+      commands: Array<{
+        terminal: string;
+        command: string;
+        cwd: string;
+        state: "running" | "exited" | "closed" | "lost" | "failed";
+        exitCode?: number | null;
+        startedAtMs: number;
+        endedAtMs?: number | null;
       }>;
     };
   };
@@ -5948,6 +6040,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -5980,6 +6073,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -6001,6 +6095,7 @@ export interface CoreMethods {
       decision: string;
       reason?: string | null;
       gate?: string | null;
+      input?: unknown;
     };
   };
   /** Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation. */
@@ -6029,6 +6124,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -6051,6 +6147,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -6086,6 +6183,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -6365,6 +6463,31 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
+      outcome?: string | null;
+      done: boolean;
+      queued: boolean;
+      consent?: string | null;
+      tasks: Array<string>;
+      runs: Array<string>;
+    };
+  };
+  /** Move a run to another of its person's machines, or bring one here, with its conversation, commits and uncommitted files. */
+  "overseer.moveRun": {
+    params: {
+      project: string;
+      run: string;
+      to?: string | null;
+      from?: string | null;
+      why?: string | null;
+    };
+    result: {
+      id: string;
+      kind: string;
+      summary: string;
+      state: string;
+      gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -6653,6 +6776,37 @@ export interface CoreMethods {
       };
     };
   };
+  /** Run a command from an Overseer conversation in a terminal its person can type into. */
+  "overseer.runCommand": {
+    params: {
+      conversation: string;
+      command: string;
+      cwd: string;
+    };
+    result: {
+      id: string;
+      name?: string | null;
+      argv: Array<string>;
+      cwd: string;
+      pid?: number | null;
+      state: "starting" | "live" | "ended";
+      reason?: "exited" | "killed" | "lost" | "failed" | null;
+      exitCode?: number | null;
+      keep: boolean;
+      startedAtMs: number;
+      endedAtMs?: number | null;
+      status?: {
+        state: "working" | "blocked" | "done" | "idle" | "error";
+        kind?: "permission" | "question" | "auth" | null;
+        progress?: number | null;
+        message?: string | null;
+        app?: string | null;
+      } | null;
+      parent?: string | null;
+      outlive: boolean;
+      conversation?: string | null;
+    };
+  };
   /** Say something to the Overseer. A turn starts at once, or after the one running now. */
   "overseer.say": {
     params: {
@@ -6733,6 +6887,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -6755,6 +6910,7 @@ export interface CoreMethods {
       summary: string;
       state: string;
       gate?: string | null;
+      reason?: string | null;
       outcome?: string | null;
       done: boolean;
       queued: boolean;
@@ -6781,6 +6937,7 @@ export interface CoreMethods {
         key?: string | null;
         title: string;
         why: string;
+        claimedBy?: string | null;
       }>;
     };
   };
@@ -7623,6 +7780,7 @@ export interface CoreMethods {
         summary: string;
         state: string;
         gate?: string | null;
+        reason?: string | null;
         outcome?: string | null;
         done: boolean;
         queued: boolean;
@@ -8022,54 +8180,11 @@ export interface CoreMethods {
       };
     };
   };
-  /** Decide a tool call the run's agent wants to make. */
-  "run.decide": {
-    params: {
-      tool: string;
-      input?: unknown;
-      stage: string;
-      gate?: string | null;
-      scratchpad?: string | null;
-    };
-    result: {
-      decision: string;
-      reason?: string | null;
-      gate?: string | null;
-    };
-  };
-  /** A run's changes against its base: each file with its status, counts and hunks. */
-  "run.diff": {
+  /** Bring a run here from another of your machines, and go on with it. */
+  "run.bring": {
     params: {
       run: string;
-    };
-    result: {
-      run: string;
-      base: string;
-      head: string;
-      files: Array<{
-        path: string;
-        oldPath?: string | null;
-        status: string;
-        additions: number;
-        deletions: number;
-        binary: boolean;
-        hunks: Array<{
-          header: string;
-          lines: Array<{
-            kind: string;
-            text: string;
-          }>;
-        }>;
-      }>;
-      truncated: boolean;
-    };
-  };
-  /** Say the run's current agent phase is over. */
-  "run.finish": {
-    params: {
-      ok: boolean;
-      result?: string | null;
-      error?: string | null;
+      from: string;
     };
     result: {
       id: string;
@@ -8115,6 +8230,30 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
       reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8195,6 +8334,320 @@ export interface CoreMethods {
         error?: string | null;
         atMs: number;
       } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
+      usage: {
+        work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        reviews: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        review: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+      };
+      model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
+      createdAtMs: number;
+      launchedAtMs?: number | null;
+      updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
+      notes: Array<string>;
+    };
+  };
+  /** Decide a tool call the run's agent wants to make. */
+  "run.decide": {
+    params: {
+      tool: string;
+      input?: unknown;
+      stage: string;
+      gate?: string | null;
+      scratchpad?: string | null;
+      cwd?: string | null;
+      call?: string | null;
+    };
+    result: {
+      decision: string;
+      reason?: string | null;
+      gate?: string | null;
+    };
+  };
+  /** A run's changes against its base: each file with its status, counts and hunks. */
+  "run.diff": {
+    params: {
+      run: string;
+    };
+    result: {
+      run: string;
+      base: string;
+      head: string;
+      files: Array<{
+        path: string;
+        oldPath?: string | null;
+        status: string;
+        additions: number;
+        deletions: number;
+        binary: boolean;
+        hunks: Array<{
+          header: string;
+          lines: Array<{
+            kind: string;
+            text: string;
+          }>;
+        }>;
+      }>;
+      truncated: boolean;
+    };
+  };
+  /** Put a run in a file, to go on with it on another computer. */
+  "run.export": {
+    params: {
+      run: string;
+      file: string;
+      replace?: boolean;
+    };
+    result: {
+      run: string;
+      file: string;
+      bytes: number;
+      notes: Array<string>;
+    };
+  };
+  /** List reviewed runs and their last review's findings, each citing its source (spec section, decision, overlapping work or criterion): live runs unless --all. */
+  "run.findings": {
+    params: {
+      project?: string | null;
+      run?: string | null;
+      all?: boolean;
+    };
+    result: {
+      runs: Array<{
+        run: string;
+        project: string;
+        task: string;
+        round: number;
+        state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
+        gated: boolean;
+        findings: Array<{
+          severity: string;
+          title: string;
+          detail: string;
+          file?: string | null;
+          line?: number | null;
+          recommendation?: string | null;
+          files?: Array<string>;
+          raisedBy: string;
+          source?: string | null;
+          quote?: string | null;
+        }>;
+      }>;
+    };
+  };
+  /** Say the run's current agent phase is over. */
+  "run.finish": {
+    params: {
+      ok: boolean;
+      result?: string | null;
+      error?: string | null;
+    };
+    result: {
+      id: string;
+      project: string;
+      task: string;
+      agent: string;
+      adapter: "claude" | "codex" | "one-shot";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
+      worktree: {
+        path: string;
+        branch: string;
+        base: string;
+        baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+          fromUpstream?: boolean;
+        } | null;
+        subdir?: string | null;
+      };
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
+      round: number;
+      session?: string | null;
+      agentSession?: string | null;
+      costUsd: number;
+      turns: number;
+      tokens: number;
+      caps: {
+        maxUsd?: number | null;
+        maxTurns?: number | null;
+      };
+      writes: Array<string>;
+      reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      asked?: Array<string>;
+      waitingOn?: Array<string>;
+      approvedTools: Array<string>;
+      reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
+      landed?: string | null;
+      landedBase?: string | null;
+      pending?: {
+        do: "nothing";
+      } | {
+        do: "launch";
+      } | {
+        do: "check";
+      } | {
+        do: "review";
+      } | {
+        do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
+      } | {
+        do: "open";
+      } | {
+        do: "mergeLocal";
+      } | {
+        do: "resume";
+      } | {
+        do: "rework";
+      } | {
+        do: "release";
+        why: string;
+      } | {
+        do: "close";
+      } | {
+        do: "reopen";
+      } | {
+        do: "retired";
+      } | null;
+      merging?: string | null;
+      pr?: {
+        number: number;
+        url: string;
+        base: string;
+        state: string;
+        pushed: string;
+        ci?: string | null;
+        mergedAs?: string | null;
+        seen?: Array<string>;
+        openedAtMs: number;
+        feedbackAtMs?: number | null;
+        movedTo?: string | null;
+      } | null;
+      checks?: Array<{
+        name: string;
+        command: string;
+        ok: boolean;
+        timedOut?: boolean;
+        output?: string;
+      }>;
+      checkRetried?: string | null;
+      reviewAsked?: boolean;
+      verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
       usage: {
         work: {
           costUsd: number;
@@ -8288,6 +8741,30 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
       reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8368,6 +8845,19 @@ export interface CoreMethods {
         error?: string | null;
         atMs: number;
       } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
       usage: {
         work: {
           costUsd: number;
@@ -8467,6 +8957,30 @@ export interface CoreMethods {
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
         reported?: boolean;
+        completion?: {
+          stated?: {
+            done: boolean;
+            left?: string | null;
+            head: string;
+            session: string;
+            atMs: number;
+          } | null;
+          waiting?: Array<{
+            id: string;
+            kind: "slot" | "background";
+            command?: string;
+            state: "running" | "queued";
+            sinceMs: number;
+          }>;
+          hold?: {
+            kind: "unfinished" | "unconfirmed";
+            why: string;
+          } | null;
+          resumed?: number;
+          asked?: boolean;
+          waits?: number;
+          told?: Array<string>;
+        } | null;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -8547,6 +9061,19 @@ export interface CoreMethods {
           error?: string | null;
           atMs: number;
         } | null;
+        findings?: Array<{
+          severity: string;
+          title: string;
+          detail: string;
+          file?: string | null;
+          line?: number | null;
+          recommendation?: string | null;
+          files?: Array<string>;
+          raisedBy: string;
+          source?: string | null;
+          quote?: string | null;
+        }>;
+        gatedHeads?: Array<string>;
         usage: {
           work: {
             costUsd: number;
@@ -8611,6 +9138,221 @@ export interface CoreMethods {
       effort?: string | null;
     };
   };
+  /** Go on with a run from another computer, from the file `run.export` wrote. */
+  "run.import": {
+    params: {
+      file?: string | null;
+      received?: string | null;
+      project?: string | null;
+      fresh?: boolean;
+      mode?: "auto" | "manual" | "acceptEdits" | "bypassPermissions" | null;
+    };
+    result: {
+      id: string;
+      project: string;
+      task: string;
+      agent: string;
+      adapter: "claude" | "codex" | "one-shot";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
+      worktree: {
+        path: string;
+        branch: string;
+        base: string;
+        baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+          fromUpstream?: boolean;
+        } | null;
+        subdir?: string | null;
+      };
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
+      round: number;
+      session?: string | null;
+      agentSession?: string | null;
+      costUsd: number;
+      turns: number;
+      tokens: number;
+      caps: {
+        maxUsd?: number | null;
+        maxTurns?: number | null;
+      };
+      writes: Array<string>;
+      reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      asked?: Array<string>;
+      waitingOn?: Array<string>;
+      approvedTools: Array<string>;
+      reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
+      landed?: string | null;
+      landedBase?: string | null;
+      pending?: {
+        do: "nothing";
+      } | {
+        do: "launch";
+      } | {
+        do: "check";
+      } | {
+        do: "review";
+      } | {
+        do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
+      } | {
+        do: "open";
+      } | {
+        do: "mergeLocal";
+      } | {
+        do: "resume";
+      } | {
+        do: "rework";
+      } | {
+        do: "release";
+        why: string;
+      } | {
+        do: "close";
+      } | {
+        do: "reopen";
+      } | {
+        do: "retired";
+      } | null;
+      merging?: string | null;
+      pr?: {
+        number: number;
+        url: string;
+        base: string;
+        state: string;
+        pushed: string;
+        ci?: string | null;
+        mergedAs?: string | null;
+        seen?: Array<string>;
+        openedAtMs: number;
+        feedbackAtMs?: number | null;
+        movedTo?: string | null;
+      } | null;
+      checks?: Array<{
+        name: string;
+        command: string;
+        ok: boolean;
+        timedOut?: boolean;
+        output?: string;
+      }>;
+      checkRetried?: string | null;
+      reviewAsked?: boolean;
+      verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
+      usage: {
+        work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        reviews: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        review: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+      };
+      model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
+      createdAtMs: number;
+      launchedAtMs?: number | null;
+      updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
+      notes: Array<string>;
+    };
+  };
   /** List runs: live ones unless --all, of every project unless --project. */
   "run.list": {
     params: {
@@ -8664,6 +9406,30 @@ export interface CoreMethods {
         waitingOn?: Array<string>;
         approvedTools: Array<string>;
         reported?: boolean;
+        completion?: {
+          stated?: {
+            done: boolean;
+            left?: string | null;
+            head: string;
+            session: string;
+            atMs: number;
+          } | null;
+          waiting?: Array<{
+            id: string;
+            kind: "slot" | "background";
+            command?: string;
+            state: "running" | "queued";
+            sinceMs: number;
+          }>;
+          hold?: {
+            kind: "unfinished" | "unconfirmed";
+            why: string;
+          } | null;
+          resumed?: number;
+          asked?: boolean;
+          waits?: number;
+          told?: Array<string>;
+        } | null;
         landed?: string | null;
         landedBase?: string | null;
         pending?: {
@@ -8744,6 +9510,19 @@ export interface CoreMethods {
           error?: string | null;
           atMs: number;
         } | null;
+        findings?: Array<{
+          severity: string;
+          title: string;
+          detail: string;
+          file?: string | null;
+          line?: number | null;
+          recommendation?: string | null;
+          files?: Array<string>;
+          raisedBy: string;
+          source?: string | null;
+          quote?: string | null;
+        }>;
+        gatedHeads?: Array<string>;
         usage: {
           work: {
             costUsd: number;
@@ -8883,6 +9662,30 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
       reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -8963,6 +9766,19 @@ export interface CoreMethods {
         error?: string | null;
         atMs: number;
       } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
       usage: {
         work: {
           costUsd: number;
@@ -9020,6 +9836,218 @@ export interface CoreMethods {
       state: string;
     };
   };
+  /** Move a run to another of your machines, where it goes on. */
+  "run.move": {
+    params: {
+      run: string;
+      to: string;
+    };
+    result: {
+      id: string;
+      project: string;
+      task: string;
+      agent: string;
+      adapter: "claude" | "codex" | "one-shot";
+      mode: "auto" | "manual" | "acceptEdits" | "bypassPermissions";
+      worktree: {
+        path: string;
+        branch: string;
+        base: string;
+        baseSha: string;
+        upstream?: {
+          name: string;
+          behind: number;
+          ahead: number;
+          fetchError?: string | null;
+          fromUpstream?: boolean;
+        } | null;
+        subdir?: string | null;
+      };
+      state: "starting" | "working" | "fixing" | "waiting" | "checking" | "browsing" | "checks-failed" | "reviewing" | "ready" | "pr-open" | "landed" | "closed" | "failed" | "interrupted" | "stopped";
+      phase?: "work" | "review" | "security" | "fix" | "answer" | "browse" | null;
+      round: number;
+      session?: string | null;
+      agentSession?: string | null;
+      costUsd: number;
+      turns: number;
+      tokens: number;
+      caps: {
+        maxUsd?: number | null;
+        maxTurns?: number | null;
+      };
+      writes: Array<string>;
+      reason?: string | null;
+      failure?: {
+        kind: "usage-limit" | "signed-out" | "agent";
+        resetsAtMs?: number | null;
+        retryAtMs?: number | null;
+      } | null;
+      asked?: Array<string>;
+      waitingOn?: Array<string>;
+      approvedTools: Array<string>;
+      reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
+      landed?: string | null;
+      landedBase?: string | null;
+      pending?: {
+        do: "nothing";
+      } | {
+        do: "launch";
+      } | {
+        do: "check";
+      } | {
+        do: "review";
+      } | {
+        do: "judge";
+      } | {
+        do: "security";
+      } | {
+        do: "judgeSecurity";
+      } | {
+        do: "preview";
+      } | {
+        do: "browse";
+      } | {
+        do: "open";
+      } | {
+        do: "mergeLocal";
+      } | {
+        do: "resume";
+      } | {
+        do: "rework";
+      } | {
+        do: "release";
+        why: string;
+      } | {
+        do: "close";
+      } | {
+        do: "reopen";
+      } | {
+        do: "retired";
+      } | null;
+      merging?: string | null;
+      pr?: {
+        number: number;
+        url: string;
+        base: string;
+        state: string;
+        pushed: string;
+        ci?: string | null;
+        mergedAs?: string | null;
+        seen?: Array<string>;
+        openedAtMs: number;
+        feedbackAtMs?: number | null;
+        movedTo?: string | null;
+      } | null;
+      checks?: Array<{
+        name: string;
+        command: string;
+        ok: boolean;
+        timedOut?: boolean;
+        output?: string;
+      }>;
+      checkRetried?: string | null;
+      reviewAsked?: boolean;
+      verdict?: string | null;
+      security?: {
+        head: string;
+        round: number;
+        model?: string | null;
+        effort: string;
+        status: "running" | "done" | "failed";
+        findings: Array<{
+          severity: string;
+          category?: string | null;
+          title: string;
+          file: string;
+          line: number;
+          why: string;
+          fix: string;
+        }>;
+        error?: string | null;
+        atMs: number;
+      } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
+      usage: {
+        work: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        worked?: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        reviews: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+        review: {
+          costUsd: number;
+          turns: number;
+          tokens: number;
+        };
+      };
+      model?: string | null;
+      context?: string | null;
+      contextFrom?: "person" | "overseer";
+      preview?: {
+        url: string;
+        session: string;
+        startedAtMs: number;
+        head?: string;
+      } | null;
+      shots?: Array<{
+        name: string;
+        when: string;
+        path: string;
+        url?: string | null;
+      }>;
+      createdAtMs: number;
+      launchedAtMs?: number | null;
+      updatedAtMs: number;
+      machine?: string | null;
+      unreachableSinceMs?: number | null;
+      notes: Array<string>;
+    };
+  };
   /** A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript. */
   "run.outcome": {
     params: {
@@ -9035,7 +10063,32 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       branch: string;
       summary?: string | null;
+      unfinished?: string | null;
       report?: string | null;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       verified: Array<{
         kind: string;
         what: string;
@@ -9048,7 +10101,86 @@ export interface CoreMethods {
       costUsd: number;
     };
   };
-  /** Record verification evidence, or the report a task asked for, on the run's task. */
+  /** For `run.move`: find a run's project here, or clone it, before the run stops. */
+  "run.parcelCheck": {
+    params: {
+      source: {
+        name: string;
+        ids: Array<string>;
+        origin?: string | null;
+        subdir?: string | null;
+      };
+      been?: Array<{
+        project: string;
+        task: string;
+        run: string;
+      }>;
+    };
+    result: {
+      project: string;
+    };
+  };
+  /** For `run.bring`: forget a packed run that arrived. */
+  "run.parcelDrop": {
+    params: {
+      name: string;
+    };
+    result: {
+      dropped: boolean;
+    };
+  };
+  /** For `run.bring`: a piece of a packed run. */
+  "run.parcelGet": {
+    params: {
+      name: string;
+      at: number;
+    };
+    result: {
+      data: string;
+    };
+  };
+  /** For `run.bring`: stop a run and pack it, to be taken in pieces. */
+  "run.parcelPack": {
+    params: {
+      run: string;
+    };
+    result: {
+      name: string;
+      bytes: number;
+      notes: Array<string>;
+    };
+  };
+  /** For `run.move`: keep a piece of a packed run here. */
+  "run.parcelPut": {
+    params: {
+      name: string;
+      at: number;
+      data: string;
+    };
+    result: {
+      bytes: number;
+    };
+  };
+  /** For `run.bring`: the project a run is in, as another machine can find it. */
+  "run.parcelSource": {
+    params: {
+      run: string;
+    };
+    result: {
+      source: {
+        name: string;
+        ids: Array<string>;
+        origin?: string | null;
+        subdir?: string | null;
+      };
+      been?: Array<{
+        project: string;
+        task: string;
+        run: string;
+      }>;
+    };
+  };
+  /** Record verification evidence, or the report a task asked for, on the run's task; or whether the agent is done. */
   "run.record": {
     params: {
       kind: string;
@@ -9124,6 +10256,30 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
       reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9204,6 +10360,19 @@ export interface CoreMethods {
         error?: string | null;
         atMs: number;
       } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
       usage: {
         work: {
           costUsd: number;
@@ -9248,7 +10417,7 @@ export interface CoreMethods {
       unreachableSinceMs?: number | null;
     };
   };
-  /** Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. */
+  /** Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it blocks only under `review.gate: critical`, where a critical finding waits on the Overseer like failed checks. */
   "run.review": {
     params: {
       run: string;
@@ -9297,6 +10466,30 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
       reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9377,6 +10570,19 @@ export interface CoreMethods {
         error?: string | null;
         atMs: number;
       } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
       usage: {
         work: {
           costUsd: number;
@@ -9472,6 +10678,30 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
       reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9552,6 +10782,19 @@ export interface CoreMethods {
         error?: string | null;
         atMs: number;
       } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
       usage: {
         work: {
           costUsd: number;
@@ -9658,6 +10901,30 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
       reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9738,6 +11005,19 @@ export interface CoreMethods {
         error?: string | null;
         atMs: number;
       } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
       usage: {
         work: {
           costUsd: number;
@@ -9790,7 +11070,32 @@ export interface CoreMethods {
         waitingOn?: Array<string>;
         branch: string;
         summary?: string | null;
+        unfinished?: string | null;
         report?: string | null;
+        completion?: {
+          stated?: {
+            done: boolean;
+            left?: string | null;
+            head: string;
+            session: string;
+            atMs: number;
+          } | null;
+          waiting?: Array<{
+            id: string;
+            kind: "slot" | "background";
+            command?: string;
+            state: "running" | "queued";
+            sinceMs: number;
+          }>;
+          hold?: {
+            kind: "unfinished" | "unconfirmed";
+            why: string;
+          } | null;
+          resumed?: number;
+          asked?: boolean;
+          waits?: number;
+          told?: Array<string>;
+        } | null;
         verified: Array<{
           kind: string;
           what: string;
@@ -9853,6 +11158,30 @@ export interface CoreMethods {
       waitingOn?: Array<string>;
       approvedTools: Array<string>;
       reported?: boolean;
+      completion?: {
+        stated?: {
+          done: boolean;
+          left?: string | null;
+          head: string;
+          session: string;
+          atMs: number;
+        } | null;
+        waiting?: Array<{
+          id: string;
+          kind: "slot" | "background";
+          command?: string;
+          state: "running" | "queued";
+          sinceMs: number;
+        }>;
+        hold?: {
+          kind: "unfinished" | "unconfirmed";
+          why: string;
+        } | null;
+        resumed?: number;
+        asked?: boolean;
+        waits?: number;
+        told?: Array<string>;
+      } | null;
       landed?: string | null;
       landedBase?: string | null;
       pending?: {
@@ -9933,6 +11262,19 @@ export interface CoreMethods {
         error?: string | null;
         atMs: number;
       } | null;
+      findings?: Array<{
+        severity: string;
+        title: string;
+        detail: string;
+        file?: string | null;
+        line?: number | null;
+        recommendation?: string | null;
+        files?: Array<string>;
+        raisedBy: string;
+        source?: string | null;
+        quote?: string | null;
+      }>;
+      gatedHeads?: Array<string>;
       usage: {
         work: {
           costUsd: number;
@@ -12220,6 +13562,7 @@ export interface CoreMethods {
       } | null;
       parent?: string | null;
       outlive: boolean;
+      conversation?: string | null;
     };
   };
   /** Type into a terminal you attached to. */
@@ -12260,6 +13603,7 @@ export interface CoreMethods {
       } | null;
       parent?: string | null;
       outlive: boolean;
+      conversation?: string | null;
     };
   };
   /** End a terminal's program. */
@@ -12288,6 +13632,7 @@ export interface CoreMethods {
       } | null;
       parent?: string | null;
       outlive: boolean;
+      conversation?: string | null;
     };
   };
   /** List terminals: running ones and finished ones not yet removed. */
@@ -12315,6 +13660,7 @@ export interface CoreMethods {
         } | null;
         parent?: string | null;
         outlive: boolean;
+        conversation?: string | null;
       }>;
     };
   };
@@ -12361,6 +13707,7 @@ export interface CoreMethods {
       } | null;
       parent?: string | null;
       outlive: boolean;
+      conversation?: string | null;
     };
   };
   /** Tell a terminal you attached to your new size. */
@@ -12407,6 +13754,7 @@ export interface CoreMethods {
       } | null;
       parent?: string | null;
       outlive: boolean;
+      conversation?: string | null;
     };
   };
   /** Type text into a running terminal. */
@@ -13038,6 +14386,7 @@ export interface CoreMethods {
         idleHours: number;
         error?: string | null;
       }>;
+      notFound: Array<string>;
       freedBytes: number;
     };
   };
