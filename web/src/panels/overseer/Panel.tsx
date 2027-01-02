@@ -24,6 +24,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { AskCard } from '@/components/AskCard';
 import { askView, isAsk } from '@/components/asks';
 import { answer, AttentionCard, type Refs, SubjectLink, useNamer } from '@/components/attention';
+import { returnToMessageBox } from '@/components/message-box';
 import { StopButton } from '@/components/StopRun';
 import { RunContext, type RunFrom } from '@/components/run-context';
 import { IdMarkdown, LinkedText, useNamed } from '@/components/IdText';
@@ -49,7 +50,7 @@ import {
 } from '@/shell/overseer-choice';
 import { IconButton } from '@/ui/ai/icon-button';
 import { Pill, PillButton } from '@/ui/ai/pill';
-import { type PromptBarAttachment, PromptBar } from '@/ui/ai/prompt-bar';
+import { type PromptBarAttachment, type PromptBarHandle, PromptBar } from '@/ui/ai/prompt-bar';
 import { ShimmerLabel } from '@/ui/ai/shimmer';
 import { StreamingCaret } from '@/ui/ai/streaming-text';
 import { Button } from '@/ui/button';
@@ -225,6 +226,7 @@ function MessageStatus({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ask = useRef<HTMLDivElement>(null);
   if (!state) return null;
   const retry = (label: string) => (
     <Button
@@ -259,10 +261,18 @@ function MessageStatus({
       return <ShimmerLabel className={cn(row, 'text-[12px]')}>The Overseer is thinking…</ShimmerLabel>;
     case 'waiting':
       return (
-        <div className={cn(row, 'text-state-waiting')}>
+        <div ref={ask} className={cn(row, 'text-state-waiting')}>
           <ShieldQuestionIcon className="size-3.5" />
           <span className="text-foreground">Waiting for you: {gate ? askView(gate).title : 'an answer'}</span>
-          {gate && <StopButton className="h-5" stop={() => answer(gate.item, 'deny')} />}
+          {gate && (
+            <StopButton
+              className="h-5"
+              stop={() => {
+                returnToMessageBox(ask.current);
+                return answer(gate.item, 'deny');
+              }}
+            />
+          )}
         </div>
       );
     case 'failed':
@@ -701,6 +711,7 @@ export default function Overseer() {
   const [sending, setSending] = useState(false);
   const [atEnd, setAtEnd] = useState(true);
   const log = useRef<HTMLDivElement>(null);
+  const box = useRef<PromptBarHandle>(null);
   const shown = useShown();
   const { choose } = shown;
   useEffect(() => {
@@ -742,6 +753,7 @@ export default function Overseer() {
   }, [list.length, thinking, shown.typing, atEnd]);
   useEffect(() => setError(null), [c?.id]);
 
+  const offer = useOffer();
   const send = async (text = draft, again = false) => {
     const t = text.trim();
     // Saying a message again sends its words alone, and leaves the box as it is.
@@ -774,6 +786,8 @@ export default function Overseer() {
         ...(files.length > 0 ? { files: await encoded(files) } : {}),
       });
       files.forEach(unpreview);
+      // Setup's prompt went, picked from under the empty chat.
+      if (offer && t.includes(offer.text.trim())) clearOffer();
     } catch (e) {
       if (again) throw e;
       setError(`Not sent: ${e}`);
@@ -793,8 +807,7 @@ export default function Overseer() {
     void send(args.say, true).catch((e: unknown) => setError(`Not sent: ${e}`));
   }, [args]);
 
-  // Setup's prompt, offered in Main until the person says yes.
-  const offer = useOffer();
+  // Setup's prompt, offered in Main until it is sent.
   const setup = shown.scope === null ? offer : null;
   const suggestSetup = () => {
     if (!offer) return;
@@ -872,9 +885,13 @@ export default function Overseer() {
                   )}
                   <h2 className="text-[15px] font-semibold">What should we work on?</h2>
                   <div className="mt-1 flex flex-wrap gap-1.5">
-                    {setup?.asked && <PillButton onClick={suggestSetup}>Suggest a setup</PillButton>}
+                    {setup?.asked && (
+                      <PillButton disabled={sending} onClick={() => box.current?.add(setup.text)}>
+                        Suggest a setup
+                      </PillButton>
+                    )}
                     {STARTERS.map((s) => (
-                      <PillButton key={s} onClick={() => void send(s)}>
+                      <PillButton key={s} disabled={sending} onClick={() => box.current?.add(s)}>
                         {s}
                       </PillButton>
                     ))}
@@ -937,7 +954,7 @@ export default function Overseer() {
                 ))}
                 {asks.more > 0 && (
                   <Button size="xs" variant="ghost" className="self-start" onClick={() => show('comingin', {})}>
-                    {asks.more} more in Needs you
+                    {asks.more} more in Coming in
                   </Button>
                 )}
               </section>
@@ -971,14 +988,15 @@ export default function Overseer() {
                   <PillButton
                     key={r}
                     className="h-auto min-h-7 text-left whitespace-normal"
-                    onClick={() => void send(r, true).catch((e: unknown) => setError(`Not sent: ${e}`))}
+                    onClick={() => box.current?.add(r)}
                   >
                     {r}
                   </PillButton>
                 ))}
               </div>
             )}
-            {ended && c ? (
+            {/* An ended chat nobody spoke in has nothing to continue: its starters need the box. */}
+            {ended && c && list.length > 0 ? (
               <Button
                 size="sm"
                 variant="outline"
@@ -993,6 +1011,7 @@ export default function Overseer() {
               </Button>
             ) : (
               <PromptBar
+                ref={box}
                 value={draft}
                 onChange={setDraft}
                 onSubmit={() => void send()}

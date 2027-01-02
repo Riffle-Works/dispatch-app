@@ -11,7 +11,9 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
 } from 'react';
@@ -60,7 +62,14 @@ export type PromptBarModel = {
   label: string;
 };
 
+/** What a caller can do to the box itself. */
+export type PromptBarHandle = {
+  /** Puts words in the box, after any draft on a new line, and the caret after them. */
+  add: (words: string) => void;
+};
+
 export type PromptBarProps = {
+  ref?: Ref<PromptBarHandle>;
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
@@ -151,6 +160,7 @@ function autosize(el: HTMLTextAreaElement) {
  * newline. Fully controlled — `value`/`onChange` live with the caller. The frame is
  * Linear's comment composer: a quaternary card with a half-pixel border. */
 export function PromptBar({
+  ref,
   value,
   onChange,
   onSubmit,
@@ -179,6 +189,7 @@ export function PromptBar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const marksRef = useRef<HTMLDivElement>(null);
   const link = useLinkBox(textareaRef, value, onChange, onFindLinks);
+  useImperativeHandle(ref, () => ({ add: link.add }));
   const [dragging, setDragging] = useState(false);
   const canAttach = onAttachFiles !== undefined && !disabled;
 
@@ -242,7 +253,8 @@ export function PromptBar({
     if (link.key(event)) return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      if (canSubmit) onSubmit();
+      // A held Enter began elsewhere, such as on the button that gave focus here.
+      if (canSubmit && !event.repeat) onSubmit();
     }
   }
 
@@ -322,6 +334,7 @@ export function PromptBar({
         <LinkMarks text={link.text} marks={link.marks} innerRef={marksRef} />
         <textarea
           ref={textareaRef}
+          data-slot="prompt-input"
           rows={MIN_ROWS}
           value={link.text}
           onChange={(event) =>

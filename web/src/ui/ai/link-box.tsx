@@ -112,6 +112,14 @@ export function useLinkBox(
     onChange(fold(next));
   };
 
+  /** Puts a message after what is written, on a line of its own, and the
+   *  caret after it. */
+  const add = (message: string) => {
+    const next = value.trim() === '' ? message : `${value.trimEnd()}\n${message}`;
+    goTo.current = (find ? unfold(next).text : next).length;
+    onChange(next);
+  };
+
   /** Copied words keep their links, for another message. */
   const copied = (el: HTMLTextAreaElement): string | null => {
     const [from, to] = [el.selectionStart, el.selectionEnd];
@@ -136,6 +144,7 @@ export function useLinkBox(
     start,
     copied,
     paste,
+    add,
     completion: options.length > 0 ? { listId, activeOptionId: optionId(chosen) } : undefined,
     list: (
       <Popover open={options.length > 0}>

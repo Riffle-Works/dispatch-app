@@ -7,11 +7,12 @@
 // agent of yours it is for. The same card is pinned
 // above the Overseer's composer, in Needs you, in a run's row and on its page.
 import { CheckIcon, ChevronRightIcon, HourglassIcon, ShieldQuestionIcon, UsersIcon } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { answer, useNamer } from '@/components/attention';
 import { actionFields, askChoiceLabel, askChoices, askDetails, askView, isOverseerAction } from '@/components/asks';
 import type { Shown } from '@/components/connections';
+import { returnToMessageBox } from '@/components/message-box';
 import { useItemLimit } from '@/components/usage';
 import { call, type Item } from '@/core/store';
 import { cn } from '@/lib/utils';
@@ -128,7 +129,9 @@ export function AskCard({
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reply, setReply] = useState('');
+  const card = useRef<HTMLDivElement>(null);
   const go = async (choice: string, body?: string) => {
+    returnToMessageBox(card.current);
     setBusy(choice);
     setError(null);
     try {
@@ -155,6 +158,7 @@ export function AskCard({
   const replies = choices.includes('reply');
   return (
     <div
+      ref={card}
       data-slot="ask-card"
       role="group"
       aria-label={v.title}

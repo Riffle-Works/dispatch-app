@@ -1,7 +1,7 @@
 // Setup's first prompt for the Overseer, kept until the person says yes:
 // setup saves it, the Overseer's empty screen asks "Let the Overseer look
 // around and suggest a setup?" once, and after "Not now" still offers it
-// there. Only "Yes" sends it. Kept per viewer in localStorage.
+// there, for the message box. "Yes" sends it. Kept per viewer in localStorage.
 import { useSyncExternalStore } from 'react';
 
 export type Offer = { text: string; asked: boolean };
