@@ -123,8 +123,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `favorite.remove` | `id`: string | Remove a favourite. A folder's favourites move to the top. |
 | `file.read` | `path`: string | Read a text file on this machine. |
 | `file.write` | `path`: string, `text`: string | Write a text file on this machine. |
-| `followup.add` | `title`: string, `body?`: string, `session?`: string, `run?`: string, `project?`: string, `task?`: string | File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name. |
-| `followup.capture` | `text`: string, `session?`: string | File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session. |
+| `followup.add` | `title`: string, `body?`: string, `session?`: string, `run?`: string, `project?`: string, `task?`: string | File a follow-up: something your person must do themselves, such as a decision, an approval or a key only they have. Write it so it makes sense on its own, with no "the test above". An agent's own remaining steps never go here. It is tied to the session (and run) that filed it. |
+| `followup.capture` | `text`: string, `session?`: string | File what a session's final message asks of its person: the list under a heading like "For you" or "You need to". Each is filed once per session. |
 | `followup.done` | `id`: string | Mark a follow-up done. |
 | `followup.list` | `session?`: string, `run?`: string, `states?`: array, `all?`: boolean | Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed. |
 | `followup.promote` | `id`: string, `project`: string, `status?`: string, `priority?`: string | Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`. |
@@ -167,6 +167,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `linear.teams` |  | The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id). |
 | `linear.watch` | `project`: string, `key`: string, `stop?`: boolean | Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop. |
 | `linear.whoami` |  | Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token. |
+| `link.clock` | `zone?`: string, `offsetSeconds`: integer | For the machine that set this one up: the time zone its person is in. |
 | `link.file` | `project`: string, `name`: string, `data?`: string | For a core moving a project here: hold one of its attached files, or say whether it is held. |
 | `link.handover` | `project`: string, `to`: string, `projectThere`: string, `leave?`: boolean | For a core taking a project over: move the project's home there. |
 | `link.hello` | `project`: string, `after`: integer | For a linked core: the entries of a project's log after `after`, or a snapshot. |
@@ -186,13 +187,13 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `memory.decide` | `project`: string, `proposal`: string, `approve`: boolean, `reason?`: string, `cid?`: string | Approve or reject a memory proposal. Only a person can. |
 | `memory.export` | `project`: string, `dir`: string, `author?`: string | Write memory into an agent's memory folder: a file per entry and a MEMORY.md index. |
 | `memory.forget` | `project`: string, `entry`: string, `reason`: string, `author?`: string, `cid?`: string | Retire a memory entry. A run's or agent's request for a team entry is proposed. |
-| `memory.get` | `project`: string, `entry`: string | Read one memory entry by `#handle` or id. |
+| `memory.get` | `project?`: string, `entry`: string | Read one memory entry by `#handle` or id. |
 | `memory.import` | `project`: string, `dir`: string, `author?`: string | Read an agent's memory folder into personal memory. Importing again changes nothing. |
-| `memory.list` | `project`: string, `scope?`: string, `all?`: boolean | List memory entries, active ones unless --all. |
+| `memory.list` | `project?`: string, `scope?`: string, `all?`: boolean | List memory entries, active ones unless --all. |
 | `memory.prompt` | `project`: string, `task`: string, `tools?`: boolean | The `## Memory` section of a task's prompt. |
 | `memory.proposals` | `project`: string | List open memory proposals, which wait for a person. |
-| `memory.save` | `project`: string, `scope?`: string, `kind`: string, `title`: string, `body?`: string, `milestone?`: string, `appliesTo?`: array, `projectOnly?`: boolean, `pinned?`: boolean, `supersedes?`: string, `author?`: string, `cid?`: string | Save a lesson. |
-| `memory.search` | `project`: string, `query`: string, `scope?`: string, `kind?`: string, `includeStale?`: boolean, `limit?`: integer | Find memory by words; every word must appear. |
+| `memory.save` | `project?`: string, `scope?`: string, `kind`: string, `title`: string, `body?`: string, `milestone?`: string, `appliesTo?`: array, `projectOnly?`: boolean, `pinned?`: boolean, `supersedes?`: string, `author?`: string, `cid?`: string | Save a lesson. |
+| `memory.search` | `project?`: string, `query`: string, `scope?`: string, `kind?`: string, `includeStale?`: boolean, `limit?`: integer | Find memory by words; every word must appear. |
 | `mention.backlinks` | `project`: string, `target`: string | Where a task, person or doc is mentioned in a project: task bodies, titles and comments. |
 | `mention.parse` | `text`: string, `project?`: string | What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing. |
 | `message.inbox` | `recipient?`: string, `state?`: array, `limit?`: integer, `markRead?`: boolean, `waitMs?`: integer | Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling. |
@@ -219,7 +220,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `notification.settings` |  | Where each kind of notification goes: the desktop, your phone, both or neither. |
 | `notification.snooze` | `project`: string, `id`: string, `untilMs`: integer | Hide a notification until a time; it comes back unread then. |
 | `notification.unread` | `project`: string, `id`: string | Mark a notification unread. |
-| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array, `folder?`: string, `name?`: string, `watch?`: object, `security?`: boolean, `on?`: string, `milestone?`: string, `policy?`: object | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
+| `overseer.act` | `kind`: string, `project`: string, `task?`: string, `assignee?`: string, `parts?`: array, `agent?`: string, `model?`: string, `context?`: string, `newTask?`: object, `plan?`: object, `dispatch?`: object, `edit?`: object, `run?`: string, `to?`: array, `body?`: string, `why?`: string, `paths?`: array, `folder?`: string, `name?`: string, `watch?`: object, `security?`: boolean, `on?`: string, `from?`: string, `milestone?`: string, `policy?`: object | Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan. |
 | `overseer.actions` |  | The actions the Overseer asked for, and what came of each. |
 | `overseer.addProject` | `folder`: string, `name?`: string, `why?`: string | Add a folder on this machine as a project. |
 | `overseer.answer` | `item?`: string, `choice`: string, `body?`: string | Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure. |
@@ -234,6 +235,8 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.chain` | `scope`: any, `above?`: any | Record who a board container's manager answers to: `above`, or what the board says now. Managers escalate along what is recorded, never along task fields as edited since; with nothing recorded a milestone answers to its workspace, and a board project or initiative to Main. Yours alone to call. |
 | `overseer.cleanWorktrees` | `project`: string, `paths`: array, `why?`: string | Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work. |
 | `overseer.collisions` |  | Open tasks that declare paths a claim already writes. |
+| `overseer.commandOutput` | `terminal`: string | What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands. |
+| `overseer.commands` | `conversation?`: string | The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's. |
 | `overseer.continue` | `conversation?`: string | Take up an ended conversation again: the next thing said resumes its agent's session where it left off. |
 | `overseer.conversation` | `conversation?`: string | A conversation with the Overseer, line by line. |
 | `overseer.conversations` | `project?`: string | Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it. |
@@ -254,6 +257,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.lead` | `project`: string, `core?`: string, `previous?`: string | Name the core whose Overseer acts for everyone on a project. |
 | `overseer.leads` |  | Who leads each project, and whom a server last named for its team. |
 | `overseer.messageRun` | `project`: string, `run`: string, `body`: string, `why?`: string | Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer. |
+| `overseer.moveRun` | `project`: string, `run`: string, `to?`: string, `from?`: string, `why?`: string | Move a run to another of its person's machines, or bring one here, with its conversation, commits and uncommitted files. |
 | `overseer.next` | `timeoutMs?`: integer | Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop. |
 | `overseer.open` | `agent?`: string, `program?`: string, `model?`: string, `env?`: object, `project?`: string, `scope?`: any | Open a conversation with this machine's Overseer. |
 | `overseer.projects` |  | This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id. |
@@ -263,6 +267,7 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `overseer.requests` | `state?`: string | The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data. |
 | `overseer.retry` | `conversation?`: string | Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off. |
 | `overseer.revoke` | `kind`: string | Withdraw a grant: that action asks again. |
+| `overseer.runCommand` | `conversation`: string, `command`: string, `cwd`: string | Run a command from an Overseer conversation in a terminal its person can type into. |
 | `overseer.say` | `text`: string, `files?`: array, `conversation?`: string, `wait?`: boolean, `timeoutMs?`: integer | Say something to the Overseer. A turn starts at once, or after the one running now. |
 | `overseer.sendAsPerson` | `project`: string, `to`: array, `body`: string, `why?`: string | Send mail or a channel message as its person. |
 | `overseer.sendBack` | `project`: string, `run`: string, `why?`: string, `security?`: boolean | Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; with `security`, every finding of its last security pass. Its new commits go through the checks again and update its pull request. |
@@ -315,21 +320,32 @@ Generated from the app's command table and the core's schema by `just generate`.
 | `project.workspaces` | `path`: string | The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each. |
 | `reaction.list` | `project`: string, `target`: string | The reactions on a task, comment or update, and who made each. |
 | `reaction.toggle` | `project`: string, `target`: string, `emoji`: string | React to a task, comment or update with an emoji; the same again takes it back. |
-| `run.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string, `scratchpad?`: string | Decide a tool call the run's agent wants to make. |
+| `run.bring` | `run`: string, `from`: string | Bring a run here from another of your machines, and go on with it. |
+| `run.decide` | `tool`: string, `input?`: any, `stage`: string, `gate?`: string, `scratchpad?`: string, `cwd?`: string, `call?`: string | Decide a tool call the run's agent wants to make. |
 | `run.diff` | `run`: string | A run's changes against its base: each file with its status, counts and hunks. |
+| `run.export` | `run`: string, `file`: string, `replace?`: boolean | Put a run in a file, to go on with it on another computer. |
+| `run.findings` | `project?`: string, `run?`: string, `all?`: boolean | List reviewed runs and their last review's findings, each citing its source (spec section, decision, overlapping work or criterion): live runs unless --all. |
 | `run.finish` | `ok`: boolean, `result?`: string, `error?`: string | Say the run's current agent phase is over. |
 | `run.get` | `run`: string | Show one run. |
 | `run.heard` |  | What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered. |
 | `run.hello` |  | What a run's host starts: its phase, agent, prompt and caps. |
+| `run.import` | `file?`: string, `received?`: string, `project?`: string, `fresh?`: boolean, `mode?`: any | Go on with a run from another computer, from the file `run.export` wrote. |
 | `run.list` | `all?`: boolean, `project?`: string, `everywhere?`: boolean, `brief?`: boolean | List runs: live ones unless --all, of every project unless --project. |
 | `run.log` | `run`: string, `after?`: integer | Follow a run's log: every entry so far, then each new one as it comes. |
 | `run.merge` | `run`: string, `expectedHead?`: string | Merge a run. |
 | `run.message` | `run`: string, `text`: string | Say something to a run's agent, as its person. |
+| `run.move` | `run`: string, `to`: string | Move a run to another of your machines, where it goes on. |
 | `run.outcome` | `run`: string, `waitMs?`: integer | A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript. |
-| `run.record` | `kind`: string, `entry`: any | Record verification evidence, or the report a task asked for, on the run's task. |
+| `run.parcelCheck` | `source`: object, `been?`: array | For `run.move`: find a run's project here, or clone it, before the run stops. |
+| `run.parcelDrop` | `name`: string | For `run.bring`: forget a packed run that arrived. |
+| `run.parcelGet` | `name`: string, `at`: integer | For `run.bring`: a piece of a packed run. |
+| `run.parcelPack` | `run`: string | For `run.bring`: stop a run and pack it, to be taken in pieces. |
+| `run.parcelPut` | `name`: string, `at`: integer, `data`: string | For `run.move`: keep a piece of a packed run here. |
+| `run.parcelSource` | `run`: string | For `run.bring`: the project a run is in, as another machine can find it. |
+| `run.record` | `kind`: string, `entry`: any | Record verification evidence, or the report a task asked for, on the run's task; or whether the agent is done. |
 | `run.report` | `entries?`: array, `agentSession?`: string, `costUsd?`: number, `turns?`: integer, `tokens?`: integer, `agentPid?`: integer, `hostPid?`: integer | Report a run's log entries and what its agent has used. |
 | `run.retry` | `run`: string | Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now. |
-| `run.review` | `run`: string | Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks. |
+| `run.review` | `run`: string | Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it blocks only under `review.gate: critical`, where a critical finding waits on the Overseer like failed checks. |
 | `run.sendBack` | `run`: string, `why?`: string, `security?`: boolean | Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it. |
 | `run.start` | `project`: string, `task`: string, `agent?`: string, `program?`: string, `mode?`: any, `maxUsd?`: number, `maxTurns?`: integer, `model?`: string, `env?`: object, `context?`: string, `wait?`: boolean, `on?`: string | Dispatch a task: start its agent in a worktree, in a held terminal. |
 | `run.stop` | `run`: string | Stop a run: end its agent and free its task. Its worktree stays. |
