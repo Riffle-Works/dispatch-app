@@ -1,7 +1,7 @@
 // Threads: your mail, as conversations. On the left, what waits on you
-// (questions and handoffs not answered yet), then threads that reached you
-// through a channel, then direct ones, each newest first with its unread
-// count; on the right the thread picked, whole, with a box to reply (and its
+// (questions and handoffs not answered yet, whose asker is still there), then
+// each project's threads, then the rest (`model.ts`), newest first with their
+// unread counts; on the right the thread picked, whole, with a box to reply (and its
 // choices, for a question). Same data as defaults/mods/threads: the inbox
 // (`message.inbox`), a thread (`message.thread`), a reply (`message.reply`).
 // `show('threads', {thread})` opens one.
@@ -13,7 +13,6 @@ import { LinkedText, useNamed } from '@/components/IdText';
 import { useLinking } from '@/components/links';
 import {
   ago,
-  type InboxItem,
   MAIL_EVENTS,
   type Message,
   refusal,
@@ -25,8 +24,10 @@ import {
   useTeam,
 } from '@/components/mail';
 import { VirtualList } from '@/components/VirtualList';
-import { call, useList } from '@/core/store';
+import { ProjectMark } from '@/components/project-color';
+import { call, type Project, useList, useRuns, useTasks } from '@/core/store';
 import { cn } from '@/lib/utils';
+import type { Session } from '@/panels/sessions/model';
 import { PanelHeader } from '@/shell/layout';
 import { usePanelArgs } from '@/shell/nav';
 import { useFrame } from '@/shell/frame';
@@ -35,17 +36,9 @@ import { ListRow } from '@/ui/ai/list-row';
 import { PromptBar } from '@/ui/ai/prompt-bar';
 import { Button } from '@/ui/button';
 
-type Thread = {
-  id: string;
-  latest: Message;
-  unread: number;
-  via: string;
-  waiting: boolean;
-  lost?: boolean;
-};
-type Row = { kind: 'group'; name: string; count: number } | { kind: 'thread'; th: Thread };
+import { type Group, groupsOf, headline, type Thread, threadsOf } from './model';
 
-const GROUPS = ['Not delivered', 'Needs you', 'Channels', 'Direct'] as const;
+type Row = { kind: 'group'; group: Group } | { kind: 'thread'; th: Thread; mark: boolean };
 
 function savedFolded(): Set<string> {
   try {
@@ -53,25 +46,6 @@ function savedFolded(): Set<string> {
   } catch {
     return new Set();
   }
-}
-
-/** Threads from the inbox: each one's latest message, unread count, and whether it waits on you. */
-function threadsOf(items: InboxItem[]): Map<string, Thread> {
-  const by = new Map<string, Thread>();
-  for (const { delivery, message } of items) {
-    const th = by.get(message.thread) ?? {
-      id: message.thread,
-      latest: message,
-      unread: 0,
-      via: delivery.via,
-      waiting: false,
-    };
-    if (message.createdAtMs >= th.latest.createdAtMs) th.latest = message;
-    if (delivery.state === 'notified' || delivery.state === 'held') th.unread++;
-    if ((message.kind === 'question' || message.kind === 'handoff') && delivery.state !== 'answered') th.waiting = true;
-    by.set(message.thread, th);
-  }
-  return by;
 }
 
 export default function Threads() {
@@ -112,28 +86,24 @@ export default function Threads() {
     [lost]
   );
 
-  const rows = useMemo(() => {
-    const by = threadsOf(inbox.items ?? []);
-    const all = [...by.values()].sort((x, y) => y.latest.createdAtMs - x.latest.createdAtMs);
-    for (const x of lost) {
-      if (!by.has(x.message.thread))
-        all.push({ id: x.message.thread, latest: x.message, unread: 0, via: 'direct', waiting: false, lost: true });
-    }
-    const groups: Record<(typeof GROUPS)[number], Thread[]> = {
-      'Not delivered': all.filter((x) => x.lost),
-      'Needs you': all.filter((x) => x.waiting),
-      Channels: all.filter((x) => !x.waiting && x.via === 'channel'),
-      Direct: all.filter((x) => !x.waiting && !x.lost && x.via !== 'channel'),
-    };
-    const out: Row[] = [];
-    for (const name of GROUPS) {
-      const list = groups[name];
-      if (!list.length) continue;
-      out.push({ kind: 'group', name, count: list.length });
-      if (!folded.has(name)) for (const th of list) out.push({ kind: 'thread', th });
-    }
-    return out;
-  }, [inbox.items, lost, folded]);
+  const sessions = useList<Session>('sessions');
+  const projects = useList<Project>('projects');
+  const runs = useRuns();
+  const tasks = useTasks();
+  const groups = useMemo(
+    () => groupsOf(threadsOf(inbox.items ?? [], lost, { sessions, runs, tasks, projects }), projects),
+    [inbox.items, lost, sessions, runs, tasks, projects]
+  );
+  const rows = useMemo(
+    () =>
+      groups.flatMap((group): Row[] => [
+        { kind: 'group', group },
+        ...(folded.has(group.key)
+          ? []
+          : group.threads.map((th): Row => ({ kind: 'thread', th, mark: group.project === null && th.project !== null }))),
+      ]),
+    [groups, folded]
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -150,12 +120,12 @@ export default function Threads() {
               className="px-1.5 pb-2"
               items={rows}
               size={(r) => (r.kind === 'group' ? 28 : 32)}
-              itemKey={(r) => (r.kind === 'group' ? `g:${r.name}` : r.th.id)}
+              itemKey={(r) => (r.kind === 'group' ? `g:${r.group.key}` : r.th.id)}
               render={(r) =>
                 r.kind === 'group' ? (
-                  <GroupLine name={r.name} count={r.count} folded={folded.has(r.name)} onToggle={toggle} />
+                  <GroupLine group={r.group} folded={folded.has(r.group.key)} onToggle={toggle} />
                 ) : (
-                  <ThreadRow th={r.th} selected={r.th.id === open} onOpen={setOpen} />
+                  <ThreadRow th={r.th} mark={r.mark} selected={r.th.id === open} onOpen={setOpen} />
                 )
               }
             />
@@ -175,13 +145,11 @@ export default function Threads() {
 }
 
 const GroupLine = memo(function GroupLine({
-  name,
-  count,
+  group,
   folded,
   onToggle,
 }: {
-  name: string;
-  count: number;
+  group: Group;
   folded: boolean;
   onToggle: (name: string) => void;
 }) {
@@ -189,36 +157,41 @@ const GroupLine = memo(function GroupLine({
     <button
       type="button"
       aria-expanded={!folded}
-      onClick={() => onToggle(name)}
+      onClick={() => onToggle(group.key)}
       className="text-muted-foreground hover:text-foreground flex h-7 w-full items-center gap-1.5 px-2 text-[11px] font-medium"
     >
       <ChevronDownIcon aria-hidden className={cn('size-3 transition-transform', folded && '-rotate-90')} />
-      {name}
-      <span className="font-book tabular-nums">{count}</span>
+      {group.project && <ProjectMark id={group.project} />}
+      {group.name}
+      <span className="font-book tabular-nums">{group.threads.length}</span>
     </button>
   );
 });
 
 const ThreadRow = memo(function ThreadRow({
   th,
+  mark,
   selected,
   onOpen,
 }: {
   th: Thread;
+  /** Say its project: its group does not. */
+  mark: boolean;
   selected: boolean;
   onOpen: (id: string) => void;
 }) {
   const m = th.latest;
-  const body = useNamed(m.body);
+  const body = useNamed(headline(m.body));
   return (
     <ListRow
       role="listitem"
       data-thread={th.id}
-      // The id's column holds who wrote.
+      // The id's column holds which teammate wrote; your own agents have no name to show.
       className="h-8 px-2 [--row-id:4.5rem]"
       selected={selected}
+      leading={mark && <ProjectMark named id={th.project} />}
       onClick={() => onOpen(th.id)}
-      id={m.who ? <span className="text-[12px]" title={sender(m)}>{sender(m)}</span> : ''}
+      id={m.who ? <span className="text-[12px]" title={sender(m)}>{sender(m)}</span> : undefined}
       title={<span className={cn(!th.unread && 'font-book text-(--text-secondary)')}>{body}</span>}
       trailing={
         th.unread > 0 && (
