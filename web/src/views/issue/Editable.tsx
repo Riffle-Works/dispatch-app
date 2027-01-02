@@ -1,7 +1,8 @@
 // The title and description, edited in place as Linear does: the title is a
 // borderless field that saves on blur or ⏎; the description shows as
 // Markdown and becomes a borderless editor on click, saving on blur or ⌘⏎
-// and putting the old text back on Esc.
+// and putting the old text back on Esc. Either saves against the revision
+// the edit began from (`edit.ts`).
 import { useEffect, useRef, useState } from 'react';
 
 import { idChip } from '@/components/IdText';
@@ -10,8 +11,19 @@ import { fenced } from '@/lib/fenced';
 import { cn } from '@/lib/utils';
 import { Textarea } from '@/ui/textarea';
 
-export function TitleField({ value, onSave }: { value: string; onSave: (v: string) => Promise<boolean> }) {
+import { begin, finish } from './edit';
+
+interface Field {
+  value: string;
+  /** The field's revision, as `value` has it. */
+  rev: number;
+  /** Save `v` over revision `base`; false when it was not saved. */
+  onSave: (v: string, base: number) => Promise<boolean>;
+}
+
+export function TitleField({ value, rev, onSave }: Field) {
   const [draft, setDraft] = useState(value);
+  const from = useRef(begin(value, rev));
   const [focused, setFocused] = useState(false);
   // Someone else's rename shows unless we are typing.
   useEffect(() => {
@@ -19,8 +31,8 @@ export function TitleField({ value, onSave }: { value: string; onSave: (v: strin
   }, [value, focused]);
   const save = async () => {
     const v = draft.replace(/\s+/g, ' ').trim();
-    if (v === '' || v === value) return setDraft(value);
-    if (!(await onSave(v))) setDraft(value);
+    const edit = v === '' ? null : finish(from.current, v);
+    if (!edit || !(await onSave(edit.value, edit.base))) setDraft(value);
   };
   return (
     <Textarea
@@ -28,7 +40,10 @@ export function TitleField({ value, onSave }: { value: string; onSave: (v: strin
       aria-label="Title"
       rows={1}
       value={draft}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        from.current = begin(value, rev);
+        setFocused(true);
+      }}
       onBlur={() => {
         setFocused(false);
         void save();
@@ -39,6 +54,7 @@ export function TitleField({ value, onSave }: { value: string; onSave: (v: strin
           e.preventDefault();
           e.currentTarget.blur();
         } else if (e.key === 'Escape') {
+          from.current = begin(value, rev);
           setDraft(value);
           requestAnimationFrame(() => (e.target as HTMLTextAreaElement).blur());
         }
@@ -48,10 +64,17 @@ export function TitleField({ value, onSave }: { value: string; onSave: (v: strin
   );
 }
 
-export function BodyField({ value, onSave }: { value: string; onSave: (v: string) => Promise<boolean> }) {
+export function BodyField({ value, rev, onSave }: Field) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const from = useRef(begin(value, rev));
+  const saving = useRef(false);
+  const edit = () => {
+    from.current = begin(value, rev);
+    setDraft(value);
+    setEditing(true);
+  };
   useEffect(() => {
     if (!editing) setDraft(value);
   }, [value, editing]);
@@ -63,9 +86,14 @@ export function BodyField({ value, onSave }: { value: string; onSave: (v: string
     }
   }, [editing]);
   const save = async () => {
-    setEditing(false);
-    if (draft.trimEnd() === value.trimEnd()) return;
-    if (!(await onSave(draft.trimEnd()))) setDraft(value);
+    if (saving.current) return;
+    const edited = finish(from.current, draft);
+    if (!edited) return setEditing(false);
+    saving.current = true;
+    const saved = await onSave(edited.value, edited.base);
+    saving.current = false;
+    // One that was not saved stays open, so what was typed is not lost.
+    if (saved) setEditing(false);
   };
   if (editing)
     return (
@@ -99,12 +127,12 @@ export function BodyField({ value, onSave }: { value: string; onSave: (v: string
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('a, button')) return;
         if (window.getSelection()?.toString()) return;
-        setEditing(true);
+        edit();
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target === e.currentTarget) {
           e.preventDefault();
-          setEditing(true);
+          edit();
         }
       }}
       className={cn('-mx-1 cursor-text rounded-[6px] px-1 py-0.5 outline-none', 'focus-visible:ring-ring focus-visible:ring-2')}

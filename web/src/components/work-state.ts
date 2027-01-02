@@ -4,6 +4,8 @@
 // `node --test`.
 import { CircleAlertIcon, LoaderCircleIcon, type LucideIcon, PlaneLandingIcon, ShieldQuestionIcon } from 'lucide-react';
 
+import { DONE_STATUSES } from '../views/issues/model.ts';
+
 export type WorkState = 'needs' | 'working' | 'ready' | 'failed';
 
 const OF_RUN: Record<string, WorkState> = {
@@ -34,6 +36,26 @@ export function taskState(
   let newest: (typeof runs)[number] | undefined;
   for (const r of runs) if (r.task === task && (!newest || r.createdAtMs >= newest.createdAtMs)) newest = r;
   return workState(newest, asks);
+}
+
+/**
+ * Whether a failed run is still worth showing: its task is not finished, and no
+ * newer run took it up. A run names its task by id or key.
+ */
+export function failedNow(
+  runs: readonly { project: string; task: string; createdAtMs: number }[],
+  tasks: readonly { id: string; key?: string | null; project: string; fields: Record<string, unknown> }[]
+): (run: { project: string; task: string; createdAtMs: number }) => boolean {
+  const byName = new Map<string, (typeof tasks)[number]>();
+  for (const t of tasks) {
+    byName.set(`${t.project}/${t.id}`, t);
+    if (t.key) byName.set(`${t.project}/${t.key}`, t);
+  }
+  const of = (r: { project: string; task: string }) => byName.get(`${r.project}/${r.task}`);
+  const name = (r: { project: string; task: string }) => `${r.project}/${of(r)?.id ?? r.task}`;
+  const newest = new Map<string, number>();
+  for (const r of runs) newest.set(name(r), Math.max(newest.get(name(r)) ?? 0, r.createdAtMs));
+  return (r) => !DONE_STATUSES.has(String(of(r)?.fields.status)) && r.createdAtMs >= (newest.get(name(r)) ?? 0);
 }
 
 export const WORK: Record<WorkState, { icon: LucideIcon; says: string; ink: string; band: string; chip: string }> = {
