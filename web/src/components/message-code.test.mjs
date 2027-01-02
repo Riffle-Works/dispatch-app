@@ -46,6 +46,8 @@ before(async () => {
   mockIPC((cmd) => (cmd === 'snapshot' ? SNAPSHOT : null), { shouldMockEvents: true });
   vite = await createServer({
     root: fileURLToPath(new URL('../..', import.meta.url)),
+    // Its own, so test files run side by side.
+    cacheDir: 'node_modules/.vite/message-code-test',
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true },
     appType: 'custom',

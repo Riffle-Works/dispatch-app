@@ -26,6 +26,8 @@ before(async () => {
   if (skip) return;
   vite = await createServer({
     root: fileURLToPath(new URL('../../..', import.meta.url)),
+    // Its own, so test files run side by side.
+    cacheDir: 'node_modules/.vite/suggest-test',
     logLevel: 'error',
     server: { port: 0, strictPort: false, host: '127.0.0.1' },
   });
