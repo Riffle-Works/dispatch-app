@@ -56,8 +56,8 @@ export interface IssueData {
 export type Relation = 'blockedBy' | 'blocks' | 'relatedTo' | 'duplicateOf';
 
 export interface IssueActions {
-  /** Writes fields with their revisions as `base`; rejects when someone changed them meanwhile. */
-  set(fields: Record<string, unknown>): Promise<void>;
+  /** Writes fields over the revisions in `base`, or the newest; rejects when someone changed them since. */
+  set(fields: Record<string, unknown>, base?: Record<string, number>): Promise<void>;
   comment(body: string, replyTo?: string): Promise<void>;
   editComment(id: string, body: string): Promise<void>;
   deleteComment(id: string): Promise<void>;
@@ -210,8 +210,8 @@ export function useIssue(project: string | undefined, id: string | undefined): I
 const TOP = new Set(['status', 'title', 'priority', 'assignee']);
 const CREATE_TOP = new Set(['title', 'body', 'status', 'kind', 'priority', 'parent', 'labels', 'assignee']);
 
-/** `task.set` on `t` with each field's revision as `base`; throws when someone changed one meanwhile. */
-async function write(t: Task, fields: Record<string, unknown>) {
+/** `task.set` on `t` over each field's revision in `from`, or its newest; throws when someone changed one since. */
+async function write(t: Task, fields: Record<string, unknown>, from: Record<string, number> = {}) {
   if (Object.keys(fields).length === 0) return;
   const top: Record<string, unknown> = {};
   const rest: Record<string, unknown> = {};
@@ -219,7 +219,7 @@ async function write(t: Task, fields: Record<string, unknown>) {
   for (const [k, v] of Object.entries(fields)) {
     // The core's "nobody" is the literal `none`; a null assignee would be no change.
     (TOP.has(k) ? top : rest)[k] = k === 'assignee' && v === null ? 'none' : v;
-    base[k] = t.revs[k] ?? 0;
+    base[k] = from[k] ?? t.revs[k] ?? 0;
   }
   const out = await call('task.set', {
     project: t.project,
@@ -240,7 +240,10 @@ export function useIssueActions(data: IssueData | null): IssueActions {
   const t = data?.task;
   const project = t?.project ?? '';
   const id = t?.id ?? '';
-  const set = useCallback(async (fields: Record<string, unknown>) => (t ? write(t, fields) : undefined), [t]);
+  const set = useCallback(
+    async (fields: Record<string, unknown>, base?: Record<string, number>) => (t ? write(t, fields, base) : undefined),
+    [t]
+  );
   const siblings = data?.siblings;
   return useMemo<IssueActions>(
     () => ({

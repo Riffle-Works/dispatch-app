@@ -183,7 +183,8 @@ function useFileDrop(onFiles: (paths: string[]) => void) {
 function Page({ data, actions, top, children }: { data: IssueData; actions: IssueActions; top?: ReactNode; children?: ReactNode }) {
   const run = useRun();
   const t = data.task;
-  const save = (k: 'title' | 'body') => (v: string) => run(`${k === 'title' ? 'Title' : 'Description'} not saved`, actions.set({ [k]: v }));
+  const save = (k: 'title' | 'body') => (v: string, base: number) =>
+    run(`${k === 'title' ? 'Title' : 'Description'} not saved`, actions.set({ [k]: v }, { [k]: base }));
   const over = useFileDrop(
     useCallback(
       (paths: string[]) => {
@@ -197,9 +198,13 @@ function Page({ data, actions, top, children }: { data: IssueData; actions: Issu
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto" data-bench-scroll>
         <div className="mx-auto flex w-full max-w-[760px] flex-col px-6 pt-6 pb-10">
           {top}
-          <TitleField value={String(t.fields.title ?? '')} onSave={save('title')} />
+          <TitleField value={String(t.fields.title ?? '')} rev={t.revs.title ?? 0} onSave={save('title')} />
           <div className="mt-2">
-            <BodyField value={typeof t.fields.body === 'string' ? t.fields.body : ''} onSave={save('body')} />
+            <BodyField
+              value={typeof t.fields.body === 'string' ? t.fields.body : ''}
+              rev={t.revs.body ?? 0}
+              onSave={save('body')}
+            />
           </div>
           <div className="mt-3 flex items-center gap-1">
             <ReactionBar

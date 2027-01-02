@@ -266,6 +266,7 @@ fn wait_for(method: &str, usual: Duration) -> Duration {
         "linear.import",
         "linear.export",
         "linear.cutover",
+        "integrate.sync",
         "cloud.add",
         "cloud.clone",
         "cloud.join",
@@ -342,6 +343,7 @@ mod tests {
         let usual = Duration::from_secs(15);
         assert_eq!(wait_for("task.list", usual), usual);
         assert!(wait_for("linear.import", usual) >= Duration::from_hours(1));
+        assert!(wait_for("integrate.sync", usual) >= Duration::from_hours(1));
     }
     use super::*;
 

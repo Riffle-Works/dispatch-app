@@ -10,7 +10,7 @@ import { type Followup, FollowupRow, openFollowup, useFollowups } from '@/compon
 import { ProjectMark } from '@/components/project-color';
 import { StopRun } from '@/components/StopRun';
 import { VirtualList } from '@/components/VirtualList';
-import { WORK, type WorkState, workState } from '@/components/work-state';
+import { failedNow, WORK, type WorkState, workState } from '@/components/work-state';
 import { type Run, useList, useOverseer, useRuns, useTasks } from '@/core/store';
 import { isOutOfUsage } from '@/lib/usage';
 import { notDoneLabel } from '@/lib/completion';
@@ -125,9 +125,9 @@ export default function GoingOut() {
       const state = workState(r, asking.has(r.id));
       if (state) by[state].push(r);
     }
-    by.failed = by.failed.slice(-10);
+    by.failed = by.failed.filter(failedNow(runs, tasks)).slice(-10);
     return by;
-  }, [runs, items]);
+  }, [runs, items, tasks]);
   const waits = followups.length > 0;
   const going = ORDER.reduce((n, state) => n + groups[state].length, 0);
   return (
