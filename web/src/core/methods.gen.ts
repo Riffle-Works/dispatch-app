@@ -5768,6 +5768,15 @@ export interface CoreMethods {
       }>;
     };
   };
+  /** What an Overseer's agent is told again once its context was compacted: its instructions, and where things stand. */
+  "overseer.compacted": {
+    params: {
+      part?: number | null;
+    };
+    result: {
+      text?: string | null;
+    };
+  };
   /** Take up an ended conversation again: the next thing said resumes its agent's session where it left off. */
   "overseer.continue": {
     params: {
@@ -5781,7 +5790,9 @@ export interface CoreMethods {
       agentSession?: string | null;
       session?: string | null;
       waitingOn?: string | null;
+      compactions?: number;
       contextTokens: number;
+      contextWindow?: number | null;
       spentUsd: number;
       turnUsd: number;
       turns: number;
@@ -5838,7 +5849,9 @@ export interface CoreMethods {
         agentSession?: string | null;
         session?: string | null;
         waitingOn?: string | null;
+        compactions?: number;
         contextTokens: number;
+        contextWindow?: number | null;
         spentUsd: number;
         turnUsd: number;
         turns: number;
@@ -5952,7 +5965,9 @@ export interface CoreMethods {
         agentSession?: string | null;
         session?: string | null;
         waitingOn?: string | null;
+        compactions?: number;
         contextTokens: number;
+        contextWindow?: number | null;
         spentUsd: number;
         turnUsd: number;
         turns: number;
@@ -6205,7 +6220,9 @@ export interface CoreMethods {
       agentSession?: string | null;
       session?: string | null;
       waitingOn?: string | null;
+      compactions?: number;
       contextTokens: number;
+      contextWindow?: number | null;
       spentUsd: number;
       turnUsd: number;
       turns: number;
@@ -6274,7 +6291,9 @@ export interface CoreMethods {
       agentSession?: string | null;
       session?: string | null;
       waitingOn?: string | null;
+      compactions?: number;
       contextTokens: number;
+      contextWindow?: number | null;
       spentUsd: number;
       turnUsd: number;
       turns: number;
@@ -6351,7 +6370,9 @@ export interface CoreMethods {
         agentSession?: string | null;
         session?: string | null;
         waitingOn?: string | null;
+        compactions?: number;
         contextTokens: number;
+        contextWindow?: number | null;
         spentUsd: number;
         turnUsd: number;
         turns: number;
@@ -6407,6 +6428,11 @@ export interface CoreMethods {
         [k: string]: string;
       };
       resume?: string | null;
+      compactFirst: boolean;
+      summarize?: {
+        before: string;
+        history: Array<string>;
+      } | null;
       caps: {
         maxUsd?: number | null;
         maxTurns?: number | null;
@@ -6417,6 +6443,26 @@ export interface CoreMethods {
       mcpServers: {
         [k: string]: unknown;
       };
+    };
+  };
+  /** Search and read this conversation's own earlier messages, every one whole, however long ago. Look here before you say you do not remember something, and never guess it. */
+  "overseer.history": {
+    params: {
+      text?: string | null;
+      from?: number | null;
+      skip?: number | null;
+      limit?: number | null;
+    };
+    result: {
+      messages: Array<{
+        n: number;
+        who: string;
+        text: string;
+        atMs: number;
+        cut?: number | null;
+      }>;
+      count: number;
+      next?: number | null;
     };
   };
   /** Name the core whose Overseer acts for everyone on a project. */
@@ -6552,7 +6598,9 @@ export interface CoreMethods {
       agentSession?: string | null;
       session?: string | null;
       waitingOn?: string | null;
+      compactions?: number;
       contextTokens: number;
+      contextWindow?: number | null;
       spentUsd: number;
       turnUsd: number;
       turns: number;
@@ -6624,6 +6672,10 @@ export interface CoreMethods {
       agentSession?: string | null;
       costUsd?: number | null;
       tokens?: number | null;
+      contextWindow?: number | null;
+      compacted?: boolean;
+      compactFailed?: string | null;
+      unheard?: boolean;
       typing?: string | null;
     };
     result: {
@@ -6722,7 +6774,9 @@ export interface CoreMethods {
       agentSession?: string | null;
       session?: string | null;
       waitingOn?: string | null;
+      compactions?: number;
       contextTokens: number;
+      contextWindow?: number | null;
       spentUsd: number;
       turnUsd: number;
       turns: number;
@@ -6828,7 +6882,9 @@ export interface CoreMethods {
       agentSession?: string | null;
       session?: string | null;
       waitingOn?: string | null;
+      compactions?: number;
       contextTokens: number;
+      contextWindow?: number | null;
       spentUsd: number;
       turnUsd: number;
       turns: number;
