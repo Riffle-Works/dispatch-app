@@ -19,6 +19,8 @@ before(async () => {
   if (skip) return;
   server = await createServer({
     root: fileURLToPath(new URL('../..', import.meta.url)),
+    // Its own, so test files run side by side.
+    cacheDir: 'node_modules/.vite/message-box-test',
     logLevel: 'error',
     server: { port: 0, strictPort: false, hmr: false, watch: null },
   });

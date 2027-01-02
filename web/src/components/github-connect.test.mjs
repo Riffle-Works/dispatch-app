@@ -52,6 +52,8 @@ before(async () => {
   };
   vite = await createServer({
     root: fileURLToPath(new URL('../..', import.meta.url)),
+    // Its own, so test files run side by side.
+    cacheDir: 'node_modules/.vite/github-connect-test',
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true },
     appType: 'custom',
